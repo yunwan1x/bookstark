@@ -5,6 +5,17 @@ import {driverCars,defaultEye,restoreDriver,driverPreferences} from '../src/cont
 
 const cockpit={view:0,expand:-1,look:0,headPitch:0,camera:true}
 const car={v:1,gear:'D'}
+test('原地打方向和短暂停车换挡保持渲染预算，结束观察恢复静帧画质',()=>{
+  const b=parkingBudget(),turning={...cockpit,manoeuvring:true}
+  const start=b.plan(car,turning,0,true)
+  for(let i=1;i<80;i++){
+    const s={...car,wheel:540-12*i,v:0,gear:i<40?'D':'R'}
+    const frame=b.plan(s,turning,22*i,true)
+    assert.equal(frame.width,start.width)
+    if(i===40)assert.ok(frame.feed(0,7)&&frame.feed(1,7)&&frame.feed(2,7))
+  }
+  assert.equal(b.plan({...car,v:0},cockpit,1800,true),null)
+})
 test('the braking rebound finishes at driving cadence, then restores inspection precision',()=>{
   const b=parkingBudget()
   const stopped={...car,v:0,pitchMotion:-.007}
@@ -188,6 +199,33 @@ test('高速均衡优先保留主视角抗锯齿，驾驶模式和跟车视角�
   assert.equal(drive('assist',{parkingQuality:2}).antialias,false)
   assert.equal(drive('auto',{parkingQuality:3}).antialias,false)
   assert.equal(b.plan(car,cockpit,t+=33,true).width,832)
+})
+
+test('持续过载时错开镜面，打灯和回头仍优先显示，恢复余量后重启多采样',()=>{
+  const b=parkingBudget(),c={...cockpit,highway:true,camera:false}
+  let now=0
+  const road={...car,v:28,highway:{mode:'manual'}}
+  const drive=(dt=42,look=0)=>b.plan(road,{...c,look},now+=dt,true)
+  drive()
+  for(let i=0;i<47;i++)assert.ok(drive().antialias)
+  assert.equal(drive().antialias,false)
+  let prev=true,skipped=0
+  for(let i=0;i<24;i++){
+    const a=drive()
+    const wing=a.feed(0,7)
+    assert.equal(a.feed(2,7),wing)
+    assert.ok(wing||prev)
+    if(!wing)skipped++
+    prev=wing
+  }
+  assert.ok(skipped>0)
+  for(let i=0;i<24;i++){
+    road.indicatorBits=i<12?1:0
+    const f=drive(42,i<12?0:.8)
+    assert.ok(f.feed(0,7)&&f.feed(2,7))
+  }
+  for(let i=0;i<143;i++)assert.equal(drive(16).antialias,false)
+  assert.ok(drive(16).antialias)
 })
 
 test('高速连续掉帧降低像素预算，恢复清晰度需要持续余量',()=>{

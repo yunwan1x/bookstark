@@ -27,7 +27,7 @@ function cookie(high){
   tex.magFilter=tex.minFilter=T.LinearFilter;tex.needsUpdate=true
   return tex
 }
-export function makeSealOutdoorProjector(scene){
+export function makeSealOutdoorProjector(scene,keepLights=false){
   const rig=new T.Group();rig.name='Seal headlamp projectors';rig.visible=false
   const maps=[null,cookie(false),cookie(true)]
   const [x,h,z]=sealLightSource
@@ -43,8 +43,19 @@ export function makeSealOutdoorProjector(scene){
   scene.add(rig)
   let old=0,lastX=NaN,lastY=NaN,lastZ=NaN,lastA=NaN,lastPitch=NaN,lastRoll=NaN
   return {rig,emitters,update(p,level){
-    rig.visible=level>0
-    if(!level){old=0;return}
+    // A journey crosses daylight, tunnels and night streets in one pass.
+    // Keep the same shader light count through a switch. A zero-intensity
+    // lamp still needs a valid depth sampler on the very first frame.
+    rig.visible=keepLights||level>0
+    if(!level){
+      if(keepLights)for(const lamp of emitters){
+        lamp.map=maps[1]
+        lamp.intensity=0
+        if(!lamp.shadow.map)lamp.shadow.needsUpdate=true
+      }
+      old=0
+      return
+    }
     const y=p.y||0,pitch=p.gradeAngle||0,roll=p.bankAngle||0
     rig.position.set(p.x,y,p.z);rig.rotation.set(pitch,-p.yaw,roll,'YXZ')
     // Keep the light (including its shadow projection) registered to the

@@ -21,7 +21,14 @@ function fixture(){
     initRenderTarget(t){assert.equal(t.width,160);assert.equal(t.height,160)},
     setRenderTarget(t,i=0,j=0){target=t;face=i;mip=j},
     getRenderTarget:()=>target,getActiveCubeFace:()=>face,getActiveMipmapLevel:()=>mip,
-    render(){
+    render(world,eye){
+      if(target!==base){
+        // Windows are visible to this cube. Sampling any attached face of it
+        // would create a feedback loop even when the shader weight is zero.
+        assert.equal(env.uniforms.sampleReady.value,0)
+        assert.equal(env.uniforms.nextLight.value,null)
+        assert.equal(env.uniforms.priorLight.value,null)
+      }
       const active=[sun,...(lamps.rig.visible?lamps.emitters.filter(l=>l.visible&&l.castShadow):[])]
       // Model both gates from WebGLShadowMap. The CubeCamera, render targets
       // and projector are real Three objects; this test is not GPU timing.
@@ -36,15 +43,56 @@ function fixture(){
         this.shadowMap.needsUpdate=false
       }
       assert.ok(active.every(l=>l.shadow.map?.depthTexture),'all active shadow samplers need depth before terrain')
-      draws.push({target,face,flow:flow.visible,traffic:traffic.visible})
+      draws.push({target,face,flow:flow.visible,traffic:traffic.visible,position:eye?.parent?.position.clone()})
       if(this.failAt===face&&target!==base)throw Error('interrupt a cube face')
     }
   }
-  const capture=(s,near=true)=>{sim.ego.s=s;sim.traffic[0].s=s+(near?1:300);env.capture(renderer,scene,flow,traffic,sun,sim)}
+  const capture=(s,near=true,compact=false)=>{sim.ego.s=s;sim.traffic[0].s=s+(near?1:300);env.capture(renderer,scene,flow,traffic,sun,sim,compact)}
   const normal=()=>{renderer.shadowMap.needsUpdate=true;renderer.render()}
   const tick=(level,x=0)=>lamps.update({...pose,x},level)
-  return {scene,flow,traffic,sun,lamps,env,draws,shadows,renderer,capture,normal,tick,base,fog}
+  return {scene,flow,traffic,sun,lamps,env,draws,shadows,renderer,capture,normal,tick,base,fog,sim}
 }
+test('compact probes publish only complete images from one road station, including after interruption',()=>{
+  const {sim,draws,capture,env:{uniforms:u},renderer,base}=fixture()
+  sim.network={pose:(station,offset,origin)=>({...pose,x:offset,z:origin-station})}
+  capture(0,true,true)
+  assert.equal(draws.length,6)
+  const first=u.nextLight.value
+  for(let i=0;i<3;i++){
+    sim.ego.offset=1+i*.1
+    capture(8+i,true,true)
+    assert.equal(draws.length,8+i*2)
+    assert.equal(renderer.getRenderTarget(),base)
+    for(const {position} of draws.slice(-2)){
+      assert.equal(position.x,1)
+      assert.equal(position.z,8+i-11)
+    }
+    assert.equal(u.priorLight.value,first)
+    if(i<2)assert.equal(u.nextLight.value,first)
+  }
+  const second=u.nextLight.value
+  assert.notEqual(second,first)
+  assert.deepEqual(draws.slice(6).map(d=>d.face),[0,2,1,3,4,5])
+  assert.ok(draws.slice(6).every(d=>d.target.texture===second))
+  capture(18,true,true)
+  renderer.failAt=3
+  assert.throws(()=>capture(19,true,true),/interrupt/)
+  assert.equal(u.nextLight.value,second)
+  assert.equal(u.priorLight.value,second)
+  assert.equal(renderer.getRenderTarget(),base)
+  renderer.failAt=-1
+  capture(20,true,true)
+  assert.deepEqual(draws.slice(-2).map(d=>d.face),[0,2])
+  capture(20)
+  assert.deepEqual(draws.slice(-6).map(d=>d.face),[0,1,2,3,4,5])
+  assert.equal(u.nextLight.value,first)
+  capture(28,true,true)
+  capture(29,false,true)
+  assert.equal(u.sampleReady.value,0)
+  capture(30,true,true)
+  assert.deepEqual(draws.slice(-6).map(d=>d.face),[0,1,2,3,4,5])
+  assert.equal(u.nextLight.value,u.priorLight.value)
+})
 test('first near beams supply both depth maps before six cube faces; first normal/mirror paint includes traffic again',()=>{
   const {lamps,sun,draws,shadows,capture,tick,normal,env,renderer,base}=fixture()
   tick(0);normal()

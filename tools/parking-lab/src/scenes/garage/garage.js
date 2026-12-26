@@ -398,7 +398,77 @@ function floorMaterial(layout,textures,lights,deck,beams) {
   }
   return floor
 }
-// Fixtures built into wall recesses, staying on the collision plane.
+// Fixture locations in metres from the centre of either end wall.
+const doorX=4.61,hoseX=6.21
+
+// Cut the returns into a single wall, keeping the aisle and the collision
+// face clear. Coordinates follow the painter's convention (y from the top).
+// Each quad has a flat normal for the headlamps and range camera.
+function endWallGeometry(exit=false){
+  const w=18.2,h=3.6,wall=new T.PlaneGeometry(w,h)
+  const positions=[],uv=[],indices=[]
+  function quad(...corners){
+    const i=positions.length/3
+    for(const [x,y,z] of corners){
+      positions.push(x,h*.5-y,z)
+      uv.push(.5+x/w,1-y/h)
+    }
+    indices.push(i,i+1,i+2,i,i+2,i+3)
+  }
+  function surround(x,half,top,bottom,z=0){
+    const corners=(a,t,b,d)=>[[x-a,t,d],[x-a,b,d],[x+a,b,d],[x+a,t,d]]
+    let outer=corners(half,top,bottom,z)
+    return (a,t,b,d=0)=>{
+      const inner=corners(a,t,b,d)
+      for(let i=0;i<4;i++){
+        const j=(i+1)%4
+        if(i===1&&b===bottom&&d===z)continue // open at the floor
+        quad(outer[i],outer[j],inner[j],inner[i])
+      }
+      outer=inner;bottom=b;z=d
+    }
+  }
+  function panel(x,a,t,b,z=0){
+    quad([x-a,t,z],[x-a,b,z],[x+a,b,z],[x+a,t,z])
+  }
+  if(exit){
+    panel(0,doorX-.8,0,.23)
+    for(const side of [-1,1])panel(side*3.755,.055,.23,h)
+  }else panel(0,doorX-.8,0,h)
+  for(const side of [-1,1]){
+    const x=doorX*side,c=hoseX*side
+    const margin=(w/2-hoseX-.8)/2
+    panel(side*(w/2-margin),margin,0,h)
+    const door=surround(x,.8,1.15,h)
+    door(.67,.37*h,h)
+    door(.648,.38*h,h,-.009)
+    door(.63,.39*h,h-.009,-.074)
+    panel(x,.63,.39*h,h-.009,-.074)
+    const cabinet=surround(c,.8,0,h),y=.61*h
+    cabinet(53/120,y-79/120,y+75/120)
+    cabinet(50/120,y-77/120,y+74/120,-.009)
+    cabinet(44/120,y-70/120,y+67/120,-.039)
+    panel(c,44/120,y-70/120,y+67/120,-.039)
+    // The eight folded blades follow the 100-unit vent painting below.
+    const vent=surround(x,.8,0,1.15),t=.125*h,u=.012
+    vent(54*u,t-3*u,t+47*u)
+    vent(50*u,t,t+44*u,-.045)
+    for(let i=0;i<8;i++){
+      const top=t+i*5.3*u
+      const blade=surround(x,50*u,top,top+5.3*u,-.045)
+      blade(48*u,top+u,top+1.9*u,-.011)
+      panel(x,48*u,top+u,top+1.9*u,-.011)
+    }
+    panel(x,50*u,t+8*5.3*u,t+44*u,-.045)
+  }
+  wall.setIndex(indices)
+  wall.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+  wall.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  wall.deleteAttribute('normal')
+  wall.computeVertexNormals()
+  return wall
+}
+
 function cabinet(c,x,y,r) {
   c.save()
   c.translate(x,y);c.scale(r/120,r/120)
@@ -407,23 +477,31 @@ function cabinet(c,x,y,r) {
   rect(c,-50,-77,100,152,gradient(c,-50,0,50,0,'#772120','#b82d24','#942620'))
   rect(c,-44,-70,88,137,'#441a19')
   rect(c,-42,-68,84,133,gradient(c,-42,-68,42,65,'#352328','#664344','#322630'))
-  c.strokeStyle='#dfbd94';c.lineWidth=6
-  for(let i=0;i<4;i++){
-    c.beginPath();c.arc(0,-21,34-7*i,0,2*pi);c.stroke()
+  c.strokeStyle='#dfbd94';c.lineWidth=4.7
+  for(let i=0;i<5;i++){
+    c.beginPath();c.arc(0,-25,33-6*i,0,2*pi);c.stroke()
   }
+  rect(c,-4,-29,8,8,'#a8afa9')
   for(let i=0;i<2;i++){
-    rect(c,-32+i*24,26,20,38,'#b42317')
-    rect(c,-32+i*24,42,20,10,'#cdc4af')
+    const u=-32+i*24
+    rect(c,u+7,17,5,10,'#aba7a0')
+    rect(c,u+3,17,17,3,'#b42317')
+    c.beginPath();c.arc(u+10,32,10,Math.PI,2*pi);c.fillStyle='#c72b1e';c.fill()
+    rect(c,u,32,20,30,gradient(c,u,0,u+20,0,'#7c1e13','#f3482a','#851a12'))
+    rect(c,u,39,20,10,'#cdc4af')
+    rect(c,u,61,20,3,'#212123')
   }
   rect(c,-42,-68,84,133,'#a5aeac33')
+  rect(c,-42,-68,84,133,gradient(c,-34,-52,36,55,'#c9dbe13d','#ecffff06','#0b121c21'))
   rect(c,30,0,6,19,'#dbe1df')
+  rect(c,-39,-29,78,25,'#8e180edc')
   label(c,'消火栓',0,-16,20,'#f5ede3')
   c.restore()
 }
 function vent(c,x,y,r){
   c.save()
   c.translate(x,y);c.scale(r/100,r/100)
-  rect(c,-4,-3,106,49,'#afb5b6')
+  rect(c,-4,-3,108,50,'#afb5b6')
   rect(c,0,0,100,44,'#31393d')
   for(let i=0;i<8;i++){
     rect(c,1,1+i*5.3,98,2.55,'#80878b')
@@ -546,8 +624,8 @@ function walls(w,h,end,textures,bays=[],side=0,partitions=[]) {
           rect(c,x-r*.01,h*b,r*.021,r*.024,'#202526a0')
           rect(c,x-r*.01,h*b,r*.021,r*.009,'#d9e0dbaa')
         }
-        vent(c,w*.5+side*r*4.6-r*.6,h*.125,r*1.2)
-        cabinet(c,w*.5+side*r*6.21,h*.61,r)
+        vent(c,w*.5+side*r*doorX-r*.6,h*.125,r*1.2)
+        cabinet(c,w*.5+side*r*hoseX,h*.61,r)
         rect(c,w*.5+r*side*7.5,0,r*.05,h,'#525e62')
         rect(c,w*.5+r*side*7.5,0,r*.012,h,'#d5ded9')
       }
@@ -559,8 +637,10 @@ function walls(w,h,end,textures,bays=[],side=0,partitions=[]) {
         c.beginPath();c.arc(x,h*.301,.335*r,0,2*pi);c.fillStyle='#b23722';c.fill()
         c.beginPath();c.arc(x,h*.301,.268*r,0,2*pi);c.fillStyle='#f7f7e8';c.fill()
         label(c,'5',x,h*.311,r*.429,'#212a32',900)
-        const tx=x+s*r*1.56
+        const tx=w/2+s*r*doorX
         rect(c,tx-r*.67,h*.37,r*1.34,h*.63,'#202b32')
+        rect(c,tx-r*.661,h*.374,r*1.322,h*.626,'#839095')
+        rect(c,tx-r*.648,h*.38,r*1.296,h*.62,'#303a40')
         rect(c,tx-r*.63,h*.39,r*1.26,h*.61,gradient(c,0,h*.39,0,h,'#37454a','#788588','#616e72'))
         for (const e of [-1,1]){
           rect(c,tx+r*.594*e,h*.394,r*.018,h*.606,'#232c32')
@@ -573,10 +653,16 @@ function walls(w,h,end,textures,bays=[],side=0,partitions=[]) {
         rect(c,tx-r*.43,h*.297,r*.86,h*.059,'#138359')
         label(c,'安全出口',tx,h*.324,h*.043)
         for(let t of [-1,1]) {
-          rect(c,tx+t*r*.38,h*.496,r*.18,h*.19,'#1e2c37')
-          rect(c,tx+t*r*.1,h*.71,r*.031,h*.122,'#bdc2c2')
-          rect(c,tx+t*r*.099,h*.735,r*.172*t,h*.012,'#212732')
-          rect(c,tx+t*r*.099,h*.731,r*.172*t,h*.009,'#e6eeed')
+          const windowX=tx+t*r*.313
+          rect(c,windowX-.114*r,h*.489,r*.228,h*.204,'#bac4c3')
+          rect(c,windowX-.105*r,h*.492,r*.21,h*.198,'#101b21')
+          rect(c,windowX-.09*r,h*.496,r*.18,h*.19,gradient(c,windowX-.09*r,h*.5,windowX+.09*r,h*.65,'#192834','#42555b','#273743'))
+          const lock=tx+t*r*.099
+          rect(c,lock-r*.026,h*.72,r*.052,r*.235,'#2c393f')
+          rect(c,lock-r*.021,h*.721,r*.042,r*.221,gradient(c,lock-.021*r,0,lock+.021*r,0,'#929c9d','#dae3e1','#768387'))
+          rect(c,lock-r*.006,h*.765,r*.012,r*.034,'#182126')
+          rect(c,lock,h*.735,r*.154*t,r*.031,'#21273288')
+          rect(c,lock,h*.731,r*.154*t,r*.028,gradient(c,0,h*.731,0,h*.731+r*.028,'#707b7e','#eef3f2','#556268'))
           rect(c,tx+t*r*.069,h*.92,r*.48*t,h*.068,'#8f9da1')
         }
       }
@@ -595,8 +681,20 @@ function walls(w,h,end,textures,bays=[],side=0,partitions=[]) {
     }
     rect(c,0,0,w,h*.54,gradient(c,0,0,0,h*.54,'#09121ec9','#19243553','#19243500'))
     rect(c,0,h*.7,w,h*.3,gradient(c,0,h*.7,0,h,'#09121e00','#09121e67'))
+    // Keep the plaster cracks off the glazing and painted sheet metal.
+    if(end){
+      c.save();c.beginPath();c.rect(0,0,w,h)
+      for(const side of [-1,1]){
+        const x=w/2+side*doorX*r
+        c.rect(x-.67*r,.37*h,1.34*r,.63*h)
+        c.rect(x-.648*r,.125*h-.036*r,1.296*r,.6*r)
+        c.rect(w/2+side*hoseX*r-53*r/120,.61*h-79*r/120,106*r/120,154*r/120)
+      }
+      c.clip('evenodd')
+    }
     grain(c,textures.wall,w,h,r*3.55,.52,'soft-light')
     grain(c,textures.concrete,w,h,r*2.35,.24,'overlay')
+    if(end)c.restore()
     speckle(c,w,h)
   })
 }
@@ -738,7 +836,7 @@ function pillar(textures,zone,guard=false) {
     speckle(c,w,h,11)
   })
 }
-function parkingSign(narrow) {
+function parkingSign(narrow,exit=false) {
   return surface(1280,240,(c,w,h)=>{
     rect(c,0,0,w,h,'#093e40')
     rect(c,12,12,w-24,h-24,'#bfdbd5')
@@ -748,7 +846,7 @@ function parkingSign(narrow) {
       c.beginPath();c.arc(x,y,4.2,0,2*pi);c.fillStyle='#a8b4b7';c.fill()
     }
     label(c,'慢',146,128,146,'#ffd778')
-    label(c,narrow?'窄道慢行':'前方尽头',553,127,125)
+    label(c,exit?'出口 ↑':narrow?'窄道慢行':'前方尽头',553,127,125)
     rect(c,889,40,3,160,'#97bdb4')
     label(c,'B2',1070,132,148,'#fed378')
   })
@@ -835,8 +933,8 @@ export function buildGarage(scene,layout,textures={},hdr=false) {
   const fill=new T.DirectionalLight(0xe1f6ff,.6)
   fill.position.set(5,3,-4)
   garage.add(key,fill)
-  function plane(group,mat,w,h,x,y,z,ry=0,rx=0) {
-    const m=new T.Mesh(new T.PlaneGeometry(w,h),mat)
+  function plane(group,mat,w,h,x,y,z,ry=0,rx=0,geometry=new T.PlaneGeometry(w,h)) {
+    const m=new T.Mesh(geometry,mat)
     m.position.set(x,y,z);m.rotation.set(rx,ry,0,'YXZ')
     if(group===garage)m.userData.sensorLabel=y===0?'地面与车位线':(x?(x>0?'东墙':'西墙'):(z>0?'南墙':'北墙'))
     group.add(m)
@@ -845,10 +943,10 @@ export function buildGarage(scene,layout,textures={},hdr=false) {
   const floor=floorMaterial(layout,textures,lights,finish.deck,beams)
   garage.userData.deck=plane(garage,floor,46,18.2,0,0,0,0,-pi/2)
   garage.userData.deck.add(floorPaint(layout,marking,finish.deck,floor,beams))
-  const end=walls(3072,608,true,textures)
+  const end=walls(3072,608,true,textures),profile=endWallGeometry()
   finish.apply(end,'wall')
   for(let s of [-1,1]) {
-    plane(garage,end,18.2,3.6,s*23,1.8,0,-s*pi/2)
+    plane(garage,end,18.2,3.6,s*23,1.8,0,-s*pi/2,0,s>0&&layout.portal?endWallGeometry(true):profile)
     const wall=lane&&s>0?parallelWall(textures,layout.bays):walls(4096,320,false,textures,layout.bays,s,layout.walls)
     finish.apply(wall,'wall')
     plane(garage,wall,46,3.6,0,1.8,s*9.1,s>0?pi:0)
@@ -1080,14 +1178,14 @@ export function buildGarage(scene,layout,textures={},hdr=false) {
     }
   }
   garage.userData.updateSensors()
-  const sign=parkingSign(!!lane)
+  const sign=parkingSign(!!lane),out=layout.portal?parkingSign(false,true):null
   for(let x of [-13.6,13.6]) {
     // Keep the bottom rail above the maximum supported 2.35 m roof.
     beam(x,2.617,center,.12,.445,2.75,0x212633)
     beam(x,2.843,center,.135,.024,2.77,metal)
     beam(x,2.393,center,.135,.024,2.77,iron)
     for(let s of [-1,1]) {
-      plane(ceiling,sign,2.7,.423,x+s*.062,2.617,center,s*pi/2)
+      plane(ceiling,out&&s<0?out:sign,2.7,.423,x+s*.062,2.617,center,s*pi/2)
       beam(x,3.216,center+s*1.21,.033,.77,.033,metal)
     }
   }

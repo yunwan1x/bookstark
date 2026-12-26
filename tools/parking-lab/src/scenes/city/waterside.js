@@ -20,7 +20,7 @@ export const canal=s=>channels.find(mid=>s>=mid-half&&s<mid+half)
 // Bake an elevation of the actual shore lots into one shared texture. The
 // water shader intersects the mirror ray with this strip, keeping the bank
 // and its reflection together without rendering an extra camera per frame.
-function bankImage(images){
+export function bankImage(images){
  return sheet(1536,768,(c,w,h)=>{
    c.fillStyle='#c5d3d8';c.fillRect(0,0,w,h)
    for(const [index,bank] of banks.entries()){

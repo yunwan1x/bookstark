@@ -1,3 +1,4 @@
+import {shade} from './ground-shade.js'
 import {cell,offset,rand} from './geom.js'
 import {pose,center,median} from './route.js'
 
@@ -26,14 +27,20 @@ export function foliageAt(b,p,size,kind,rot,rgb){
 // separating as the car drives past or turns to look out the side.
 function limb(b,p,a,z,r,t,ink,count=6,material='bark'){
  const ring=(v,rad,i)=>{
-   const k=rad*(.93+.17*rand(i%count,p.x))
-   return offset(p,v[0]+cos(i*PI*2/count)*k,v[1],v[2]+sin(i*PI*2/count)*k)
+   const grain=rand(i%count,p.x),k=rad*(.93+.17*grain)
+   return offset(p,v[0]+cos(i*PI*2/count)*k,v[1]+(v[3]||0)*(grain-.5),v[2]+sin(i*PI*2/count)*k)
  }
- const a1=a[1]*.26,a2=z[1]*.26
+ const shift=(p.x*.38+p.z*.117)%1
+ const a1=a[1]*.26+shift,a2=z[1]*.26+shift
  let lo=ring(a,r,0),hi=ring(z,t,0)
  for(let j=1;j<=count;j++){
    const l=ring(a,r,j),u=ring(z,t,j)
    b.quad(material,lo,l,u,hi,ink,[a1,(j-1)/count,a1,j/count,a2,j/count,a2,(j-1)/count])
+   // Soil and splash progressively dull the lower edge of whitewash.
+   if(material==='slab'){
+     const {c}=b.parts.get(material)
+     for(let i=c.length-12;i<c.length-6;i++)c[i]*=.428
+   }
    lo=l;hi=u
  }
 }
@@ -41,6 +48,10 @@ function treePit(b,s,x,y){
  b.box(s,x,y+.012,1.16,.046,1.48,0xb9b7aa,'slab')
  // The grating lies flush with the sandstone. Only its top is exposed.
  const p=pose(s,x,y)
+ const pit=(u,v)=>offset(p,u,.009,v)
+ shade(b,pit(-1.07,-1.47),pit(1.07,-1.47),pit(1.07,1.47),pit(-1.07,1.47),.47)
+ const root=(u,v)=>offset(p,u,.053,v)
+ shade(b,root(-.59,-.71),root(.59,-.71),root(.59,.71),root(-.59,.71),.83)
  const plate=(u,v,w,l,h,id,c)=>b.quad(id,offset(p,u-w,h,v-l),offset(p,u+w,h,v-l),
    offset(p,u+w,h,v+l),offset(p,u-w,h,v+l),c)
  plate(0,0,.50,.655,.04,'grass',0x574938)
@@ -57,10 +68,12 @@ export function tree(b,s,x,y,height,pit=true,pruned=false){
  const p=pose(s,x,y),seed=s+x*.863
  const angle=rand(seed)*PI*2
  const tint=foliageTones[Math.floor(rand(seed,1)*4)]
- const fork=[.128*cos(angle),height*.29,.128*sin(angle)]
- const base=[0,-.038,0],collar=[.03*cos(angle),.97,.03*sin(angle)]
- const r=height*.017
- limb(b,p,base,collar,r*1.19,r,pit?0xfbf7ea:0xa38b72,8,pit?'slab':'bark')
+ const fork=[.202*cos(angle),height*(.267+.046*rand(seed,9)),.248*sin(angle)]
+ // Both meshes share the same irregular ring. Leave the lowest
+ // branches above the sidewalk after varying the trunk flare.
+ const base=[0,-.038,0],collar=[.054*cos(angle),.837+.273*rand(seed,10),.066*sin(angle),.114]
+ const r=height*(.015+.0039*rand(seed,11))
+ limb(b,p,base,collar,r*1.29,r,pit?0xfbf7ea:0xa38b72,8,pit?'slab':'bark')
  limb(b,p,collar,fork,r,r*.716,0xbba188,8)
  // Prune the road-facing side of the crown on approaches to overhead
  // signs. Keep the planted row continuous and the through lanes visible.

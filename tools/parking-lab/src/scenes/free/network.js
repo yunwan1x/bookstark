@@ -1,0 +1,167 @@
+// All distances in metres. The car points along (sin(yaw),-cos(yaw)).
+// Station belongs to a road, not to the car. Never snap to a reference line.
+const clamp=(v,l,h)=>Math.min(h,Math.max(l,v)),key=(i,j)=>i*131072+j,size=32
+class Grid{
+  cells=new Map()
+  put(o,left,right,top,bottom){
+    for(let i=Math.floor(left/size);i<=Math.floor(right/size);i++)
+      for(let j=Math.floor(top/size);j<=Math.floor(bottom/size);j++){
+        const id=key(i,j)
+        let list=this.cells.get(id)
+        if(!list)this.cells.set(id,list=[])
+        list.push(o)
+      }
+  }
+  cell(x,z){return this.cells.get(key(Math.floor(x/size),Math.floor(z/size)))||[]}
+}
+const angle=a=>Math.atan2(Math.sin(a),Math.cos(a))
+function roadShape(id,from,to,coords,options){
+  const points=[]
+  let last,length=0
+  function push(x,z,y){
+    const d=last?Math.hypot(x-last.x,z-last.z):0
+    if(last&&d<1e-5)return
+    if(last){
+      last.dx=(x-last.x)/d;last.dz=(z-last.z)/d;last.d=d
+      last.grade=(y-last.y)/d
+      last.tangent=Math.atan2(last.dx,-last.dz)
+    }
+    length+=d
+    points.push(last={x,z,y,s:length})
+  }
+  for(const [x,z,y=0] of coords){
+    if(last){
+      const start=last,n=Math.ceil(Math.hypot(start.x-x,start.z-z)/16)
+      for(let j=1;j<n;j++)push(start.x+(x-start.x)*j/n,start.z+(z-start.z)*j/n,start.y+(y-start.y)*j/n)
+    }
+    push(x,z,y)
+  }
+  if(points.length<2)throw Error('Empty road '+id)
+  for(let k=0;k<points.length;k++){
+    const a=points[k-1],p=points[k]
+    p.yaw=!a?p.tangent:!p.d?a.tangent:a.tangent+.5*angle(p.tangent-a.tangent)
+    p.gradeAngle=Math.atan(!a?p.grade:!p.d?a.grade:(p.grade+a.grade)/2)
+  }
+  function pose(s,offset=0){
+    s=clamp(s,0,length)
+    let i=0,j=points.length-1
+    while(i+1<j){const m=(i+j)>>1;if(s<points[m].s)j=m;else i=m}
+    const a=points[i],b=points[j],d=s-a.s,t=d/a.d
+    const yaw=a.yaw+angle(b.yaw-a.yaw)*t
+    return {x:a.x+a.dx*d+Math.cos(yaw)*offset,z:a.z+a.dz*d+Math.sin(yaw)*offset,
+      y:a.y+a.grade*d,yaw,gradeAngle:a.gradeAngle+(b.gradeAngle-a.gradeAngle)*t}
+  }
+  return {lanes:1,limit:30,kind:'city',oneWay:false,width:8,openings:[],...options,id,from,to,points,length,pose}
+}
+export function roadNetwork(){
+  const roads=[],byId=new Map(),nodes=new Map(),places=[],segments=new Grid(),solids=new Grid()
+  function add(id,from,to,points,options={}){
+    if(byId.has(id))throw Error('Duplicate road '+id)
+    const road=roadShape(id,from,to,points,options)
+    roads.push(road);byId.set(id,road)
+    for(const [k,sign] of [[from,1],[to,-1]]){
+      let node=nodes.get(k)
+      const p=road.pose(sign===1?0:road.length)
+      if(!node)nodes.set(k,node={id:k,...p,edges:[]})
+      else if(Math.hypot(node.x-p.x,node.z-p.z,node.y-p.y)>.08)throw Error('Disconnected road '+id+' at '+k)
+      if(sign>0||!road.oneWay)node.edges.push({road,sign,to:sign>0?to:from})
+    }
+    const pad=Math.max(42,road.width/2+18,road.searchWidth||0)
+    for(let j=1;j<road.points.length;j++){
+      const a=road.points[j-1],b=road.points[j]
+      segments.put({a,b,road},Math.min(a.x,b.x)-pad,Math.max(a.x,b.x)+pad,Math.min(a.z,b.z)-pad,Math.max(a.z,b.z)+pad)
+    }
+    return road
+  }
+  function nearest(x,z,y){
+    let best=Infinity,row,at,off,dist2
+    for(const segment of segments.cell(x,z)){
+      const {a,b}=segment,dx=x-a.x,dz=z-a.z
+      const d=clamp(dx*a.dx+dz*a.dz,0,a.d)
+      const u=dx-a.dx*d,v=dz-a.dz*d,d2=u*u+v*v
+      if(d2>=best)continue
+      const rise=y==null?0:Math.max(0,Math.abs(a.y+a.grade*d-y)-1.25)
+      const cost=d2+rise*rise*36+(segment.road.bias?.(x,z,a.s+d)||0)
+      if(cost>=best)continue
+      best=cost;row=segment;at=d;dist2=d2;off=dx*(-a.dz)+dz*a.dx
+    }
+    if(!row)return null
+    const {road,a,b}=row
+    return {road,s:a.s+at,offset:off,y:a.y+at*a.grade,dist:Math.sqrt(dist2),yaw:a.tangent,
+      gradeAngle:a.gradeAngle+(b.gradeAngle-a.gradeAngle)*(at/a.d)}
+  }
+  function solid(box){
+    const c=Math.abs(Math.cos(box.yaw||0)),s=Math.abs(Math.sin(box.yaw||0))
+    const w=(c*box.w+s*box.l)/2+16,l=(s*box.w+c*box.l)/2+16
+    solids.put(box,box.x-w,box.x+w,box.z-l,box.z+l)
+    return box
+  }
+  function place(key,label,roadId,s,offset=0){
+    const road=byId.get(roadId)
+    const p={key,label,roadId,s,offset,...road.pose(s,offset)}
+    places.push(p);return p
+  }
+  return {roads,nodes,add,get:id=>byId.get(id),places,place,solid,nearby:(x,z)=>solids.cell(x,z),nearest}
+}
+
+function corners(vertices,r){
+  const list=[vertices[0]]
+  for(let i=1;i<vertices.length-1;i++){
+    const [x,z]=vertices[i],[u,v]=vertices[i-1],[m,n]=vertices[i+1]
+    const a=Math.sign(u-x)*r,b=Math.sign(v-z)*r,c=Math.sign(m-x)*r,d=Math.sign(n-z)*r
+    for(let j=0;j<=16;j++){
+      const t=j*Math.PI/32
+      list.push([x+a+c-c*Math.cos(t)-a*Math.sin(t),z+b+d-d*Math.cos(t)-b*Math.sin(t)])
+    }
+  }
+  list.push(vertices.at(-1))
+  return list
+}
+const smooth=t=>t*t*(3-2*t)
+export const floorY=-4.8
+export function makeNetwork(addExpress){
+  const net=roadNetwork()
+  const street=(id,a,b,name,width,limit,coords,opts)=>net.add(id,a,b,coords,{name,width,limit,...opts})
+  street('garage','west','portal','B2 地下车库',6.6,10,[[-23,0,floorY],[23,0,floorY]],{kind:'garage',custom:true,noTraffic:true})
+  const ramp=[[23,0,floorY]]
+  for(let x=30;x<=90;x++)ramp.push([x,0,floorY*(1-smooth((x-30)/60))])
+  ramp.push([130,0,0])
+  street('ramp','portal','gate','小区坡道',7.4,10,ramp,{kind:'ramp',noTraffic:true})
+  street('village','gate','jade','榆林巷',8,30,[[130,0],[130,-460]])
+  street('school','jade','ave','明珠路',15,40,[[130,-460],[130,-1620]],{lanes:2,cycle:1.8})
+  street('avenue','ave','split','长青大道',15,50,[[130,-1620],[1200,-1620]],{lanes:2,cycle:1.8})
+  street('south','split','hubEast','南环快速路',16,60,[[1200,-1620],[2630,-1620]],{lanes:2})
+  const bridges=[]
+  for(let j=0;j<=238;j++){
+    const d=j*5
+    const rise=c=>Math.abs(c-d)<120?1.9*(1+Math.cos((c-d)*Math.PI/120)):0
+    bridges.push([2630+18*(1-Math.cos(2*Math.PI*j/238)),d-1620,rise(334)+rise(788)])
+  }
+  street('bridge','hubEast','stop','双桥路',8,30,bridges)
+  street('river','stop','corner','滨河街',8,40,[[2630,-430],[2630,0]])
+  street('home','corner','gate','回家连接路',10,40,[[2630,0],[130,0]])
+  street('shops','jade','curb','榆林商街',7.6,20,[[130,-460],[690,-460]],{kind:'alley'})
+  street('yard','curb','endYard','尽头小院',5.6,10,[[690,-460],[690,-374]],{kind:'alley',noTraffic:true})
+  street('hutong','curb','bend','榆林老巷 · 直角弯',5.8,15,
+    corners([[690,-460],[1020,-460],[1020,-430],[1640,-430]],10),{kind:'alley'})
+  const bends=[]
+  for(let j=0;j<=198;j++){
+    const x=1640+5*j,t=clamp((x-1840)/200,0,1)
+    bends.push([x,-430-27*(1-Math.cos(Math.PI*t*2))])
+  }
+  street('old','bend','stop','榆林老巷 · S 弯',6.2,20,bends,{kind:'alley'})
+  net.place('base','回家 · B2 026','garage',23,6.15)
+  net.place('gate','小区门口','ramp',81)
+  net.place('school','明珠小学','school',205,5.5)
+  net.place('bus','明珠路公交站','school',512,6)
+  net.place('shops','老街停车位','shops',226.7,5.125)
+  net.place('yard','尽头小院','yard',82)
+  net.place('alley','榆林老巷','old',360)
+  net.place('pickup','滨河街接人点','river',112,5.4)
+  net.place('bridge','双桥路','bridge',757,1.8)
+  addExpress?.(net)
+  // Intermediate guidance points keep the ring routes on the intended arm.
+  net.place('south','南环快速路','south',620,2)
+  if(net.get('G40south'))net.place('far','南枢纽','G40south',440,6.15)
+  return net
+}

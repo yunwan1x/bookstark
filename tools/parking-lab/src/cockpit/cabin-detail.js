@@ -1,3 +1,4 @@
+import {compactSwitches,startButton,sportSwitch} from './console-controls.js'
 import * as T from 'three'
 import {highwayInterior} from '../scenes/highway/highway-interior.js'
 import {bucket,rearSeat} from './upholstery.js'
@@ -685,7 +686,7 @@ export function addTrim({car,base,back,crown,shoulder,width,fw,ft,rear,quad,zone
       [0,0],[.001,.001,0x22252a],[.002,.0023,0x948576,satin]
     ],0x66615b,satin)
     for(let i=0;i<5;i++){
-      const z=i?-.276+i*.034:-.284
+      const z=sportSwitch(i)
       if(!i){
         bezel(consoleTop,-.061,z,.046,.043,.015,[
           [0,.0023],[.001,.005,dark],[.003,.008,steel,satin],[.005,.01,edge,satin],
@@ -710,6 +711,9 @@ export function addTrim({car,base,back,crown,shoulder,width,fw,ft,rear,quad,zone
     bezel(consoleTop,0,-.092,.041,.021,.005,[
       [0,.001],[.001,.006,dark],[.002,.008,steel,satin]
     ],0x777a7b,satin)
+  }else{
+    compactSwitches(consoleTop,car,bezel,sweep)
+    startButton(consoleTop,car,bezel,sweep)
   }
   bezel(consoleTop,0,.113,.226,.426,.032,[
     [0,-.004],[.005,.046,0x25272d],[.015,.057,panel],[.018,.058,0x585960],

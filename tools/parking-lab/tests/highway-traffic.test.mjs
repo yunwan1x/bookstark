@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {registerHooks} from 'node:module'
-import {createHighway} from '../src/scenes/highway/highway-sim.js'
+import {createHighway,trafficModel} from '../src/scenes/highway/highway-sim.js'
 import {fleet,credits} from '../src/vehicles/fleet.js'
 
 const vendor=new URL('../../../static/vendor/three/0.185.1/three.module.min.js',import.meta.url).href
@@ -11,9 +11,10 @@ const hooks=registerHooks({resolve(name,ctx,next){
   if(name==='three'||ctx.parentURL===vendor)result.format='module'
   return result
 }})
-const {Matrix4,Color,Vector3}=await import('three')
+const {Matrix4,Color,Vector3,Scene,Raycaster,Mesh,MeshBasicMaterial,DoubleSide}=await import('three')
 const {makeHighwayTraffic}=await import('../src/scenes/highway/highway-traffic.js')
 const {registerMesh}=await import('../src/vehicles/mod-mesh.js')
+const {highwayLight}=await import('../src/scenes/highway/highway-light.js')
 hooks.deregister()
 for(const id of Object.keys(credits)){
   const bytes=readFileSync(new URL('../mods/'+id+'.bin',import.meta.url))
@@ -100,20 +101,99 @@ test('前方与后视镜使用同一距离分级，转场保留车辆颜色且�
   const a=vehicle(7,'car',300),b=vehicle(1,'truck',-300)
   const {obj,update}=setup(t,a,b)
   const color=new Color()
-  obj('Car LOD 0').getColorAt(0,color)
+  const level=i=>obj('Car LOD '+i+' su7')
+  level(0).getColorAt(0,color)
   for(const [s,car,truck] of [[300,0,0],[140,1,1],[78,1,2],[57,2,2],[56,2,2],[77,1,2],[-56,2,2],[-240,0,0]]){
     a.s=s;a.z=-s;b.s=-s;b.z=s
     update()
     for(const lod of [0,1,2]){
       assert.equal(obj('Truck LOD '+lod).count,+(truck===lod))
-      if(lod<2)assert.equal(obj('Car LOD '+lod).count,+(car===lod))
+      if(lod<2)assert.equal((level(lod)?.count??0),+(car===lod))
     }
     const c=new Color()
     assert.equal(!!obj('Highway car 7'),car===2)
     if(car===2)c.copy(obj('Highway car 7').children[0].material.uniforms.paint.value)
-    else obj('Car LOD '+car).getColorAt(0,c)
+    else level(car).getColorAt(0,c)
     close(c.r,color.r);close(c.g,color.g);close(c.b,color.b)
   }
+})
+
+test('货车在双投影大灯、日光阴影与环境反射开启时不超过 WebGL2 的 16 个纹理单元',t=>{
+  const {obj}=setup(t,vehicle(1,'truck',23))
+  const shader={vertexShader:'#include <color_vertex>',fragmentShader:'#include <emissivemap_fragment>',uniforms:{}}
+  obj('Truck LOD 2').material.onBeforeCompile(shader)
+  const maps=Array.from(shader.fragmentShader.matchAll(/uniform sampler(?:Cube|2D) ([^;]+);/g),m=>m[1].split(',')).flat()
+  assert.ok(maps.includes('truckPanels'))
+  for(const name of maps)assert.ok(shader.uniforms[name],name)
+  assert.ok(maps.length+2+3+1<=16)
+  assert.match(shader.fragmentShader,/panelColor\(vec2\(1\.,0\.\),q\)/)
+})
+
+test('预热材质不添加假车，离开公路时释放预热及共用阴影资源',()=>{
+  const group=makeHighwayTraffic(),maps=new Set(),released=[]
+  const before=group.children.slice()
+  const models=group.userData.prepare({initTexture:t=>maps.add(t)})
+  assert.deepEqual(group.children,before)
+  assert.ok(models.children.length>0)
+  assert.equal(maps.size,5)
+  for(const {material} of models.children)material.addEventListener('dispose',()=>released.push(material))
+  group.userData.update({ego:{s:0},time:0,traffic:[vehicle(7,'car',5),vehicle(14,'car',14)]})
+  const depth=id=>group.getObjectByName('Highway car '+id).children[0].customDepthMaterial
+  assert.ok(depth(7)?.isMeshDepthMaterial)
+  assert.equal(depth(7),depth(14))
+  depth(7).addEventListener('dispose',()=>released.push('depth'))
+  group.userData.dispose()
+  assert.equal(released.length,models.children.length+1)
+  assert.ok(released.includes('depth'))
+})
+test('城市和高速简模从后方看仍有可见的左右灯面，不能埋进车壳',t=>{
+  const {group,obj,sim}=setup(t)
+  const material=new MeshBasicMaterial({side:DoubleSide})
+  t.after(()=>material.dispose())
+  for(const [model,range,x,name] of [['m03',35,-3.6,'City '],['su7',60,0,'Car LOD 1 '],['et5',215,0,'Car LOD 0 ']]){
+    const id=Array.from({length:7},(_,i)=>i).find(i=>trafficModel(i).id===model)
+    const spec=trafficModel(id)
+    sim.city=model==='m03'
+    sim.ego.x=sim.ego.z=0
+    sim.traffic=[vehicle(id,'car',range)]
+    group.userData.update(sim,null,832)
+    // Check the first surface from a following car. Counting lamp vertices
+    // alone would miss a protruding boot lid covering the lenses.
+    const shell=new Mesh(obj(name+model).geometry,material)
+    const ray=new Raycaster(),eye=new Vector3(x,1.22,range),aim=new Vector3()
+    const {index,attributes:{position,surface}}=shell.geometry
+    const sides=[0,0],a=new Vector3(),b=new Vector3(),c=new Vector3()
+    for(let i=0;i<index.count;i+=3){
+      if(surface.getX(index.getX(i))!==5)continue
+      a.fromBufferAttribute(position,index.getX(i))
+      b.fromBufferAttribute(position,index.getX(i+1))
+      c.fromBufferAttribute(position,index.getX(i+2))
+      const centre=aim.copy(a).add(b).add(c).divideScalar(3)
+      if(centre.z<.35*spec.l||centre.y<.40*spec.h||Math.abs(centre.x)<.338*spec.w)continue
+      ray.set(eye,centre.sub(eye).normalize())
+      const hit=ray.intersectObject(shell,false)[0]
+      if(hit&&surface.getX(hit.face.a)===5)sides[+(hit.point.x>0)]++
+    }
+    assert.ok(Math.min(...sides)>0,model+' indicators '+sides)
+  }
+})
+test('远车按画幅适配，近车和下车检查保持完整细节',t=>{
+  const a=vehicle(7,'car',60),b=vehicle(14,'car',18)
+  const {sim,group,obj}=setup(t,a,b)
+  const nearBody=obj('Highway car 14')
+  assert.ok(obj('Highway car 7'))
+  group.userData.update(sim,null,840)
+  assert.equal(obj('Highway car 7'),undefined)
+  assert.equal(obj('Car LOD 1 su7').count,1)
+  assert.equal(obj('Highway car 14'),nearBody)
+  a.s=35;a.z=-35
+  group.userData.update(sim,null,840)
+  const fade=obj('Highway car 7').children[0].material.uniforms.trafficMix.value
+  assert.ok(fade>0&&fade<1)
+  close(obj('Car LOD 1 su7').geometry.attributes.trafficState.getW(0),fade)
+  a.s=50;a.z=-50
+  group.userData.update(sim,{x:0,z:0},840)
+  assert.ok(obj('Highway car 7'))
 })
 
 test('接近与驶离的交接区使用互补像素，车牌颜色和接地阴影不会双绘',t=>{
@@ -123,7 +203,7 @@ test('接近与驶离的交接区使用互补像素，车牌颜色和接地阴�
     v.s=s;v.z=-s
     update()
     const near=obj('Highway car 7').children[0].material.uniforms.trafficMix.value
-    const proxy=obj('Car LOD 1')
+    const proxy=obj('Car LOD 1 su7')
     close(near,(76-Math.abs(s))/18)
     close(near+1-proxy.geometry.attributes.trafficState.getW(0),1)
     assert.ok(proxy.geometry.attributes.trafficState.getZ(0)>=32)
@@ -219,4 +299,45 @@ test('每个活动批次上传实例前缀：扩容、缩短、重排及隔帧�
     assert.equal(m.visible,false);assert.equal(a.version,state.get(a).version)
   }
   sim.traffic=[{...truck,id:36,signal:1,brake:false}];sim.time=.4;update();flush()
+})
+
+test('服务区密集停放时跟随观察者挑选近车，远车保留真实车型和空座状态',t=>{
+  const cars=Array.from({length:11},(_,i)=>({
+    ...vehicle(13000+i,'car',400),x:109.1+i*2.9,z:-4,parked:true,detailRange:17,v:0,brake:false
+  }))
+  const {group,sim,obj}=setup(t,...cars)
+  sim.stops={parked:cars}
+  const view=x=>group.userData.update(sim,{x,z:-4})
+  view(109)
+  assert.ok(obj('Highway car 13000'))
+  assert.equal(obj('Highway car 13000').children[0].material.uniforms.occupied.value,0)
+  assert.ok(!obj('Highway car 13010'))
+  const models=()=>group.userData.batches.filter(m=>/^Car LOD 1 /.test(m.name)&&m.count)
+  assert.ok(models().length>=3)
+  for(const mesh of models()){
+    assert.ok(mesh.geometry.attributes.position.count>1000,mesh.name)
+    assert.ok(mesh.geometry.attributes.trafficState.getZ(0)>=64)
+  }
+  view(cars[5].x)
+  assert.ok(obj('Highway car 13005'))
+  assert.ok(cars.filter(v=>obj('Highway car '+v.id)).length<=5)
+  view(cars.at(-1).x)
+  assert.ok(obj('Highway car 13010'))
+  assert.ok(!obj('Highway car 13000'))
+})
+
+test('从高速光照与车流渲染入口观察服务区，曝光场景也执行邻车精度预算',t=>{
+  const car=fleet.find(x=>x.id==='su7')
+  const sim=createHighway(car,{practice:'service',parked:true,interchanges:true})
+  sim.tick(.2)
+  const scene=new Scene(),light=highwayLight(scene,{})
+  t.after(()=>light.dispose())
+  const row=sim.stops.parked.filter(v=>v.type==='car'&&v.offset<30)
+  for(const v of [row[3],row[6],row[8]]){
+    light.update(sim,v)
+    assert.equal(light.exposureScene.stops,sim.stops)
+    const close=row.filter(p=>scene.getObjectByName('Highway car '+p.id))
+    assert.ok(close.includes(v))
+    assert.ok(close.length<=4,String(close.length))
+  }
 })

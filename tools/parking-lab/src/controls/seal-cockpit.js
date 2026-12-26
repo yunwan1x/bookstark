@@ -5,12 +5,13 @@ import {cockpitSound} from './cockpit-sound.js'
 import {bindCockpitInput,bindCockpitPicker} from './cockpit-input.js'
 import {bindCockpitMedia} from './cockpit-media.js'
 export function bindSealCockpit({app,world,sight,active,inside,outside,highway,beamAvailable,readingAvailable,
-  equipment,gear,pedal,read,mirrors,mirrorStep,changed,refresh,notify,sound}){
+  equipment,gear,pedal,read,mirrors,mirrorStep,changed,refresh,notify,sound,gesture}){
   const horn=sound??cockpitSound({hint:notify,outside}),media=bindCockpitMedia({app,notify,changed:refresh,screenChanged:on=>{app.classList.toggle('sealMediaInspect',on);refresh()}})
   let selectedMirror=0,previousActive=false
   const mirrorName=()=>selectedMirror===0?'左外镜':'右外镜'
   function command(id,value){
     if(!active())return false
+    if(id==='media'||id.startsWith('screen')||id==='mediaToggle'||id==='volume')gesture?.('screen')
     if(id==='media'){media.open();return true}
     if(id.startsWith('screen'))return media.handle(id,value)
     if(id==='mediaToggle')return media.toggle()

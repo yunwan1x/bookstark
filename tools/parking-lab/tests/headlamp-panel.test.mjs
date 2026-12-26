@@ -35,9 +35,9 @@ test('stationary replay records only the switches; preserves low, high and off d
   const src=readFileSync(new URL('../src/main.js',import.meta.url),'utf8')
   const rec=src.slice(src.indexOf('function record(reset='),src.indexOf('function reset(rebuild='))
   const tick=src.slice(src.indexOf('let then=0\nfunction tick('),src.indexOf('async function start()'))
-  const c={sel:selectHeadlamp,updateParkingCues(){}}
+  const c={walk:null,occupant:null,settleViewAt:0,sel:selectHeadlamp,updateParkingCues(){}}
   runInNewContext(`
-    const s={pose:{x:0,z:0,yaw:0},v:0,gear:'P'},brakeTap=false,pedalFrame=()=>({gas:false,braking:false})
+    const layout={},s={pose:{x:0,z:0,yaw:0},v:0,gear:'P'},brakeTap=false,pedalFrame=()=>({gas:false,braking:false})
     let history=[],clock=0,lookTime=0
     const film=null,highway=null,paused=false,dirty=false,warnUntil=0,freeLook={tick(){}},document={hidden:false},car={},localCars=new Map()
     const selectedSignals=()=>0,supportsWipers=()=>false,driveUntil=()=>{},isLocked=()=>false,requestAnimationFrame=()=>{},captureEyes=()=>({})

@@ -16,6 +16,7 @@ const hook=registerHooks({resolve(name,ctx,next){
 const T=await import('three')
 const {makeSight}=await import('../src/camera/sight.js')
 const {wheelMount,wheelRotor,rotorAngle}=await import('../src/cockpit/dashboard.js')
+const {observeDriver}=await import('../src/driver/observer.js')
 const {driverCamera,lookAtMirror}=await import('../src/mirrors/optics.js')
 const {makeMirrors}=await import('../src/mirrors/mirror-mesh.js')
 hook.deregister()
@@ -76,7 +77,8 @@ function rig(t,car,mirrors){
     mirrors?.update(cfg)
     cabin.updateMatrixWorld(true)
     driverCamera(camera,pose,car,cfg,w/h)
-    eye.sync(camera,cfg)
+    if(cfg.station)observeDriver(camera,cabin,car,w/h,cfg.station)
+    eye.sync(camera,cfg,cfg.station)
   }
   function project(a,r=1){
     const hand=at(a,r)
@@ -86,6 +88,27 @@ function rig(t,car,mirrors){
   }
   return {eye,draw,project}
 }
+
+for(const car of driverCars)test(car.name+' · 仪表机位可以拖动实际盘沿，切回主驾后命中位置同步恢复',t=>{
+  const {eye,draw,project}=rig(t,car)
+  for(const [w,h] of [[812,375],[1366,768],[390,844]]){
+    draw(w,h)
+    const normal=eye.wheelBounds
+    draw(w,h,{station:'hands'})
+    const [cx,cy]=project(0,0)
+    near(eye.wheelBounds.cx,cx);near(eye.wheelBounds.cy,cy)
+    assert(cy<normal.cy)
+    const start=eye.wheelPoint(...project(-60))
+    const move=startWheelDrag(start,0,car.lock)
+    for(let a=-60;a<=65;a+=5){
+      const p=project(a)
+      assert(eye.wheelHit(...p,w,h))
+      near(move(eye.wheelPoint(...p)),a+60)
+    }
+    draw(w,h)
+    near(eye.wheelBounds.cy,normal.cy)
+  }
+})
 
 test('镜面刷新优先级跟随实际注视位置，横竖屏和侧身不误判边缘露出的镜片',t=>{
   const car=driverCars.find(c=>c.id==='sealdmi')

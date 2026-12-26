@@ -5,27 +5,32 @@ const widths=[Infinity,1440,1152,960,832,736,672]
 const scales=[1,1,.9,.75,.65,.575,.525]
 export function parkingBudget(){
   let mode,road,level,last,count,over,elapsed,fast,phase,key,previous,active
+  let loaded=false,good=0,pressure=0,mirrorStep=0
   function reset(){
-    last=null;count=over=elapsed=fast=phase=previous=0;active=false
+    last=null;count=over=elapsed=fast=phase=previous=good=pressure=0;active=loaded=false
   }
   reset()
   function plan(s,c,now,eligible){
     const next=c.parkingQuality??1
-    const highway=!!c.highway
+    const highway=!!(c.highway||c.freeDrive)
+    const journey=c.freeDrive&&next===1
     if(next!==mode||road!==highway){
       mode=next;road=highway
       // The highway has no parking-camera feeds. Start balanced one
       // resolution step higher, with multisampling for rails and lane lines.
       level=[0,road?3:4,5,6][mode]
+      if(journey)level=4
       reset()
     }
     // Finish the short braking rebound without reallocating all render
     // targets at zero wheel speed. The first settled frame is full size.
-    const settling=active&&(s.pitchMotion||s.rollMotion)
-    const chase=road&&c.view===2
+    const settling=c.manoeuvring||active&&(s.pitchMotion||s.rollMotion)
+    const chase=(road||c.walk)&&c.view===2
     // At an urban stop only the ego car is stationary. A crossing stream
     // still needs live mirrors. Pausing continues to give a full-size still.
-    const crossing=road&&s.highway?.city?.s>0
+    // Resolve to a sharp still after a short pause to inspect the kerb,
+    // body panels or clearance. Avoid a resize for every change of stride.
+    const crossing=c.freeDrive|| (c.walk?!(c.walk.q.still>.45):road&&s.highway?.city?.s>0)
     if(!eligible||!goals[mode]||c.stopped||(!s.v&&!settling&&!crossing)||(c.view!==0&&!chase)||
        c.expand>=0||c.measure||c.sensorCapture||c.showroom||c.cockpitMedia||c.quiz||c.glance||s.prop){
       reset()
@@ -37,17 +42,32 @@ export function parkingBudget(){
     if(dt>0&&dt<120){
       count++;elapsed+=dt
       if(dt>target*(road?1.2:1.01))over++
-      const margin=target*(level===2 ? .57 : .70)
+      // Leaving the compact passes also restores full-size mirrors,
+      // multisampling and a full cube. Require sustained spare capacity.
+      const margin=target*(road&&level<=2 ? .516 : level===2 ? .57 : .70)
       if(!road)fast=dt<margin?fast+1:0
       if(count>=24){
         // On a 60 Hz display a 30–45 fps drive naturally alternates
         // 16.7 and 33.3 ms. Judge the highway over a full window so jitter
         // around the longer interval cannot lock it at the lowest density.
         const mean=elapsed/count
-        if(road)fast=mean<margin?fast+count:0
-        const slow=road?(mean>target*1.01||over>=6):over>=3
+        if(road)fast=mean<margin&&over===0?fast+count:0
+        // Traffic, reflections and shadow geometry can dominate even
+        // at small resolutions. Leave headroom for the next junction.
+        // A normal 60 Hz 16/33 cadence on its own is not overload.
+        if(road&&mode===1){
+          if(mean>27||over>=3){
+            loaded=true;good=0
+            if(mean>target*1.01||over>=3)pressure=Math.min(2,pressure+1)
+          }
+          else if(loaded){
+            good=mean<20&&over===0?good+count:0
+            if(good>=144){loaded=false;good=pressure=0}
+          }
+        }
+        const slow=journey?mean>26||over>=4:road?(mean>target*1.01||over>=5||level<3&&mean>target*.83):over>=3
         if(slow&&level<widths.length-1){level++;fast=0}
-        else if(fast>=96&&level>0){level--;fast=0}
+        else if(fast>=(journey?200:96)&&level>(journey?3:0)){level--;fast=0}
         count=over=elapsed=0
       }
     }else count=over=elapsed=fast=0
@@ -56,7 +76,7 @@ export function parkingBudget(){
     // keep their normal cadence, even while increasing resolution.
     const split=level>=2
     const signature=[split,c.view,s.highway?.mode,s.gear,c.camera,c.assist,c.autoDip,s.headlampMode,s.rearFog,s.readingLights,
-      !!s.braking,!!s.gas,s.indicatorBits,!!s.hit,s.contact?.name,s.contact?.part].join('/')
+      !!s.braking,!journey&&!!s.gas,s.indicatorBits,!!s.hit,s.contact?.name,s.contact?.part].join('/')
     const fresh=!active||key!==signature||dt>75
     key=signature;active=true
     phase=(phase+1)%4
@@ -68,22 +88,29 @@ export function parkingBudget(){
     const busy=level>=4
     const even=phase%2===0
     const monitor=!!c.camera
+    mirrorStep=(mirrorStep+1)%3
     return {
       width:widths[level],scale:scales[level],compact:split,
-      antialias:!split||road&&mode===1,
-      instruments:fresh||!split||s.gap<.4||(monitor?!even:even),
+      antialias:!split||road&&mode===1&&pressure<2,
+      instruments:fresh||!split||s.gap<.4||(journey?phase===0:monitor?!even:even),
       // Stagger the forward probe against the windscreen capture and
       // the inner mirror. The highway moves metres between captures.
-      hood:fresh||!split||(road?even:phase===2),
+      hood:fresh||!split||(road&&!loaded&&!journey?even:phase===2),
       floor:fresh||!split||phase===(monitor?1:0),
       glass:fresh||!split||(inspect?(!busy||even):phase===(monitor?0:3)),
-      shadow:fresh||!split||!even,
+      shadow:fresh||!split||(journey?phase===1:!even),
       feed(i,visible,centralMirror){
         previous|=1<<i
         if(fresh||!split||!(seen&(1<<i)))return true
-        // Keep the visible highway side mirror current. Its body also
-        // casts the car shadow on the first road pass of each frame.
-        if(road&&(i===0||i===2))return true
+        // Under load stagger the wing mirrors against the interior one.
+        // Restore full cadence for lane changes and glances.
+        if(journey&&i<3){
+          if(inspect&&(i===centralMirror||!Number.isInteger(centralMirror)))return true
+          if(i!==1&&s.indicatorBits&(i===0?1:2))return true
+          if(level>=5&&Math.abs(s.v)>1.5&&s.gear!=='R')return mirrorStep===i
+          return i===1?!even:even
+        }
+        if(road&&(i===0||i===2))return !loaded||inspect||!!s.indicatorBits||even
         if(i>=3)return even||!!(visible&24&~seen)
         // Redraw a mirror under inspection every frame. Visible panes
         // away from the gaze keep the usual half-rate schedule under load.

@@ -19,6 +19,24 @@ from zipfile import ZipFile, ZIP_DEFLATED, ZipInfo
 MIB = 1024 * 1024
 ZIP_LIMIT, TOTAL_LIMIT, FILE_LIMIT, ENTRY_LIMIT, MAX_MEMBERS = 64*MIB, 256*MIB, 64*MIB, 20*MIB, 256
 LEGACY_HTML_SHA = "4c037337bdb7bcc60afef4f95f8c907bddfa78cf121100a6281006a64c3d8b19"
+TOOL_5180_SHA = "fbf66e333cf452e2767c5656528ea8ea132fa40a90427a6a0607d3afa95c410c"
+ATTRIBUTION_5203_SHA = "aa5b83d5c3e1e93a9572934111a6d8aba4b9f640a5cf7c701bf2d847f6b8d216"
+TOOL_5203_SHA = "b3c2f27515324258557e57814d932da69e9442d1d8b9372866ea5dae0270a02e"
+ATTRIBUTION_5202_SHA = "dc0fd9e97353b33739829ca08ed16348a098e31d73abf90fb6f6638ce583b7a3"
+TOOL_5202_SHA = "51883bedf8bef8f3265275e4a464bcef669e6befaf79a0ff8dc449ff50c1ff4e"
+TOOL_5201_SHA = "d42be5e37e31e2086b0a8515706a5c38988dfc6a1b8d5f7ead8c59ae1ddcc370"
+TOOL_5200_SHA = "4c2554992d33ea95bb8bb300243983a092a8903ee3812e41a06035bba80db66c"
+TOOL_5190_SHA = "ad4f1d7bf9e9be2f40d93ca2664c03bff03d6376a65c39cb6ed5985df79bac94"
+TOOL_5170_SHA = "b48252dcc4ee37e0ed14a630ae168dca4a7a87fd2ed2a9800a5d868845abb3cc"
+ATTRIBUTION_5170_SHA = "6940968dbf27df1ecc22950946ac16b0f466b538340d98d85dda4113be855650"
+TOOL_5160_SHA = "e7b0afa9a04bf8dbb30b138ebf7b37a95185fda718cfc9dd937e37bcf98ff6d4"
+ATTRIBUTION_5160_SHA = "efbeac8306b87163231e47afb17ee2f6585c5e94d520d11827170c0a395e45a2"
+TOOL_5150_SHA = "1c144fc9260f986319f3613793a56bcc0386195d0d8ce54d395a12ee0489a22b"
+ATTRIBUTION_5150_SHA = "ac66d18189c9247c553aff5275ad18e6373f4ff7514530b0b25cc125768eb153"
+TOOL_5140_SHA = "a84b8fb16d7643361259fb3b07fa47d2ab21d71a80ed3d1e460fc50160a381ca"
+ATTRIBUTION_5140_SHA = "0b1ceb9591f6adc5e28fb84553429121c9b9c6fabb980c8b1d9ca5e581131ca9"
+TOOL_5130_SHA = "6511e66b53543e0c0c6edee0e50d265a6ef12b3c33b7e106a05df2984b704c4a"
+ATTRIBUTION_5130_SHA = "11259c4edc564a56b5b3be5934438781e6f33729723c47924d85bb18492674de"
 TOOL_5120_SHA = "fcc658a1864cee15f3c21005c5937babe0be4efe722d00b2d54715a28ce46a5f"
 ATTRIBUTION_5120_SHA = "e36af6767d5fe14dfa22244c7831557f9a0361d3e8908983e45ca2fbb786f870"
 TOOL_5110_SHA = "029329fe51fb9be438bb143364fb5aad7c1b44c8ea2b68ac9c790ef911ba979a"
@@ -84,7 +102,7 @@ class Markup(HTMLParser):
         a=dict(attrs)
         if tag=="base":
             raise ValueError("staging entry must not override the platform resource base")
-        keys={"script":["src","data-mesh","data-audio"],"link":["href"],"img":["src"],"source":["src"],"video":["src","poster"],"audio":["src"],"track":["src"]}.get(tag,[])
+        keys={"script":["src","data-mesh","data-city-src","data-audio"],"link":["href"],"img":["src"],"source":["src"],"video":["src","poster"],"audio":["src"],"track":["src"]}.get(tag,[])
         for k in keys:
             if a.get(k):
                 self.refs.append(a[k])
@@ -230,11 +248,23 @@ def packing_inputs(args):
     need(digest(assets[engine])==THREE_RUNTIME_SHA,"changed Three.js output; approve an updated engine lock first")
     refs=reference_graph(assets,declared,engine)
     tool=read_plain(args.tool_json,16*1024)
-    attr=read_plain(args.attribution,5521)
+    # Includes complete third-party license texts, including OFL 1.1.
+    attr=read_plain(args.attribution,20*1024)
     lic=read_plain(args.three_mit,1081)
     version_line = re.compile(rb'(?m)^  "version": "[0-9A-Za-z.+-]+",\n')
     expected = None
     for number, tool_hash, attr_hash in (
+        (b'5.20.3', TOOL_5203_SHA, ATTRIBUTION_5203_SHA),
+        (b'5.20.2', TOOL_5202_SHA, ATTRIBUTION_5202_SHA),
+        (b'5.20.1', TOOL_5201_SHA, ATTRIBUTION_5170_SHA),
+        (b'5.20.0', TOOL_5200_SHA, ATTRIBUTION_5170_SHA),
+        (b'5.19.0', TOOL_5190_SHA, ATTRIBUTION_5170_SHA),
+        (b'5.18.0', TOOL_5180_SHA, ATTRIBUTION_5170_SHA),
+        (b'5.17.0', TOOL_5170_SHA, ATTRIBUTION_5170_SHA),
+        (b'5.16.0', TOOL_5160_SHA, ATTRIBUTION_5160_SHA),
+        (b'5.15.0', TOOL_5150_SHA, ATTRIBUTION_5150_SHA),
+        (b'5.14.0', TOOL_5140_SHA, ATTRIBUTION_5140_SHA),
+        (b'5.13.0', TOOL_5130_SHA, ATTRIBUTION_5130_SHA),
         (b'5.12.0', TOOL_5120_SHA, ATTRIBUTION_5120_SHA),
         (b'5.11.0', TOOL_5110_SHA, ATTRIBUTION_5100_SHA),
         (b'5.10.0', TOOL_5100_SHA, ATTRIBUTION_5100_SHA),

@@ -400,6 +400,21 @@ export function lightWheel({radius:r,powered}){
   return b.geometry()
 }
 
+// A raised passenger backrest and a spare child helmet distinguish the
+// family scooters from the one-seat sports models in the school racks.
+function backrest(b,ink){
+  for(const d of sides){
+    b.tube([d*.128,.698,.601],[d*.132,.952,.618],.014,steel)
+    b.tube([d*.133,.91,.617],[d*.171,.846,.389],.019,dark)
+  }
+  b.add(profile([[.83,.111,.028,.609],[.861,.155,.043,.61],
+    [1.011,.153,.046,.624],[1.038,.086,.033,.629]],10,.59),ink,0,0,0)
+  b.egg(0,.944,.578,.133,.094,.041,dark)
+  b.box(0,.978,.672,.145,.029,.009,tail)
+  b.egg(0,.803,.259,.127,.112,.144,0xffd465)
+  b.egg(0,.785,.163,.116,.074,.071,0x3a4755)
+}
+
 export function cycleModel(ink,m,{delivery=false,parked=false,far=false,sport=delivery,shared=false}={}){
   const coat=tint=>tint===ink?-.94:tint===alloy||tint===0x94afbf?1:
     tint===steel||tint===tail||tint===amber?.56:tint===0xffffff?.33:0
@@ -410,6 +425,7 @@ export function cycleModel(ink,m,{delivery=false,parked=false,far=false,sport=de
   }
   if(parked){
     for(const z of [front,rear])rim(b,radius,z,powered,false)
+    if(powered&&!sport)backrest(b,ink)
     if(!powered)for(const d of sides){
       b.tube([d*.109,.304,.057],[d*.109,.304+.16*d,.057],.012,steel)
       b.box(d*.14,.304+.16*d,.057,.1,.031,.075,dark)

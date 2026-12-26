@@ -1,0 +1,174 @@
+// Metres in the same world as the player. Going around the circuit never
+// replaces the car, its wheel travel or the driver's selected destination.
+export const clamp=(u,l=0,h=1)=>Math.max(l,Math.min(h,u))
+export const smooth=u=>{u=clamp(u);return u*u*(3-2*u)}
+export const wrap=(u,length)=>u-Math.floor(u/length)*length
+export const angle=a=>Math.atan2(Math.sin(a),Math.cos(a))
+export const cycleway=r=>r.id==='school'||r.id==='avenue'
+export const curb=r=>r.width*.5+(cycleway(r)?1.8:0)
+export const busStation=512,schoolGate=225,villageGate=24
+export const outside=['village','school','avenue','south','bridge','river','home']
+export const inside=['village','shops','hutong','old','river','home']
+export const motorway=['G3','G3park','G40','G40bay','G40north','G40south','G3south']
+
+// A protected pedestrian interval follows the last vehicle clearance.
+// The actual stop lines and the signal faces use this same clock.
+export function buildCrossings(net){
+  const lights=[]
+  function add(id,station,dirs,key,phase,side=false,walk=true){
+    const road=net.get(id)
+    if(!road)return
+    const s=station>=0?station:road.length+station,width=curb(road)
+    const minor=key==='jade'||key==='stop'||key==='hubEast'
+    const bike=id==='school'&&key==='jade'||id==='avenue'&&key==='split'
+    const dedicated=key==='jade'||key==='split'
+    const greenEnd=minor?31:29,sideStart=greenEnd+5
+    const bikeStart=sideStart+(minor?18:0)
+    const walkStart=bikeStart+(dedicated?22:0)
+    const duration=walkStart+(walk?(key==='jade'||key==='school'?21:14):0)
+    const a={road,s,width,key,side,walk,phase,greenEnd,sideStart,bike,bikeStart,walkStart,duration,
+      stopBars:dirs.map(dir=>({s:s-dir*3.25,dir})),frame:road.pose(s)}
+    const pole=(station,offset,r)=>{
+      const p=road.pose(station,offset)
+      net.solid({...p,w:r,l:r,h:3.3,kind:'signal',name:'信号灯杆'})
+    }
+    for(const dir of dirs)pole(s+dir*2.7,dir*(width+.61),.24)
+    if(walk)for(const dir of [-1,1])pole(s-dir*2.13,dir*(width+.48),.13)
+    lights.push(a)
+  }
+  add('village',villageGate,[1,-1],'gate',8)
+  add('school',schoolGate,[1,-1],'school',34)
+  for(const [key,phase,main,back,side] of [
+    ['jade',19,'village','school','shops'],['stop',42,'bridge','river','old']
+  ]){
+    add(main,-16,[1],key,phase)
+    add(back,16,[-1],key,phase)
+    add(side,key==='jade'?16:-16,[key==='jade'?-1:1],key,phase,true)
+  }
+  add('avenue',-16,[1],'split',9,false,false)
+  add('south',16,[-1],'split',9,false,false)
+  add('south',-16,[1],'hubEast',26,false,false)
+  add('bridge',16,[-1],'hubEast',26,false,false)
+  for(const road of net.roads){
+    if(outside.includes(road.id))continue
+    if(road.from==='hubEast'&&!road.oneWay)add(road.id,16,[-1],'hubEast',26,true,false)
+    if(road.to==='hubEast')add(road.id,-16,[1],'hubEast',26,true,false)
+    if(road.to==='split')add(road.id,-16,[1],'split',9,true,false)
+    if(road.from==='split'&&!road.oneWay)add(road.id,16,[-1],'split',9,true,false)
+  }
+  return lights
+}
+export function lightTime(light,time){
+  const t=time+light.phase,local=wrap(t,light.duration)
+  const go=light.side?light.sideStart:0,end=light.side?light.bikeStart-5:light.greenEnd
+  light.turn=Math.floor(t/light.duration)
+  light.lamp=local>=go&&local<end?2:local>=end&&local<end+3?1:0
+  light.left=light.lamp===2?end-local:light.lamp===1?end+3-local:
+    local<go?go-local:light.duration-local+go
+  // Riders reverse direction on this arm without entering the expressway.
+  // End their green early enough for the last U-turn to clear the crossing.
+  const bike=local-light.bikeStart
+  light.bikeLamp=light.bike&&bike>=0&&bike<8?2:light.bike&&bike>=8&&bike<10?1:0
+  light.elapsed=local-light.walkStart
+  light.ped=light.walk&&light.elapsed>=0&&local<light.duration-1.5?
+    local>light.duration-4.5&&local%1>=.56?2:1:0
+}
+
+export function circuit(net,ids,reverse,lights){
+  let length=0
+  const legs=[],stops=[]
+  for(const ref of reverse?[...ids].reverse():ids){
+    const dir=(reverse?-1:1)*(ref[0]==='-'?-1:1),id=ref.replace(/^-/,'')
+    const road=net.get(id)
+    if(!road||dir<0&&road.oneWay)return null
+    const start=length,end=length+road.length
+    const local=s=>start+(dir<0?road.length-s:s)
+    const leg={road,start,end,dir,local}
+    legs.push(leg)
+    for(const light of lights)if(light.road===road){
+      for(const bar of light.stopBars)if(dir===bar.dir)stops.push({light,s:local(bar.s)})
+    }
+    length=end
+  }
+  const freeway=ids===motorway
+  for(let i=0;i<legs.length;i++){
+    const a=legs[i],b=legs[(i+1)%legs.length]
+    a.next=b;b.prev=a
+    const pa=a.road.pose(a.dir<0?0:a.road.length),pb=b.road.pose(b.dir<0?b.road.length:0)
+    if(Math.hypot(pa.x-pb.x,pa.z-pb.z)>1)return null
+    a.turn=angle(pb.yaw-pa.yaw)
+    a.blend=freeway?0:Math.min(13,a.road.length*.32,b.road.length*.32)
+    a.speed=Math.max(1,a.road.limit/3.6)
+  }
+  function legAt(s){
+    for(const leg of legs)if(s<leg.end)return leg
+    return legs[0]
+  }
+  return {length,legs,legAt,freeway,reverse,stops,cycleRoute:ids[0]==='school'}
+}
+
+function onRoad(v,leg,d){
+  const {road,dir}=leg,s=dir>0?d:road.length-d,side=road.width/2
+  let offset
+  if(v.route.freeway)offset=2.4+3.75*v.lane
+  else if(v.type==='cycle'){
+    offset=side+(cycleway(road)?.90:-.59)
+    if(!cycleway(road)){
+      const approach=(Math.min(d,road.length-d)-13)/23
+      const corner=Math.min(1.58,side*.48)
+      offset=corner+(offset-corner)*smooth(approach)
+    }
+    // The through cycle track passes behind the raised boarding island.
+    if(road.id==='school'&&dir>0)offset+=1.65*smooth((21-Math.abs(s-busStation))/9)
+  }else{
+    const near=Math.min(d,road.length-d),spread=smooth((near-16)/46)
+    offset=road.lanes>1?1.84+(side-3.70)*v.lane*spread:Math.min(2.12,side*.51)
+    if(road.kind==='alley')offset=Math.min(1.48,side*.49)
+    if(dir<0&&road.kind!=='alley')offset+=.27*smooth((36-near)/19)
+    if(v.type==='bus'){
+      if(road.id==='school'&&dir>0)offset+=.36*smooth((35-Math.abs(s-busStation))/21)
+      offset+=(road.lanes>1?.56:-.29)*smooth((35-near)/20)
+    }else if(v.taxi&&road.id==='river')offset+=.62*smooth((23-Math.abs(s-v.taxiAt))/17)
+  }
+  const p=road.pose(s,dir*offset)
+  if(dir<0){
+    p.yaw+=Math.PI;p.gradeAngle=-(p.gradeAngle||0);p.bankAngle=-(p.bankAngle||0)
+  }
+  p.offset=offset
+  return p
+}
+
+// The two offset lanes meet at different radii. Join their actual tangents
+// to keep the car on the correct side through a turn.
+export function sample(v,s){
+  if(s<0||s>=v.route.length)s=wrap(s,v.route.length)
+  const leg=v.route.legAt(s)
+  if(!leg.blend||s>=leg.start+leg.prev.blend&&s<=leg.end-leg.blend){
+    const p=onRoad(v,leg,s-leg.start)
+    p.scale=1
+    return p
+  }
+  const entering=s<leg.start+leg.prev.blend
+  const a=entering?leg.prev:leg,b=a.next,d=a.blend
+  const t=.5+(entering?s-leg.start:s-leg.end)/(2*d),r=1-t
+  const p=onRoad(v,a,a.road.length-d),q=onRoad(v,b,d)
+  const v0x=Math.sin(p.yaw),v0z=-Math.cos(p.yaw)
+  const v1x=Math.sin(q.yaw),v1z=-Math.cos(q.yaw)
+  const dx=q.x-p.x,dz=q.z-p.z,det=v0x*v1z-v0z*v1x
+  let h0=d*.66,h1=d*.66
+  if(Math.abs(det)>.34){
+    const k=(a.turn<-.5?1.31:1)*4/3/(1+Math.cos(a.turn/2))
+    h0=clamp((dx*v1z-dz*v1x)/det*k,d*.28,d*1.35)
+    h1=clamp((dz*v0x-dx*v0z)/det*k,d*.28,d*1.35)
+  }
+  const t0=3*r*r*t,t1=3*t*t*r,u=t*t*(1+2*r)
+  const ax=v0x*h0,az=v0z*h0,bx=v1x*h1,bz=v1z*h1
+  const ux=3*(r*r*ax+2*t*r*(dx-ax-bx)+t*t*bx)
+  const uz=3*(r*r*az+2*t*r*(dz-az-bz)+t*t*bz)
+  p.x+=u*dx+t0*ax-t1*bx;p.z+=u*dz+t0*az-t1*bz
+  p.gradeAngle=Math.atan2(q.y-p.y,2*d)
+  p.y+=t*(q.y-p.y)
+  p.yaw=Math.atan2(ux,-uz)
+  p.scale=clamp(Math.hypot(ux,uz)/(2*d),.25,2)
+  return p
+}

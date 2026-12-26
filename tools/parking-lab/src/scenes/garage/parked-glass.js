@@ -76,5 +76,14 @@ vec3 throughGlass(vec3 entrance,vec3 dimensions,vec3 sky,float shade){
     visible=mix(visible,vec3(.060,.044,.032),max(face,neck)*exposed);
     visible=mix(visible,vec3(.004,.004,.006),hair*exposed);
   }
+  if(occupied>1.5){
+    float jacket=upholsteryHit(entrance,ray,vec3(.235,.541,.167),vec3(.12,.157,.048));
+    float face=upholsteryHit(entrance,ray,vec3(.235,.723,.155),vec3(.05,.082,.021));
+    float hair=upholsteryHit(entrance,ray,vec3(.235,.767,.164),vec3(.055,.06,.023));
+    float exposed=max(smoothstep(.18,.4,entrance.x),1.-inside);
+    visible=mix(visible,vec3(.013,.016,.024),jacket*exposed);
+    visible=mix(visible,vec3(.071,.053,.039),face*exposed);
+    visible=mix(visible,vec3(.007,.007,.01),hair*exposed);
+  }
   return visible*mix(.66,1.,shade);
 }`

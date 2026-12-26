@@ -1,0 +1,236 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {driverCars} from '../src/controls/drivers.js'
+import {createHighway,trafficModel,freightSize} from '../src/scenes/highway/highway-sim.js'
+import {approach,departure,firstExit,interval} from '../src/scenes/highway/highway-junction.js'
+import {nextStop,stopNear,outerEdge,parkingPlace,spurPath,practiceStart} from '../src/scenes/highway/highway-stops.js'
+import {directions} from '../src/scenes/highway/stop-ui.js'
+import {booths,channels,islands,tollEdge,tollTraffic,medianEnd} from '../src/scenes/highway/toll-layout.js'
+import {islands as serviceIslands} from '../src/scenes/highway/service-plan.js'
+
+const run=(practice,parked=false,car=driverCars[0])=>createHighway(car,{practice,parked,interchanges:true})
+function drive(sim,until,limit=80){
+  const start=sim.time
+  while(!until()&&sim.time-start<limit){
+    sim.tick(.143)
+    assert.ok(!sim.stops.warning,sim.stops.warning)
+  }
+  assert.ok(until(),JSON.stringify([sim.stops.place?.kind,sim.ego.s,sim.ego.offset,sim.ego.v]))
+}
+test('the approach, braking bay and merge have a continuous surface clear of interchange decks',()=>{
+  let p=nextStop(0)
+  assert.equal(p.kind,'service')
+  const kinds=new Set()
+  for(let i=0;i<60;i++){
+    assert.strictEqual(stopNear(p.s+300),p)
+    const hub=firstExit+Math.floor((p.s-firstExit)/interval)*interval
+    assert.ok(p.s-320>=hub+departure&&p.s+320<=hub+interval-approach)
+    kinds.add(p.kind)
+    for(let d=-368;d<=368;d+=2){
+      const limit=outerEdge(p,d)
+      for(const lane of p.toll?[0,1,2]:[0]){
+        const x=spurPath(p,d,lane!==0,lane)
+        assert.ok(limit-x>1.12,[p.kind,x,d,limit].join(' '))
+        if(p.toll&&Math.abs(d)<162){
+          assert.ok(x-tollEdge(d,islands[4])>2.88)
+          assert.ok(tollEdge(d,islands[7])-x>2.88)
+        }
+      }
+    }
+    p=nextStop(p.s+1)
+  }
+  assert.equal(kinds.size,3)
+  assert.equal(booths.length,10)
+  assert.deepEqual(channels,booths.slice(4,7))
+})
+
+test('a normal trip may request the next exit, hold the car while walking, and rejoin live traffic',()=>{
+  const m=run(),e=m.ego,t=m.stops
+  assert.equal(t.canWalk(),false)
+  const p=nextStop(e.s)
+  assert.equal(directions(m,{})[3],'select')
+  assert.equal(t.request(p),true)
+  drive(m,()=>t.waiting)
+  assert.ok(t.active&&t.canWalk()&&t.inSpur)
+  assert.ok(Math.abs(e.s-p.s)<.08)
+  const pose=[e.s,e.offset,e.x,e.y,e.z,e.travel],s=m.traffic[0].s
+  m.observe(14.6)
+  assert.deepEqual([e.s,e.offset,e.x,e.y,e.z,e.travel],pose)
+  assert.notEqual(m.traffic[0].s,s)
+  assert.equal(t.request(p),false)
+  assert.equal(t.depart(),true)
+  drive(m,()=>e.s>p.s+423)
+  assert.ok(!t.selected&&!t.active&&!t.canWalk()&&Math.abs(e.offset)<5)
+  assert.equal(m.contactCount,0)
+})
+for(const car of driverCars)test(car.id+' follows both payment channels without clipping the islands or leaving the main car on cruise',()=>{
+  for(const key of ['etc','toll']){
+    const m=run(key,false,car),e=m.ego,t=m.stops
+    const lane=Number(key==='toll'),s=t.place.s
+    assert.equal(t.pay(),false)
+    drive(m,()=>t.distance> -21)
+    assert.ok(Math.abs(e.offset-channels[lane])<.1)
+    assert.equal(t.channel,lane)
+    assert.equal(t.canWalk(),false)
+    assert.ok(e.v<=(lane?1.5:5.56))
+    if(lane){
+      drive(m,()=>t.waiting)
+      m.tick(3.6)
+      assert.ok(Math.abs(t.distance+car.l/2+3.2)<.06)
+      assert.equal(t.gates[1],0)
+      assert.equal(directions(m,{})[3],'pay')
+      assert.equal(t.pay(),true)
+      assert.equal(t.pay(),false)
+      m.tick(.49)
+      assert.ok(t.gates[1]>.4&&t.gates[1]<.8)
+      assert.equal(e.v,0)
+    }else{
+      drive(m,()=>t.read)
+      assert.ok(!t.waiting&&!t.paid)
+      assert.equal(t.pay(),false)
+    }
+    drive(m,()=>t.distance>3)
+    assert.equal(t.gates[lane],1)
+    assert.ok(t.gates.every((v,i)=>i===lane||v===0))
+    drive(m,()=>t.finished)
+    assert.ok(t.distance>car.l/2+4.9)
+    drive(m,()=>t.distance>32)
+    assert.equal(t.gates[lane],0)
+    drive(m,()=>e.s>s+400)
+    assert.equal(m.contactCount,0)
+    assert.ok(e.v>14&&Math.abs(e.offset)<5)
+  }
+})
+test('manual contact with a closed arm cannot skip payment or hide the button',()=>{
+  for(const lane of [1,2]){
+    const m=run('toll',true),e=m.ego,t=m.stops
+    m.setMode('manual')
+    e.offset=channels[lane]
+    m.setInput({gas:true})
+    for(let i=0;i<40&&!t.warning;i++)m.tick(.12)
+    assert.ok(t.atBarrier)
+    assert.ok(t.distance+e.l/2<2.92)
+    assert.equal(e.v,0)
+    assert.equal(t.channel,lane)
+    assert.equal(directions(m,{})[3],'pay')
+    m.setInput({})
+    assert.ok(t.pay())
+    m.tick(1.3)
+    assert.equal(t.warning,'')
+    assert.equal(t.gates[lane],1)
+    m.setInput({gas:true})
+    drive(m,()=>t.finished)
+  }
+})
+test('the aerial ETC reader checks speed, and the third staffed lane does not inherit a payment',()=>{
+  const m=run('etc'),t=m.stops,e=m.ego
+  m.setMode('manual')
+  e.s=t.place.s-9;e.offset=channels[0]
+  e.v=22/3.6;t.step(.1)
+  assert.equal(t.read,false)
+  e.v=19/3.6;t.step(.1)
+  assert.ok(t.read)
+  e.offset=channels[1];e.v=0;t.step(.1)
+  assert.ok(t.pay())
+  e.offset=channels[2];t.step(1)
+  assert.equal(t.gates[2],0)
+  for(const kind of ['emergency','service']){
+    const entry=practiceStart(kind,true)
+    const pose={s:entry.s,offset:entry.offset,v:0,yaw:0}
+    assert.equal(parkingPlace(entry.place,pose,0),true)
+    assert.equal(parkingPlace(entry.place,{...pose,v:.1},0),false)
+    assert.equal(parkingPlace(entry.place,{...pose,yaw:Math.PI},0),false)
+    assert.equal(parkingPlace(entry.place,{...pose,offset:3.75},0),false)
+    assert.equal(parkingPlace(entry.place,{...pose,s:entry.s+14},0),false)
+  }
+})
+
+test('收费站四列车队连续运行两百秒，完全隐藏才回收，轮子和车身都不跳帧',()=>{
+  const sim=run('toll'),plaza=tollTraffic(trafficModel,freightSize)
+  const station=sim.stops.place.s
+  const last=new Map(),cycles=new Set(),lanes=new Map()
+  for(const car of plaza.vehicles){
+    if(!lanes.has(car.plazaLane))lanes.set(car.plazaLane,[])
+    lanes.get(car.plazaLane).push(car)
+  }
+  for(let frame=0;frame<=12000;frame++){
+    plaza.update(sim.network,station,station,frame/60)
+    for(const car of plaza.vehicles){
+      const prev=last.get(car.id)
+      if(prev){
+        if(Math.abs(car.s-prev.s)>1){
+          cycles.add(car.id)
+          assert.equal(prev.visible+car.visibility,0)
+        }
+        const spin=car.travel-prev.travel
+        assert.ok(spin>=-1e-7&&spin<.16)
+        if(!car.v&&!prev.v)assert.ok(Math.abs(spin)<1e-6)
+      }
+      last.set(car.id,{s:car.s,travel:car.travel,v:car.v,visible:car.visibility})
+      const distance=(car.s-station)*(car.opposite?-1:1)
+      if(Math.abs(distance-2)<car.l/2)assert.equal(plaza.arms[car.plazaLane],1)
+    }
+    for(const cars of lanes.values()){
+      cars.sort((a,b)=>a.s-b.s)
+      for(let i=1;i<cars.length;i++){
+        const a=cars[i-1],b=cars[i]
+        assert.ok(b.s-a.s-(a.l+b.l)*.5>3.16)
+      }
+    }
+  }
+  assert.equal(cycles.size,plaza.vehicles.length)
+})
+
+test('手动驶向渐变分隔墙端部，前保险杠到墙时拦停',()=>{
+  const sim=run('toll'),{ego:e,stops:t}=sim
+  sim.setMode('manual')
+  e.s=t.place.s-182;e.v=5;e.offset=38.5
+  e.yaw=e.pathYaw=sim.network.heading(e.s)
+  for(let i=0;i<90&&!t.warning;i++)sim.tick(.044)
+  assert.ok(t.warning)
+  assert.equal(e.v,0)
+  assert.ok(Math.abs(t.distance)>medianEnd-1)
+})
+test('服务区停车按用途分配原车车型，充电车尾与限位器一致',()=>{
+  const t=run('service',true).stops
+  assert.equal(t.parked.length,27)
+  const chargers=t.parked.filter(car=>car.charging)
+  const fuel=t.parked.filter(car=>car.fuel)
+  assert.equal(chargers.length,4)
+  assert.equal(fuel.length,2)
+  for(const car of chargers){
+    assert.ok(trafficModel(car.id).ev)
+    assert.ok(Math.abs(car.offset+car.l/2-44.94)<1e-6)
+  }
+  for(const car of fuel)assert.ok(!trafficModel(car.id).ev)
+  for(const car of t.parked)assert.ok(car.parked&&!car.v&&!car.brake)
+})
+
+test('服务区油站入口的绿岛和灯杆都挡住车头，邻近通道仍能通过',()=>{
+  for(const [x,d,edge] of [[42.68,73,82],[70.34,67,75.7155],[46.38,73,null]]){
+    const sim=run('service'),{ego:e,stops:t}=sim
+    sim.setMode('manual')
+    e.s=t.place.s+d;e.v=5;e.offset=x
+    e.yaw=e.pathYaw=sim.network.heading(e.s)
+    for(let i=0;i<94&&!t.warning;i++)sim.tick(.044)
+    if(edge===null){
+      assert.equal(t.warning,'')
+      assert.ok(t.distance>84)
+    }else{
+      assert.ok(t.warning)
+      assert.equal(e.v,0)
+      assert.ok(Math.abs(t.distance+e.l/2-edge)<.34)
+    }
+  }
+})
+
+test('服务区进出口两端绿化没有超出路缘，车道保留通行宽度',()=>{
+  const {stops:t}=run('service',true)
+  for(const rows of serviceIslands){
+    for(const [d,left,right] of rows){
+      assert.ok(right<outerEdge(t.place,d)-.17)
+      const path=spurPath(t.place,d)
+      assert.ok(left>path+2.8||right<path-2.8)
+    }
+  }
+})

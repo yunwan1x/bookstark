@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {capturePair} from '../../rendering/cube-pair.js'
 import {overpass} from './highway-junction.js'
 import {roadPose} from './highway-sim.js'
 import {nearestStructure} from './highway-route.js'
@@ -45,18 +46,31 @@ export function movingEnvironment(hdr,headlamps=null){
   }))
   const camera=new T.CubeCamera(.19,640,targets[0])
   const uniforms=sceneUniforms()
-  let last=-Infinity,index=0,interval=6
-  return {uniforms,capture(renderer,scene,flow,traffic,sun,sim){
+  let last=-Infinity,index=0,interval=6,pending=0,anchor,offset
+  return {uniforms,capture(renderer,scene,flow,traffic,sun,sim,compact=false){
     const {ego}=sim
     const span=overpass(sim,nearestStructure(ego.s))
     const b=(sim.network?.pose??roadPose)(span.bridge,0,ego.s)
     uniforms.spanAxis.value.set(b.x,b.z,Math.sin(b.yaw),-Math.cos(b.yaw))
     uniforms.soffit.value.set(sim.city?1e5:b.y+6.54,span.skew)
     const near=sim.traffic.some(o=>Math.abs(o.s-ego.s)<(o.type==='truck'?43:69))
-    if(!near){uniforms.sampleReady.value=0;return}
+    if(!near){pending=0;uniforms.sampleReady.value=0;return}
     const travelled=ego.s-last
-    if(travelled>=interval||travelled<0||!uniforms.sampleReady.value){
+    if(pending||travelled>=interval||travelled<0||!uniforms.sampleReady.value){
       const fresh=travelled>interval*2.3||travelled<0||!uniforms.sampleReady.value
+      // The road station identifies the same physical point even as
+      // the origin moves. Both samplers use the completed cube while
+      // its predecessor is writable. Close a partial capture on pause.
+      const partial=compact&&!fresh&&!renderer.xr.enabled
+      if(!pending||!partial){
+        anchor=ego.s
+        offset=ego.offset
+        pending=0
+      }
+      if(partial){
+        uniforms.sampleWeight.value=1
+        uniforms.priorLight.value=uniforms.nextLight.value
+      }
       const save=[scene.fog,renderer.autoClear,flow.visible,traffic.visible]
       const shadowMap=renderer.shadowMap,gate=shadowMap.needsUpdate
       const active=headlamps?.rig.visible?headlamps.emitters:null
@@ -65,8 +79,7 @@ export function movingEnvironment(hdr,headlamps=null){
       // Remember which target is actually filled. The paint uniforms blend
       // the last two completed captures; never overwrite the one they read.
       const previous=index
-      index=1-index
-      const target=targets[index],oldTarget=renderer.getRenderTarget(),oldFace=renderer.getActiveCubeFace(),
+      const target=targets[1-index],oldTarget=renderer.getRenderTarget(),oldFace=renderer.getActiveCubeFace(),
         oldMip=renderer.getActiveMipmapLevel(),xr=renderer.xr.enabled,mips=target.texture.generateMipmaps
       try{
         // No traffic in its own reflection. A just-enabled pair of lamps
@@ -87,14 +100,24 @@ export function movingEnvironment(hdr,headlamps=null){
         }
         if(!sun.shadow.map||cold?.length)shadowMap.needsUpdate=true
         renderer.initRenderTarget(target)
-        camera.renderTarget=targets[index]
-        const p=(sim.network?.pose??roadPose)(ego.s+3,ego.offset,ego.s)
+        camera.renderTarget=target
+        const p=(sim.network?.pose??roadPose)(anchor+3,offset,ego.s)
         camera.position.set(p.x,p.y+1.18,p.z)
-        camera.update(renderer,scene)
+        // Static shop windows also use the traffic probe. Unbind both
+        // samplers while the cube is attached as the render destination.
+        const {nextLight,priorLight,sampleReady}=uniforms
+        const samples=[nextLight.value,priorLight.value,sampleReady.value]
+        nextLight.value=priorLight.value=null
+        sampleReady.value=0
+        try{
+          if(partial)capturePair(renderer,scene,camera,pending)
+          else camera.update(renderer,scene)
+        }
+        finally{[nextLight.value,priorLight.value,sampleReady.value]=samples}
       }catch(error){
         // CubeCamera normally restores these after face 5. A failed face
         // must not be advertised as the next sample or stay bound.
-        index=previous;target.texture.generateMipmaps=mips
+        pending=0;target.texture.generateMipmaps=mips
         renderer.xr.enabled=xr;renderer.setRenderTarget(oldTarget,oldFace,oldMip)
         throw error
       }finally{
@@ -107,6 +130,12 @@ export function movingEnvironment(hdr,headlamps=null){
         }
         ;[scene.fog,renderer.autoClear,flow.visible,traffic.visible]=save
       }
+      if(partial&&(pending+=2)<6){
+        uniforms.probeCentre.value.set(ego.x,ego.y+1.18,ego.z)
+        return
+      }
+      pending=0
+      index=1-previous
       interval=Math.abs(ego.s-span.bridge)<25?2.4:6.2
       last=ego.s
       uniforms.nextLight.value=targets[index].texture

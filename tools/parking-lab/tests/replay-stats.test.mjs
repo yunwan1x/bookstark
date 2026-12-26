@@ -16,7 +16,7 @@ function part(first,last){
 const methods=[
   part('const clamp=','const degrees='),part('function meter(','function close()'),
   part('function leaveFilm(','const markApi='),part('function play(demo)','function beginSegment('),
-  part('function jump(t)','function openFrame()'),part('function sync(){\n  equipment','function action(key,on)')
+  part('function jump(t)','function openFrame()'),part('function sync(){','function action(key,on)')
 ].join('\n')
 const noop=()=>{},eyes={}
 const forward={t:0,gear:'D',v:1.1,wheel:1,gap:.401,hold:false,pose:{yaw:0},eyes}
@@ -49,11 +49,11 @@ function rig(){
   const layout={target:{}}
   const frames=[forward,reverse,{...reverse,t:.4}]
   const cfg={view:0,expand:-1,camera:true,look:0,headPitch:0,warningVolume:65,mirrorSize:0}
-  const c={svg,$,$$,cfg,layout,movementText,car:{id:'su7'},film:null,st:forward,rate:1,lookTime:0,history:frames,
+  const c={svg,$,$$,cfg,layout,movementText,car:{id:'su7'},film:null,st:forward,settleViewAt:0,paused:false,rate:1,lookTime:0,history:frames,
     get s(){return c.st},
     renderer:{draw(){paints.push([$('#stats').hidden,$('#stats').innerHTML])}},
     state:()=>c.film?c.film.frames[c.film.i]:c.st,
-    equipment:null,cockpit:null,measure:{active:false,draw:noop},freeLook:{active:()=>false,sync:noop},
+    occupant:null,equipment:null,cockpit:null,measure:{active:false,draw:noop},freeLook:{active:()=>false,sync:noop},
     fitFov:noop,quiz:null,panel:'',kerbLook:false,head:{sync:noop,close:noop},actions:new Set,
     assess:p=>({angle:p.yaw,inside:false}),syncTrial:noop,syncGallery:noop,syncPrecise:noop,performance:{now:()=>1000},
     warnUntil:0,warnings:[],index:0,standard:layout,practice:()=>({report:null}),captureEyes:()=>eyes,

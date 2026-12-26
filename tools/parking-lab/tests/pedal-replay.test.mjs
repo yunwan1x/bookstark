@@ -13,7 +13,7 @@ function live(gear,percent,wall=false){
   const layout={start:{x:0,z:0,yaw:0},obstacles:[]},car=driverCars.at(-1)
   if(wall)layout.obstacles.push({x:0,z:(gear==='R'?1:-1)*(car.l/2+.117),w:10,l:.2,name:'test wall'})
   const counts={steps:0,refreshes:0,cues:0}
-  const c={counts,updateParkingCues(){counts.cues++},parkingImpact(){},parkAlerts:{quiet(){}},practicePedals,step(...args){counts.steps++;return step(...args)},driveClock,layout,car,s:{...createState(layout,car),gear},
+  const c={counts,walk:null,occupant:null,settleViewAt:0,updateParkingCues(){counts.cues++},parkingImpact(){},parkAlerts:{quiet(){}},practicePedals,step(...args){counts.steps++;return step(...args)},driveClock,layout,car,s:{...createState(layout,car),gear},
     cfg:{returnMode:2,creep:false,gasPercent:percent,brakePercent:percent},requestAnimationFrame(){},captureEyes:()=>({}),
     // halt() releases real cockpit holds before sampling the final pedal frame.
     // The VM has no HTML controls, but must represent that production boundary.
@@ -22,9 +22,11 @@ function live(gear,percent,wall=false){
     assisted(){},refresh(){counts.refreshes++},notify(){},observeTrial(){},selectedSignals:()=>0,supportsWipers:()=>false,
     document:{hidden:false},clamp:(x,a,b)=>Math.max(a,Math.min(b,x)),localCars:new Map()}
   runInNewContext(`
+    const performance={now:()=>then}
     const controls={gas:new Set(),brake:new Set(),left:new Set(),right:new Set()},brakes=controls.brake
     const actions=new Set(),trial={},paused=false,highway=null,dirty=false,warnUntil=0
     let history=[],film=null,clock=0,lookTime=0,brakeTap=false,dir=1,fixedAngle=false,dragTarget=false,lockTarget=null
+    ${part('const currentCar=','\n')}
     ${part('function release(name)','\n')}
     ${part('function halt(','function reset(')}
     ${part('function action(key,on)','function startHighway(')}
@@ -148,6 +150,22 @@ test('a contact starts and ends with fresh frames, even at zero speed',()=>{
   assert.ok(c.s.wheel<0&&c.counts.refreshes>turning)
 })
 
+test('原地转向结束后只申请一次高清静帧，不改变回放内容',()=>{
+  const c=live('D',100)
+  c.tick(0)
+  c.inputAction('right',true,'arrow',0)
+  let now=0
+  while(c.s.wheel<c.car.lock&&now<2400)c.tick(now+=20)
+  assert.equal(c.s.wheel,c.car.lock)
+  assert.equal(c.settleViewAt,now+420)
+  const before=c.counts.refreshes,frames=c.frames()
+  for(let dt=20;dt<=400;dt+=20)c.tick(now+dt)
+  assert.equal(c.counts.refreshes,before)
+  for(let dt=420;dt<=1600;dt+=20)c.tick(now+dt)
+  assert.equal(c.counts.refreshes,before+1)
+  assert.equal(c.settleViewAt,0)
+  assert.deepEqual(c.frames(),frames)
+})
 test('holding the steering key at full lock while stopped refreshes only when the wheel changes',()=>{
   for(const gear of ['D','R']){
     const c=live(gear,100)
@@ -163,4 +181,15 @@ test('holding the steering key at full lock while stopped refreshes only when th
     c.tick(2460)
     assert.ok(c.s.wheel<c.car.lock&&c.counts.refreshes>edge)
   }
+})
+
+
+test('walking advances its own clock without driving, polling pedals or recording a manoeuvre',()=>{
+  const c=live('P',100),prior=c.frames(),durations=[]
+  c.walk={active:true,tick(dt){durations.push(dt)}}
+  c.tick(0);c.tick(100);c.tick(300)
+  assert.deepEqual(durations,[0,.1,.2])
+  assert.deepEqual(c.frames(),prior)
+  assert.equal(c.counts.steps,0)
+  assert.equal(c.counts.cues,0)
 })

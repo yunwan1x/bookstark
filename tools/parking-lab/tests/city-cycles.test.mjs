@@ -205,7 +205,7 @@ test('parked two-wheelers leave the repeated speed sign poles clear',()=>{
     q.s=s
     update(q)
     const parking=root.children.filter(o=>o.name==='Cycle parking')
-    assert.equal(root.getObjectByName('Cycle parking contact').count,parking[0].count+parking[1].count)
+    assert.equal(root.getObjectByName('Cycle parking contact').count,parking.reduce((n,o)=>n+o.count,0))
     for(const o of parking){
       for(let i=0;i<o.count;i++){
         o.getMatrixAt(i,m)

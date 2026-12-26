@@ -4,14 +4,14 @@ import * as T from 'three'
 // space, but keep paint, trim, lenses and glass on separate normal islands.
 // Seam vertices share their final position even on the edge of a material.
 // Never edit the cached garage meshes or their attributes.
-export function streetBody(car,spec){
+export function streetBody(car,spec,density=1){
   const shell=car.children[0].geometry
   const p=shell.attributes.position,n=shell.attributes.normal,k=shell.attributes.surface
   const cells=new Map(),samples=[],remap=new Uint32Array(p.count)
   for(let i=0;i<p.count;i++){
     const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
     // Use a finer vertical step to keep trim lines and brake lights.
-    const key=(Math.round(x*7.6)+30)*16384+(Math.round(y*11.3)+12)*128+Math.round(z*7.6)+50
+    const key=(Math.round(x*7.6*density)+30)*16384+(Math.round(y*11.3*density)+12)*128+Math.round(z*7.6*density)+50
     if(!cells.has(key)){
       cells.set(key,samples.length)
       samples.push({x:0,y:0,z:0,w:0})
@@ -60,9 +60,14 @@ export function streetBody(car,spec){
   }
   for(const wheel of [left,right,rearLeft,rearRight]){
     const {x,y,z}=wheel.position,side=Math.sign(x),r=spec.tireRadius
-    const steps=12
+    // Small refinements around lamp clusters do not need more spokes.
+    const steps=density<1?8:density>1.1?18:12
     let prior
-    for(const [axle,radius,tag] of [[-.30,0,6],[-.30,.948,6],[.22,.984,6],[.31,.90,6],[.32,.67,6],[.33,.655,3],[.31,.14,3],[.35,0,3]]){
+    // Recess the brake disc behind a polished lip. The same instance
+    // includes the spokes, so a distant wheel never becomes a silver disc.
+    const rings=[[-.30,0,6],[-.30,.948,6],[.22,.984,6],[.31,.90,6],[.32,.68,6],
+      [.33,.656,3],[.33,.592,3],[.244,.57,7],[.244,.13,7],[.346,.119,3],[.356,0,3]]
+    for(const [axle,radius,tag] of rings){
       const start=part.length
       for(let i=0;i<steps;i++){
         const a=2*Math.PI*i/steps,c=Math.cos(a),s=Math.sin(a)
@@ -74,6 +79,16 @@ export function streetBody(car,spec){
         }
       }
       prior=start
+    }
+    const count=spec.id==='golf'?5:spec.ev?8:6
+    function spoke(a,t,h){
+      return emit(x+side*r*h,y+Math.cos(a)*r*t,z+Math.sin(a)*r*t,side,0,0,3)
+    }
+    for(let i=0;i<count;i++){
+      const a=2*Math.PI*i/count
+      const u=spoke(a-.29,.101,.357),v=spoke(a+.29,.101,.357)
+      const h=spoke(a+.214,.644,.339),k=spoke(a+.026,.644,.339)
+      idx.push(u,v,h,u,h,k)
     }
   }
   const g=new T.BufferGeometry()
@@ -101,12 +116,16 @@ export function streetFinish(material){
     `)
     .replace('gl_Position = projectionMatrix * mvPosition;',`
       gl_Position = projectionMatrix * mvPosition;
-      gl_Position.z-=projectionMatrix[3].z*trafficState.w*.31/max(1.,gl_Position.w);
+      gl_Position.z-=projectionMatrix[3].z*max(0.,trafficState.w)*.31/max(1.,gl_Position.w);
     `)
   material.vertexShader=vary+'attribute vec4 trafficState;\n'+patched
   material.fragmentShader=vary+material.fragmentShader
+    .replace('void main(){',`void main(){
+      if(fleetState.w<0.&&fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005838))))>1.+fleetState.w)discard;
+    `)
     .replace('uniform vec3 paint,dimensions;','uniform vec3 dimensions;\n#define paint fleetPaint\n')
-    .replace('uniform float id,panorama;','uniform float panorama;\n#define id fleetState.z\n')
+    .replace('uniform float id,panorama;','uniform float panorama;\n#define id mod(fleetState.z,64.)\n')
+    .replace('uniform float tallRoof,occupied;','uniform float tallRoof;\n#define occupied (fleetState.z>63.5?0.:1.)\n')
     .replace('uniform vec2 signalState,indicatorState;','uniform vec2 indicatorState;\n#define signalState vec2(0.,fleetState.y)\n')
     .replace('uniform float trafficBlink,trafficMix;','\n#define trafficBlink fleetState.x\n#define trafficMix 1.\n')
     .replaceAll('dot(contactPlane,vec4(p,1.))','local.y')

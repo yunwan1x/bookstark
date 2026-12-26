@@ -149,7 +149,9 @@ export const limits=s=>s<543?30:s<1420?40:s<2340?50:s<2510?60:s<3880?80:s<4200?6
 export const lanes=s=>rise(540,615,s)*(1-rise(3930,4020,s))
 export const tidal=s=>rise(1860,1968,s)*(1-rise(2180,2290,s))
 export const pinch=s=>Math.max(rise(4696,4733,s)*(1-rise(4820,4853,s)),...[4955,5355].map(a=>rise(a-19,a,s)*(1-rise(a+47,a+66,s))))
-export const bay=s=>rise(950,971,s)*(1-rise(1010,1030,s))*3.2+rise(3080,3115,s)*(1-rise(3175,3210,s))*3.45+rise(4740,4757,s)*(1-rise(4782,4800,s))*2.6+rise(6300,6330,s)*(1-rise(6450,6475,s))*2.5
+// Separate the short drop-off bays from the player's through lane.
+export const pickupBay=s=>3*rise(706,714,s)*(1-rise(734,742,s))+3*rise(6214,6226,s)*(1-rise(6258,6270,s))
+export const bay=s=>pickupBay(s)+rise(950,971,s)*(1-rise(1010,1030,s))*3.2+rise(3080,3115,s)*(1-rise(3175,3210,s))*3.45+rise(4740,4757,s)*(1-rise(4782,4800,s))*2.6+rise(6300,6330,s)*(1-rise(6450,6475,s))*2.5
 export const express=s=>rise(2335,2470,s)*(1-rise(4170,4350,s))
 // Shared geometry and release timings for signals, queues and pedestrians.
 // half is the carriageway half-width, stop the distance from the centre to

@@ -154,8 +154,10 @@ export function guidance(sim){
   if(ego.lane===2)return d<join?'↑ 加速':'↖ 并入 '+h.to[0]
   return '↑ '+h.to.join(' ')
 }
-export function junctionNetwork(base){
+export function junctionNetwork(base,start=0){
   let prior=origin,next=firstExit,sequence=0
+  // A practice shortcut starts a fresh trip on the selected stretch.
+  while(start>=next+departure){next+=interval;sequence=(sequence+1)%designs.length}
   const network={current:null,through:false,route:0,advance,pose,point,locate,rails,heading,step,choose,select,other,frame:()=>prior}
   function advance(ego){
     if(!network.current&&ego.s>=next-approach-1350){
@@ -251,7 +253,7 @@ export function junctionNetwork(base){
   }
   function rails(obj){
     const h=locate(obj.s)
-    if(!h||obj.opposite)return
+    if(!h||obj.opposite)return network.stops?.rails(obj)
     const d=obj.s-h.s
     if(d<0)return [-6.3,8.9+1.65*laneWidthAt(d)]
     if(obj.lane===2&&d<join)return [5.625,10.55]

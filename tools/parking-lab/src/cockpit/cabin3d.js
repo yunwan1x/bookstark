@@ -208,8 +208,9 @@ export function makeCabin(car, textures = null, highway = false, trimGeometry = 
   // render-only footwell detail is appended and the vertices are indexed.
   const sightCount=points.length/3
   if(highway||textures?.interior){
-    // Dark recessed footwells and the shelf below the central display.
-    for(const side of [-1,1]){
+    // The driver's lower mat and articulated pedals come from driver-lap.
+    // A second rug here would hide the heels under a solid 20 cm floor.
+    for(const side of [1]){
       const x=side*w*.233
       box(x,.146,-.305,.332*w,.079,.835,0x141517,0x25272a)
       box(x,.189,-.36,.294*w,.018,.607,0x0f1113,0x191c20)

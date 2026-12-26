@@ -28,6 +28,7 @@ const {skylinePlan,separate}=await import('../src/scenes/city/skyline.js')
 const {plates}=await import('../src/scenes/city/signs.js')
 const {aspects,turnLights,redSeconds}=await import('../src/scenes/city/signals.js')
 const {walkers,passengers,pathWalkers}=await import('../src/scenes/city/traffic.js')
+const {busWheels}=await import('../src/scenes/city/bus.js')
 const {cycles}=await import('../src/scenes/city/cycles.js')
 const {pedestrians}=await import('../src/scenes/city/pedestrians.js')
 hooks.deregister()
@@ -86,7 +87,7 @@ test('a city car keeps its model, paint and plate through the distance transitio
     assert.equal(get('City '+model).count,1)
     assert.equal(get('Highway car '+id),undefined)
   }
-  assert.equal(get('Car LOD 0').count+get('Car LOD 1').count,0)
+  assert.equal(flow.children.filter(o=>o.name.startsWith('Car LOD ')&&o.count).length,0)
 })
 
 test('signal faces, pedestrian clearance and opposing queues share a single clock',()=>{
@@ -402,6 +403,30 @@ test('crossing traffic, pedestrians, buses and lorries clear the same intersecti
   assert.ok(lorries&&waiting&&peak>50)
   assert.ok(across&&yielding,'walk to the far pavement with the opposing lanes yielding')
   assert.deepEqual([...routes].sort((a,b)=>a-b),[12,37,126])
+})
+
+test('both front bus wheels steer about their hubs and the two existing batches share the same rack',()=>{
+  const {tyres,rims,spin}=busWheels(null)
+  const inspect=mesh=>{
+    const shader={uniforms:{},vertexShader:T.ShaderLib.lambert.vertexShader}
+    mesh.material.onBeforeCompile(shader)
+    assert.ok(shader.vertexShader.includes('steer*(position.xz-pivot)'))
+    return shader.uniforms
+  }
+  const tire=inspect(tyres),face=inspect(rims)
+  assert.equal(tire.frontRack,face.frontRack)
+  assert.equal(tire.roll,face.roll)
+  const rack=tire.frontRack.value
+  for(const turn of [1,-1]){
+    spin(32,turn/13.17,turn*Math.PI/2)
+    const [a,b,c,d]=rack.toArray()
+    assert.ok(Math.abs(a*a+b*b-1)<1e-8&&Math.abs(c*c+d*d-1)<1e-8)
+    assert.ok(Math.abs(6.675*(a/b-c/d)-2*1.088)<1e-8)
+    assert.ok((Math.abs(d)-Math.abs(b))*turn>0)
+    assert.ok(Math.abs(tire.roll.value.y*.493-turn*Math.PI*.544)<1e-8)
+  }
+  spin(32,0,0)
+  assert.deepEqual(rack.toArray(),[1,0,1,0])
 })
 
 test('passengers cross open doors, then ride the same bus through its turn',()=>{

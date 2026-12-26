@@ -1,3 +1,5 @@
+import {pedestrianGap} from './foot-traffic.js'
+import {taxiId,updateTaxi} from './street-traffic.js'
 import {avenue,clamp,lanes,outbound,rise} from './route.js'
 
 // The queue upstream of Changqing Avenue originates at the yellow box.
@@ -30,12 +32,14 @@ const approaches=[['queue',1330],['centre',centreLine],['home',cornerLine]]
 export const phaseTime=(q,key)=>q.rounds[key]?q.t-q.rounds[key].at:age(q,key)
 export const opens=(q,key)=>phaseTime(q,key)>=lightTime(q,key)
 export function cycleSignals(q){
-  if(q.v>.5)return
   for(const [key,stop] of approaches){
     if(q.s>stop+.01)continue
+    // Keep cycling for an approaching driver, including a slow crawl. Only
+    // extend the green once stopping safely would be difficult.
+    if(q.v>.5&&stop-q.s<3+1.4*q.v+q.v*q.v/4.4)continue
     // A driver may pull up early, while the opposing stream is already
     // queuing. Do not let that queue grow until the car moves again.
-    if(q.starts[key]===undefined&&age(q,key+'Gate')>14)q.starts[key]=q.t
+    if(q.v<=.5&&q.starts[key]===undefined&&age(q,key+'Gate')>14)q.starts[key]=q.t
     if(phaseTime(q,key)<lightTime(q,key)+throughTime(q,key))continue
     const last=q.rounds[key]
     q.rounds={...q.rounds,[key]:{at:q.t+clearance,n:(last?.n||0)+1,previous:last?.at}}
@@ -96,7 +100,11 @@ export function joinFlow(q){
 function pace(c,q){
   // Keep moving with the through lanes. The exit stream eases off before
   // the gore. The left stream stays on the elevated main line.
-  if(turns(q,c))return c.s>1764?c.transit?6.4:7.6:13.25
+  if(turns(q,c)){
+    if(c.s<1764)return 13.25
+    const turn=c.transit?6.4:c.lane?6.05:7.6
+    return c.s<1856?turn:10.1
+  }
   if(c.s<1858)return c.lane?11.28:12.13
   if(!c.lane){
     if(c.branch==='main')return c.s<2340?14.19:c.s<2490?16.83:22.18
@@ -104,24 +112,34 @@ function pace(c,q){
   }
   if(c.s<2340)return 12.71
   if(c.s<2510)return 15.35
+  // The elevated road exits into a tight turn onto Shuangqiao Road.
+  if(c.s>4450)return c.s<4476?Math.min(8.45,Math.sqrt(5.66**2+3.5*(4476-c.s))):c.s<4496?5.66:9.3
   return c.s<2770?19.58:c.s<3550?20.89:c.s<3790?18.44:
     c.s<4000?14.71:c.s<4310?11.82:8.45
 }
-function follow(c,ahead,hold,pace,dt){
+function follow(c,ahead,hold,pace,dt,clear=Infinity){
   const prior=c.v
   const extra=(c.transit||ahead?.transit?3.21:0)+(c.freight||ahead?.freight?3.52:0)
-  let target=hold?0:pace
+  let target=hold?0:Math.min(pace,Math.sqrt(4.4*clear))
   if(ahead){
     const gap=Math.max(0,ahead.s-c.s-6.89-extra)
+    // Solve v = lead + .78 * (gap - 1.27 * v) at this step. Substituting
+    // the previous speed feeds almost the entire error back with opposite
+    // sign on each frame, magnifying small changes down the queue.
     target=Math.min(target,Math.sqrt(ahead.v*ahead.v+4.4*gap),
-      Math.max(0,ahead.v+(gap-1.27*prior)*.78))
+      (ahead.v+.78*gap)/(1+.78*1.27))
   }
   c.v=clamp(target,Math.max(0,prior-dt*3.3),prior+dt*(2.33-c.order*.045))
+  if(clear!==Infinity)c.v=Math.min(c.v,clear/dt)
   if(ahead)c.v=Math.min(c.v,Math.max(0,(ahead.s-c.s-6.32-extra)/dt))
   c.s+=dt*c.v
-  c.brake=c.v<.065||c.v<prior-dt*.53
+  // Lower the release threshold as pedal pressure eases. A short brake
+  // application in crawling traffic should also last more than one frame.
+  const pressing=c.v<prior-dt*(c.brake ? .14 : .53)
+  c.brakeHold=pressing ? .18 : Math.max(0,(c.brakeHold??0)-dt)
+  c.brake=c.v<.065||c.brakeHold>0
 }
-export function updatePlatoon(q,dt){
+export function updatePlatoon(q,dt,person){
   if(q.s<1080||q.s>4620)return
   const elapsed=age(q,'queue')-gridRelease(q)
   const departure=age(q,'centre')-centreGreen(q)
@@ -141,34 +159,52 @@ export function updatePlatoon(q,dt){
       predecessor=q
     }
     const target=red?Math.min(pace(c,q),Math.sqrt(Math.max(0,stop-c.s)*4.18)):pace(c,q)
-    follow(c,predecessor,wait,target,dt)
+    let gap=Infinity
+    if(person){
+      const [s,x,yaw]=bend(c,q)
+      gap=pedestrianGap(person,s,x,yaw,c.transit||c.freight)
+    }
+    follow(c,predecessor,wait,target,dt,gap)
     if(red&&c.s>=stop){c.s=stop;c.v=0;c.brake=true}
     c.signal=0
     if(c.branch==='right'){
       c.offset=rightLane(c.s)
-      c.signal=c.s>1400?1:0
+      c.signal=c.s>1400&&c.s<1635||c.s>1770&&c.s<(c.transit?1850:1849)?1:0
     }else{
       c.offset=c.lane*3.6*lanes(c.s)
-      if(c.branch==='left'&&q.leftOnly&&c.s>=1715)c.signal=-1
-      else if(c.lane&&(c.s>3820&&c.s<4050||c.s>4430))c.signal=1
+      if(c.branch==='left'&&q.leftOnly&&c.s>=1715&&c.s<1855)c.signal=-1
+      else if(c.lane&&(c.s>3820&&c.s<4050||c.s>4430&&c.s<4495))c.signal=1
     }
     last=c
   }
 }
 const rightLane=s=>3.6*(1+Math.min(3,outbound(Math.min(s-17,1630))))
+const exitStart=c=>c.freight?4475.6:4478
+// Average the curvature command across the ends of a quarter-circle.
+// A parked or replayed vehicle uses exactly the same rack position.
+export const cornerCurve=(d,r)=>rise(-2,2,d)*rise(-2,2,r*Math.PI/2-d)/r
+export function laneCurve(line,s){
+  const before=line(s-2),after=line(s+2),slope=(after-before)*.25
+  return (after+before-2*line(s))*.25/(1+slope*slope)**1.5
+}
 export function bend(c,q){
   // Arc length parametrisation prevents a speed-up halfway through the
   // corner. Outbound trajectories stay on the right half of each street.
-  const off=c.freight?4475.6:4478
-  if(c.s>=off&&c.lane){
+  const off=exitStart(c)
+  if(c.s>=off-2&&c.lane){
     const d=c.s-off,r=4487.76-off,a=clamp(d/r,0,Math.PI*.5)
-    return [off+r*Math.sin(a),r*(1-Math.cos(a))+Math.max(0,d-r*Math.PI*.5),a]
+    if(d<0)return [c.s,c.offset,0,cornerCurve(d,r)]
+    return [off+r*Math.sin(a),r*(1-Math.cos(a))+Math.max(0,d-r*Math.PI*.5),a,cornerCurve(d,r)]
   }
   const sign=c.branch==='left'?-1:1
   const r=sign<0?15.8:c.transit?13.17:10.8,travel=c.s-(sign<0?1830:c.transit?1829.03:1831.4)
-  if(!turns(q,c)||travel<0)return [c.s,c.offset,c.branch==='right'?Math.atan(.5*(rightLane(c.s+1)-rightLane(c.s-1))):0]
+  if(!turns(q,c)||travel<0){
+    const sweep=c.branch==='right'&&c.s>1405&&c.s<1635
+    return [c.s,c.offset,sweep?Math.atan(.5*(rightLane(c.s+1)-rightLane(c.s-1))):0,
+      sweep?laneCurve(rightLane,c.s):turns(q,c)?sign*cornerCurve(travel,r):0]
+  }
   const a=clamp(travel/r,0,Math.PI/2)
-  return [c.s-travel+r*Math.sin(a),c.offset+sign*(r*(1-Math.cos(a))+Math.max(0,travel-r*Math.PI/2)),sign*a]
+  return [c.s-travel+r*Math.sin(a),c.offset+sign*(r*(1-Math.cos(a))+Math.max(0,travel-r*Math.PI/2)),sign*a,sign*cornerCurve(travel,r)]
 }
 export function aheadOfEgo(q){
   if(q.s<1170||q.s>4500)return
@@ -180,13 +216,13 @@ export function aheadOfEgo(q){
   }
   for(const c of q.platoon){
     if(c.branch==='local'&&c.s>avenue.out+avenue.covered-4)continue
-    if(c.s>=4478&&c.lane){
-      const [s,x]=bend(c,q);test(s,x,c.v,c.freight||c.transit)
-    }else if(turns(q,c)&&c.s>=1830){
-      if(c.s<1847){
-        const [s,x]=bend(c,q)
-        test(s,x,c.v,c.freight||c.transit)
-      }
+    // The long wheelbase starts the exit earlier. Project the lead
+    // speed onto our road until the turning body is clear of our path.
+    const turning=turns(q,c)&&c.s>=1829.03
+    if(turning&&c.s>=1847)continue
+    if(turning||c.lane&&c.s>=exitStart(c)){
+      const [s,x,angle]=bend(c,q)
+      test(s,x,c.v*Math.cos(angle),c.freight||c.transit)
     }else if(c.lane||c.s<3930)test(c.s,c.offset,c.v,c.freight||c.transit)
   }
   if(!q.merged&&q.sideOffset>0&&q.s>1398)test(q.s+q.sideOffset,3.6,q.passSpeed)
@@ -199,13 +235,14 @@ export function passingLimit(q){
 
 // The final neighbourhood junction operates independently of the city centre.
 export function homeQueue(){
-  return Array.from({length:4},(_,order)=>({id:290+order,order,s:cornerLine-order*7.52,v:0,brake:true}))
+  return Array.from({length:4},(_,order)=>({id:order===3?taxiId-1:290+order,order,s:cornerLine-order*7.52,v:0,brake:true}))
 }
-export function updateHome(q,dt){
+export function updateHome(q,dt,person){
   if(q.s<5660)return
   const since=age(q,'home')-stationGreen(q)
   for(let i=0;i<q.homeCars.length;i++){
     const c=q.homeCars[i]
-    follow(c,q.homeCars[i-1],since<.94*i,10.9+.25*(3-i),dt)
+    if(c.id===taxiId-1&&c.s>=6172){updateTaxi(q,c,dt,person);continue}
+    follow(c,q.homeCars[i-1],since<.94*i,10.9+.25*(3-i),dt,pedestrianGap(person,c.s))
   }
 }

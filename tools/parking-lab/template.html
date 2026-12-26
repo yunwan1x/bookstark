@@ -41,6 +41,8 @@
   </div>
   <nav aria-label="驾驶">
    <button type="button" id="equipmentToggle" class="pill round" aria-label="车灯与设备" aria-expanded="false" aria-controls="equipmentPanel" title="车灯与设备" hidden>⇄</button>
+   <button id="driverToggle" class="pill" data-driver-panel aria-controls="driverPanel" aria-expanded="false" title="驾驶员与完整出行 (5)" aria-label="驾驶员与完整出行" aria-keyshortcuts="5"><i data-icon="seat"></i><span>驾驶员</span></button>
+   <button id="getOut" class="pill" aria-label="停车下车" title="停稳后下车观察 (Y)" aria-keyshortcuts="Y"><i data-icon="walk"></i><span>下车</span></button>
    <button id="viewToggle" class="pill" aria-expanded="false" aria-controls="viewMenu" title="切换视角 (V)"><i data-icon="eye"></i><span>视角</span><i data-icon="down"></i></button>
    <button id="moreToggle" class="pill round" aria-expanded="false" aria-controls="moreMenu" aria-label="更多工具" title="更多工具"><i data-icon="more"></i></button>
    <button id="hudToggle" class="pill round" aria-label="精简界面" aria-pressed="false" title="精简界面 (G)" aria-keyshortcuts="G"><i data-icon="hideUI"></i></button>
@@ -88,6 +90,7 @@
   <div id="tools">
    <button id="fleetBtn" title="选择车辆"><span>换车</span><strong></strong><i data-icon="right"></i></button>
    <button type="button" hidden id="highwayStart" aria-label="高速驾驶" title="进入高速公路，可选自动、辅助或手动驾驶"></button>
+   <button id="driverMenu" data-driver-panel aria-controls="driverPanel" aria-expanded="false" title="驾驶员与完整出行 (5)"><i data-icon="walk"></i>驾驶员</button>
    <button id="seatAdjust" title="座椅和后视镜" aria-label="座椅和后视镜"><i data-icon="seat"></i>座椅调镜</button>
    <button id="demo"><i data-icon="play"></i>示范</button>
    <button id="review"><i data-icon="film"></i>复盘</button>

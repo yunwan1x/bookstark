@@ -176,7 +176,7 @@ test('even a tree seeded inside an expressway tower is replanted clear of its wa
 })
 
 test('architecture streams in the existing batches with valid atlas coordinates and bounded mesh cost',()=>{
-  const allowed=new Set(['wall','slab','trim','kit','crown','shop','blocks','towers','fascia','glow','glass','grass','leaf','pave','paint'])
+  const allowed=new Set(['wall','slab','trim','kit','crown','shop','blocks','towers','fascia','glow','glass','grass','leaf','pave','paint','lineShade'])
   function verify(build){
     const b=new Batch({})
     build(b)
@@ -184,6 +184,11 @@ test('architecture streams in the existing batches with valid atlas coordinates 
     let faces=0
     for(const [name,{p,idx,uv}] of b.parts){
       assert.ok(allowed.has(name),name)
+      if(name==='lineShade'){
+        const opacity=b.parts.get(name).level
+        assert.equal(opacity.length,p.length/3)
+        assert.ok(opacity.every(v=>v>0&&v<=1))
+      }
       assert.equal(uv.length*3,p.length*2)
       assert.ok(p.every(Number.isFinite)&&uv.every(Number.isFinite))
       faces+=idx.length/3

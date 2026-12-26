@@ -30,6 +30,7 @@ export function doorMirrorPose({id,h=1.48,l}){
 }
 
 function shellEnvelope(car,side) {
+  if(car.id==='citybus')return Object.freeze({x:side*1.385,y:2.296,z:-5.215,w:.24,l:.245,h:.888})
   const {w,l,h=1.48} = car
   const row = imported[car.id]
   const {y,z}=doorMirrorPose(car),dmi=car.id==='sealdmi'

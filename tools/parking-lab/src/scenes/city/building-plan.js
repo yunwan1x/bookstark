@@ -3,6 +3,10 @@ import {pose,junctions} from './route.js'
 import {rand} from './geom.js'
 import {compound,lotAt,school} from './lots.js'
 
+// The platform is above the road. Seat height is measured from the platform.
+// Forward offsets are toward the kerb, from the centre of the canopy.
+export const busBench={x:9.68,platform:.2325,height:.428,centre:.208,depth:.386,hips:.305}
+
 // Use the same envelope for the near shop rows and the skyline behind them.
 // A straight 18 m shop module is too wide on the inside of a bend. Measure
 // both ends of the buildable strip in the tangent at the middle of the lot.
@@ -64,3 +68,95 @@ function buildingPlan({s,side}){
   if(s>5500&&k<.36)return {form:'brick',kind:2,levels:2+Math.floor(variant*2)}
   return {form:'loggia',kind,levels:2+Math.floor(variant*4)}
 }
+
+export function shopBay({width,side,plan},d){
+  const split=plan.form==='brick'?width*.098*side:0
+  return {split,u:d*width*.25+split*.5,span:width*.5-d*split-.34}
+}
+
+// Facades and gate pillars are rigid even where the pavement bends.
+// Return road coordinates so a person still takes part in collision tests.
+export function frontageSpot(site,u,d){
+  const {s:station,side}=site
+  const p=pose(station,side*d),x=p.x-side*u*Math.sin(p.yaw),z=p.z+side*u*Math.cos(p.yaw)
+  let s=station-side*u
+  for(let i=0;i<4;i++){
+    const a=pose(s)
+    s+=(x-a.x)*Math.sin(a.yaw)-(z-a.z)*Math.cos(a.yaw)
+  }
+  const a=pose(s)
+  return {s,x:(x-a.x)*Math.cos(a.yaw)+(z-a.z)*Math.sin(a.yaw),yaw:p.yaw-a.yaw,level:p.y-a.y}
+}
+
+export const foodPickups=[72,216,360].map(shop=>{
+  const site=streetLot(shop,1),{u}=shopBay(site,1)
+  const {s,x}=frontageSpot(site,u,site.front-1.11)
+  return {shop,s,x,side:1}
+})
+
+// The facade and the streamed props must agree on the actual tenant,
+// which entrance has a shutter and where the fixed window begins.
+export function shopDetails(site,d){
+  const {s,side,plan:{form}}=site
+  const block=Math.round((s+(side>0?0:4))/18)
+  const urban=form==='office'||form==='gallery'
+  const n=((block*5+side*11+(d<0?3:0))%8+8)%8
+  const k=urban&&n===4?(block%2?12:20):n+Math.floor(rand(s*7-d,side)*3)*8
+  const {u,span:width}=shopBay(site,d)
+  const pickup=d===1&&side>0&&foodPickups.some(a=>a.shop===s)
+  const shutter=!pickup&&!urban&&n!==4&&rand(s,d+14)<(form==='brick'?.185:.044)
+  return {u,width,n,k,pickup,shutter}
+}
+
+// Keep the whole prop on the raised threshold. A shop on a narrow inside
+// bend, a parking apron and the stand at a takeaway window stay clear.
+export function shopProps(site){
+  const {s,side,plan:{form}}=site,items=[]
+  if(form==='garage')return [{name:'paystation',u:4.04,d:-.413,angle:.087,scale:1,lift:-.042}]
+  if(!['pavilion','brick','mansion','loggia','office','gallery'].includes(form)||lotAt(s,side))return items
+  if(s>1390&&s<2350)return items
+  for(const d of [-1,1]){
+    const {u,width,n,pickup,shutter}=shopDetails(site,d)
+    if(pickup||shutter||width<6.3)continue
+    const along=u+d*width*.235
+    const station=s-side*along,room=site.front-side*footway(station,side)
+    if(room<4.43)continue
+    const chance=rand(s,side*23+d*.3)
+    function place(name,du=0,angle=0,scale=1,lift=0){
+      items.push({name,u:along+du,d:-.412,angle,scale,lift})
+    }
+    if(n===0&&s===36&&side>0){
+      items.push({name:'bakes',u:along,d:-.815,angle:0,scale:.94,lift:0})
+      place('chalkboard',d*1.81,-d*.33,.97)
+    }else if(n===2&&room>4.53&&chance<.64){
+      place('basketbike',0,d*.052,.96)
+    }else if(n===1&&chance<.81){
+      // The original grocer's rack occupies the outside panel.
+      place('apples',-d*width*.485,d*.09)
+      if(chance<.34)place('apples',-d*width*.485+d*.73,-d*.036)
+    }else if(n===3&&room>4.52){
+      place('table',0,0,.85)
+      place('chair',-.713,1.51+.23*chance,.94)
+      place('chair',.734,-1.69+.19*chance,.94)
+      place('cup',-.147,0,1,.717)
+      place('cup',.155,1.28,1,.717)
+      place('chalkboard',-d*width*.471,d*.306,.987)
+    }else if((n===4||n===1)&&room>4.62&&chance<.75){
+      place('vending',0,0,.892)
+    }else if(n===6){
+      place('flowers',0,0,.65,.375)
+      place('flowers',.663,.73,.52,.375)
+      place('geranium',-.546,.27,1.1)
+      place('geranium',-.95,-.528,.856)
+    }else if((n===0||n===5)&&chance<.43&&room>4.57){
+      place('bench',0,0,.975)
+    }
+  }
+  return items
+}
+
+export const parkEntrance=streetLot(324,1)
+export const parkPath={halfWidth:3.812,depth:22.25}
+export const parkSeating={name:'bench',u:2.844,d:2.27,angle:.41,scale:1,lift:-.046}
+export const shadeSeat={...parkSeating,u:-1.239,d:18.49,angle:0}
+export const streetCart={name:'cart',u:-1.935,d:1.827,angle:0,scale:1,lift:-.046}

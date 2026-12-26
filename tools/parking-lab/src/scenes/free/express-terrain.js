@@ -1,0 +1,164 @@
+import * as T from 'three'
+import {photo} from '../highway/highway-texture.js'
+import {foliageAt} from '../city/greenery.js'
+import {offset,rand} from '../city/geom.js'
+const {sin,cos}=Math
+
+// Terrain follows the world-space survey. The far and near ridges have
+// distinct profiles and heights at every station to keep real parallax
+// even in the mirrors or while a passenger is walking around the car.
+function heights(road,s,side){
+  const p=road.pose(s),x=p.x,z=p.z
+  const inner=side===1,nearPlaza=inner&&(road.id==='G3park'||road.id==='G40bay')
+  const spread=nearPlaza?Math.max(0,Math.min(1,(421-Math.abs(s-425))/94)):0
+  const urban=Math.min(1,Math.max(0,(-z-4170)/720))
+  const a=urban*(.66+.23*sin(z/419+side)+.13*cos(x/244))
+  const ridge=a*(76+12*cos(z/67+x/42)+9*sin(x/22-z/36)+13*cos(x/96+z/163))
+  const near=a*(24+9*cos(z/97+x/61)+5*sin(x/41-z/19))
+  const foot=11+87*spread
+  const cut=sin(z/553-x/438)*side>.16
+  const point=(u,v)=>offset(p,u*side,v-p.y)
+  return [
+    point(foot,-.35),point(foot+9,.4*a-.28),
+    point(foot+(cut?22:35),near*.61-.32),
+    point(foot+61,near-.32),point(foot+103,near*.55-.32),
+    point(foot+159,ridge*.69-.31),point(foot+238,ridge-.3),point(foot+311,ridge*.52-.32)
+  ]
+}
+function bank(b,a,z,first,last){
+  for(let j=0;j<a.length-1;j++){
+    const stone=j===1&&a[j+1][1]-a[j][1]>8
+    const id=stone?'cut':j>=2?'woodland':'turf'
+    const scale=j>=2?28:6.8,h=j>=2?2+Math.floor(j/2):2
+    b.quad(id,a[j],z[j],z[j+1],a[j+1],j>4?0x99a7a4:0xb8c1ae,
+      [first/scale,0,last/scale,0,last/scale,h,first/scale,h])
+  }
+}
+function trees(b,p,n,h){
+  const c=[0xd3d7b6,0xdce4c8,0xc2d3c0,0xcdcbb7][n%4]
+  foliageAt(b,{...p,y:h*.5-.48},h,n%4,n*.857,c)
+  const foot=(a,v)=>[p.x+h*(a+.04),-.223,p.z+h*(v-.028)]
+  b.quad('shade',foot(-.49,-.41),foot(.49,-.41),foot(.49,.41),foot(-.49,.41))
+  // Low crossed leaf cards on the verge use the canopy atlas already
+  // resident in the tree batch. The crown clearance envelope contains them.
+  for(let i=0;i<2;i++){
+    const [x,,z]=offset(p,(i?1:-1)*h*.24,0,-h*.18)
+    const g=.94+rand(n,i)*1.21
+    foliageAt(b,{...p,x,z,y:g*.46-.31},g,i?10:2,n*.723+i,0xb8c195)
+  }
+  if(n%2===0){
+    const [x,,z]=offset(p,1.24,0,-.6)
+    foliageAt(b,{...p,x,z,y:1.7},4.53,n%3+4,n*.311,c)
+  }
+}
+// Footprints are deliberately tested without passing a floor height:
+// the crown of a tree rooted beside a lower road can intersect a flyover.
+// A 0.62-height envelope encloses both crossed cards and the smaller shrub.
+function plant(net,put,p,id,clearance=Infinity){
+  const n=net.nearest(p.x,p.z)
+  if(n)clearance=Math.min(clearance,n.dist-(n.road.kind==='highway'?9.5:n.road.width*.5))
+  const h=Math.min(6.2+rand(id)*8.5+Math.min(8,p.y*.69),(clearance-1.45)/.62)
+  if(h>5.6)put(p,b=>trees(b,p,id,h))
+}
+function insideCourt(net,p){
+  return net.express.sites.some(site=>{
+    if(Math.abs(site.base.x-p.x)>430||Math.abs(site.base.z-p.z)>430)return false
+    const {s,l}=site.local(p)
+    return Math.abs(s)<369&&l>-1&&l<96
+  })
+}
+function viaduct(b,p,w){
+  const beam=(x,y,W,H,L,tint)=>{
+    const [u,,v]=offset(p,x)
+    b.cuboid({x:u,y,z:v,yaw:p.yaw},W,H,L,tint,'stone')
+  }
+  const h=p.y-1.43
+  for(const i of [-1,1]){
+    beam(i*w*.28,(h-.48)/2,.142*w,h+.49,1.94,0x94958e)
+    beam(i*w*.28,h-.29,w*.184,.754,2.27,0xbcbab0)
+  }
+  beam(0,h,w*.92,.69,2.61,0x878880)
+  beam(0,h+.42,w*.91,.27,2.04,0x565859)
+}
+
+export function expressTerrain(net,put){
+  let seed=200
+  for(const r of net.roads){
+    if(r.kind!=='highway')continue
+    const trunk=!r.custom
+    if(trunk)for(const side of [-1,1]){
+      let row=heights(r,0,side),s=0
+      while(s<r.length){
+        const t=Math.min(r.length,s+21),first=s,begin=row,end=heights(r,t,side)
+        const p=r.pose(s)
+        if(p.z< -4103)put(p,b=>bank(b,begin,end,first,t))
+        row=end;s=t
+      }
+    }
+    for(let d=24;d<r.length;d+=42){
+      const p=r.pose(d)
+      if(p.y<2.25)continue
+      const lower=net.nearest(p.x,p.z,0)
+      if(lower&&lower.road!==r&&lower.y<p.y-2&&lower.dist<20)continue
+      put(p,b=>viaduct(b,p,r.width))
+    }
+    for(const side of [-1,1])for(let d=7;d<r.length;d+=6+rand(seed++)*7){
+      const id=seed,p=r.pose(d,side*(r.width*.5+8+rand(id,6)*12))
+      if(rand(id,1)>.17&&!insideCourt(net,p))plant(net,put,p,id)
+    }
+  }
+  for(const site of net.express.sites){
+    for(let s=-303;s<303;s+=6+rand(seed++)*6){
+      const id=seed,q=site.bounds.find(k=>k.d>=s)
+      for(const side of site.toll?[1,-1]:[1]){
+        const p=side>0?q.r:q.l
+        const clearance=10+rand(id,3)*10
+        const [x,,z]=offset(p,side*clearance,0,rand(id,12)*3)
+        const f={x,y:0,z,yaw:p.yaw}
+        plant(net,put,f,id,clearance-3)
+      }
+    }
+  }
+}
+
+// The main traffic deck and its shoulders belong to separate road cells.
+// A single valley floor closes all gaps below the elevated ramps, even if
+// only one of the two overlapping roads is visible from a mirror.
+export function horizon(root,textures){
+  const grass=photo(textures.verge)
+  grass.repeat.set(900,1100)
+  const material=new T.MeshLambertMaterial({map:grass,color:0xabb497})
+  const earth=new T.Mesh(new T.PlaneGeometry(9000,11000,36,44),material)
+  earth.name='北岭河谷';earth.position.set(1900,-.235,-7150)
+  earth.rotation.x=-Math.PI*.5
+  earth.receiveShadow=true
+  earth.renderOrder=1
+  const forest=photo(textures.ridge,4,false)
+  forest.wrapS=T.MirroredRepeatWrapping
+  forest.repeat.set(8,1)
+  const ridgeMat=new T.MeshLambertMaterial({color:0x95a797,map:forest,alphaTest:.29,side:T.DoubleSide})
+  const geo=new T.CylinderGeometry(446,446,221,128,1,true)
+  const pos=geo.attributes.position
+  for(let i=0;i<pos.count;i++){
+    const x=pos.getX(i),z=pos.getZ(i)
+    const v=.74+.18*sin(x*.017)+.14*cos(z*.012)
+    pos.setY(i,pos.getY(i)*v)
+  }
+  const ridge=new T.Mesh(geo,ridgeMat)
+  ridge.name='北岭远山'
+  root.add(earth,ridge)
+  return {forest,update(p,highway){
+    earth.visible=p.z< -1210
+    ridge.visible=p.z< -1860
+    if(ridge.visible){
+      const scale=Math.min(1,Math.max(.64,(-p.z-1270)/1140))
+      ridge.scale.setScalar(scale)
+      ridge.position.set(p.x,61*scale,p.z)
+    }
+  },dispose(){
+    for(const m of [earth,ridge]){
+      m.removeFromParent()
+      m.geometry.dispose();m.material.map.dispose();m.material.dispose()
+    }
+  }}
+}

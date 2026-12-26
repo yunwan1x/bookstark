@@ -1,9 +1,15 @@
+import {cyclePeople} from './cycle-people.js'
+import {dogWalk} from './dog-walk.js'
+import {cityCrowd,castPassers,crossingLook} from './city-crowd.js'
+import {taxiSign} from './taxi-sign.js'
+import {cafeGuests,busStop,doorstep,pickups,schoolFamilies,parkVisitors} from './street-life.js'
 import {edge,far,rise,clamp,signals,crossStop,refuge,kerbHeight} from './route.js'
 import {phaseTime,clearance,lightTime,walkDelay} from './platoon.js'
 import {rand,tex} from './geom.js'
 import {actorState,moment} from './drive.js'
 import {bus} from './people.js'
 import {doors} from './bus.js'
+import {firstBus} from './flow.js'
 import {Vector3} from 'three'
 import {cycles} from './cycles.js'
 import {footway,trackCentre,laneYaw,inPlaza,crossing} from './cycleway.js'
@@ -49,7 +55,7 @@ export function walkers(q,crowd){
        const yaw=dir*PI*.5*(1+(away-turn)*d)
        const bank=cross<0?-1:1
        const x=cross+dir*turn*verge+(centre?footway(station,bank)-footway(v,bank):0)
-       crowd.add(id,station,x,y,yaw,t*speed*.77+i,walk,false,.3*Math.sin(i+t*.52))
+       crowd.add(id,station,x,y,yaw,t*speed*.77+i,walk,false,.3*Math.sin(i+t*.52),null,crossingLook(j.s,d,i))
      }
      for(const side of [-1,1]){
        const near=side>0?right:left
@@ -102,9 +108,11 @@ export function passengers(q,crowd,v,o){
   const wait=moment(q,first?'station':'arrived')-(first?0:1.96)
   const t=q.t,from=first?1701:1711
   o.updateMatrix()
-  const move=(boarding,id,z)=>{
+  const move=(boarding,id,z,place=0)=>{
     const s=stop-z
-    const dt=wait-(boarding&&!first?.64:0)
+    const dt=wait-(boarding&&!first?.64:0)-place*2.12
+    const model=['visitor','mother','resident','casual','kenji'][id%5]
+    const options={model,priority:4}
     const f=clamp(dt/(boarding?1.43:1.64)),stride=rise(0,.15,f)*(boarding?1-rise(.84,1,f):1)
     const progress=boarding?f:1-f,edgeX=edge(s)+.62
     const x=edgeX+(7.39-edgeX)*progress
@@ -112,96 +120,143 @@ export function passengers(q,crowd,v,o){
     const y=h+(.477-h)*rise(8.56,8.05,x)
     const strideYaw=boarding?-PI/2:PI/2
     if(!progress&&boarding){
-      if(Math.abs(q.s-s)<136)crowd.add(id,s,x,y,strideYaw,t,0)
+      // Step forward one place while the person in front boards.
+      let gap=0,moving=0
+      for(let i=1;i<=place;i++){
+        const approach=dt+2.12*i
+        gap+=.88*(1-rise(.43,1.58,approach))
+        moving+=rise(.43,.72,approach)-rise(1.27,1.58,approach)
+      }
+      options.phone=place===2?1-rise(-4,-3,dt):0
+      options.phase=.88*place-gap
+      const yaw=strideYaw*(1+rise(.05,.79,gap))
+      if(Math.abs(q.s-s)<136)crowd.add(id,s+gap,x,y,yaw,t,moving,false,.21*sin(t),null,options)
     }else if(progress===1){
-      const p=foot.set(.366,.477,z).applyMatrix4(o.matrix)
+      const aisle=!first&&boarding?clamp(dt-1.43,0,3.91-place*1.04):0
+      const line=boarding?0:place*1.02*(1-rise(-1.23,-.22,dt))
+      const p=foot.set(.366-.35*rise(0,.57,aisle),.477,z+aisle+line).applyMatrix4(o.matrix)
       p.yaw=v.yaw
       const yaw=boarding?strideYaw-PI*.5*rise(1.43,2.22,dt):strideYaw
-      crowd.add(id,s,x,y,yaw,t,0,false,.1,p)
+      options.priority=-4
+      crowd.add(id,(v.s??stop)-z-aisle,v.offset??x,y,yaw,t,aisle>0&&aisle<3.91-place*1.04?1:0,false,.1,p,options)
     }else if(progress>0){
-      crowd.add(id,s,x,y,strideYaw,t,stride,false,0)
+      crowd.add(id,s,x,y,strideYaw,t,stride,false,0,null,options)
     }else{
       // The passenger walks away from the rear door, past the queue.
-      const along=clamp(dt-1.64,0,14)
+      const end=14-place*3,along=clamp(dt-1.64,0,end)
       const u=clamp(along/1.86)
       const a=s-1.61*(1-cos(u*PI/2))-Math.max(0,along-1.86)*1.22
       const lateral=edgeX+1.61*sin(u*PI/2)
-      if(Math.abs(q.s-a)<113)crowd.add(id,a,lateral,.156,(1+u)*PI/2,t,1-rise(13.5,14,along))
+      if(Math.abs(q.s-a)<113)crowd.add(id,a,lateral,.156,(1+u)*PI/2,t,1-rise(end-.5,end,along),false,0,null,options)
     }
   }
   move(true,from,doors[0])
   move(false,from+1,doors[1])
+  if(!first){
+    move(true,from+2,doors[0],1)
+    move(true,from+3,doors[0],2)
+    move(false,from+4,doors[1],1)
+  }
 }
 
 export function traffic(scene,images,paint){
  const photo=tex(images.city_transit,false,6)
- const coaches=new Map(),crowd=pedestrians(scene),riders=cycles(scene,crowd,paint)
+ const coaches=new Map(),distant=pedestrians(scene),riders=cycles(scene,distant,paint)
+ const crowd=cityCrowd(scene,distant),taxi=taxiSign(scene)
+ function coach({id,route}){
+   let o=coaches.get(id)
+   if(!o){
+     o=bus(route,photo,id,images.city_upholstery,images.city_polymer)
+     o.name='Route '+route
+     o.visible=false
+     coaches.set(id,o)
+     scene.add(o)
+   }
+   return o
+ }
  // The driver, mirrors and position checks all see the same actual buses.
  function transit(sim){
   for(const o of coaches.values())o.visible=false
   for(const v of sim.traffic){
     if(v.type!=='bus')continue
-    let o=coaches.get(v.id)
-    if(!o){
-      o=bus(v.route,photo,v.id);o.name='Route '+v.route
-      coaches.set(v.id,o);scene.add(o)
-    }
+    const o=coach(v)
+    o.userData.board(park,Math.abs(v.s-sim.city.s),sim.time,v)
     o.visible=true
     o.position.set(v.x+sim.origin.x,v.y+sim.origin.y,v.z+sim.origin.z)
     o.rotation.set(v.gradeAngle,-v.yaw,v.bankAngle,'YXZ')
-    o.userData.drive(v.travel,v.brake,sim.time,v.signal,v.door)
+    o.userData.drive(v.travel,v.brake,sim.time,v.signal,v.door,v.steerCurve,v.turnTravel)
     passengers(sim.city,crowd,v,o)
   }
  }
  // Walking routes have independent phases and stable identities. They
  // stop and turn before a crossing, a bus shelter or the edge of a block.
- const passers=[]
+ let walker,park,cyclists
+ const addresses=[]
  for(const side of [-1,1]){
    for(let s=side>0?14:27;s<6650;s+=21+Math.round(rand(s,side)*14)){
      if(s>2290&&s<5590||conflict(s,32,side)||side>0&&s>956&&s<1034)continue
+     if(side>0&&(s>279&&s<329||s>692&&s<799||s>5829&&s<5871||s>6207&&s<6277||s>6379&&s<6431||
+       [66,210,354].some(a=>Math.abs(s-a)<17)))continue
      if(inPlaza(s)||inPlaza(s-12)||inPlaza(s+12))continue
-     passers.push([s,side])
+     addresses.push([s,side])
    }
  }
- const waiting=[[749.3,2.27],[750.12,2.32],[758.14,2.15],[762.54,3.1],
-    [988.1,1.32],[997.7,1.22],[1000.05,.71],[1001.1,.62],[1005.95,.301],[1009.7,.65],
-    [6391,2.41],[6412,2.68]]
- return function(sim){
+ const passers=castPassers(addresses)
+ function update(sim,viewer){
   const q=sim.city,s=q.s,t=q.t,A=actorState(q)
-  crowd.begin()
+  crowd.begin(q,viewer)
+  walker?.begin(q,crowd)
   transit(sim)
-  riders(q)
+  taxi(sim)
+  riders(q,cyclists,viewer)
   if(A.person!==null){
-    const elapsed=moment(q,'ped')
     const x=A.person,margin=Math.max(x-edge(refuge.s),far(refuge.s)-x)
-    const walk=x<6.98&&x>far(refuge.s)-1.51&&Math.abs(x-refuge.x)>.012
-    const turn=rise(15.9,16.7,elapsed)
+    const turn=rise(15.9,16.7,A.crossTime)
     const y=margin>0?kerbHeight(margin)+.002:.012
-    crowd.add(1,refuge.s,x,y,(turn-1)*PI/2,t,walk?1:0,false,walk?0:.66)
+    crowd.add(1,refuge.s,x,y,(turn-1)*PI/2,t,A.walk,false,A.watch,null,
+      {model:'mei',phase:6.99-x,priority:18})
   }
-  if(Math.abs(s-6400)<135)crowd.add(3,6400.4,5.29,.155,-PI*.607,t,0,s>6350&&s<6399)
-  for(const [id,[a,delta]] of waiting.entries()){
-    if(a<s-88||a>s+135)continue
-    const face=id%3===1?-PI*.577:-PI*.452
-    const platform=Math.abs(a-1005)<6.5
-    crowd.add(24+id,a,edge(a)+delta,platform?.234:.156,face,t+id,0,false,Math.sin(id+t*.7)*.37)
-  }
+  pickups(q,crowd)
+  busStop(q,crowd)
+  schoolFamilies(q,crowd)
+  doorstep(q,crowd)
+  parkVisitors(q,crowd,park)
+  cafeGuests(q,crowd,park)
   walkers(q,crowd)
   pathWalkers(q,crowd)
-  for(const [site,side] of passers){
+  for(const {s:site,side,id,model,partner} of passers){
     if(site<s-92||site>s+148)continue
     const v=.89+rand(site,2)*.55,d=21+rand(site)*7
-    const phase=(site*1.49+t*v)%(2*d)
+    // Pause at a doorway, check the street or a phone, then turn back.
+    const pause=.7+rand(site,6)*4.6,half=d/v+pause
+    const cycle=(site*1.49+t)%(2*half),reverse=cycle>=half
+    const leg=cycle%half,atEnd=leg-d/v
+    const phase=(reverse?d:0)+Math.min(d,leg*v)
     const u=site+Math.min(phase,2*d-phase)-d*.5
     const street=footway(u,side)
     const distance=Math.min(phase,Math.abs(phase-d),2*d-phase)
     const walk=Math.min(1,distance*1.35)
-    const r=phase<d?0:PI
-    const yaw=r+(1-walk)*PI*.5*((phase<d*.5||phase>=d&&phase<1.5*d)?-1:1)
+    const r=reverse?PI:0,turn=rise(-.3,.36,atEnd)+rise(pause-.36,pause+.15,atEnd)
+    const yaw=r+side*(reverse?-1:1)*PI*.5*turn
+    const phone=rise(.3,1,atEnd)*(1-rise(pause-1,pause-.25,atEnd))
     const position=street+side*(2.5+.13*Math.sin(site+t*.82))
-    crowd.add(site,u,position,.156,yaw,t*v*.84,walk)
-    if(rand(site,3)>.6)crowd.add(site+5,u+.2,position+side*.81,.156,yaw,t*v*.805,walk,false,.19)
+    crowd.add(id,u,position,.156,yaw,t*v*.84,walk,false,0,null,{model,phone,phase})
+    if(partner)crowd.add(id+1,u+.2,position+side*.81,.156,yaw,t*v*.805,walk,false,.19,null,{model:partner,phase})
   }
   crowd.end()
+  walker?.end(q)
  }
+ // Reuse this exact coach when the timetable brings it into range.
+ update.prepare=()=>coach(firstBus)
+ update.attach=models=>{
+   crowd.attach(models)
+   cyclists=cyclePeople(scene,models.riders)
+   walker=dogWalk(scene,models.beagle)
+   park=models
+ }
+ update.dispose=()=>{
+   for(const o of coaches.values())o.userData.clearRiders()
+   cyclists?.dispose();walker?.dispose();crowd.dispose();taxi.dispose();photo.dispose()
+ }
+ return update
 }

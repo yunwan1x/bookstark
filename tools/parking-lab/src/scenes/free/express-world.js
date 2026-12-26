@@ -1,0 +1,202 @@
+import * as T from 'three'
+import {StreetBatch as Batch,physicalTrim} from './finishes.js'
+import {sheet} from '../city/geom.js'
+import {asphalt} from '../city/asphalt.js'
+import {canopyAtlas,leafMaterial,photo} from '../highway/highway-texture.js'
+import {expressCourts,expressMaterials} from './express-courts.js'
+import {expressRoad,guideMaterial} from './express-road.js'
+import {expressTerrain,horizon} from './express-terrain.js'
+
+// The topology and collision data stay resident. Meshes are baked in
+// compact world cells, with a preload ring beyond the visible scenery.
+function stream(root,net,m){
+  const side=256,half=side/2,cells=new Map(),active=new Set(),todo=[]
+  const put=(p,fn)=>{
+    const i=Math.floor(p.x/side),j=Math.floor(p.z/side),id=i*8192+j
+    let c=cells.get(id)
+    if(!c)cells.set(id,c={x:i*side+half,z:j*side+half,work:[],batch:null,age:0})
+    c.work.push(fn)
+  }
+  expressRoad(net,put)
+  expressTerrain(net,put)
+  let age=0,previous=null
+  function show(c,range){
+    const root=c.batch.root
+    root.visible=c.d<range
+    if(!root.visible)return
+    // A cell corner can be 181 m closer than the centre.
+    const near=c.d<(c.batch.near?337:304)
+    if(near===c.batch.near)return
+    c.batch.near=near
+    for(const mesh of root.children){
+      if(mesh.name==='finish')mesh.material=near?m.finish:m.solid
+      if(mesh.name==='repair'||mesh.name==='shade')mesh.visible=near
+    }
+  }
+  function visit(p,highway){
+    const range=highway?990:636
+    if(!todo.length&&previous?.range===range&&Math.abs(p.x-previous.x)+Math.abs(p.z-previous.z)<20)return
+    previous={x:p.x,z:p.z,range}
+    age++
+    todo.length=0
+    for(const c of cells.values()){
+      c.d=Math.hypot(p.x-c.x,p.z-c.z)
+      if(c.batch){
+        if(c.d>1350){
+          c.batch.dispose()
+          c.batch=null
+          active.delete(c)
+        }else show(c,range)
+      }else if(c.d<1130)todo.push(c)
+    }
+    todo.sort((a,b)=>a.d-b.d)
+    const start=performance.now()
+    for(const c of todo){
+      if(c.d>550&&performance.now()-start>2.25&&age>1)return
+      const b=c.batch=new Batch(m)
+      for(const fn of c.work)fn(b)
+      for(const _ of b.bake()){}
+      show(c,range)
+      b.root.name='高速地景'
+      b.root.matrixAutoUpdate=false
+      for(const child of b.root.children){
+        child.matrixAutoUpdate=false
+        child.castShadow=false
+        if(['cement','turf','cut'].includes(child.name))child.receiveShadow=true
+      }
+      root.add(b.root);active.add(c)
+    }
+    todo.length=0
+  }
+  return {update:visit,dispose(){for(const c of active)c.batch.dispose();active.clear();cells.clear()}}
+}
+
+function texShadow(){
+  return photo(sheet(64,64,c=>{
+    const g=c.createRadialGradient(32,32,0,32,32,32)
+    g.addColorStop(0,'#172720b8');g.addColorStop(.33,'#16212077');g.addColorStop(1,'#17272000')
+    c.fillStyle=g;c.fillRect(0,0,64,64)
+  }),1,false)
+}
+// Use the same linear render target and light setup as the windshield.
+// The garage and city approach provide time to start just one link or
+// upload per frame. Delay uniform queries until the driver has had time
+// to finish linking. No temporary scene, render target or geometry.
+function preload(root,groups,finishes,feed){
+  const pending=[],linked=[],textures=new Set()
+  const queue=map=>{
+    if(!map||textures.has(map))return
+    textures.add(map)
+    pending.push({map})
+  }
+  const seen=new Set()
+  for(const group of groups)group.traverse(mesh=>{
+    const m=mesh.material
+    if(!mesh.isMesh||!m||seen.has(m))return
+    seen.add(m)
+    pending.push({mesh})
+    queue(m.map)
+  })
+  for(const m of [...Object.values(finishes),feed.stone,feed.steel]){
+    queue(m.map)
+    queue(m.roughnessMap)
+  }
+  // Upload canvas atlases ahead of linking. Reading the first canvas
+  // can otherwise flush a backlog of shader compilations on the GPU.
+  pending.sort((a,b)=>Number(!!a.mesh)-Number(!!b.mesh))
+  let index=0
+  root.userData.prepareExpress=(renderer,eye,target)=>{
+    if(index<pending.length){
+      const {map,mesh}=pending[index++]
+      if(map){
+        renderer.initTexture(map)
+        return
+      }
+      const scene=root.parent,old=renderer.getRenderTarget(),fog=scene.fog
+      if(renderer.properties.get(mesh.material).currentProgram)return
+      try{
+        scene.fog=root.userData.fog
+        renderer.setRenderTarget(target)
+        renderer.compile(mesh,eye,scene)
+        const props=renderer.properties.get(mesh.material)
+        queue(props.uniforms?.sampleTone?.value)
+        queue(props.uniforms?.sampleSurface?.value)
+        linked.push(props)
+      }finally{
+        scene.fog=fog
+        renderer.setRenderTarget(old)
+      }
+    }else if(linked.length){
+      const props=linked.shift(),program=props.currentProgram
+      if(program&&!program.isReady())linked.push(props)
+      else program?.getUniforms()
+    }else delete root.userData.prepareExpress
+  }
+}
+
+// Slab joints run across the entire fan. The wheel paths line up with
+// the ten passages between islands in either plaza, even facing south.
+function tollSurface(mat){
+  mat.onBeforeCompile=s=>{
+    s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>',`
+      vec2 q=vMapUv;
+      vec2 slab=q/vec2(3.25,4.5);
+      vec2 gap=abs(fract(slab+.5)-.5);
+      vec2 split=1.-smoothstep(vec2(.0017),fwidth(slab)+.003,gap);
+      float seam=max(split.x,split.y);
+      vec3 stone=texture2D(map,q/5.9).rgb;
+      float dirt=texture2D(map,q*vec2(.31,.051)).g;
+      float centre=abs(mod(q.x-11.5,6.5)-3.25);
+      if(q.x>70.)centre=abs(q.x-74.);
+      float lane=1.-smoothstep(.085,.32+.35*dirt,abs(centre-.844));
+      float stop=1.-smoothstep(.4,7.8,abs(abs(q.y)-3.6));
+      float tyres=lane*(1.-smoothstep(37.,86.,abs(q.y)))*(.16+.29*stop+.13*dirt);
+      float panel=fract(dot(floor(slab),vec2(.513,.719)));
+      diffuseColor.rgb*=stone*(.97+.075*panel-.38*seam-tyres-.095*stop);
+    `)
+  }
+  return mat
+}
+export function buildExpress(root,textures,net,shared,sky){
+  const lam=opts=>new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true,...opts})
+  let canopy
+  if(!shared?.blockLeaf){
+    canopy=canopyAtlas(textures)
+    if(canopy.image?.getContext){
+      const image=canopy.image
+      canopy.image=sheet(1024,1024,c=>c.drawImage(image,0,0,1024,1024))
+      canopy.needsUpdate=true
+    }
+  }
+  const m={
+    finish:shared?.finish??physicalTrim(textures),
+    repair:shared?.repair??lam({map:photo(textures.city_repair)}),
+    leaf:shared?.blockLeaf??leafMaterial(canopy),
+    road:shared?.road??asphalt(textures),
+    paint:shared?.paint??lam({polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-1}),
+    cement:tollSurface(lam({map:photo(textures.pier)})),solid:shared?.solid??lam({}),boards:guideMaterial(),
+    woodland:lam({map:photo(textures.hillside||textures.hill)}),turf:lam({map:photo(textures.verge)}),
+    shade:new T.MeshBasicMaterial({map:texShadow(),side:T.DoubleSide,depthWrite:false,transparent:true}),
+    cut:lam({map:photo(textures.cut)}),light:new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
+  }
+  const backdrop=horizon(root,textures)
+  const feed=expressMaterials(textures,m.leaf,m.road,m.finish.userData,sky,backdrop.forest)
+  const courts=expressCourts(root,textures,feed,net.express.sites)
+  const surroundings=stream(root,net,m)
+  preload(root,courts.groups,m,feed)
+  return {update(p,dt,state){
+    const highway=state?.info?.road.kind==='highway'
+    backdrop.update(p,highway)
+    courts.update(p)
+    surroundings.update(p,highway)
+  },dispose(){
+    delete root.userData.prepareExpress
+    backdrop.dispose();courts.dispose();feed.dispose()
+    surroundings.dispose()
+    const inherited=new Set(Object.values(shared||{}))
+    for(const mat of Object.values(m)){
+      if(inherited.has(mat))continue
+      mat.map?.dispose();mat.roughnessMap?.dispose();mat.dispose()
+    }
+  }}
+}

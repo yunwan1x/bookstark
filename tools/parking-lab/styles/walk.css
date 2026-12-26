@@ -1,0 +1,136 @@
+#app header #getOut,#highwayControls #hwWalk{color:var(--mint);padding-inline:.87em;gap:5px;flex:none}
+#app.walking>:not(#viewport,#walkPanel),#app.walking #viewport>:not(#world){display:none!important}
+#app.walking #viewport{inset:0!important;width:100%;height:100%;margin:0}
+#walkPanel{
+  position:absolute;inset:0;z-index:11;touch-action:none;outline:0;cursor:grab;
+  --wl:max(var(--pad),env(safe-area-inset-left));--wr:max(var(--pad),env(safe-area-inset-right));
+  --wt:max(var(--pad),env(safe-area-inset-top));--wh:clamp(42px,3.5vw,50px);
+  font-size:clamp(13px,1.09vw,16px);color:#f2f8fa
+}
+#walkPanel:active{cursor:grabbing}
+.walkBar,.walkBottom{position:absolute;display:flex;align-items:center;justify-content:space-between;left:var(--wl);right:var(--wr);pointer-events:none}
+.walkBar{top:var(--wt)}
+.walkBottom{bottom:var(--bottom);gap:8px;justify-content:flex-end}
+.walkPod,#walkStatus{background:var(--pod);box-shadow:var(--rim-line);border-radius:16px;padding:4px;display:flex;align-items:center;gap:2px}
+.walkPod{pointer-events:auto}
+.walkPod button{min-height:calc(var(--wh) - 6px);padding-inline:1em;font-weight:550;gap:6px;border-radius:12px}
+.walkPod button[aria-pressed=true],.walkPod .held{background:#84f1cb24;color:var(--mint)}
+.walkPod button[data-hold]{touch-action:none}
+#walkBoard,.walkLens button[aria-pressed=true]{background:var(--mint);color:#092e24;font-weight:700}
+#walkBoard kbd{font-weight:600;font-size:11px;line-height:16px;border-radius:5px;padding:0 4px;background:#0001}
+#walkBoard{padding-inline:.86em}
+#walkFind{font-size:.94em;padding-inline:.68em .84em}
+#walkFind svg{color:var(--mint);width:15px;height:15px}
+#walkDriver{padding-inline:.85em}
+#walkHide{width:calc(var(--wh) - 4px);padding:0}
+#walkStatus{position:absolute;max-width:90%;top:calc(var(--wt) + var(--wh) + 16px);left:50%;transform:translateX(-50%);width:max-content;pointer-events:none;padding:10px 18px;line-height:1.5}
+#walkGuide{padding:0 18px;height:var(--wh);font-size:.94em;color:#e6eff2;pointer-events:none}
+#walkActions button{min-width:5em}
+#walkActions :first-child{display:none}
+#walkAuto{color:var(--mint);min-width:6.5em}
+#walkStick{position:absolute;display:none;left:calc(var(--wl) + 9px);bottom:calc(var(--bottom) + 9px);background:#14272c88;box-shadow:0 0 0 2px #edffff65,inset 0 0 0 12px #ffffff10;width:clamp(106px,23vmin,148px);aspect-ratio:1;border-radius:50%;touch-action:none;align-items:center;justify-content:center}
+#walkStick div{width:40%;aspect-ratio:1;background:var(--mint);border:2px solid #d8fff1;box-shadow:0 3px 13px #0004;border-radius:50%;pointer-events:none}
+#walkLift{position:absolute;right:var(--wr);bottom:calc(var(--bottom) + var(--wh) + 13px);flex-direction:column}
+#walkLift button{font-size:22px;height:43px;width:46px}
+.walkCurtain{position:absolute;inset:0;background:#111d22;pointer-events:none}
+#walkPanel:not([data-phase=walk]) :is(.walkLens,#walkFind,#walkActions,#walkStick,#walkGuide,#walkLift,#walkDriver),
+#walkPanel:is([data-phase=in],[data-phase=align],[data-phase=return]) .walkCar,
+#walkPanel[data-mode=orbit] :is(#walkActions,#walkStick),
+#walkPanel.minimal :is(.walkCar,.walkLens,#walkDriver,#walkActions,#walkGuide,#walkStick,#walkLift,#walkStatus){display:none}
+#walkPanel:not([data-phase=walk]) .walkOptions,#walkPanel.minimal .walkOptions{margin-left:auto;opacity:.65}
+@media(pointer:coarse),(max-width:680px){
+  #walkStick,#walkActions button:first-child{display:flex}
+  #walkGuide,#walkBoard kbd{display:none}
+  #walkActions button{min-height:43px}
+  #app header #getOut,#highwayControls #hwWalk{padding-inline:9px}
+}
+@media(max-width:780px){
+  .walkLens button{padding-inline:.67em}
+  #highwayControls #hwWalk span,#app header #getOut span{display:none}
+  #app header #getOut{width:var(--btn);padding:0}
+}
+@media(max-width:642px){
+  .walkLens{position:absolute;left:50%;top:calc(var(--wh) + 9px);transform:translateX(-50%)}
+  .walkLens button{padding-inline:clamp(6px,2.4vw,15px)}
+  #walkStatus{top:calc(var(--wt) + 2 * var(--wh) + 20px)}
+  #walkActions button{padding-inline:10px}
+}
+@media(max-width:405px){
+  #app header #getOut,#app header nav:last-child button.round,#app header #viewToggle{width:34px}
+  #app header #scenePick{max-width:calc(100vw - 242px);padding-inline:6px}
+  #highwayControls.cityTrip .hwTools button{min-width:32px;padding-inline:6px}
+  #walkActions button{min-width:46px}
+}
+
+#walkTask{position:absolute;left:var(--wl);top:calc(var(--wt) + var(--wh) + 12px);
+  max-width:calc(100% - var(--wl) - var(--wr));padding:6px 6px 6px 13px;gap:5px}
+#walkTask div{display:grid;gap:4px;margin:3px 7px 3px 0}
+#walkTask strong{font-size:14px;line-height:1.26;color:#e3fff7}
+#walkTask small{font-size:12px;color:#cbdbe1;line-height:1.3}
+#walkTask button{flex:none;padding-inline:.85em;min-height:40px;background:#ffffff18}
+#walkTask [data-do=task]{background:var(--mint);color:#11342d;font-weight:650}
+#walkPanel.minimal #walkTask{display:none}
+#walkPanel.walkMission[data-phase=walk] #walkStatus{top:auto;bottom:calc(var(--bottom) + var(--wh) + 25px)}
+@media(max-width:642px){
+  #walkTask{top:calc(var(--wt) + 2 * var(--wh) + 23px)}
+  #walkTask button{padding-inline:.7em}
+  #walkTask div{margin-right:auto}
+}
+@media(max-width:458px){
+  #walkTask{display:grid;grid-template-columns:auto auto;gap:6px;max-width:calc(100% - var(--wl) - var(--wr));padding:9px}
+  #walkTask div{grid-column:1/-1;padding-inline:3px}
+  #walkTask button{min-height:38px}
+  #walkTask [data-do=task]:has(+[hidden]){grid-column:1/-1}
+}
+/* Keep the camera selector and emergency return action within narrow
+   screens even when the distance grows to three digits. */
+@media(max-width:704px){
+  #walkPanel.walkMission .walkLens{position:absolute;left:50%;top:calc(var(--wh) + 9px);transform:translateX(-50%)}
+  #walkPanel.walkMission #walkTask{top:calc(var(--wt) + 2 * var(--wh) + 23px)}
+}
+@media(max-width:407px){
+  #walkPanel.walkMission #walkDriver span{display:none}
+  #walkPanel.walkMission #walkDriver{padding:0;min-width:38px}
+  #walkPanel.walkMission #walkFind{padding-inline:6px;gap:3px}
+  #walkPanel.walkMission #walkBoard{padding-inline:9px}
+}
+@media(max-width:353px){
+  #walkPanel.walkMission #walkBoard>svg{display:none}
+  #walkPanel.walkMission #walkFind{font-size:11px}
+}
+@media(max-height:323px) and (min-width:459px){
+  #walkPanel.walkMission #walkTask{left:calc(var(--wl) + 113px);max-width:calc(100% - var(--wl) - var(--wr) - 121px)}
+  #walkPanel.walkMission #walkStick{width:96px}
+  #walkPanel.walkMission #walkTask button{padding-inline:7px}
+  #walkPanel.walkMission #walkLift{bottom:calc(var(--bottom) + 59px);gap:0;padding:2px}
+  #walkPanel.walkMission #walkLift button{height:32px;min-height:32px}
+}
+
+#walkExplore{color:var(--mint)}
+#walkExplore[aria-expanded=true]{background:#84f1cb24}
+#walkPlaces{position:absolute;right:var(--wr);bottom:calc(var(--bottom) + var(--wh) + 17px);padding:7px;display:grid;grid-template-columns:1fr 1fr;width:min(270px,calc(100% - var(--wl) - var(--wr)));gap:4px;z-index:4}
+#walkPlaces button{background:#ffffff0d;justify-content:center;min-height:41px}
+#walkPlaces button:last-child{color:var(--mint)}
+#walkPlaces button:is(:focus-visible,:hover){background:#84f1cb24}
+#walkPanel.minimal #walkPlaces{display:none}
+@media(max-width:425px){
+  #walkActions:has(#walkExplore:not([hidden])) button{min-width:auto;padding-inline:8px}
+  #walkActions:has(#walkExplore:not([hidden])){gap:0}
+}
+@media(max-width:362px){
+  #walkPanel.walkMission:has(#walkExplore:not([hidden])) #walkStick{width:88px;left:var(--wl)}
+}
+@media(max-height:366px) and (min-width:499px){
+  #walkPlaces{width:min(435px,calc(100% - var(--wl) - var(--wr)));grid-template-columns:repeat(4,1fr)}
+  #walkPlaces button{padding-inline:6px}
+}
+/* While choosing a stop the menu owns the space above its button.
+   Return the stick and the active task once a destination is selected. */
+#walkPanel:has(#walkPlaces:not([hidden])) :is(#walkStick,#walkLift,#walkTask,#walkGuide,#walkStatus){display:none}
+@media(max-height:400px) and (max-width:498px){
+  #walkPlaces{grid-template-columns:repeat(2,1fr);width:min(315px,calc(100% - var(--wl) - var(--wr)));max-height:calc(100% - 3 * var(--wh) - 62px);overflow:auto}
+  #walkPlaces button{min-height:35px;padding-inline:4px}
+}
+@media(max-height:310px) and (min-width:499px){
+  #walkPlaces button{min-height:34px}
+}

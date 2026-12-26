@@ -1,4 +1,5 @@
 import {parkingDrive,pedalRate,settleRide,turningCreep} from './parking-drive.js'
+import {freeProfile,groundPose,keyWheel,freePedals,freeArc} from './free-drive.js'
 import {wheelLoad} from './tire-load.js'
 import { advance, angles, clearance, curvature, measuredWheels } from './physics.js'
 import { frontTires, rearTires, mirrors, mirrorWidth, tireRadius, tireWidth } from './footprint.js'
@@ -27,12 +28,15 @@ function returningWheel(s,ds,span,profile) {
   if (!ds || !s.wheel) return s.wheel
   const {start,travel}=s.returnMotion??{start:s.wheel,travel:0}
   const gain=Math.min((ds>0?1.6:.48)*(profile?.returnGain??1),Math.E*TURN_RATE/(MAX_SPEED*Math.abs(start)))
-  const distance=travel+Math.abs(ds),u=gain*distance
+  const distance=travel+Math.abs(ds)
+  // Integrate the response phase as speed changes. At motorway speeds a
+  // fixed gain per metre would snap the wheel to centre in a few frames.
+  const u=profile?.road?(s.returnMotion?.phase??0)+gain*Math.abs(ds)/Math.hypot(1,s.v/7):gain*distance
   const degrees=Math.abs(start)*(1+u)*Math.exp(-u)
   const value=Math.max(0,Math.abs(s.wheel)-TURN_RATE*span,
     degrees<.05?0:Math.min(Math.abs(s.wheel),degrees))
   // Recorded frames must retain their own copy of the release state.
-  s.returnMotion=value?{start,travel:distance}:null
+  s.returnMotion=value?(profile?.road?{start,travel:distance,phase:u}:{start,travel:distance}):null
   return value?Math.sign(start)*value:0
 }
 
@@ -43,7 +47,7 @@ function pairs(pose,layout,car,wheel,visit,limit,turning=false,obstacles=layout.
   const body = {x:pose.x,z:pose.z,yaw:pose.yaw,w:car.w,l:car.l}
   const own = layout.includeMirrors && car.wb && mirrors(pose,car)
   const tires = car.wb && (wheel || turning) && frontTires(pose,car,wheel)
-  const overhang = Math.max(own ? mirrorWidth : 0,
+  const overhang = Math.max(own ? car.mirrorOverhang??mirrorWidth : 0,
     tires ? Math.hypot(tires[0].w,tires[0].l)/2 : 0)
   const c=Math.abs(Math.cos(pose.yaw||0)),s=Math.abs(Math.sin(pose.yaw||0))
   const halfX=(c*car.w+s*car.l)/2,halfZ=(s*car.w+c*car.l)/2
@@ -115,7 +119,8 @@ export function nearest(pose,layout,car,report=null,wheel=0,obstacles=layout.obs
 
 export function createState(layout,car) {
   const pose = {...layout.start}
-  const gear=layout.route?.[0]?.ds>0?'D':'R'
+  if(layout.freeDrive)groundPose(pose,layout,car)
+  const gear=layout.freeDrive?'P':layout.route?.[0]?.ds>0?'D':'R'
   return {pose,wheel:0,roll:[0,0,0,0],gear,v:0,gap:nearest(pose,layout,car),hit:false,hold:true}
 }
 
@@ -130,6 +135,10 @@ export function shiftGear(s, gear, gas, serviceBrake=false) {
   delete s.traction
   delete s.brakeRise
   delete s.rigid
+  delete s.axleThrust
+  delete s.cornerDemand
+  delete s.pathCurvature
+  delete s.lateralLoad
   s.hold=true
   s.returnMotion=null
 }
@@ -137,12 +146,12 @@ export function shiftGear(s, gear, gas, serviceBrake=false) {
 // Unwrapped radians around local +X, in FL, FR, RL, RR order. The velocity
 // of a hub at (right, forward) per metre of rear axle travel has components
 // (k*forward, 1-k*right). Forward travel turns the axle in the -X direction.
-export function rollBy(roll,car,wheel,ds) {
+export function rollBy(roll,car,wheel,ds,rim=wheel) {
   const k=curvature(car,wheel), spin=-ds/wheelLoad(car).rolling, rearSpin=-ds/wheelLoad(car,true).rolling
   const front=k*car.track/2, rear=k*(car.rearTrack??car.track)/2
-  if(measuredWheels(car)){
+  if(rim!==wheel||measuredWheels(car)){
     // Only the component along the rolling direction spins a free wheel.
-    const {left,right}=angles(car,wheel)
+    const {left,right}=angles(car,rim)
     roll[0]+=spin*((1+front)*Math.cos(left)+k*car.wb*Math.sin(left))
     roll[1]+=spin*((1-front)*Math.cos(right)+k*car.wb*Math.sin(right))
   }else{
@@ -229,7 +238,7 @@ export function sweep(pose,layout,car,wheel,ds,turn=null) {
   const direction = ds<0?-1:1, k = direction*curvature(car,wheel)
   const count = Math.max(1,Math.ceil(Math.abs(ds)*Math.max(1,Math.abs(k))))
   const length = Math.abs(ds)/count, axle = car.l/2-car.rear
-  const reach = Math.hypot(car.w/2+mirrorWidth,car.l-car.rear)+Math.hypot(tireRadius(car),tireWidth(car)/2)
+  const reach = Math.hypot(car.w/2+(car.mirrorOverhang??mirrorWidth),car.l-car.rear)+Math.hypot(tireRadius(car),tireWidth(car)/2)
   const speed = 1+Math.abs(k)*reach
   for (let i=0;i<count;i++) {
     const start = i ? advance(pose,car,wheel,ds*i/count) : pose
@@ -240,7 +249,9 @@ export function sweep(pose,layout,car,wheel,ds,turn=null) {
     pairs(start,layout,car,turn?.from??wheel,(a,b,obstacle,d,tire)=>{
       if (d>bound()) return
       const limit=Math.min(first,length)
-      const t=d===0 ? 0 : turn&&tire!==undefined
+      // Compliance changes the path radius even when the driver holds a
+      // steady wheel. With no rack motion the tyre is a rigid part again.
+      const t=d===0 ? 0 : turn?.extra&&tire!==undefined
         ? rollingContact(start,car,wheel,direction,turn,speed,tire,b,limit)
         : firstContact(a,b,motion,limit)
       first=Math.min(first,t)
@@ -258,6 +269,7 @@ export function sweep(pose,layout,car,wheel,ds,turn=null) {
 // exactly the same witness calculation; no report is retained by a cache.
 export function forecastContactAt(pose,layout,car,wheel,ds,distance,atWheel=wheel) {
   const report={distance,pose:advance(pose,car,wheel,(ds<0?-1:1)*distance)}
+  if(layout.freeDrive)groundPose(report.pose,layout,car,pose.y)
   nearest(report.pose,layout,car,report,atWheel)
   return contactInfo(report,layout,car)
 }
@@ -306,9 +318,12 @@ function reportImpact(notify,v,hit,frame){
   if(closing>1e-7)notify(hit.obstacle,closing,hit)
 }
 
-function move(s,layout,car,ds,nextWheel,prev,span,physical=false,onImpact,clear=false) {
-  const wheel=(s.wheel+nextWheel)/2
-  const turn=clear||nextWheel===s.wheel ? null :
+function move(s,layout,car,ds,nextWheel,prev,span,physical=false,onImpact,clear=false,profile=null) {
+  const rim=(s.wheel+nextWheel)/2
+  const wheel=profile?.road?freeArc(s,car,profile,rim,Math.abs(ds/span),(Math.abs(s.v)-Math.abs(prev))/span):rim
+  const horizontal=profile?.road?Math.cos(s.pose.gradeAngle):1
+  ds*=horizontal
+  const turn=clear||nextWheel===s.wheel&&wheel===rim ? null :
     rollingTurn(car,s.wheel,nextWheel,Math.abs(prev),Math.abs(s.v),Math.abs(ds))
   const hit = clear?null:sweep(s.pose,layout,car,wheel,ds,turn)
   const start = s.pose
@@ -324,12 +339,13 @@ function move(s,layout,car,ds,nextWheel,prev,span,physical=false,onImpact,clear=
     if (travel===0 || s.gap>0) break
     retreat*=2
   } while (true)
-  rollBy(s.roll,car,wheel,travel)
+  if(profile?.road)groundPose(s.pose,layout,car,start.y)
+  rollBy(s.roll,car,wheel,travel/horizontal,rim)
   if (hit) {
     // Timestamp the actual contact, before the tiny retreat for reversing.
     const elapsed=span*elapsedFraction(hit.distance,Math.abs(ds),Math.abs(prev),Math.abs(s.v))
     if(physical){
-      const speed=prev+(s.v-prev)*elapsed/span
+      const speed=(prev+(s.v-prev)*elapsed/span)*horizontal
       s.returnMotion=null
       touch(s,hit)
       const v=incoming(hit.pose,car,curvature(car,wheel),speed),frame=contactFrame(hit.a,hit.b,hit.pose)
@@ -420,7 +436,7 @@ function contactStep(s,layout,car,wheelTarget,free,target,rate,dt,onImpact,onSte
     s.wheel+Math.max(-turnRate*dt,Math.min(turnRate*dt,wheelTarget-s.wheel))
   const tyreTime=steer(s,layout,car,turn,true,onSteerTouch,turnRate)
   s.targetReached=s.wheel===wheelTarget
-  const k=curvature(car,s.wheel),p=s.pose
+  const k=profile?.road?curvature(car,freeArc(s,car,profile,s.wheel,Math.abs(s.v),0)):curvature(car,s.wheel),p=s.pose
   let v=grounded(v0,p,car,k,target,rate,dt)
   let remaining=dt,first=tyreTime
   // At a corner several constraints can arrive simultaneously. Remove
@@ -473,6 +489,7 @@ function contactStep(s,layout,car,wheelTarget,free,target,rate,dt,onImpact,onSte
     const ratio=Math.min(1,Math.hypot(x,z)/Math.max(1e-12,Math.hypot(v.vx,v.vz)))
     v={...v,vx:v.vx*ratio,vz:v.vz*ratio,omega:Math.sign(v.omega)*Math.min(Math.abs(w),Math.abs(v.omega))}
   }
+  if(profile?.road&&s.pose!==p)groundPose(s.pose,layout,car,p.y)
   s.gap=nearest(s.pose,layout,car,null,s.wheel)
   fixedState(s,v,car)
   const yaw=s.pose.yaw,sn=Math.sin(yaw),cs=Math.cos(yaw),fore=v.vx*sn-v.vz*cs
@@ -494,9 +511,11 @@ function clearFrame(s,layout,car,dt,turning,profile,gas){
   const span=turning?dt*Math.max(TURN_RATE,profile.steer):0
   const k=Math.max(Math.abs(curvature(car,s.wheel-span)),Math.abs(curvature(car,s.wheel+span)))
   const radius=Math.hypot(tireRadius(car),tireWidth(car)/2)
-  const reach=Math.hypot(car.w/2+mirrorWidth,car.l-car.rear)+radius
+  const reach=Math.hypot(car.w/2+(car.mirrorOverhang??mirrorWidth),car.l-car.rear)+radius
   const v=Math.abs(s.v)
-  const speed=!v&&s.hold&&!gas?0:Math.min(Math.max(MAX_SPEED,v),v+dt*profile.gas)
+  // A downhill launch in free driving can exceed the entire parking
+  // envelope. Bound it by tyre force plus gravity in any direction.
+  const speed=!v&&s.hold&&!gas?0:profile.road?v+22*dt:Math.min(Math.max(MAX_SPEED,v),v+dt*profile.gas)
   let bound=dt*speed*(1+k*reach)+1e-8
   if(turning){
     // Both road-wheel angles are monotone in the handwheel angle.
@@ -516,13 +535,19 @@ function clearFrame(s,layout,car,dt,turning,profile,gas){
 export function step(s, layout, car, input, dt) {
   if (!Number.isFinite(dt) || dt <= 0) return;
   const count = Math.ceil(120 * dt), h = dt / count;
+  const bus=layout.session?.bus
+  if(bus&&(bus.frontOpen||bus.middleOpen||bus.front||bus.middle||bus.air<480||!bus.charge)){
+    input={...input,gas:0,brake:1,creep:false}
+  }
   const direction = s.gear === 'R' ? -1 : s.gear === 'D' ? 1 : 0;
   const brake = pedalLevel(input.brake);
   const gas = direction !== 0 && !brake ? pedalLevel(input.gas) : 0;
   // An explicit level interpolates the existing parking speed/acceleration
   // envelope. This is a training model, not a measured pedal map for any car.
   // With creep enabled the neutral point is the existing creep envelope.
-  const profile=input.realistic?parkingDrive(car):null
+  const profile=layout.freeDrive?freeProfile(layout,car):input.realistic?parkingDrive(car):null
+  const road=profile?.road
+  if(road&&s.pose.gradeAngle===undefined)groundPose(s.pose,layout,car)
   const coast=profile?.coast??COAST_RATE
   const baseSpeed = input.creep ? (profile?profile.creep/3.6:CREEP_SPEED) : 0;
   const baseRate = input.creep ? coast : 0;
@@ -533,7 +558,7 @@ export function step(s, layout, car, input, dt) {
   // than releasing the pedals, nor allow the accelerator to propel it.
   const brakeRate = COAST_RATE + brake * (BRAKE_RATE - COAST_RATE);
   const requested = input.center ? 0 : input.steering ? input.steering * car.lock : input.target ?? s.wheel;
-  const wheelTarget = Math.max(-car.lock, Math.min(car.lock, requested));
+  let wheelTarget = Math.max(-car.lock, Math.min(car.lock, requested));
   // 0/omitted = hold, 1 = forward only, 2 = forward and assisted reverse.
   const released=!input.held&&!input.center&&!input.steering&&
     (input.target==null||input.releaseTarget)&&
@@ -544,17 +569,18 @@ export function step(s, layout, car, input, dt) {
   const previousRoll=s.roll,physical=input.physicalContact===true;
   const startPose=s.pose,startWheel=s.wheel;
   const clear=profile&&count>=3&&!s.rigid&&(gas||s.v||wheelTarget!==s.wheel)&&
-    clearFrame(s,layout,car,dt,wheelTarget!==s.wheel||released&&!!s.wheel,profile,gas)
+    clearFrame(s,layout,car,dt,wheelTarget!==s.wheel||released&&!!s.wheel||road&&input.steering,profile,gas)
 
   let first, activeFrameTime=0;
   s.hit = false;
   delete s.contact;
   for (let i = 0; i < count; i++) {
     const startSpeed=s.v
+    if(road&&input.steering&&!input.center)wheelTarget=keyWheel(car,s.v,input.steering)
     // Presets, wheel dragging and the timed centring aid retain their
     // calibrated rate. Only sustained directional input changes with load.
     const turnRate=profile&&input.steering&&!input.center
-      ? profile.steer*(.88+.12*Math.min(1,Math.abs(s.v)/1.2)):TURN_RATE
+      ? profile.steer*(.88+.12*Math.min(1,Math.abs(s.v)/1.2))/(road?1+.21*Math.max(0,Math.abs(s.v)-2):1):TURN_RATE
     if (s.gear === 'P') {
       const nextWheel = s.wheel + Math.max(-turnRate*h, Math.min(turnRate*h, wheelTarget - s.wheel));
       const contactTime=steer(s,layout,car,nextWheel,physical,input.onSteerTouch,turnRate,clear);
@@ -569,12 +595,13 @@ export function step(s, layout, car, input, dt) {
       continue;
     }
     if (gas) s.hold = false;
-    const creep=profile&&!gas&&baseSpeed&&s.wheel
+    const drive=road&&freePedals(s,car,profile,direction,gas,brake,baseSpeed,h)
+    const creep=profile&&!road&&!gas&&baseSpeed&&s.wheel
       ?turningCreep(baseSpeed,car.wb,curvature(car,s.wheel)):demandSpeed
-    const target = s.hold || brake || !demandSpeed ? 0 : direction * creep;
+    const target = drive?drive.target:s.hold || brake || !demandSpeed ? 0 : direction * creep;
     // Above a reduced setpoint, backing off the throttle coasts; it does not
     // apply the service brake. Preserve the historical full-pedal endpoint.
-    const rate = profile?pedalRate(s,profile,h,gas,brake,target,demandRate):brake ? brakeRate : !gas || (gas < 1 && Math.abs(s.v) > demandSpeed)
+    const rate = drive?drive.rate:profile?pedalRate(s,profile,h,gas,brake,target,demandRate):brake ? brakeRate : !gas || (gas < 1 && Math.abs(s.v) > demandSpeed)
       ? COAST_RATE : demandRate;
     // End a substep at each rate change. After a brake stop any remaining
     // turn is stationary. Reaching a steering target leaves a fixed arc.
@@ -601,7 +628,8 @@ export function step(s, layout, car, input, dt) {
       s.v = ramp<=span ? target : prev+Math.sign(target-prev)*rate*span;
       // Scalar acceleration along travel, regardless of R or D. It only
       // feeds the DM-i display and never alters the integration.
-      if(car.id==='sealdmi')s.driveAcceleration=ramp<=span?0:Math.sign(Math.abs(target)-Math.abs(prev))*rate;
+      if(car.id==='sealdmi')s.driveAcceleration=(ramp<=span?0:Math.sign(Math.abs(target)-Math.abs(prev))*rate)+
+        (road?direction*9.80665*Math.sin(s.pose.gradeAngle):0);
       // With creep disabled the car can also coast all the way to rest.
       if (target === 0 && s.v === 0) s.hold = true;
       const ds=(prev+s.v)*span/2;
@@ -616,7 +644,7 @@ export function step(s, layout, car, input, dt) {
       }
       // Recorded frames share the old array. Copy only on this frame's first move.
       if (ds!==0 && s.roll===previousRoll) s.roll=copyRoll(s);
-      const contactTime=ds!==0 ? move(s,layout,car,ds,nextWheel,prev,span,physical,input.onImpact,clear)
+      const contactTime=ds!==0 ? move(s,layout,car,ds,nextWheel,prev,span,physical,input.onImpact,clear,profile)
         : steer(s,layout,car,nextWheel,physical,input.onSteerTouch,turnRate,clear);
       if(contactTime!==undefined){
         if(!physical)return activeFrameTime+contactTime;
@@ -624,12 +652,17 @@ export function step(s, layout, car, input, dt) {
       }
       remaining-=s.rigid&&contactTime!==undefined?contactTime:span;
     }
-    if(profile)settleRide(s,startSpeed,curvature(car,s.wheel),h,car)
+    if(road){
+      if(!s.v){s.lateralLoad=s.cornerDemand=s.pathCurvature=0}
+      if(s.rigid||!s.v&&!gas)s.axleThrust=0
+      const gradeLoad=9.80665*Math.sin(s.pose.gradeAngle)*Math.min(1,Math.abs(s.v))
+      settleRide(s,startSpeed,0,h,car,gradeLoad,s.lateralLoad||0)
+    }else if(profile)settleRide(s,startSpeed,curvature(car,s.wheel),h,car)
   }
   // The free-motion integrator consumes the exact sweep, not the distance
   // readout. Measure that once at the final pose. Contacts still refresh
   // clearance immediately for retreat, solver recovery and early returns.
-  if(!s.rigid&&(s.pose!==startPose||s.wheel!==startWheel))
+  if(!s.rigid&&(road||s.pose!==startPose||s.wheel!==startWheel))
     s.gap=nearest(s.pose,layout,car,null,s.wheel);
   return first;
 }

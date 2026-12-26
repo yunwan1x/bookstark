@@ -31,7 +31,7 @@ class El{
   remove(){}
   click(){return this.onclick?.()}
 }
-function open(t,hasWipers=true){
+function open(t,hasWipers=true,hasSignals=hasWipers){
   const globals=['document','window','matchMedia'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)])
   t.after(()=>{for(const [k,descriptor] of globals){if(descriptor)Object.defineProperty(globalThis,k,descriptor);else delete globalThis[k]}})
   const doc=new El(),app=new El()
@@ -43,7 +43,7 @@ function open(t,hasWipers=true){
   let state,poseCfg,cancel=0,unlocks=0
   const renderer={load(){},draw(s,c){state=s;poseCfg=c}}
   const trip=highwayTrip({app,car:driverCars.find(c=>c.id===(hasWipers?'sealdmi':'su7')),renderer,
-    cfg,refresh(){},focus(){},exit(){},notify(){},save(){},hasWipers,cancelHorn(){cancel++},enableCockpitSound(){unlocks++}})
+    cfg,refresh(){},focus(){},exit(){},notify(){},save(){},hasWipers,hasSignals,cancelHorn(){cancel++},enableCockpitSound(){unlocks++}})
   t.after(()=>trip.dispose())
   app.clientWidth=800;app.clientHeight=600
   trip.draw()
@@ -130,6 +130,24 @@ test('changing switches during an actual automatic lane change leaves the uninte
   }
   assert.ok(seen&&returned,'pilot completed its signalled pass during the test')
 })
+test('stock signal controls also work without the Seal rain sensor or lamp panel',t=>{
+  const {trip,key,state:s,app}=open(t,false,true)
+  const buttons=app.child.querySelectorAll('[data-road-signal]')
+  assert.equal(buttons.length,3)
+  assert(key('q'))
+  assert.equal(s.indicatorLever,LEFT)
+  assert.equal(litSignals(s),LEFT)
+  assert(key('e'))
+  assert.equal(s.indicatorLever,RIGHT)
+  buttons.find(b=>+b.dataset.roadSignal===BOTH).click()
+  assert.equal(litSignals(s),BOTH)
+  assert(key('x'))
+  assert.equal(litSignals(s),RIGHT)
+  assert.equal(trip.control('wiper','low'),false)
+  assert.equal(trip.control('beam','low'),false)
+  assert.equal(s.highway.ego.signal,0)
+})
+
 test('unsupported/non-stock highway cars keep automatic lamps and reject manual overrides',t=>{
   const {trip,key,state:s}=open(t,false)
   s.highway.ego.signal=1;trip.draw()
@@ -338,4 +356,33 @@ test('select the first interchange only while there is still a common approach',
   assert.equal(el('.hwLayouts').hidden,true)
   el('#hwSite-semi').click()
   assert.equal(sim.network.current.design.id,'stack')
+})
+
+test('主线、收费车道不能开门，停车带需要双闪，停稳下车期间只推进周围交通',t=>{
+  const {trip,key,app,state:s}=open(t,false)
+  const select=id=>{app.child.querySelector('#hw'+id).click();trip.draw()}
+  assert.ok(!trip.walkContext())
+  assert.ok(key('b'))
+  select('ToToll')
+  assert.ok(!trip.walkContext())
+  select('AtEmergency')
+  assert.ok(!trip.walkContext())
+  assert.ok(key('t'))
+  assert.ok(s.hazards)
+  const exit=trip.walkContext()
+  assert.ok(exit.site.refuge)
+  exit.park()
+  assert.equal(s.gear,'P')
+  const sim=s.highway,station=sim.ego.s
+  const v=sim.traffic[0],before=v.s
+  exit.observe(.55)
+  assert.equal(sim.ego.s,station)
+  assert.notEqual(v.s,before)
+  exit.resume()
+  assert.equal(s.gear,'D')
+  select('AtService')
+  assert.equal(s.hazards,false)
+  assert.equal(trip.walkContext().site.kind,'service')
+  app.child.querySelector('#hwLeave').click()
+  assert.ok(s.highway.stops.departing)
 })

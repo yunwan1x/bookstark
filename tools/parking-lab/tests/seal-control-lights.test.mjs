@@ -159,3 +159,19 @@ test('rear-fog dashboard glyph is steady amber with three rays to the right',()=
   for(const y of [-9,0,9])assert.ok(path.some(([op,x,t],i)=>op==='M'&&x===2&&t===y&&path[i+1].join()===['L',23,y].join()))
   assert.deepEqual(strokes,[['#583003',8],['#ffa41a',4.8]])
 })
+test('free drive retains the projection program and a valid shadow map when the driver switches the beams off',()=>{
+  const scene=new T.Scene(),projector=makeSealOutdoorProjector(scene,true)
+  projector.update(zero,0)
+  const lamps=projector.emitters
+  assert.ok(projector.rig.visible)
+  assert.ok(lamps.every(l=>l.shadow.needsUpdate&&l.map?.isDataTexture&&l.intensity===0))
+  const low=lamps[0].map
+  for(const level of [1,2,0,1,0]){
+    projector.update(zero,level)
+    assert.ok(lamps.every(l=>l.visible&&l.castShadow&&!!l.map))
+    assert.ok(lamps.every(l=>level?l.intensity>0:l.intensity===0))
+    assert.equal(lamps[0].map===low,level!==2)
+  }
+  projector.dispose()
+  assert.equal(scene.children.length,0)
+})

@@ -1,10 +1,17 @@
+import {availableCoach,takeCoach,returnCoach,toggleDoor,doorLock} from './scenes/free/bus-duty.js'
+import {freeLayout} from './scenes/free/journey.js'
+import {journeyPanel} from './scenes/free/interface.js'
+import {driverPanel} from './driver/panel.js'
+import {pickupLayout,parkedInBay} from './driver/trip.js'
+import {walkGuide} from './walk/guide.js'
+import {bindWalk} from './walk/walk.js'
 import {bindSealCockpit} from './controls/seal-cockpit.js'
 import {supportsSealHeadlamps,supportsSealCabinLights} from './vehicles/sealdmi-control-lamps.js'
 import {supportsHeadlamps} from './vehicles/su7-headlamps.js'
 import {supportsWipers,stepWiper} from './controls/wipers.js'
 import {practicePedals,pedalPresets} from './controls/pedal-force.js'
 import {bindEquipment} from './controls/vehicle-equipment.js'
-import {advanceSignals,selectedSignals,cancelOnReturn,HALF_FLASH_MS} from './vehicles/turn-indicators.js'
+import {BOTH,operateSignal,advanceSignals,selectedSignals,cancelOnReturn,HALF_FLASH_MS} from './vehicles/turn-indicators.js'
 import {movementText} from './vehicles/drive-status.js'
 import {highwayTrip,highwayTitle,cityTitle} from './scenes/highway/highway-ui.js'
 import {initialOrbit} from './vehicles/exterior.js'
@@ -53,7 +60,7 @@ const cfg={...defaultEye(),...pedalPresets({}),miniOnLook:matchMedia('(any-point
 cfg.hud=true;cfg.warningVolume=65
 // A precise angle is a held command. A drag target is just the last motion
 // of the hand, which can finish after pointerup because the rack is limited.
-let highway
+let highway,walk,occupant,journey
 let fixedAngle=false,dragTarget=false
 let index=0,car=driverCars[0],layout,s,renderer,dirty=true,lockTarget=null,dir=1
 let practice,head,measure,guideLane,driving,menu,quick,freeLook,outdoorCard,equipment,cockpit
@@ -65,9 +72,10 @@ let actions=new Set(),brakeTap=false,tuneLook
 function release(name){controls[name].clear();actions.delete(name)}
 let trial=newAttempt(),standard,quiz=null,quizScore={right:0,count:0},examScore={right:0,count:0}
 const assisted=()=>{if(cfg.exam&&!trial.submitted)trial.assisted=true}
-const isLocked=()=>!!highway||paused||!!quiz||trial.submitted
+const isLocked=()=>!!walk?.active||!!highway||paused||!!quiz||trial.submitted
 const lessonHint=()=>warnings[index]?'仅手动练习 · '+warnings[index]:cfg.exam?'独立练习的起点有变化。请自行观察，停稳挂 P 后提交。':layout===standard?hintFor(index,layout,car):'本段从变化后的起点接管。请根据当前车位线、车头方向和镜面判断，标准示范的起打位置可能不适用。'
 const refresh=()=>{dirty=true}
+let settleViewAt=0
 const carSound=cockpitSound({hint:notify,outside:()=>cfg.view!==0})
 const sonarDistance=parkingSonar(),zones=parkingZones()
 const proximity=$('#parkingZone'),hazardPanel=$('#hazard')
@@ -83,11 +91,11 @@ function updateParkingCues(now){
   // same wall for many frames. Share the per-object clearance query.
   let last,clear
   function separated(o){
-    if(o!==last){last=o;clear=!layout.obstacles.includes(o)||s.gap>.06||nearest(s.pose,layout,car,null,s.wheel,[o])>.06}
+    if(o!==last){last=o;clear=!layout.obstacles.includes(o)||s.gap>.06||nearest(s.pose,layout,currentCar(),null,s.wheel,[o])>.06}
     return clear
   }
-  const enabled=cfg.radarZones&&!cfg.exam&&!film&&!panel&&!quiz&&!measure?.active&&!trial.submitted&&cfg.view!==3
-  const reading=enabled?zones(s,layout,car):null
+  const enabled=(!layout.freeDrive||Math.abs(s.v)<3.5)&&cfg.radarZones&&!cfg.exam&&!film&&!panel&&!quiz&&!measure?.active&&!trial.submitted&&cfg.view!==3
+  const reading=enabled?zones(s,layout,currentCar()):null
   if(now!==undefined){
     const hidden=!reading||!!s.hit||!!s.rigid?.still||paused
     if(proximity.hidden!==hidden)proximity.hidden=hidden
@@ -102,7 +110,7 @@ function updateParkingCues(now){
       if(proximity.dataset.level!==level)proximity.dataset.level=level
     }
   }
-  parkAlerts.update(s,alertLevel(),()=>enabled?(reading?.distance??Infinity):sonarDistance(s,layout,car),separated)
+  parkAlerts.update(s,layout.freeDrive&&Math.abs(s.v)>3.5?0:alertLevel(),()=>enabled?(reading?.distance??Infinity):sonarDistance(s,layout,currentCar()),separated)
   impactHUD.prune(separated)
   if(now!==undefined)impactHUD.draw(now)
 }
@@ -111,10 +119,11 @@ function parkingImpact(object,normalMps,hit){
   impactHUD.parking(object,normalMps,hit)
 }
 let warnings=[]
+const currentCar=()=>layout?.session?.bus?layout.session.car:car
 const state=()=>film?film.frames[film.i]:s
 // A lesson or replay can be many metres away from the live practice car.
 // Aim the external camera from the pose currently on the timeline.
-const parkingOrbit=()=>initialOrbit(state().pose,car,layout,$('#world').clientWidth/Math.max(1,$('#world').clientHeight))
+const parkingOrbit=()=>layout.freeDrive?0:initialOrbit(state().pose,car,layout,$('#world').clientWidth/Math.max(1,$('#world').clientHeight))
 function captureEyes(){
   const {look,headPitch,seat,side,height,fov,convex,radius,mirror,camera,cut}=cfg
   const expand=cfg.view===0?cfg.expand:-1
@@ -184,19 +193,20 @@ function halt(exitLook=true){
   const stopped=!film&&(s.v!==0||!s.hold)
   for(const name in controls)release(name)
   brakeTap=false;lockTarget=null;dragTarget=false;s.returnMotion=null;delete s.rigid;s.v=0;s.hold=true
-  delete s.traction;delete s.brakeRise
+  delete s.traction;delete s.brakeRise;delete s.axleThrust
   delete s.pitchMotion;delete s.rollMotion;delete s.pitchRate;delete s.rollRate
   if(!s.wheel)fixedAngle=false
   if(film)film.play=false
   if(stopped){
     assisted()
     record()
-    history.at(-1).autoStopped=true
+    if(history.length)history.at(-1).autoStopped=true
   }else if(!film)recordPedalEdge()
   refresh()
 }
 const pedalFrame=(tap=false)=>practicePedals(cfg,actions.has('gas'),actions.has('brake')||tap)
 function record(reset=false,orderGap=.025){
+  if(layout?.freeDrive){if(reset)history=[];return}
   if(reset){history=[];clock=lookTime=0}
   else{
     clock+=lookTime;lookTime=0
@@ -214,7 +224,10 @@ function recordPedalEdge(){
   // Tie-break simultaneous controls without inserting a visible 25 ms hold.
   if(last.gas!==gas||last.braking!==braking)record(false,.000001)
 }
-function reset(rebuild=false,exam=false){
+function reset(rebuild=false,exam=false,pickup=false,travel=false){
+  if(layout?.freeDrive){layout.persist();journey.attach(null)}
+  settleViewAt=0
+  occupant?.reset()
   parkAlerts.reset();impactHUD.reset()
   equipment?.close()
   kerbLook=false
@@ -231,11 +244,26 @@ function reset(rebuild=false,exam=false){
   setObstacle(standard,null)
   layout=exam&&!warnings[index]?randomStart(standard,car,index):null
   cfg.exam=!!layout
+  if(pickup)layout=pickupLayout(car,cfg.modsOnly,[...localCars.keys()])
   quiz=null;trial=newAttempt(cfg.exam?'独立练习':'自由练习')
+  if(travel){
+    let storage
+    try{storage=localStorage}catch{}
+    layout=freeLayout(car,cfg.modsOnly,[...localCars.keys()],storage)
+    layout.siteDesc='自由行驶 · 地库、老街、市区和高速均可往返。按 M 查看地图。'
+  }
   if(!layout)layout=standard
   if(prev!==layout||rebuild)renderer.load(layout,car)
   setObstacle(layout,null);cfg.look=cfg.headPitch=0;head?.close();outdoorCard?.reset()
   s=createState(layout,car);film=null;fixedAngle=false;halt()
+  if(pickup)s.gear='P'
+  if(travel){
+    s.wheel=layout.session.wheel||0
+    if(layout.session.lights!=null)s.headlampMode=layout.session.lights
+    layout.advance(s,0)
+    journey.attach(layout)
+    cfg.view=0
+  }
   cfg.expand=-1;cfg.look=0;cfg.orbit=parkingOrbit()
   record(true)
   cfg.autoOrbit=cfg.orbit
@@ -243,7 +271,7 @@ function reset(rebuild=false,exam=false){
   warnUntil=0;$('#notice').hidden=true
   $('#fleetBtn strong').textContent=car.name
   const number=!cfg.exam&&!layout.exit&&!layout.outdoor&&layout.target.id
-  const label=sceneTitle(index)+(number?' · '+number:'')
+  const label=travel?'自由行驶':pickup?'B2 移车 · 026':sceneTitle(index)+(number?' · '+number:'')
   const sceneName=$('#scenePick span')
   sceneName.textContent=label
   if(number){
@@ -255,11 +283,13 @@ function reset(rebuild=false,exam=false){
     view(0)
     if(renderer.flat)assisted()
     notify('随机起点 · 停稳挂 P 后提交。调用辅助视图将记为辅助练习。',3500)
-  }else if(warnings[index])notify('当前场景仅供手动练习 · '+warnings[index],4600)
+  }else if(travel)notify(layout.session.restored?'已恢复上次停放位置 · M 地图':'B2 · 026　向右出库 · M 地图与步行取车',3600)
+  else if(warnings[index])notify('当前场景仅供手动练习 · '+warnings[index],4600)
   else if(exam)notify('此配置未找到已验算的随机路线，已恢复标准起点。')
   refresh()
 }
 function view(which){
+  occupant?.adjustView()
   cockpit?.clear();cockpit?.closeMedia()
   kerbLook=false
   quick?.close();freeLook?.cancel()
@@ -358,14 +388,16 @@ function selectScene(){
   const m=layout.outdoor?carMetrics(car):null
   const carStrip=m?`<div class="carPhysicsStrip"><b>${car.name}</b> · 车长 ${car.l.toFixed(2)} m · 轴距 ${car.wb.toFixed(2)} m · 满舵内轮差 <b>${m.innerDiff.toFixed(2)} m</b> · 外前角扫掠半径 <b>${m.outerFront.toFixed(2)} m</b></div>`:''
   const highwayEntry=renderer.flat?'':'<button id="highwayMenu" aria-label="进入高速驾驶">'+highwayTitle+'</button><button id="cityMenu" aria-label="进入综合训练，下班接人">'+cityTitle+'</button>'
+  const freeEntry=renderer.flat?'':'<button id="freeMenu"><span>自由行驶</span><small>地库 · 胡同 · 城市 · 高速　→</small></button>'
   const stepButton=(n,icon,label)=>'<button data-step="'+n+'" aria-label="'+label+'" title="'+label+' · '+sceneTitle(adjacentScene(index,n))+'">'+svg(icon)+'</button>'
   options.innerHTML='<div class="sceneStep">'+stepButton(-1,'left','上一场景')+'<strong>'+sceneTitle(index)+'</strong>'+stepButton(1,'right','下一场景')+'</div>'+
-    sceneMenu(index,warnings,highwayEntry)+
+    sceneMenu(index,warnings,freeEntry+highwayEntry)+
     '<div class="practiceModes"><button id="examStart">独立练习</button><button id="blindQuiz">观察题</button><button id="startDemo">看示范</button></div>'+
     '<details><summary>场地尺寸与练习要点</summary><p class="siteInfo">'+siteInfo(layout)+'</p>'+carStrip+'<p>'+lessonHint()+'</p>'+
     '<p>独立练习先隐藏轨迹线、口诀卡片和定位读数，出库保留固定达标区。提交后显示四边余量与接触记录。观察题可切换视角判断锥桶是否挡路。</p>'+
     '<p>本次使用 · 独立无接触 '+examScore.right+' / '+examScore.count+'　观察答对 '+quizScore.right+' / '+quizScore.count+'</p></details>'
   for(const b of options.querySelectorAll('[data-step]'))b.onclick=()=>switchScene(adjacentScene(index,+b.dataset.step))
+  if(freeEntry)$('#freeMenu').onclick=()=>layout.freeDrive?close():enterScene('自由行驶',()=>reset(true,false,false,true))
   if(highwayEntry)$('#cityMenu').onclick=()=>enterScene('综合训练',()=>startHighway(true))
   if(highwayEntry)$('#highwayMenu').onclick=()=>enterScene('高速驾驶',startHighway)
   for(const tab of options.querySelectorAll('.sceneTabs button[data-env]')){
@@ -710,12 +742,14 @@ function tune(){
 }
 function positionEditor(tab,entryRect){
   if(renderer.flat||film||quiz||trial.submitted||panel==='seat')return
+  occupant?.adjustView()
   if(panel)close()
   const prev={view:cfg.view,expand:cfg.expand,look:cfg.look,headPitch:cfg.headPitch}
   halt();paused=true;panel='seat';cfg.view=0;cfg.look=cfg.headPitch=0
   const before=captureEyes()
   adjustSeat({cfg,car,tab,entryRect,refresh,meter,blind,finish:apply=>{
     if(!apply)restoreEyes(before)
+    occupant?.applied(apply)
     panel='';paused=false
     Object.assign(cfg,prev)
     if(apply){
@@ -745,6 +779,7 @@ function guide(){
   '<h3>怎么开</h3><p>按住油门起步，松开后以约 2.5 km/h 蠕行。按住刹车至停稳后自动驻停。停车后再切换前进 D 或倒车 R。从 P 挡挂出时，踩住刹车再选挡。键盘可按住空格或 S；单指或鼠标也可以按住刹车，拖到目标挡位再松开。</p>'+
   '<p>拖动轮圈或按 A、D 转向。松开后随车辆滚动逐渐回正，倒车回得较慢。按住轮圈可保持角度。点「回正」或按 C 主动回正。可在驾驶设置里更改松手回正方式。</p>'+
   '<p>车外视角可拖动小方向盘，转头时是否显示小盘可在驾驶设置中选择。点盘角，选左转或右转，再点半圈、一圈或打满。每次选择都是相对正中的目标角。点「精确转向」可输入任意角度，查看两前轮偏角。定角后点「松手」或重新抓盘即可解除。引导线按当前转角预测，两端随实际转角更新。</p>'+
+  walkGuide()+
   '<h3>自由观察</h3><p>点「视角」里的「自由观察」或按 G。拖摇杆连续转头，松开保持。点快捷视角可以持续看镜或看向后方，长按松开回到先前方向。按 0 看正前方。按 G 或 Esc 退出观察。还可在风挡上按住鼠标右键拖动。</p>'+
   '<p>「驾驶设置」可选择水平视野或自行微调。自动模式横屏 104°、竖屏 96°。旧版已保存的视野保持原值。</p>'+
   '<p>点镜面放大。倒车影像和转向引导线默认关闭，在「更多 → 驾驶辅助」里可以分别打开。拖动前挡转头，松手保持。点「看前方」或双击前挡回正视线。点「视角」里的「转头」或按 H 选左右、回头、抬头、低头，设置时可直接拖动画面，按 0 回正视线。向下最多 40°，向上最多 35°。转身观察最远可看正后方，视角可达左右各 180°。开启绕颈转头时，大幅回头会近似模拟躯干转动。车外视角拖动可环绕，点「低机位」贴近车辆观察轮胎和车位线。低机位会避开障碍，空间不足时回到高位。点「记点」标记车窗或镜中的参照物。</p>'+
@@ -768,8 +803,8 @@ function aim(deg,drag=false,time){
   dragTarget=drag;fixedAngle=!drag&&deg!==0
   s.returnMotion=null
   if(deg!==0)dir=Math.sign(deg)
-  lockTarget=clamp(deg,-car.lock,car.lock)
-  if(Math.abs(deg)>car.lock)notify('本车方向盘限位为 '+car.lock+'°')
+  lockTarget=clamp(deg,-currentCar().lock,currentCar().lock)
+  if(Math.abs(deg)>currentCar().lock)notify('本车方向盘限位为 '+currentCar().lock+'°')
   refresh()
 }
 let syncReadout
@@ -839,14 +874,18 @@ function syncPrecise(){
 function changeGear(g,time){
   if(film||isLocked()||s.gear===g)return
   driveUntil(time)
+  if(occupant&&!occupant.canShift(g))return notify('请先按出行提示完成准备，再换挡')
+  if(g!=='P'&&doorLock(layout.session?.bus))return notify('车门联锁 · 两扇门完全关闭才可挂挡')
   const reason=shiftGear(s,g,actions.has('gas'),brakes.size>0)
   if(reason)return notify(reason)
+  occupant?.shifted(g)
   updateParkingCues() // stop or change the leased tone on this input edge
   if(g==='R')cockpit?.closeMedia() // restoring the physical reversing display has priority
   clock+=.03;record();refresh()
 }
 function play(demo){
   if(quiz)return
+  if(occupant?.active)return notify('完整出行期间暂停复盘和示范，结束后可恢复普通练习')
   if(demo&&layout!==standard)return notify('随机起点与标准示范不同。请在场景菜单选择观看标准示范。')
   if(demo&&warnings[index]){close();return notify('自定义车型暂停本场景示范 · '+warnings[index],4500)}
   if(!demo&&history.length<2)return notify('先试开一段，再回看你的轨迹')
@@ -898,6 +937,7 @@ function play(demo){
   rate=1;view(!demo&&(film.prev===3||$('#lesson').childElementCount)?3:1)
 }
 function beginSegment(point){
+  if(occupant?.active)return notify('完整出行中请先退出复盘，继续当前行程')
   parkAlerts.reset();impactHUD.reset()
   fixedAngle=false
   film=null;quiz=null;cfg.exam=false
@@ -959,6 +999,7 @@ function openMeasure(){
   measure.open({s,car,cfg,layout,scene:sceneTitle(index)})
 }
 function sync(){
+  const viewport=layout.freeDrive?{viewportWidth:$('#world').clientWidth,viewportHeight:$('#world').clientHeight}:null
   equipment?.sync();cockpit?.sync()
   // Leave unchanged HUD nodes in place. Replacing them before the renderer
   // reads the canvas and mirror bounds can force layout on each frame.
@@ -972,8 +1013,14 @@ function sync(){
   kerbButton.setAttribute('aria-pressed',String(kerbLook))
   setText(kerbButton,kerbLook?'恢复右镜':'看路沿')
   if(measure.active){$('#glance').hidden=true;freeLook.sync();measure.draw();return}
-  const camera=cfg.camera
-  if(!camera&&cfg.expand===3)cfg.expand=-1
+  // Leave the parking feeds when pulling away. Keep them throughout a
+  // reverse manoeuvre, and leave the user's default untouched on exit.
+  if(layout.freeDrive){
+    const q=layout.session
+    q.parkingScreen=s.gear==='R'||Math.abs(s.v)*3.6<(q.parkingScreen===false?8:12)
+  }
+  const camera=!layout.session?.bus&&cfg.camera&&(!layout.freeDrive||layout.session.parkingScreen)
+  if(!camera&&cfg.expand>=3)cfg.expand=-1
   if(!camera)$('#monitor').hidden=true
   else if(cfg.expand===3)$('#monitor').hidden=false
   const st=state(),inside=cfg.view===0,normal=inside&&cfg.expand<0
@@ -987,7 +1034,7 @@ function sync(){
   // Keep pedal positions tied to the car even when the cabin is out of view.
   $('#app').classList.toggle('dmiCabin',car.id==='sealdmi')
   $('#app').classList.toggle('narrowLane',!!layout.narrowLane)
-  $('#interior').hidden=!normal;$('#shrink').hidden=cfg.expand<0
+  $('#interior').hidden=!normal||!!layout.session?.bus;$('#shrink').hidden=cfg.expand<0
   $('#mirrorAdjust').hidden=cfg.expand<0||cfg.expand>2||!!quiz||!!film||trial.submitted||!!panel
   setMarkup($('#velocity'),'<span>'+st.gear+'</span><b>'+kmh+'</b><small>km/h</small>')
   setText($('#angle'),(Math.abs(st.wheel)<.5?'':st.wheel<0?'左':'右')+Math.round(Math.abs(st.wheel))+'°')
@@ -1042,12 +1089,12 @@ function sync(){
   $('#faceFront').hidden=$('#headBar').hidden||(!cfg.look&&!cfg.headPitch)
   const atEnd=film&&film.i===film.frames.length-1
   const coaching=cfg.coach&&(!cfg.exam||trial.assisted)
-  if(warnUntil<=performance.now()||quiz||trial.submitted||st.gear==='P'&&trial.moved&&!film){
+  if(warnUntil<=performance.now()||quiz||trial.submitted||st.gear==='P'&&trial.moved&&!film&&!layout.pickup){
     let status=''
     if(film&&film.mode==='示范')status=atEnd?'示范结束 · 可从起点练习':''
     else if(!film&&trial.submitted)status=resultText(trial,st,car,layout.target)
     else if(film)status=st.autoStopped?'系统代停 · 失焦、触控中断或打开菜单':atEnd?'复盘结束 · 历史记录':''
-    else if(quiz)status=''
+    else if(quiz||layout.pickup||layout.freeDrive)status=''
     else if(cfg.exam)status=st.gear==='P'?'已驻停 · 提交后查看结果':''
     else if(st.gear==='P'&&st.hold&&trial.moved)status=resultText(trial,st,car,layout.target)
     else if(st.v===0&&err.inside&&Math.abs(err.angle)<=5&&(coaching||trial.moved)&&st.gear!=='P')status=(layout.exit?'已驶入达标区':'已停入目标位')+' · 挂 P 挡查看结果'
@@ -1056,7 +1103,10 @@ function sync(){
   }
   syncTrial(st,err)
   if(panel==='garage')syncGallery()
-  const settings={...cfg,camera,unassisted:!!(cfg.exam&&!trial.assisted&&!film),showroom:panel==='garage',quiz:!!quiz&&!quiz.answered}
+  const settings={...cfg,...viewport,camera,unassisted:!!(cfg.exam&&!trial.assisted&&!film),showroom:panel==='garage',quiz:!!quiz&&!quiz.answered}
+  // Dry steering and momentary gear changes in a tight space are part
+  // of one manoeuvre. Only restore the full inspection view at rest.
+  settings.manoeuvring=film?film.play&&!paused:!!settleViewAt
   // This momentary dip affects only the inspected glass. It neither changes
   // the seat calibration nor overwrites a saved mirror angle.
   const inspected=cfg.view!==0&&film?.inspection
@@ -1075,7 +1125,7 @@ function sync(){
   // Inset inspection views never participate in the blind-zone, sensor,
   // or marker passes. They sample the same glass at the driver's actual eye.
   if(normal&&!film&&!panel&&!quiz)settings.cockpitMedia=cockpit?.screen()
-  const showGlass=!settings.cockpitMedia&&normal&&!renderer.flat&&cfg.mirrorSize>0&&!cfg.look&&!cfg.headPitch&&
+  const showGlass=!layout.session?.bus&&!occupant?.observing&&!settings.cockpitMedia&&normal&&!renderer.flat&&cfg.mirrorSize>0&&!cfg.look&&!cfg.headPitch&&
     !panel&&!film&&!quiz&&!trial.submitted&&!settings.unassisted&&!freeLook.active()
   $('#glance').hidden=!showGlass
   $('#glance').dataset.size=cfg.mirrorSize
@@ -1086,8 +1136,14 @@ function sync(){
     b.setAttribute('aria-pressed',String(on))
   }
   if(showGlass)settings.glance=$$('#glance button')
-  const analysis=practice(st,settings)
-  if(!film&&!renderer.flat&&!trial.submitted&&!quiz&&panel!=='seat'&&panel!=='tune'&&!$('#app').classList.contains('mark-mode')){
+  if(layout.freeDrive){
+    journey.update()
+    settings.assist=settings.xray=settings.coach=false
+    settings.view=Math.min(2,settings.view)
+    $('#hazard').hidden=$('#fieldLegend').hidden=$('#fieldControls').hidden=true
+  }
+  const analysis=layout.freeDrive?{}:practice(st,settings)
+  if(!layout.freeDrive&&!film&&!renderer.flat&&!trial.submitted&&!quiz&&panel!=='seat'&&panel!=='tune'&&!$('#app').classList.contains('mark-mode')){
     if(JSON.stringify(captureEyes())!==JSON.stringify(history.at(-1)?.eyes))record()
     const risk=analysis.report
     history.at(-1).blindRisk=!!(risk&&risk.distance<warningRange&&risk.kind===0&&!st.hit&&st.gap>.00001)
@@ -1104,7 +1160,7 @@ function sync(){
   updateMarks(markApi())
   freeLook.sync()
   outdoorCard?.sync({
-    visible:!!layout.outdoor&&!panel&&!quiz&&!cfg.exam&&!film&&!trial.submitted&&cfg.expand<0&&cfg.view!==3&&!measure.active&&!freeLook.active()&&!menu.active(),
+    visible:!!layout.outdoor&&!layout.freeDrive&&!panel&&!quiz&&!cfg.exam&&!film&&!trial.submitted&&cfg.expand<0&&cfg.view!==3&&!measure.active&&!freeLook.active()&&!menu.active(),
     layout,car,s:st,xray:cfg.xray,glancing
   })
 }
@@ -1126,6 +1182,7 @@ function inputAction(name,on,id,time){
   driveUntil(time)
   if(on){
     if(film||isLocked()||name==='gas'&&brakes.size)return
+    if(name==='gas'&&occupant?.active&&occupant.phase!=='road')return notify('请按出行提示完成准备，再起步')
     if(name==='brake'){release('gas');brakeTap=true}
     if(name==='gas'&&!['D','R'].includes(s.gear))return notify('请先挂入 R 或 D 挡')
     sources.add(id)
@@ -1133,7 +1190,9 @@ function inputAction(name,on,id,time){
   }else if(sources.delete(id)&&!sources.size)action(name,false)
   if(name==='brake'||name==='gas')recordPedalEdge()
 }
-function startHighway(city=false){
+function startHighway(city=false,entry=''){
+  if(occupant?.active||layout.freeDrive)reset(true)
+  occupant?.reset()
   cockpit?.clear();cockpit?.closeMedia()
   equipment?.close()
   kerbLook=false
@@ -1147,32 +1206,145 @@ function startHighway(city=false){
     driving.cancel()
     highway?.dispose();impactHUD.reset()
     highway=null
+    occupant?.reset()
     Object.assign(cfg,parked)
     renderer.load(layout,car)
     fitFov();refresh()
   }
   function focus(i){
+    occupant?.adjustView()
     const gaze=lookAtMirror(car,cfg,i)
     const same=Math.abs(gaze.look-cfg.look)+Math.abs(gaze.headPitch-cfg.headPitch)<.0001
     cfg.look=same?0:gaze.look
     cfg.headPitch=same?0:gaze.headPitch
   }
-  highway=highwayTrip({city:city===true,app:$('#app'),car,renderer,cfg,refresh,focus,exit,notify,save,impactHUD,cancelDrive:()=>driving.cancel(),cancelHorn:()=>cockpit?.clear(),enableCockpitSound:()=>cockpit?.enableSound(),screenMedia:()=>cockpit?.screen(),hasWipers:supportsWipers(car,localCars.has(car.id))})
+  highway=highwayTrip({city:city===true,entry,onWalk:walk.start,onDriver:show=>show===false?occupant?.close():occupant?.toggle(),app:$('#app'),car,renderer,cfg,refresh,focus,exit,notify,save,impactHUD,cancelDrive:()=>driving.cancel(),cancelHorn:()=>cockpit?.clear(),enableCockpitSound:()=>cockpit?.enableSound(),screenMedia:()=>cockpit?.screen(),hasWipers:supportsWipers(car,localCars.has(car.id)),
+    hasSignals:driverCars.includes(car)&&!localCars.has(car.id)})
   refresh()
 }
+function walkContext(){
+  if(highway)return highway.walkContext()
+  if(panel||$('#sensorView')||measure.active||$('#sceneLoading').open||document.body.classList.contains('showroom'))return
+  if(film||quiz||cfg.exam||trial.submitted||paused)return notify('请在普通练习中下车观察')
+  driveUntil(performance.now())
+  if(s.v!==0||s.rigid&&!s.rigid.still||actions.has('gas'))return notify('请松开油门，踩刹车停稳后再下车')
+  const site=layout.freeDrive?layout.atSite(s.pose):null
+  if(layout.freeDrive&&!site){
+    const r=layout.session.info?.road
+    if(r?.id==='emergencyLane')return notify('请顺向停在应急停车带的黄色停车框内')
+    if(['highway','toll','service'].includes(r?.kind))return notify('请先驶入服务区或应急停车带')
+  }
+  const alarm=site?.refuge&&!s.hazards
+  return {car,layout,state:s,site,
+    coach:p=>layout.freeDrive&&availableCoach(layout.session,p),coachChange,
+    park(){
+      menu.close();head.close()
+      equipment.close();cockpit.closeMedia()
+      if(alarm)operateSignal(s,BOTH,performance.now())
+      halt()
+      changeGear('P',performance.now())
+      impactHUD.reset()
+    },
+    observe(dt,q){
+      if(layout.freeDrive)layout.advance(s,dt,q.person)
+      if(selectedSignals(s))advanceSignals(s,performance.now())
+    },
+    resume(){
+      if(alarm&&s.hazards)operateSignal(s,BOTH,performance.now())
+      driveUntil(performance.now())
+      if(selectedSignals(s))record()
+      refresh()
+    }}
+}
+function fullTrip(start=true){
+  if(highway||renderer.flat)return
+  if(start)index=1
+  reset(true,false,start)
+  view(0)
+  if(start)occupant.begin()
+}
+function coachButton(cmd){
+  if(!layout.session?.bus)return
+  if(cmd==='horn'){
+    carSound.press('coach')
+    setTimeout(()=>carSound.release('coach'),370)
+  }else if(cmd==='front'||cmd==='middle')coachDoor(cmd)
+  else if(['P','R','N','D'].includes(cmd))changeGear(cmd,performance.now())
+  else if(cmd==='lights'||cmd==='beam')equipment.headlamps.command(cmd==='beam'?'dip':'power')
+  else if(cmd==='wipe')equipment.wipers.command('cycle')
+  else equipment.command({left:1,right:2,hazard:BOTH}[cmd],performance.now())
+  refresh()
+}
+function coachDoor(which){
+  const d=layout.session?.bus
+  if(!d)return
+  driveUntil(performance.now())
+  const message=toggleDoor(d,which)
+  if(message)notify(message)
+  refresh()
+}
+function coachChange(candidate){
+  if(!layout.freeDrive||panel||actions.has('gas'))return
+  const q=layout.session
+  const next=q.bus?returnCoach(q):takeCoach(layout,s,candidate)
+  if(typeof next==='string')return notify(next)
+  halt()
+  s=next
+  fixedAngle=false
+  cfg.look=cfg.headPitch=cfg.orbit=cfg.autoOrbit=0
+  cfg.expand=-1
+  layout.advance(s,0)
+  s.gap=nearest(s.pose,layout,currentCar())
+  impactHUD.reset()
+  parkAlerts.reset()
+  view(0)
+  refresh()
+  notify(q.bus?'公交接班 · K 前门  L 中门  ·  关门后踩刹车 + F 挂 D':'已回到原车 · 公交保留在交车处',3600)
+}
+function dismount(){
+  if(layout.session?.bus)return coachChange()
+  if(occupant?.active)occupant.leave()
+  else walk.start($('#getOut'))
+}
 function initEvents(){
+  walk=bindWalk({app:$('#app'),renderer,cfg,prepare:walkContext,notify,refresh})
+  $('#getOut').hidden=!!renderer.flat
+  $('#getOut').onclick=dismount
+  journey=journeyPanel({coachChange,coachDoor,app:$('#app'),notify,exit:()=>reset(true),
+    lift:()=>walk.start($('#getOut'),null,true),
+    freeze(on){
+      for(const key in controls)release(key)
+      brakeTap=false;driving.cancel();menu.close()
+      if(!on)driveUntil(performance.now())
+      paused=on;refresh()
+    }})
+  window.addEventListener('pagehide',()=>layout?.persist?.())
+  if(!renderer.flat)occupant=driverPanel({app:$('#app'),cfg,walk,refresh,notify,launch:fullTrip,
+    available:()=>!panel&&!walk.active&&!$('#cityBook[open]')&&(!!highway||!film&&!quiz&&!cfg.exam&&!trial.submitted&&!measure.active)&&!$('#sceneLoading').open,
+    front(){
+      driving?.cancel()
+      menu?.close()
+      if(cfg.view||cfg.expand>=0)highway?highway.camera(0):view(0)
+    },
+    position:()=>({inside:parkedInBay(s.pose,car,layout.target),left:(layout.target.z-s.pose.z)*(Math.cos(s.pose.yaw)>0?-1:1)}),
+    brake:on=>inputAction('brake',on,'ride',performance.now()),held:()=>brakes.size>0,
+    adjust:()=>positionEditor(-1),shift:g=>changeGear(g,performance.now()),read:()=>s,highway:()=>highway})
+  for(const b of $$('[data-driver-panel]')){
+    b.hidden=!!renderer.flat
+    b.onclick=()=>{menu.close();equipment.close();occupant?.toggle()}
+  }
   equipment=bindEquipment({root:document,state:()=>s,
     available:()=>!!s&&!highway&&!renderer.flat&&!film&&!isLocked()&&!panel&&!measure?.active&&!localCars.has(car.id),
     onSignal:bits=>{if(supportsWipers(car,localCars.has(car.id)))cockpit?.manualSignal(bits)},
-    wiperAvailable:()=>supportsWipers(car,localCars.has(car.id)),
-    headlampAvailable:()=>supportsHeadlamps(car,layout,localCars.has(car.id))||supportsSealHeadlamps(car,layout,localCars.has(car.id)),changed:()=>{record();refresh()}})
+    wiperAvailable:()=>!!layout?.session?.bus||supportsWipers(car,localCars.has(car.id)),
+    headlampAvailable:()=>!!layout?.session?.bus||supportsHeadlamps(car,layout,localCars.has(car.id))||supportsSealHeadlamps(car,layout,localCars.has(car.id)),changed:()=>{record();refresh()}})
   const sealCap=fn=>fn(car,highway?{highway:true}:layout,localCars.has(car.id))
   cockpit=bindSealCockpit({app:$('#app'),world:$('#world'),sight:()=>renderer.sight,sound:carSound,
-    active:()=>!!s&&!renderer.flat&&!film&&!panel&&!measure?.active&&!menu?.active()&&!document.body.classList.contains('showroom')
+    active:()=>!!s&&!layout?.session?.bus&&!renderer.flat&&!film&&!panel&&!measure?.active&&!menu?.active()&&!document.body.classList.contains('showroom')
       &&(highway?!highway.getControls().paused:!isLocked())&&supportsWipers(car,localCars.has(car.id)),
-    inside:()=>cfg.view===0&&cfg.expand<0,outside:()=>cfg.view!==0,highway:()=>highway,
+    inside:()=>cfg.view===0&&cfg.expand<0&&!occupant?.observing&&cfg.occupant?.power!==false,outside:()=>cfg.view!==0,highway:()=>highway,
     beamAvailable:()=>sealCap(supportsSealHeadlamps),readingAvailable:()=>sealCap(supportsSealCabinLights),
-    equipment:()=>equipment,gear:changeGear,pedal:inputAction,read:()=>s,mirrors:()=>highway?.mirrorAngles?.()??cfg.mirror,
+    gesture:name=>occupant?.play(name),equipment:()=>equipment,gear:changeGear,pedal:inputAction,read:()=>s,mirrors:()=>highway?.mirrorAngles?.()??cfg.mirror,
     mirrorStep:(i,[x,y])=>{if(highway)highway.adjustMirror?.(i,x,y);else{const m=cfg.mirror[i];m[0]=clamp(m[0]+x,-12,12);m[1]=clamp(m[1]+y,-12,12);save()}refresh()},
     changed:()=>{if(!highway&&!film&&s)record();refresh()},refresh,notify})
 
@@ -1217,6 +1389,7 @@ function initEvents(){
   $('#measure').onclick=openMeasure
   head=headControls({cfg,meter,refresh,aimMirror:i=>lookAtMirror(car,cfg,i),pause:()=>{if(film)film.play=false}})
   function focus(i){
+    occupant?.adjustView()
     const gaze=lookAtMirror(car,cfg,i)
     head.close()
     if(gaze.look===cfg.look&&gaze.headPitch===cfg.headPitch)head.change(0,0)
@@ -1243,7 +1416,7 @@ function initEvents(){
   $('#fleetBtn').onclick=garage;bindScenePick($('#scenePick'));$('#reset').onclick=()=>reset()
   $('#sceneShade').onclick=close
   $('#tune').onclick=tune;$('#guide').onclick=guide;$('#close').onclick=close
-  $('#mark').onclick=()=>{if(quiz)return;assisted();if(show('参照点练习','marks'))openMarks(markApi())}
+  $('#mark').onclick=()=>{if(quiz)return;if(occupant?.active)return notify('完整出行期间暂停参照点练习');assisted();if(show('参照点练习','marks'))openMarks(markApi())}
   $('#precise').onclick=precision
   $('#demo').onclick=()=>play(true);$('#review').onclick=()=>play(false)
   $('#playing').onclick=()=>{if(film.i===film.frames.length-1)jump(0);film.play=!film.play;refresh()}
@@ -1255,7 +1428,7 @@ function initEvents(){
   };$('#leave').onclick=leaveFilm
   $$('[data-expand]').forEach(b=>b.onclick=e=>{
     const i=+b.dataset.expand
-    if(i===3&&!cfg.camera)return
+    if(i===3&&!cfg.camera||occupant?.observing)return
     if(e.detail&&i<3){
       const rect=$('#world').getBoundingClientRect()
       if(renderer.sight?.pick((e.clientX-rect.left)/rect.width,(e.clientY-rect.top)/rect.height)?.i!==i)return
@@ -1276,10 +1449,10 @@ function initEvents(){
   bindGearPedals($$('#gears button'),$$('[data-action]'),{
     gear:()=>s.gear,brakeHeld:id=>id?brakes.has(id):brakes.size>0,change:changeGear,
     input:inputAction,cancel:halt,hit:(x,y)=>document.elementFromPoint(x,y)})
-  driving=bindDriving({cfg,renderer,vehicle:()=>car,
+  driving=bindDriving({cfg,renderer,vehicle:currentCar,coachButton,
     canDrive:()=>highway?!highway.getControls().paused:!measure.active&&!film&&!isLocked()&&!menu.active(),
-    canLook:()=>!measure.active&&panel!=='seat'&&panel!=='marks'&&!menu.active(),
-    target:()=>highway?highway.wheel():lockTarget??s.wheel,limit:()=>car.lock,
+    canLook:()=>!occupant?.observing&&!measure.active&&panel!=='seat'&&panel!=='marks'&&!menu.active(),
+    target:()=>highway?highway.wheel():lockTarget??s.wheel,limit:()=>currentCar().lock,
     grip:t=>{if(!highway)grip(t)},aim:(d,t)=>highway?highway.turnWheel(d):aim(d,true,t),
     releaseWheel:()=>highway?.turnWheel(null),refresh,stop:()=>{if(!highway)halt()},
     editMirror:positionEditor,pauseFilm:()=>{if(film)film.play=false},
@@ -1290,10 +1463,10 @@ function initEvents(){
   }
   menu=menus({head,refresh,stop:()=>halt(false),clearPanel:()=>{if(panel)close()}})
   freeLook=bindFreeLook({cfg,renderer,refresh,menu,head,
-    canUse:()=>!highway&&!renderer.flat&&cfg.view===0&&cfg.expand<0&&!panel&&!film&&!quiz&&!measure.active&&!trial.submitted&&!paused,
+    canUse:()=>!occupant?.observing&&!highway&&!renderer.flat&&cfg.view===0&&cfg.expand<0&&!panel&&!film&&!quiz&&!measure.active&&!trial.submitted&&!paused,
     aimMirror:i=>lookAtMirror(car,cfg,i)})
   quick=quickSteering({
-    controls:()=>({side:dir,limit:car.lock,fixed:fixedAngle,pending:lockTarget,canRelease:!!cfg.returnMode}),
+    controls:()=>({side:dir,limit:currentCar().lock,fixed:fixedAngle,pending:lockTarget,canRelease:!!cfg.returnMode}),
     canUse:()=>!film&&!panel&&!isLocked()&&!measure.active&&!menu.active(),
     select:side=>{dir=side},
     steer:value=>{if(value)assisted();aim(value)},
@@ -1319,7 +1492,9 @@ function initEvents(){
   $('#centerWheel').onclick=()=>{driving.cancel();aim(0)}
   const keys={a:'left',d:'right',w:'gas',s:'brake',arrowleft:'left',arrowright:'right',arrowup:'gas',arrowdown:'brake',' ':'brake'}
   window.onkeydown=e=>{
-    if($('#sceneLoading').open||cockpit.keyDown(e))return
+    if($('#sceneLoading').open||journey.active())return
+    if(occupant?.key(e)){e.preventDefault();return}
+    if(cockpit.keyDown(e))return
     if(highway)return highway.key(e)
     if($('#sensorView')||e.target.tagName==='TEXTAREA'&&e.key!=='Escape')return
     const k=e.key.toLowerCase()
@@ -1335,6 +1510,19 @@ function initEvents(){
       if(k==='enter'||k==='tab'||k===' '&&e.target.closest('.fly'))return
       menu.close()
     }
+    if(k==='y'&&!e.repeat&&e.target.tagName!=='INPUT'){
+      e.preventDefault();dismount();return
+    }
+    if(layout.freeDrive&&!panel){
+      if(k==='z'&&layout.session.bus){if(!e.repeat)carSound.press('key:Z');return}
+      if((k==='b'&&e.shiftKey||layout.session.bus&&['j','k','l'].includes(k))&&e.target.tagName!=='INPUT'){
+        e.preventDefault()
+        if(!e.repeat)k==='j'||k==='b'?coachChange():coachDoor(k==='k'?'front':'middle')
+        return
+      }
+      if(k==='m'||k==='b'){e.preventDefault();if(!e.repeat)journey.open();return}
+      if(k==='t'){if(!e.repeat)journey.act();return}
+    }
     if(k==='m'&&!e.repeat&&e.target.tagName!=='INPUT'){openMeasure();return}
     const moving=s.v!==0||!s.hold||actions.has('gas')||brakes.has(k)
     if((k===' '||k==='s'||k==='arrowdown'&&moving)&&!film&&!isLocked()){
@@ -1347,7 +1535,7 @@ function initEvents(){
       if(k==='u'&&!renderer.flat&&!e.repeat&&e.target.tagName!=='INPUT'){$('#quickHud').click();return}
       if(['j','k','l'].includes(k)&&!e.repeat&&e.target.tagName!=='INPUT'){focus('jkl'.indexOf(k));return}
       if(k==='h'&&!e.repeat){menu.show('view');head.open();return}
-      if(k==='0'){head.change(0,0);head.close();return}
+      if(k==='0'){occupant?.adjustView();head.change(0,0);head.close();return}
     }
     if(e.target.tagName==='INPUT'&&k!=='escape'&&!(e.target.closest('#headBox')&&['w','a','s','d','r','f','p','c'].includes(k)))return
     if(!e.repeat&&!panel&&(k==='g'||k==='escape'&&$('#app').classList.contains('hudQuiet')&&cfg.expand<0&&!quick.active())){
@@ -1356,19 +1544,19 @@ function initEvents(){
     if(!e.repeat&&(k==='['||k===']')){stepScene(k==='['?-1:1);return}
     if(k==='escape'){if(quick.active())quick.close();else if(panel)close();else view(cfg.view);return}
     if(e.repeat||paused)return
-    if(k==='v')view((cfg.view+1)%4)
+    if(k==='v')view((cfg.view+1)%(layout.freeDrive?3:4))
     if(k==='b')view(cfg.view===3?0:3)
     if(k==='t'){reset();return}
     if(film)return
     if(keys[k]){e.preventDefault();inputAction(keys[k],true,k,e.timeStamp)}
     if(k==='c')aim(0,false,e.timeStamp)
     if(['1','2','3'].includes(k)&&!isLocked()){assisted();aim(dir*180*Number(k),false,e.timeStamp)}
-    if(k==='4'&&!isLocked()){assisted();aim(dir*car.lock,false,e.timeStamp)}
+    if(k==='4'&&!isLocked()){assisted();aim(dir*currentCar().lock,false,e.timeStamp)}
     if(['r','n','f','p'].includes(k))changeGear(k==='f'?'D':k.toUpperCase(),e.timeStamp)
   }
   window.onkeyup=e=>{cockpit.keyUp(e);if(highway)return highway.keyUp(e);const key=e.key.toLowerCase();if(keys[key])inputAction(keys[key],false,key,e.timeStamp)}
-  window.onblur=()=>{soundFocused=false;parkAlerts.quiet();if(highway){driving.cancel();highway.pause(true)}else halt()}
-  document.addEventListener('visibilitychange',()=>{if(document.hidden){if(highway)highway.pause(true);else halt()}})
+  window.onblur=()=>{walk.release();soundFocused=false;parkAlerts.quiet();if(highway){driving.cancel();highway.pause(true)}else halt()}
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){walk.release();if(highway)highway.pause(true);else halt()}})
   new ResizeObserver(refresh).observe($('#viewport'))
   window.addEventListener('resize',()=>{fitFov();syncFovSettings();refresh()})
 }
@@ -1380,7 +1568,7 @@ const driveUntil=driveClock(dt=>{
     const previousRigid=s.rigid,previousLock=lockTarget,previousReturn=s.returnMotion,previousHit=s.hit
     const left=actions.has('left'),right=actions.has('right')
     const pedals=pedalFrame(brakeTap)
-    const elapsed=step(s,layout,car,{steering:+right- +left,target:lockTarget,
+    const elapsed=step(s,layout,currentCar(),{steering:+right- +left,target:lockTarget,
       held:driving.gripping()||left||right||fixedAngle,returnMode:cfg.returnMode,
       releaseTarget:lockTarget!=null&&!fixedAngle&&lockTarget!==0,
       gas:pedals.gas,brake:pedals.braking,creep:cfg.creep,realistic:cfg.realistic&&!localCars.has(car.id),physicalContact:true,onImpact:parkingImpact,onSteerTouch:parkingImpact},dt)??dt
@@ -1390,7 +1578,7 @@ const driveUntil=driveClock(dt=>{
     const newContact=s.hit&&(!previousContact||previousContact.name!==s.contact?.name||previousContact.part!==s.contact?.part)
     const rocking=(pitch||0)!==(s.pitchMotion||0)||(roll||0)!==(s.rollMotion||0)
     if(rocking||moved||before!==s.wheel||newContact||s.pose.yaw!==prev.yaw||s.v!==previousSpeed){
-      observeTrial(trial,s,clock+lookTime+elapsed,moved)
+      if(!layout.freeDrive)observeTrial(trial,s,clock+lookTime+elapsed,moved)
       clock+=dt;record()
     }
     brakeTap=false
@@ -1404,27 +1592,41 @@ const driveUntil=driveClock(dt=>{
     const settled=!rocking&&resting&&!s.v&&!previousSpeed&&!moved&&s.pose.yaw===prev.yaw&&
       s.wheel===before&&s.hold===previousHold&&s.gap===previousGap&&s.driveAcceleration===previousAcceleration&&
       lockTarget===previousLock&&!s.returnMotion&&!previousReturn
-    if(!settled)refresh()
+    if(!settled){
+      if(s.v||previousSpeed||s.wheel!==before||s.returnMotion)settleViewAt=performance.now()+420
+      refresh()
+    }
   }
 })
 let then=0
 function tick(now){
   const dt=clamp((now-then)/1000,0,.28);then=now
+  if(walk?.active){
+    walk.tick(dt)
+    requestAnimationFrame(tick)
+    return
+  }
   if(highway){
     if(warnUntil&&now>=warnUntil){$('#notice').hidden=true;warnUntil=0}
-    if(highway.advance(dt)||dirty){
+    const changed=highway.advance(dt)
+    if(!document.hidden)occupant?.step(dt,highway.driverState())
+    if(changed||dirty){
       dirty=false;highway.draw()
     }
     impactHUD.draw(now)
     requestAnimationFrame(tick)
     return
   }
+  if(layout?.freeDrive&&!document.hidden&&!paused){
+    layout.advance(s,Math.min(dt,.1))
+    refresh()
+  }
   freeLook.tick(dt)
   // Preserve idle flash timing for actual driving replays, while rendering
   // only a changed edge. Old saved frames with no signals remain unlit.
   const flashing=!film&&!document.hidden&&selectedSignals(s)
   const signalEdge=flashing&&advanceSignals(s,now)
-  const wiping=!film&&!document.hidden&&supportsWipers(car,localCars.has(car.id))&&stepWiper(s,now,0)
+  const wiping=!film&&!document.hidden&&(layout?.session?.bus||supportsWipers(car,localCars.has(car.id)))&&stepWiper(s,now,0)
   const changed=signalEdge||wiping
   if(film?.play&&!paused)jump(film.t+dt*rate)
   const previous=history.at(-1)
@@ -1443,6 +1645,8 @@ function tick(now){
     else if(flashing||wiping||gaze?.look||gaze?.headPitch||gaze?.inspection)lookTime=Math.min(6,lookTime+dt)
     if(changed)record()
   }
+  if(!document.hidden)occupant?.step(dt,film?state():{...s,...pedalFrame()})
+  if(settleViewAt&&now>=settleViewAt){settleViewAt=0;refresh()}
   if(changed)refresh()
   if(dirty||warnUntil&&now>=warnUntil){dirty=false;sync()}
   requestAnimationFrame(tick)
@@ -1476,13 +1680,15 @@ async function start(){
   if(renderer.flat){cfg.view=1;$('#views').hidden=true}
   const qScene=Number(new URLSearchParams(location.search).get('scene'))
   if(Number.isInteger(qScene)&&qScene>=0&&qScene<scenes.length)index=qScene
-  initEvents();reset(true)
+  initEvents();reset(true,false,false,!renderer.flat&&location.hash==='#free')
   if(migrate)save()
   if(retired){
     notify(retired+' 暂停试驾，已切换到 '+car.name+'。原标定和记录保留。'+(renderer.flat?'当前为二维俯视。':''),5000)
   }else if(renderer.flat)notify('当前设备使用二维俯视模式')
   if(new URLSearchParams(location.search).get('mode')==='city'||location.hash==='#city')startHighway(true)
+  else if(/^#(?:service|service-park|toll|etc|emergency|emergency-park)$/.test(location.hash))startHighway(false,location.hash.slice(1))
   else if(new URLSearchParams(location.search).get('mode')==='highway'||location.hash==='#highway')startHighway()
+  else if(location.hash==='#pickup')fullTrip()
   tick(performance.now());$('#loading').hidden=true
   // Only before the first interaction in a new garage session. Stay clear
   // of the screen, mirrors and trial overlays as soon as practice begins.

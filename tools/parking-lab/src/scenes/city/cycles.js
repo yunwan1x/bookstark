@@ -18,6 +18,7 @@ for(const side of [-1,1]){
     const delta=site-crossing.s
     const s=Math.abs(delta)>=21&&Math.abs(delta)<34?crossing.s+Math.sign(delta)*41:site
     if(s>2300&&s<5590||s>954&&s<1040||s>6380&&s<6440||rand(s,side)<.22)continue
+    if(side===1&&(s>700&&s<772||s>6210&&s<6274||[66,210,354].some(u=>Math.abs(s-u)<5)))continue
     if(compounds.some(([u,d])=>side===d&&Math.abs(s-u)<8))continue
     if(inPlaza(s-2)||inPlaza(s+2))continue
     if(side>0&&speedPlates.some(([u])=>Math.abs(s-u)<3))continue
@@ -27,6 +28,16 @@ for(const side of [-1,1]){
       const u=s+(i-(n-1)*.5)*.84,x=footway(u,side)
       racks.push([i%2&&rand(s,7)<.48?1:0,u,x+side*.977,side*(1.24+.45*rand(i,s))])
     }
+  }
+}
+
+// The school has two clusters of angled electric bikes, clear of the gate.
+for(const [start,count,kind] of [[743,6,1],[765,5,1],[69,4,0],[213,5,0],[6396,3,0]]){
+  for(let i=0;i<count;i++){
+    const s=start+i*.88
+    const family=kind&&i%3===1
+    const turn=1.29+rand(s,8)*.28+(kind&&i===count-2?PI:0)
+    racks.push([family?2:kind,s,footway(s,1)+.964+rand(s,42)*.157,turn])
   }
 }
 
@@ -65,7 +76,7 @@ function runningGear(batch){
   const pivot=new T.Vector3(),tip=new T.Vector3(),leg=links(),color=new T.Color()
   const local=new T.Matrix4(),world=new T.Matrix4()
   const put=(mesh,frame)=>mesh.setMatrixAt(mesh.count++,world.multiplyMatrices(frame,local))
-  return (frame,model,v,travel,angle,roll,id,close)=>{
+  return (frame,model,v,travel,angle,roll,id,close,posed=false)=>{
     const {radius,front,rear,powered}=model
     const rim=close?(powered?electric:wheel):(powered?distantElectric:distantWheel)
     const upper=close?thigh:remoteLeg,lower=close?calf:remoteLeg
@@ -77,12 +88,6 @@ function runningGear(batch){
     color.setHex(jeans[Math.floor(rand(id,32)*jeans.length)])
     for(const d of [-1,1]){
       legPose(leg,model,d,angle,v,roll)
-      fitLink(local,leg.root,leg.joint,.41)
-      upper.setColorAt(upper.count,color)
-      put(upper,frame)
-      fitLink(local,leg.joint,leg.end,.41)
-      lower.setColorAt(lower.count,color)
-      put(lower,frame)
       if(!powered){
         pivot.set(d*sprocket.x,sprocket.y,sprocket.z)
         tip.set(pivot.x,leg.pedal.y-.012,leg.pedal.z)
@@ -91,6 +96,15 @@ function runningGear(batch){
         local.makeTranslation(leg.pedal.x,leg.pedal.y,leg.pedal.z)
         put(pads,frame)
       }
+      // The full rider already includes the trousers and shoes.
+      // Keep the same crank angle when using the fallback legs.
+      if(posed)continue
+      fitLink(local,leg.root,leg.joint,.41)
+      upper.setColorAt(upper.count,color)
+      put(upper,frame)
+      fitLink(local,leg.joint,leg.end,.41)
+      lower.setColorAt(lower.count,color)
+      put(lower,frame)
       local.makeRotationX(leg.pitch).setPosition(leg.end)
       put(close?shoes:remoteBoot,frame)
     }
@@ -164,7 +178,7 @@ export function cycles(root,crowd,finish){
   }
   const shadow=new T.MeshBasicMaterial({color:0x080c13,vertexColors:true,transparent:true,depthWrite:false,
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1})
-  const patch=contacts(),parking=[chassis(0,true),chassis(3,true)]
+  const patch=contacts(),parking=[chassis(0,true),chassis(3,true),chassis(2,true)]
   const parkedShade=batch(patch,null,160,false,'Cycle parking contact',shadow)
   const fixed=meshes.length
   const riders=models.map((_,i)=>chassis(i))
@@ -181,7 +195,7 @@ export function cycles(root,crowd,finish){
     o.geometry.attributes.trafficState.setXYZW(o.count,Math.floor(rand(id,73)*48),r,g,b)
     o.setMatrixAt(o.count++,v.matrix)
   }
-  let block,station,offset,time
+  let block,station,offset,time,cyclists,focus
   function ride(kind,s,x,angle,speed,travel,id,bank=0){
     // The opposite cycleway is almost 30 m across the avenue. Use the
     // driver's actual lane as well as mileage for the detail transition.
@@ -189,8 +203,12 @@ export function cycles(root,crowd,finish){
     const pedalAngle=travel*1.42,riding=rise(.12,1.45,speed)
     const roll=bank+.041*(1-riding)+(model.powered?0:.018*riding*sin(pedalAngle))
     place(close?riders[kind]:far[kind],s,x,angle,.011,roll,id)
-    gear(v.matrix,model,speed,travel,pedalAngle,roll,id,close)
-    crowd.rider(id,v.matrix,model,kind===1,time,speed,pedalAngle,close)
+    if(focus&&Math.abs(s-focus.person.s)<20){
+      focus.register(v.position,.34,{yaw:-v.rotation.y,v:speed,l:1.87,w:.68})
+    }
+    const posed=close&&cyclists?.add(id,v.matrix,model,kind===1,time,speed,pedalAngle)
+    gear(v.matrix,model,speed,travel,pedalAngle,roll,id,close,posed)
+    if(!posed)crowd.rider(id,v.matrix,model,kind===1,time,speed,pedalAngle,close)
     v.rotation.z-=roll
     v.position.y+=.008
     v.updateMatrix()
@@ -200,17 +218,23 @@ export function cycles(root,crowd,finish){
     const variant=kind===0&&id%3===0?4:kind===3&&id%3!==0?2:kind
     ride(variant,s,x,yaw,v,travel,id,bank)
   }
-  return q=>{
-    station=q.s;offset=q.off;time=q.t
+  return (q,people,viewer)=>{
+    cyclists=people;focus=viewer
+    cyclists?.begin()
+    station=viewer?.s??q.s;offset=viewer?.off??q.off;time=q.t
     const k=Math.floor(station/24),changed=k!==block
     block=k
     for(let i=changed?0:fixed;i<meshes.length;i++)meshes[i].count=0
     if(changed)for(const [i,s,x,turn] of racks)if(s>k*24-67&&s<k*24+124){
-      place(parking[i],s,x,turn,.156,-.04)
-      v.rotation.z+=.04
+      const lean=.031+.035*rand(s,34)
+      place(parking[i],s,x,turn,.156,-lean)
+      v.rotation.z+=lean
       v.position.y+=.006
       v.updateMatrix()
       parkedShade.setMatrixAt(parkedShade.count++,v.matrix)
+    }
+    if(viewer)for(const [,s,x] of racks){
+      if(Math.abs(s-viewer.person.s)<12)viewer.register(pose(s,x),.51)
     }
     cycleFlow(q,along)
     // Transverse riders use the same models and wait outside the zebra.
@@ -239,6 +263,7 @@ export function cycles(root,crowd,finish){
         }
       }
     }
+    cyclists?.end()
     for(let i=changed?0:fixed;i<meshes.length;i++){
       const o=meshes[i]
       o.visible=!!o.count

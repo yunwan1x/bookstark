@@ -1,3 +1,4 @@
+import {shadeMaterial} from './ground-shade.js'
 import {kerbAtlas} from './kerb.js'
 import {curtainGlass} from './skyline.js'
 import * as T from 'three'
@@ -83,17 +84,22 @@ function lanesBoard(){
 // The aggregate shows through older road paint. Compute one set of world
 // coordinates for arrows, crosswalks and lines so that each independent
 // polygon doesn't repeat its own miniature texture or crawl as tiles move.
-function roadPaint(grit){
+function roadPaint(grit,wearMap){
  const paint=solid({polygonOffset:true,polygonOffsetFactor:-1.1,polygonOffsetUnits:-1,emissive:0x0f0e0c})
  paint.onBeforeCompile=shader=>{
    shader.uniforms.grit={value:grit}
+   shader.uniforms.cityWear={value:wearMap}
    const varying='varying highp vec2 paintGrid;\n'
    shader.vertexShader=varying+shader.vertexShader.replace('#include <begin_vertex>',
      '#include <begin_vertex>\npaintGrid=position.xz*.221;')
-   shader.fragmentShader=varying+'uniform sampler2D grit;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+   shader.fragmentShader=varying+'uniform sampler2D grit,cityWear;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
      float stone=texture2D(grit,paintGrid).g;
-     float pigment=.864+.136*clamp((stone-.077)*24.,-1.,1.);
-     diffuseColor.rgb*=pigment-.24*(1.-smoothstep(.012,.036,stone));
+     vec3 wear=texture2D(cityWear,paintGrid*.407).rgb;
+     float pigment=.852+.134*clamp((stone-.077)*21.,-1.,1.);
+     float chip=1.-smoothstep(.13,.416,wear.g*.76+stone*2.18);
+     float trace=1.-smoothstep(.18,.456,wear.r);
+     diffuseColor.rgb*=max(.27,pigment-.49*chip-.17*trace);
+     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.061,.066,.075),.13*chip);
    `)
  }
  return paint
@@ -122,7 +128,7 @@ function metalwork(map){
  return post
 }
 export function materials(images){
- const m={solid:solid(),slab:solid({map:tex(images.slab,true)}),road:asphalt(images),grass:solid({map:tex(images.grass,true)}),
+ const m={solid:solid(),slab:solid({map:tex(images.slab,true)}),road:asphalt(images),repair:solid({map:tex(images.city_repair,true,6)}),grass:solid({map:tex(images.grass,true)}),
    rail:structureMaterial(images.zinc,true,images.zincSurface),
    pave:solid({map:tex(paving(images.city_kit),true,6)}),
    kerb:solid({map:tex(kerbAtlas(images.slab),true,6)}),
@@ -133,11 +139,11 @@ export function materials(images){
    kit:solid({map:tex(images.city_kit,false,6),polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2}),
    bark:solid({map:tex(images.cut,true,4)}),glass:solid({color:0xb7d2ea}),
    curbLine:lit({polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2}),
-   lineShade:lit({transparent:true,depthWrite:false,opacity:.11,polygonOffset:true,polygonOffsetFactor:-.67,polygonOffsetUnits:-1}),water:waterMaterial(images),
+   lineShade:shadeMaterial(),water:waterMaterial(images),
    hamlet:solid({map:tex(images.hamlet,false,4)}),homestead:solid({map:tex(images.homestead,false,4)}),
    hills:solid({map:tex(images.hills,true,2)}),
    glow:lit(),wall:solid(),leaf:leafMaterial(canopyAtlas(images))}
- m.paint=roadPaint(m.road.map)
+ m.paint=roadPaint(m.road.map,m.road.userData.wear)
  m.post=metalwork(m.rail.map)
  function board(id,img,options={}){if(m[id])throw Error(id+' duplicate');m[id]=lit({map:tex(img,false,6),side:T.FrontSide,alphaTest:.43,...options});return m[id]}
  // All static regulatory, warning and service plates share a single draw
@@ -199,6 +205,21 @@ export function materials(images){
    c.stroke(new Path2D('M55 175L107 80H165L136 175H55M136 175L96 54H76H111M193 175L155 35H183'))
  }),{side:DS,polygonOffset:true,polygonOffsetFactor:-1.25,polygonOffsetUnits:-2})
  board('hazard',sheet(640,120,c=>{c.fillStyle='#fff';c.fillRect(0,0,640,120);c.fillStyle='#cf3d29';for(let j=-1;j<9;j++)c.fill(new Path2D('M'+(80*j)+' 0h39l-50 120h-39Z'))}))
+ board('timetable',sheet(384,480,c=>{
+  c.fillStyle='#f5f6ed';c.fillRect(0,0,384,480)
+  c.fillStyle='#086759';c.fillRect(0,0,384,82)
+  label(c,'明珠路站',192,40,43)
+  for(const [i,[route,destination,color]] of [[12,'滨河公园','#186e57'],[37,'明珠路站','#146d84'],[126,'长青大道','#40814a']].entries()){
+    const y=128+i*120
+    stroke(c,20,y-22,89,45,7,color)
+    label(c,route+' 路',64,y,25)
+    label(c,destination,130,y,27,'#162f34',207,700,'left')
+    if(route===37){label(c,'本站停靠',22,y+49,20,'#31464b',204,500,'left');continue}
+    c.fillStyle=color;c.fillRect(36,y+49,308,5)
+    for(let j=0;j<8;j++)stroke(c,26+j*44,y+41,20,20,10,j===1?'#e05540':'white',color,4)
+  }
+  label(c,'先下后上    有序乘车',192,458,18,'#234f54')
+ }))
  board('ad',sheet(460,580,c=>{
   let g=c.createLinearGradient(0,0,280,550);g.addColorStop(0,'#addfeb');g.addColorStop(1,'#e1dec2');c.fillStyle=g;c.fillRect(0,0,460,580)
   label(c,'沿江绿道',230,96,82,'#264f62');label(c,'在滨河遇见春天',230,177,40,'#264f62')

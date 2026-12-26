@@ -134,7 +134,7 @@ export function cabinOcclusion(car,cfg,eye){
   // instead. Rotation and translation preserve segment distances.
   function wheel(){
     if(!toColumn){
-      const mount=wheelMount(car)
+      const mount=wheelMount(car,cfg)
       mount.updateMatrix()
       toColumn=mount.matrix.invert()
       toRotor=new Matrix4().makeRotationZ(-rotorAngle(cfg.wheel??0))

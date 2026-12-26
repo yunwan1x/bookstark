@@ -1,0 +1,203 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {registerHooks} from 'node:module'
+import {makeNetwork} from '../src/scenes/free/network.js'
+import {addExpress} from '../src/scenes/free/express.js'
+import {configureStreets} from '../src/scenes/free/streets.js'
+import {busStation} from '../src/scenes/free/traffic-path.js'
+
+const vendor=new URL('../../../static/vendor/three/0.185.1/three.module.min.js',import.meta.url).href
+const hooks=registerHooks({resolve(id,ctx,next){
+  const result=next(id==='three'?vendor:id,ctx)
+  if(id==='three'||ctx.parentURL===vendor)result.format='module'
+  return result
+}})
+const {StreetBatch:Batch,coats}=await import('../src/scenes/free/finishes.js')
+const {streetBlocks}=await import('../src/scenes/free/blocks.js')
+const {photoUV}=await import('../src/scenes/free/blocks-materials.js')
+const {buildSlice}=await import('../src/scenes/free/street-model.js')
+const {entrance}=await import('../src/scenes/free/entrance.js')
+const {expressRoad}=await import('../src/scenes/free/express-road.js')
+const {canopyFootprints}=await import('../src/scenes/highway/stop-materials.js')
+const {Group,MeshBasicMaterial}=await import('three')
+hooks.deregister()
+
+const net=configureStreets(makeNetwork(addExpress),33)
+const materials={solid:true,blockPhoto:true,blockLeaf:true,finish:true,entryGlass:true,contact:true,pool:true}
+function tile(road,start){
+  const b=new Batch(materials)
+  streetBlocks(b,road,start,Math.min(start+100,road.length))
+  return b.parts
+}
+
+test('street details stay outside the drivable space up to city bus height',t=>{
+  let tiles=0,faces=0
+  // Sample quads and their centres. Road covers and grilles are flush
+  // with the asphalt. The 3.29 m bus is the tallest urban vehicle.
+  function sample(x,y,z){
+    if(y<.05||y>7.5)return
+    const q=net.nearest(x,z,y-1.65)
+    if(!q||q.dist>12||y-q.y<.05||y-q.y>3.3)return
+    const edge=q.road.edge(q.s,Math.sign(q.offset))
+    if(q.dist<edge-.01)assert.fail(q.road.id+' at '+q.s+' m, obstruction '+[x,y,z])
+  }
+  for(const road of net.roads){
+    if(!['city','alley'].includes(road.kind)||road.id==='yard')continue
+    let frontages=0
+    for(let a=0;a<road.length;a+=100){
+      const parts=tile(road,a)
+      tiles++
+      if(parts.has('blockPhoto'))frontages++
+      for(const [name,{p,c,uv,idx}] of parts){
+        assert.ok(Object.hasOwn(materials,name),name)
+        if(name==='finish'){
+          const {level}=parts.get(name)
+          assert.equal(level.length,p.length/3)
+          assert.ok(level.every(k=>Number.isInteger(k)&&k>=0&&k<coats.size))
+        }
+        assert.equal(p.length%12,0)
+        assert.equal(c.length,p.length)
+        assert.equal(uv.length*3,p.length*2)
+        assert.ok(p.every(Number.isFinite)&&c.every(Number.isFinite))
+        assert.ok(uv.every(v=>v>=0&&v<=1))
+        assert.ok(idx.every(i=>Number.isInteger(i)&&i>=0&&i<p.length/3))
+        for(let i=0;i<p.length;i+=12){
+          let x=0,y=0,z=0
+          for(let j=i;j<i+12;j+=3){
+            sample(p[j],p[j+1],p[j+2])
+            x+=p[j];y+=p[j+1];z+=p[j+2]
+          }
+          sample(x/4,y/4,z/4)
+          faces++
+        }
+      }
+    }
+    assert.ok(frontages>0,road.id)
+  }
+  t.diagnostic(tiles+' street tiles, '+faces+' quads checked')
+})
+
+test('a streamed bus stop has one timetable, remains aligned and rebuilds identically',()=>{
+  const school=net.get('school'),key=Math.floor(busStation/100)*100
+  const timetable=photoUV('schedule')
+  const first=tile(school,key)
+  let count=0
+  for(const a of [key-100,key,key+100]){
+    const {p,uv}=(a===key?first:tile(school,a)).get('blockPhoto')
+    for(let i=0;i<uv.length;i+=8){
+      if(!timetable.every((u,k)=>u===uv[i+k]))continue
+      const j=i/2*3,q=net.nearest(p[j],p[j+2],0)
+      assert.equal(q.road.id,'school')
+      assert.ok(Math.abs(q.s-busStation)<7&&q.offset>q.road.edge(q.s,1))
+      count++
+    }
+  }
+  assert.equal(count,1)
+  tile(net.get('old'),100)
+  assert.deepEqual(tile(school,key),first)
+})
+
+function sceneMaterials(){
+  const stub=new MeshBasicMaterial()
+  return new Proxy({},{get:()=>stub})
+}
+
+test('entrance, lockers and booth keep opaque finishes in a single opaque batch',()=>{
+  const g=new Group(),keys=new Set(),materials=sceneMaterials()
+  entrance(g,materials)
+  g.traverse(o=>{
+    if(!o.isMesh)return
+    keys.add(o.name)
+    const a=o.geometry.attributes
+    if(o.name!=='finish')return
+    assert.equal(a.level.count,a.position.count)
+    const finishes=new Set(a.level.array)
+    for(const [name,i] of coats)if(finishes.has(i))keys.add(name)
+  })
+  for(const k of ['entryGlass','entryPrint','grate','metal','teak','stone','enamel','plastic','foil','rubber'])
+    assert.ok(keys.has(k),k)
+})
+
+test('road, wall and bridge geometry has finite metre coordinates and correctly sized lighting attributes',()=>{
+  const library=sceneMaterials(),seen=new Set()
+  for(const [id,a] of [['ramp',0],['school',400],['shops',100],['yard',0],['bridge',300],['G3park',0]]){
+    const road=net.get(id),z=Math.min(a+100,road.length)
+    const segments=road.stretches.filter(s=>s.m>=a&&s.m<z)
+    const b=buildSlice(library,road,{a,z,segments})
+    for(const mesh of b.root.children){
+      const {position,uv,level}=mesh.geometry.attributes
+      seen.add(mesh.name)
+      assert.equal(position.count,uv.count)
+      assert.ok(position.array.every(Number.isFinite)&&uv.array.every(Number.isFinite),id+' '+mesh.name)
+      if(level)assert.equal(position.count,level.count)
+      if(mesh.name==='blockPhoto'&&id==='shops'){
+        assert.ok(level.array.some(x=>x>.1))
+        assert.ok(level.array.some(x=>x===0))
+      }
+    }
+    b.dispose()
+  }
+  for(const k of ['pool','water','court','pavers','repair','contact','finish','entryGlass'])assert.ok(seen.has(k),k)
+})
+
+test('street templates retain recessed glazing, cloth awnings, timber seats and metal frames',()=>{
+  const shops=tile(net.get('shops'),100)
+  assert.ok(shops.get('entryGlass').p.length>=12)
+  assert.ok(shops.get('finish').level.includes(coats.get('cloth')))
+  const bus=tile(net.get('school'),Math.floor(busStation/100)*100)
+  for(const k of ['teak','metal','rubber'])assert.ok(bus.get('finish').level.includes(coats.get(k)))
+  assert.ok(bus.get('entryGlass').p.length>=24)
+  assert.ok(bus.get('contact').p.length>=9*12)
+})
+
+test('toll joint coordinates follow both plazas, approach patches and corrugated rails stay finite',()=>{
+  const b=new Batch({})
+  expressRoad(net,(_,draw)=>draw(b))
+  const {uv,p}=b.parts.get('cement')
+  const count=new Map()
+  for(let j=0;j<p.length;j+=3){
+    const site=net.express.sites.find(o=>o.toll&&Math.hypot(p[j]-o.base.x,p[j+2]-o.base.z)<150)
+    const q=site.world(uv[j/3*2],uv[j/3*2+1])
+    assert.ok(Math.hypot(q.x-p[j],q.z-p[j+2])<1e-5)
+    count.set(site.key,1)
+  }
+  assert.equal(count.size,2)
+  assert.ok(b.parts.get('repair').p.length>=5*36)
+  assert.ok(b.parts.get('finish').level.includes(coats.get('metal')))
+  for(const part of b.parts.values())assert.ok(part.p.every(Number.isFinite)&&part.uv.every(Number.isFinite))
+})
+
+test('canopy contact shadows follow the separate toll, fuel and charging roofs',()=>{
+  for(const site of net.express.sites){
+    const b=new Batch({}),materials={}
+    canopyFootprints({site:{...site,levelCourt:true},b,materials,point:(...p)=>p})
+    const a=b.parts.get('canopyShade')
+    if(site.refuge){assert.equal(a,undefined);continue}
+    assert.equal(materials.canopyShade.depthWrite,false)
+    const centres=[]
+    for(let j=0;j<a.p.length;j+=12){
+      centres.push([(a.p[j]+a.p[j+6])/2,(a.p[j+2]+a.p[j+8])/2])
+      assert.ok(a.p[j+1]>.025&&a.p[j+1]<.05)
+    }
+    assert.deepEqual(centres,site.toll?[[44.75,0]]:[[43.2,-35],[43.2,36],[57,92]])
+  }
+})
+
+test('the tactile path passes between the platform post and the bench without a break',()=>{
+  const r=net.get('school'),a=500,z=600
+  const b=buildSlice(sceneMaterials(),r,{a,z,segments:r.stretches.filter(s=>s.m>=a&&s.m<z)})
+  const {position,color}=b.root.getObjectByName('pavers').geometry.attributes
+  const kerb=r.pose(busStation,r.edge(busStation,1))
+  let length=0
+  for(let i=0;i<position.count;i+=4){
+    if(color.getZ(i)>.2||position.getX(i)<kerb.x)continue
+    const d=kerb.z-position.getZ(i),end=kerb.z-position.getZ(i+2)
+    if(end<=-6.33||d>=6.33)continue
+    assert.ok(position.getX(i)-kerb.x>1&&position.getX(i+1)-kerb.x<1.55)
+    assert.ok(position.getX(i+2)-kerb.x<1.55&&position.getX(i+3)-kerb.x>1)
+    assert.ok(Math.abs(position.getX(i+1)-position.getX(i)-.37)<.0001)
+    length+=Math.min(6.33,end)-Math.max(-6.33,d)
+  }
+  assert.ok(Math.abs(length-12.66)<.001)
+  b.dispose()
+})

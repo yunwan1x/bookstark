@@ -1,0 +1,181 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {driverCars} from '../src/controls/drivers.js'
+import {makeNetwork,floorY} from '../src/scenes/free/network.js'
+import {createState,shiftGear,step,nearest} from '../src/physics/motor.js'
+import {parkingBodyPose,parkingDrive} from '../src/physics/parking-drive.js'
+import {roadProfile} from '../src/physics/road-drive.js'
+import {wheelLoad} from '../src/physics/tire-load.js'
+
+const g=9.80665
+const close=(x,y,tol=1e-8)=>assert.ok(Math.abs(x-y)<tol,x+' vs '+y)
+const layout=(grade=0,grip=.9)=>({
+  start:{x:0,z:0,yaw:0},freeDrive:true,obstacles:[],grip,
+  surface:(x,z)=>({y:-Math.tan(grade)*z,gradeAngle:grade,bankAngle:0,limit:30,kind:'city'})
+})
+const setup=(l,car,v=0,gear='D')=>({...createState(l,car),gear,v,hold:false})
+const drive=(s,l,car,dt,controls)=>step(s,l,car,{creep:true,physicalContact:true,returnMode:2,...controls},dt)
+const streets=makeNetwork()
+for(const car of driverCars){
+  test(car.id+' Park interlock, hill hold, forward/reverse, idle creep and brake override',()=>{
+    for(const gear of ['D','R'])for(const gradient of [0,.12,-.12]){
+      const l=layout(gradient),s=createState(l,car),dir=gear==='D'?1:-1
+      assert.equal(s.gear,'P')
+      assert.ok(shiftGear(s,gear,false,false))
+      drive(s,l,car,1,{gas:true})
+      assert.equal(s.v,0)
+      assert.equal(shiftGear(s,gear,false,true),undefined)
+      drive(s,l,car,1)
+      assert.equal(s.v,0)
+      drive(s,l,car,1,{gas:.25})
+      assert.ok(s.v*dir>0&&s.pose.z*dir<0)
+      assert.ok(shiftGear(s,'P',false,true))
+      drive(s,l,car,1,{gas:true,brake:true})
+      assert.ok(s.hold)
+      const pos={...s.pose}
+      drive(s,l,car,2)
+      assert.deepEqual(s.pose,pos)
+      assert.equal(s.v,0)
+      if(!gradient){
+        drive(s,l,car,.5,{gas:true})
+        drive(s,l,car,2)
+        close(s.v*dir,parkingDrive(car).creep/3.6)
+        drive(s,l,car,2,{creep:false})
+        assert.ok(s.hold&&!s.v)
+      }
+    }
+  })
+
+  test(car.id+' B2 ramp and landings keep both axles planted through the crest in either direction',()=>{
+    for(const dir of [1,-1]){
+      const l=layout(),yaw=dir*Math.PI/2
+      l.start={x:dir>0?19:101,z:1.85*dir,yaw}
+      l.surface=(x,z,yaw,y)=>{
+        const n=streets.nearest(x,z,y)
+        return {y:n.y,gradeAngle:n.gradeAngle*dir,bankAngle:0,kind:n.road.kind}
+      }
+      const s=setup(l,car,2.5)
+      let dist=0,peak=0,previous=s.pose.gradeAngle
+      for(let j=0;j<2000&&dir*(s.pose.x-(dir>0?99:21))<0;j++){
+        const before=s.pose
+        drive(s,l,car,1/30,s.v<2.35?{gas:.55}:s.v>2.95?{brake:.58}:{})
+        dist+=Math.hypot(s.pose.x-before.x,s.pose.y-before.y,s.pose.z-before.z)
+        const p=s.pose
+        assert.ok(p.gradeAngle*dir>=-1e-7)
+        assert.ok(Math.abs(p.gradeAngle-previous)<.0015)
+        peak=Math.max(peak,Math.abs(p.gradeAngle))
+        for(const axle of [car.rear-car.l/2,car.rear-car.l/2+car.wb]){
+          const x=p.x+dir*axle*Math.cos(p.gradeAngle)
+          close(p.y+axle*Math.sin(p.gradeAngle),l.surface(x,p.z,p.yaw,p.y).y,.00005)
+        }
+        const body=parkingBodyPose(s,{view:0})
+        close(body.y,p.y)
+        close(body.gradeAngle,p.gradeAngle+s.pitchMotion)
+        close(body.bankAngle,p.bankAngle+s.rollMotion)
+        previous=p.gradeAngle
+      }
+      assert.ok(peak>.115&&peak<.121)
+      assert.ok(dir>0?s.pose.x>=99:s.pose.x<=21)
+      close(s.pose.y,dir>0?0:floorY)
+      close(-s.roll[2]*wheelLoad(car,true).rolling,dist,.001)
+    }
+  })
+
+  test(car.id+' no forced speed or steering discontinuity when changing streets, limit, or deck',()=>{
+    const l=layout()
+    const seen=new Set()
+    l.start.y=6
+    l.surface=(x,z,yaw,deck)=>{
+      const stage=Math.min(6,Math.floor(-z/30))
+      seen.add(stage)
+      return {kind:['garage','ramp','city','toll','highway','service','alley'][stage],
+        y:deck>4?6:0,gradeAngle:0,bankAngle:.02,limit:[10,10,40,20,120,30,15][stage]}
+    }
+    const s=setup(l,car)
+    for(let i=0;i<30*20;i++){
+      const v=s.v
+      drive(s,l,car,1/30,{gas:true})
+      assert.ok(s.v>=v&&s.v-v<.16)
+      close(s.pose.y,6)
+      close(s.pose.bankAngle,.02)
+      assert.equal(s.gear,'D')
+    }
+    assert.equal(seen.size,7)
+    assert.ok(s.v*3.6>120&&s.v*3.6<=160)
+    const reverse=setup(l,car,0,'R')
+    drive(reverse,l,car,15,{gas:true})
+    close(reverse.v,-18/3.6)
+  })
+
+  test(car.id+' steering authority, self-centring and shared longitudinal/lateral tyre grip',()=>{
+    const l=layout(),park=setup(l,car)
+    drive(park,l,car,2,{steering:1,brake:true})
+    close(park.wheel,car.lock)
+    drive(park,l,car,1)
+    close(park.wheel,car.lock)
+    for(const sign of [-1,1]){
+      const highway=setup(l,car,100/3.6)
+      drive(highway,l,car,.6,{steering:sign})
+      assert.ok(highway.wheel*sign>5&&highway.wheel*sign<16)
+      assert.ok(highway.pose.x*sign>.35&&highway.pose.x*sign<.6)
+      assert.ok(highway.lateralLoad*sign>2&&highway.lateralLoad*sign<4)
+      let previous=Math.abs(highway.wheel)
+      for(let j=0;j<30;j++){
+        drive(highway,l,car,1/30)
+        assert.ok(Math.abs(highway.wheel)<=previous)
+        if(!j)assert.ok(Math.abs(highway.wheel)>.8*previous)
+        previous=Math.abs(highway.wheel)
+      }
+      assert.equal(highway.wheel,0)
+    }
+    for(const grip of [.9,.55]){
+      const l=layout(.026,grip),s=setup(l,car,100/3.6),model=roadProfile(car,grip)
+      const straight=structuredClone(s)
+      for(let i=0;i<120;i++){
+        const v=s.v
+        drive(s,l,car,1/120,{target:car.lock,brake:true})
+        drive(straight,l,car,1/120,{brake:true})
+        const longitudinal=(s.v-v)*120+g*Math.sin(.026)+model.aero*v*v
+        assert.ok(Math.hypot(longitudinal,s.lateralLoad)<g*grip*Math.cos(.026)+.001)
+      }
+      assert.ok(s.pose.x>1&&s.v>straight.v+.2)
+      assert.ok(s.rollMotion<.07)
+    }
+  })
+
+  test(car.id+' braking distance converges at different frame rates and varies with grade and grip',()=>{
+    const stops=[]
+    for(const [grade,grip] of [[0,.9],[0,.55],[.06,.9],[-.06,.9]]){
+      let reference
+      for(const hz of [20,30,60,144,240]){
+        const l=layout(grade,grip),s=setup(l,car,100/3.6)
+        for(let i=0;i<hz*10&&s.v>0;i++)drive(s,l,car,1/hz,{brake:true,gas:true})
+        assert.ok(!s.v&&s.hold)
+        const length=-s.pose.z/Math.cos(grade)
+        reference??=length
+        close(length,reference,.01)
+      }
+      stops.push(reference)
+    }
+    assert.ok(stops[0]>40&&stops[0]<60)
+    assert.ok(stops[1]>stops[0]*1.3&&stops[2]<stops[0]&&stops[3]>stops[0])
+  })
+
+  test(car.id+' fresh thin barrier at 120 km/h is swept, with height, impact and reverse recovery',()=>{
+    const l=layout(.024),s=setup(l,car,120/3.6)
+    l.obstacles.push({name:'闸杆',w:8,l:.02,h:1,x:0,z:-car.l/2-.67,yaw:0})
+    let witness
+    const t=drive(s,l,car,1/30,{gas:true,onImpact:(object,speed,hit)=>witness??={object,speed,hit}})
+    assert.ok(t>.019&&t<.021)
+    assert.equal(witness.object,l.obstacles[0])
+    assert.ok(witness.speed>33)
+    close(witness.hit.pose.y,l.surface(0,-.66).y)
+    assert.ok(s.hit&&s.rigid.still&&s.v===0&&nearest(s.pose,l,car)>0)
+    close(s.pose.y,l.surface(0,s.pose.z).y)
+    close(s.pose.gradeAngle,.024)
+    drive(s,l,car,.3,{brake:true})
+    assert.equal(shiftGear(s,'R',false,true),undefined)
+    drive(s,l,car,1,{gas:true})
+    assert.ok(s.v<0&&!s.hit&&s.gap>.45)
+  })
+}

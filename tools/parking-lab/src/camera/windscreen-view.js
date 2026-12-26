@@ -52,7 +52,7 @@ function headUp(glass,car){
   glass.add(display)
   let last
   return {update(s,cfg){
-    display.visible=!!cfg.hud&&cfg.view===0&&cfg.expand<0&&!cfg.sensorCapture&&!cfg.measure&&!cfg.quiz
+    display.visible=!!cfg.hud&&cfg.occupant?.power!==false&&cfg.view===0&&cfg.expand<0&&!cfg.sensorCapture&&!cfg.measure&&!cfg.quiz
     if(!display.visible)return
     const moving=T.MathUtils.smoothstep(Math.abs(s.v),.03,.82)
     // The combiner has to compete with sunlit asphalt when stopped on a

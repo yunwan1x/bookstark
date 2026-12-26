@@ -1,8 +1,11 @@
+import {practiceStart} from './highway-stops.js'
+import {visits} from './highway-visit.js'
 import {junctionNetwork,auxiliary,split,join,mergeEnd,rampSpeed,blend} from './highway-junction.js'
-import {nearestStructure} from './highway-route.js'
+import {nearestStructure,roadAttitude} from './highway-route.js'
 import {chassis} from './highway-chassis.js'
 import {highwayContacts,highwayMass} from './highway-contact.js'
 import {curvature as wheelCurve} from '../../physics/physics.js'
+import {roadProfile,roadAcceleration} from '../../physics/road-drive.js'
 import {trafficFleet} from '../../vehicles/fleet.js'
 
 // Closed simulation on a dry, divided road. Speeds are positive m/s,
@@ -110,15 +113,7 @@ export function crossSlope(s){
   return stationBank(i)*(1-t)+stationBank(i+1)*t
 }
 const twist=s=>(crossSlope(s+.5)-crossSlope(s-.5))
-// Express the road normal in the car's YXZ frame. While merging or slipping,
-// body yaw differs from the heading of the lane. A vehicle driving toward
-// us has the opposite bank and grade, with the very same world-space normal.
-export function roadAttitude(vehicle,p){
-  const a=vehicle.yaw-p.yaw,sn=Math.sin(a),cs=Math.cos(a)
-  const along=Math.tan(p.gradeAngle),across=p.crossSlope
-  vehicle.gradeAngle=Math.atan(along*cs+across*sn)
-  vehicle.bankAngle=Math.atan((across*cs-along*sn)*Math.cos(vehicle.gradeAngle))
-}
+export {roadAttitude}
 export function roadPose(s,offset=0,origin=0){
   const local=wrap(s),{start,scale,b,sweep}=section(local),t=(local-start)/scale,dx=slope(t,b,sweep)
   const dy=rise(s),h=Math.sqrt(1-dy*dy),sn=dx/h,cs=Math.sqrt(1-sn*sn)
@@ -156,7 +151,27 @@ export function wheelAngle(car,k){
   return clamp(Math.atan(k*car.wb)*car.ratio*180/Math.PI,-car.lock,car.lock)
 }
 
+// Direction keys use a gentle low-speed preset. A dragged rim can reach
+// the actual rack stop before moving off. Apply the speed-dependent limit
+// on the requested side, including asymmetric steering calibration maps.
+export function handwheelCurve(car,ego,input,speed,step){
+  const v2=speed*speed,k=6.5/Math.max(1,v2)
+  let target=input.angle??wheelAngle(car,(input.steer||0)*3.7/Math.max(36,v2))
+  if(input.angle){
+    const limit=Math.abs(wheelAngle(car,target<0?-k:k))
+    target=clamp(target,-limit,limit)
+  }
+  ego.wheel+=clamp(target-ego.wheel,-step,step)
+  return clamp(wheelCurve(car,ego.wheel),-k,k)
+}
+
 const laneOffset={2:auxiliary,[-1]:-laneWidth,0:0,1:laneWidth,[-2]:-10.5,[-3]:-14.25,[-4]:-18}
+const cabColors=[0x2067a3,0xb33328,0xe5e8ed,0xd4d7db,0x317680]
+const carColors=[0xf6f7fb,0x20262f,0xe1e3eb,0x536f83,0x8c1c26,0x25497b,0x395049,0xd6d6cc,0x38414c]
+export function trafficPaint(id,truck=false){
+  const colors=truck?cabColors:carColors
+  return colors[(id*13+Math.floor(id/7))%colors.length]
+}
 export const freightSize={l:11.8,w:2.5,h:3.85,wb:8.28,track:2.128,rear:1.97}
 export const trafficModel=id=>trafficFleet[(id*3)%trafficFleet.length]
 const clearance=(behind,ahead)=>Math.abs(ahead.s-behind.s)-(behind.l+ahead.l)/2
@@ -167,19 +182,34 @@ function response(vehicle,ahead,dt){
   const self=vehicle.id===0,truck=vehicle.type==='truck'
   const free=(vehicle.cruise-vehicle.v)*.48
   let desired=free
-  let urgent=false
+  let urgent=false,queue=false
   if(ahead){
     const gap=clearance(vehicle,ahead),closing=vehicle.v-ahead.v
     const room=gap-spacing(vehicle.v,self)-Math.max(0,closing)**2/5
     desired=Math.min(desired,.115*room-.64*closing)
     urgent=closing>0&&gap<closing*3+6
+    // Time to collision alone is blind to hard braking at matching speeds.
+    // Predict where the leader will stop and recalculate the deceleration
+    // to that point as brake pressure builds. Keep the same standstill gap
+    // when their brake pedal stays down but longitudinal acceleration is 0.
+    if(!self&&(ahead.v<.25||ahead.a< -2.55&&closing>-.25)){
+      const stop=gap-5+(ahead.a<-.25?ahead.v**2/(-2*ahead.a):0)
+      const demand=vehicle.v**2/(2*Math.max(.04,stop))
+      if(demand>1.3||ahead.v<.25){
+        queue=true
+        desired=stop<=.12?-vehicle.v/.23:
+          Math.min(free,-demand+.66*Math.max(0,Math.sqrt(2.6*stop)-vehicle.v))
+        urgent=demand>2.55
+      }
+    }
   }
   if(self)vehicle.following=desired<Math.min(free,1.5)-.01
-  desired=clamp(desired,urgent?-5.5:-2.55,truck?.9:1.5)
-  const change=clamp(desired-vehicle.a,-dt*(urgent?4.5:1.25),dt*1.1)
+  desired=clamp(desired,urgent?(queue&&!truck?-7.2:-5.5):-2.55,truck?.9:1.5)
+  const rate=urgent?(queue?7:4.5):1.25
+  const change=clamp(desired-vehicle.a,-dt*rate,dt*1.1)
   vehicle.a+=change
   vehicle.a=Math.max(-vehicle.v/dt,vehicle.a)
-  vehicle.brake=vehicle.a<-.35
+  vehicle.brake=vehicle.a<-.35||queue&&vehicle.v<.25&&vehicle.a<.02
 }
 
 // Integrate a quintic transition over a short steering preparation interval.
@@ -206,8 +236,10 @@ function lateralAccel(u){
   return laneWidth*(derivative(u/length)-derivative((u-preparation)/length))
     /(preparation*length*crossing**2)
 }
-export function createHighway(car,{interchanges=false}={}){
-  const network=interchanges?junctionNetwork(roadPose):null
+export function createHighway(car,{interchanges=false,practice,parked=false,grip}={}){
+  const entry=interchanges&&practice?practiceStart(practice,parked):null
+  const origin=entry?.s??0
+  const network=interchanges?junctionNetwork(roadPose,origin):null
   const pose=network?network.pose:roadPose
   const heading=network?network.heading:roadHeading
   const advanceStation=network?(s,x,dist,dx=0)=>network.step(s,x,dist,dx)??stationStep(s,x,dist,dx):stationStep
@@ -216,13 +248,22 @@ export function createHighway(car,{interchanges=false}={}){
   const ego={id:0,travel:0,l:car.l,w:car.w,massKg:highwayMass(car),offset:0,plannedOffset:0,s:0,lane:0,v:100/3.6,a:0,
     ...initial,yaw:initial.yaw-Math.asin(rear*curvature(0)),wheel:wheelAngle(car,curvature(0)),
     signal:0,brake:false,opposite:false,cruise:105/3.6}
-  const ride=chassis(car,ego,initial.yaw)
+  const angle=entry?Math.atan(entry.gradient/(1-entry.offset*curvature(origin))):0
+  if(entry){
+    const p=pose(origin,entry.offset,origin)
+    Object.assign(ego,p,{s:origin,lane:1,offset:entry.offset,plannedOffset:entry.offset,
+      v:entry.speed,yaw:p.yaw+angle-rear*curvature(origin),wheel:wheelAngle(car,curvature(origin))})
+  }
+  const profile=roadProfile(car,grip)
+  const ride=chassis(car,ego,entry?heading(origin)+angle:initial.yaw,profile)
   const traffic=[]
   let seed=74597,next=1,change=null,wait=4
   const random=()=>((seed=seed*16807%2147483647)/2147483647)
   const input={steer:0,angle:null,gas:false,brake:false}
   const sim={ego,traffic,network,mode:'auto',setMode,setInput,get throttle(){return input.gas},
     time:0,target:105,gap:Infinity,leadId:null,status:'车道保持',contactCount:0,lastContact:null,setSpeed,tick}
+  const stops=network?(network.stops=sim.stops=visits(sim,entry,trafficModel,freightSize)):null
+  sim.observe=dt=>{if(stops?.canWalk())tick(dt,true)}
   const contact=highwayContacts(sim,heading)
   const nearestLane=()=>{
     const h=network?.current,d=ego.s-h?.s
@@ -240,6 +281,7 @@ export function createHighway(car,{interchanges=false}={}){
     ego.correction=ego.offset-ego.plannedOffset
     ego.correctionRate=Math.max(10,ego.v)*Math.sin(ego.pathYaw-heading(ego.s))
     sim.mode=mode
+    ego.thrust=undefined
     if(mode==='manual'){ego.following=false;ego.brake=false}
     if(mode==='auto'){
       Object.assign(input,{steer:0,angle:null})
@@ -265,12 +307,10 @@ export function createHighway(car,{interchanges=false}={}){
     if(sim.mode==='manual')ego.brake=brake
   }
   function pedals(dt){
-    const drag=.14+.00048*ego.v**2+9.80665*Math.sin(ego.gradeAngle)
-    const drive=input.gas?3.75/(1+ego.v*.022):0
-    const desired=input.brake?-7.8:drive-drag
-    // Ramp braking pressure rapidly, with slower drive torque take-up.
-    ego.a+=clamp(desired-ego.a,-dt*(input.brake?32:12),dt*(ego.a<0?18:5))
-    ego.a=clamp(ego.a,-ego.v/dt,(160/3.6-ego.v)/dt)
+    const demand=roadAcceleration(ego,dt,ego.gradeAngle,input.gas,input.brake,profile,ego.bankAngle)
+    const top=stops?.inSpur&&!input.gas&&ego.v<.06?0:(160/3.6-ego.v)/dt
+    ego.a=clamp(demand,-ego.v/dt,top)
+    if(demand>top)ego.thrust=undefined
     ego.brake=input.brake
   }
   function setSpeed(kmh){
@@ -302,6 +342,7 @@ export function createHighway(car,{interchanges=false}={}){
   add(-2,180,117);add(-2,32,114);add(-2,-126,117)
   add(-3,249,101);add(-3,92,96);add(-3,-31,100)
   add(-4,170,84,true);add(-4,4,88,true);add(-4,-169,91)
+  if(entry)for(const o of traffic)o.s+=origin
   function remove(obj){traffic.splice(traffic.indexOf(obj),1)}
   function replenish(){
     for(const [lane,cars] of lanes){
@@ -322,6 +363,10 @@ export function createHighway(car,{interchanges=false}={}){
         const relative=behind?Math.min(station(cars[0])-interval,opposite?-550:-340)
           :Math.max(station(cars.at(-1))+interval,435)
         const s=anchor+dir*relative
+        // A lane change remains indexed in its original queue until the
+        // last wheel is across. Reserve the destination at the stream edge
+        // too, especially when the observer stops and the pass goes ahead.
+        if(merge?.to===lane&&Math.abs(merge.obj.s-s)<interval)return
         // A departing truck still occupies the source lane for the first
         // part of its lane change. Leave its slot empty until it clears.
         if(lane===1&&branch.some(o=>o.offset<6.7&&Math.abs(o.s-s)<115))return
@@ -484,6 +529,13 @@ export function createHighway(car,{interchanges=false}={}){
   }
   function plan(dt){
     wait-=dt
+    if(stops?.selected&&stops.selected.s>ego.s){
+      if(!change&&ego.lane<1&&stops.selected.s-ego.s>386&&clearFor(ego.lane+1)){
+        change={from:ego.lane,to:ego.lane+1,t:0}
+        ego.signal=1
+      }
+      return
+    }
     if(network?.current&&navigate())return
     if(change&&change.t<indicate){
       if(!available(change.to,change.to===0)||(change.to===-1&&ego.cruise<=(ahead(0)?.v??Infinity)+1)
@@ -504,6 +556,11 @@ export function createHighway(car,{interchanges=false}={}){
     ego.signal=Math.sign(to-ego.lane)
   }
   function occupies(lane){
+    if(stops?.inSpur){
+      // Reserve a merge gap for the accelerating car without queuing
+      // motorway traffic behind somebody parked off the carriageway.
+      return lane===1&&stops.distance>125&&ego.v>9&&stops.active
+    }
     if(sim.mode==='auto'&&(change||Math.abs(ego.correction)<.4))return lane===ego.lane||lane===change?.to
     return lane===ego.lane||Math.abs(ego.offset-laneOffset[lane])<(laneWidth+ego.w)/2+.15
   }
@@ -512,6 +569,7 @@ export function createHighway(car,{interchanges=false}={}){
   // while there is still a full acceleration lane available for matching.
   function mergingLeader(obj,front){
     const h=network?.current
+    if(stops?.inSpur&&obj===ego)return stops.distance>190?front:undefined
     if(!h)return front
     // If a convoy is pacing us, the adjacent follower opens a gap before
     // the indicator and the existing clearance test allow a lane change.
@@ -540,6 +598,7 @@ export function createHighway(car,{interchanges=false}={}){
     return front
   }
   function lead(){
+    if(stops?.inSpur)return stops.distance>190?ahead(1):undefined
     if(ego.lane===2){
       const other=mergingLeader(ego,ahead(2))
       if(junctionDistance()<join||!change)return other
@@ -573,8 +632,9 @@ export function createHighway(car,{interchanges=false}={}){
   // Try a pass only if actually catching a slower leader. For a move
   // back to the right, leave enough clear road to avoid weaving back.
   function planTraffic(){
+    if(!merge&&stops?.selected)return
     if(merge){
-      if(merge.t<indicate&&!roomForMerge(merge.obj,merge.to)){
+      if(merge.t<indicate&&(merge.obj.v<8||!roomForMerge(merge.obj,merge.to))){
         merge.obj.signal=0
         merge=null
         nextMerge=sim.time+4
@@ -584,7 +644,7 @@ export function createHighway(car,{interchanges=false}={}){
     if(sim.time<nextMerge||change||nearFork())return
     nextMerge=sim.time+2
     for(const obj of traffic){
-      if(obj.roadMotion||obj.opposite||obj.type!=='car'||obj.s<ego.s-125||obj.s>ego.s+290||
+      if(obj.roadMotion||obj.opposite||obj.type!=='car'||obj.v<8||obj.s<ego.s-125||obj.s>ego.s+290||
         sim.time<obj.restUntil)continue
       const cars=lanes.get(obj.lane)
       if(cars.length<2)continue
@@ -622,7 +682,9 @@ export function createHighway(car,{interchanges=false}={}){
       obj.s+=network?.locate(mid)?distance:advanceStation(mid,obj.offset,distance)
       return
     }
-    merge.t+=dt
+    // A queue may form mid-pass. Below 12 m/s advance the steering
+    // profile by distance to keep a stopped vehicle fixed on the road.
+    merge.t+=merge.t<indicate?dt:Math.min(dt,distance/12)
     const u=clamp((merge.t-indicate)/crossing,0,1)
     const offset=laneWidth*(obj.lane+obj.signal*ease(u))
     obj.s+=advanceStation(mid,(offset+obj.offset)/2,distance,offset-obj.offset)
@@ -641,14 +703,8 @@ export function createHighway(car,{interchanges=false}={}){
   }
   function driveEgo(dt,travel){
     const base=ego.s,start=pose(base,ego.offset,base),speed=travel/dt
-    // A held key requests a moderate cornering load. The rim has a wider
-    // range, still limited by lateral grip and the car's steering stops.
-    const scale=Math.max(36,speed*speed)
-    const target=input.angle??wheelAngle(car,input.steer*3.7/scale)
-    const limit=wheelAngle(car,6.5/scale)
     const rate=dt*Math.max(38,300/(1+speed*.21))
-    ego.wheel+=clamp(clamp(target,-limit,limit)-ego.wheel,-rate,rate)
-    const k=clamp(wheelCurve(car,ego.wheel),-6.5/scale,6.5/scale)
+    const k=handwheelCurve(car,ego,input,speed,rate)
     const old=ego.pathYaw
     ride.drive(dt,travel,k,start)
     const mid=heading(ego.s+travel/2)
@@ -660,6 +716,26 @@ export function createHighway(car,{interchanges=false}={}){
     ego.plannedOffset=laneOffset[ego.lane]
     ego.correction=ego.offset-ego.plannedOffset;ego.correctionRate=delta/dt
     const end=pose(ego.s,ego.offset,base)
+    roadAttitude(ego,end)
+    return {start,end}
+  }
+  // Resolve the turn along the actual banked branch, integrating the same
+  // rolling distance and tire attitude as the regular lane planner.
+  function spurEgo(dt,travel){
+    const {s,offset}=ego,start=pose(s,offset,s)
+    let ds=travel,x=offset
+    for(let i=0;i<3;i++){
+      x=stops.steerTo(s+ds)
+      ds=advanceStation(s+ds/2,(x+offset)/2,travel,x-offset)
+    }
+    const end=pose(s+ds,x,s)
+    const rate=(stops.steerTo(s+ds+.02)-stops.steerTo(s+ds-.02))/.04
+    const tangent=end.yaw+Math.atan(rate/(1-x*curvature(s+ds)))
+    const desired=wheelAngle(car,ride.steer(dt,start,end,tangent))
+    const slew=dt*Math.max(55,440/(1+ego.v*.21))
+    ego.wheel+=clamp(desired-ego.wheel,-slew,slew)
+    ego.s+=ds;ego.offset=ego.plannedOffset=x
+    ego.correction=ego.correctionRate=0
     roadAttitude(ego,end)
     return {start,end}
   }
@@ -713,18 +789,25 @@ export function createHighway(car,{interchanges=false}={}){
     }
     o.lane=lane;o.signal=0;o.recovering=true
   }
-  function advance(dt){
+  function advance(dt,watching){
     if(network)updateNetwork(dt)
+    if(stops){
+      stops.step(dt)
+      if(stops.active)change=null
+    }
     contact.begin(ego)
     for(const o of traffic)contact.begin(o)
-    if(sim.mode==='auto'&&!ego.roadMotion&&(ego.v>10||network&&ego.lane===2)&&Math.abs(ego.correction)<.4)plan(dt)
+    if(!watching&&!stops?.active&&sim.mode==='auto'&&!ego.roadMotion&&(ego.v>10||network&&ego.lane===2)&&Math.abs(ego.correction)<.4)plan(dt)
     planTraffic()
-    if(sim.mode==='manual')pedals(dt)
+    if(watching)ego.a=0
+    else if(sim.mode==='manual')pedals(dt)
     else{
       const d=junctionDistance(),h=network?.current
       const limit=h?.chosen&&d<mergeEnd||d<0&&d>-300&&(!network.through&&sim.mode==='auto'||ego.offset>split)
       ego.cruise=(limit?Math.min(sim.target,rampSpeed(d,h.design)):sim.target)/3.6
+      if(stops?.selected&&stops.selected.s>ego.s)ego.cruise=Math.min(ego.cruise,ego.lane<1?17:21)
       response(ego,lead(),dt)
+      stops?.limit(dt)
     }
     for(const [lane,cars] of lanes){
       const check=occupies(lane)
@@ -749,7 +832,11 @@ export function createHighway(car,{interchanges=false}={}){
       }
     }
     let path
-    if(ego.roadMotion){
+    stops?.remember()
+    if(watching){
+      const p=pose(ego.s,ego.offset,ego.s)
+      path={start:p,end:p,base:ego.s}
+    }else if(ego.roadMotion){
       const base=ego.s
       path={start:pose(base,ego.offset,base),base}
       // Let the tyres settle a large slide without pulling a manually
@@ -759,7 +846,7 @@ export function createHighway(car,{interchanges=false}={}){
       const travel=dt*(ego.v+.5*ego.a*dt),base=ego.s
       ego.travel+=travel
       ego.v+=ego.a*dt
-      path=sim.mode==='auto'?moveEgo(dt,travel):driveEgo(dt,travel)
+      path=stops?.active?spurEgo(dt,travel):sim.mode==='auto'?moveEgo(dt,travel):driveEgo(dt,travel)
       path.base=base
     }
     for(const o of traffic){
@@ -767,6 +854,10 @@ export function createHighway(car,{interchanges=false}={}){
         o.turnTravel+=Math.abs(o.v)*dt*(o.pathCurve||0)
         contact.drive(o,laneOffset[o.lane],dt)
       }else moveTraffic(o,dt)
+    }
+    if(!watching&&stops?.place){
+      stops.after()
+      if(stops.warning)path.end=pose(ego.s,ego.offset,path.base)
     }
     const hit=contact.finish(dt)
     if(hit){
@@ -834,9 +925,9 @@ export function createHighway(car,{interchanges=false}={}){
       if(merge?.obj===obj){
         const u=clamp((merge.t-indicate)/crossing,0,1)
         const lateral=obj.signal*lateralRate(u)
-        const speed=Math.max(2,obj.v)
+        const speed=Math.max(12,obj.v)
         obj.yaw+=Math.asin(clamp(lateral/(speed*Math.cos(path.gradeAngle)),-1,1))
-        turn+=(obj.signal*lateralAccel(u)-lateral*obj.a/speed)/(speed*speed)
+        turn+=(obj.signal*lateralAccel(u)-(obj.v<12?0:lateral*obj.a/speed))/(speed*speed)
       }
       // Neighbouring traffic follows the same road tangent. Steer the
       // knuckles around the rear axle, with a small load-dependent slip.
@@ -848,6 +939,7 @@ export function createHighway(car,{interchanges=false}={}){
       roadAttitude(obj,path)
     }
     if(network)displayNetwork()
+    stops?.update()
     const front=lead()
     sim.leadId=front?.id??null
     sim.gap=front?Math.max(0,clearance(ego,front)):Infinity
@@ -857,13 +949,14 @@ export function createHighway(car,{interchanges=false}={}){
       :front&&ego.following?'跟随前车'
       :ego.a<-.18?'减速巡航':ego.a>.18?'加速巡航':'车道保持'
   }
-  function tick(dt){
+  function tick(dt,watching=false){
     if(!Number.isFinite(dt)||dt<=0)return
     const count=Math.ceil(dt*30)
-    for(let i=0;i<count;i++)advance(dt/count)
+    for(let i=0;i<count;i++)advance(dt/count,watching)
     update()
   }
   network?.advance(ego)
+  stops?.step(0)
   replenish()
   update()
   return sim

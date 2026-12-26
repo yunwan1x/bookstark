@@ -32,6 +32,54 @@ function buildGeometry(layout){
     else delete globalThis.document
   }
 }
+test('end wall recesses share one atlas and leave the driving envelope clear',()=>{
+  const garage=buildGeometry(makeLayout(0))
+  const walls=garage.children.filter(m=>['东墙','西墙'].includes(m.userData.sensorLabel))
+  assert.equal(walls.length,2)
+  const [a,b]=walls
+  assert.equal(a.material,b.material)
+  assert.equal(a.geometry,b.geometry)
+  const g=a.geometry
+  assert.ok(g instanceof T.PlaneGeometry)
+  assert.equal(g.groups.length,0)
+  assert.ok(g.index.count/3<320)
+  const {position:p,normal:n,uv}=g.attributes
+  for(let i=0;i<p.count;i++){
+    assert.ok(p.getZ(i)<=0&&p.getZ(i)>-.08)
+    assert.ok(Math.abs(uv.getX(i)-(.5+p.getX(i)/18.2))<1e-6)
+    assert.ok(Math.abs(uv.getY(i)-(.5+p.getY(i)/3.6))<1e-6)
+  }
+  // The range shader uses the normal of the provoking vertex for each
+  // triangle. Interpolation across a rolled edge would bias the reading.
+  let area=0
+  for(let i=0;i<g.index.count;i+=3){
+    const ids=[0,1,2].map(j=>g.index.getX(i+j))
+    const tri=new T.Triangle(...ids.map(j=>new T.Vector3().fromBufferAttribute(p,j)))
+    const face=tri.getNormal(new T.Vector3())
+    for(const j of ids)assert.ok(face.dot(new T.Vector3().fromBufferAttribute(n,j))>.99999)
+    assert.ok(face.z>=0)
+    area+=face.z*tri.getArea()
+  }
+  assert.ok(Math.abs(area-18.2*3.6)<1e-5)
+  for(const wall of walls){
+    const s=Math.sign(wall.position.x)
+    function recess(x,belowTop){
+      const ray=new T.Raycaster(new T.Vector3(s*20,3.6-belowTop,s*x),new T.Vector3(s,0,0))
+      return ray.intersectObject(wall)[0].distance-3
+    }
+    assert.ok(Math.abs(recess(0,1.4))<1e-6)
+    for(const k of [-1,1]){
+      assert.ok(Math.abs(recess(k*3.92,2))<1e-6)
+      assert.ok(Math.abs(recess(k*4.61,2)-.074)<1e-6)
+      assert.ok(Math.abs(recess(k*6.21,2)-.039)<1e-6)
+      for(let j=0;j<8;j++){
+        const top=.45+j*.0636
+        assert.ok(recess(k*4.33,top+.004)>recess(k*4.33,top+.018)+.015)
+      }
+    }
+  }
+})
+
 test('left and right posts, guards and partitions block rays at the collision faces',()=>{
   for(const index of [4,7,8,9,10,11,12,13]){
     const layout=makeLayout(index)

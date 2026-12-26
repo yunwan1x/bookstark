@@ -47,6 +47,10 @@ function roadMaterial(textures){
         shoulder=smoothstep(outer+.07,outer+.15,x);
         edge=1.-smoothstep(.0,.65,abs(x-(8.97+profile.y*1.65)));
       }
+      if(profile.z<0.&&meter.x>3.75){
+        shoulder=0.;
+        edge=0.;
+      }
       // Separate wheel paths, a broad worn base and granular material.
       // 15, 30, 60 and 90 metres are all factors of the section length.
       vec2 uv=vec2(x+.024*sin(z*.17453293),z)*.5;
@@ -69,8 +73,10 @@ function roadMaterial(textures){
       // An inset rectangle with a dark hot-bitumen seal. Keep all repairs
       // within their owning section. Edges break up at the aggregate scale.
       float repairedLane=floor(2.99*profile.x)-1.;
-      vec2 a=vec2(x-repairedLane*3.75-.42+.83*profile.z,z-23.-117.*profile.y);
-      vec2 b=abs(a)-vec2(.89+profile.y*.49,2.61+10.81*profile.z);
+      float depot=profile.y>1.5?floor(profile.y+.0005):0.;
+      float age=profile.y-depot;
+      vec2 a=vec2(x-repairedLane*3.75-.42+.83*profile.z,z-23.-117.*age);
+      vec2 b=abs(a)-vec2(.89+age*.49,2.61+10.81*profile.z);
       float rect=max(b.x,b.y)+.103*salt;
       float aa=max(.011,fwidth(rect));
       float resurfaced=1.-smoothstep(-aa,aa,rect);
@@ -79,6 +85,33 @@ function roadMaterial(textures){
       float tarBand=abs(x+1.437-3.75*repairedLane+.041*wave+.121*sin(z*.371+profile.x*31.)+.37*grains);
       float tear=(1.-smoothstep(.012,.04+dx,tarBand))*(1.-smoothstep(7.,26.,abs(a.y-21.)));
       pavement*=mix(1.,fresh,resurfaced)*(1.-.53*bead*nearFade-.42*tear*nearFade);
+      if(profile.x>=0.&&profile.y<0.&&meter.x>9.42){
+        // Cast concrete panels, expansion joints, wheel paths and oil
+        // staining on the apron. The joint period divides the tile span.
+        // The final lorry channel spans 8 m. Wheel paths narrow into
+        // each booth. The stopped axle leaves a darker scrub patch.
+        float wide=step(70.,x),pitch=6.5+1.5*wide;
+        float track=abs(mod(x-mix(11.5,70.,wide),pitch)-.5*pitch);
+        float u=mod(z+90.,180.)-90.;
+        float inward=1.-smoothstep(20.,25.,abs(u));
+        float halt=1.-smoothstep(1.2,8.,abs(u+(x<37.5?-4.4:4.4)));
+        float shoulderDist=.5*pitch-track;
+        vec2 edges=vec2(shoulderDist,abs(mod(z+2.5,5.)-2.5));
+        vec2 pixel=vec2(dx,dz);
+        vec2 cracks=clamp(.5+(vec2(.021)-edges)/pixel,0.,1.)*min(vec2(1.),.042/pixel);
+        float seam=max(cracks.x,cracks.y);
+        float halo=(1.-smoothstep(.02,.109+.041*wave,min(edges.x,edges.y)))*nearFade;
+        float ax=abs(track-.811-.238*wide+.043*wave+.171*salt);
+        float rubber=1.-smoothstep(.036,.436+.152*(1.-inward),ax);
+        float stain=clamp(.37+3.58*patina+1.49*wear,0.,1.);
+        float oil=(1.-smoothstep(.13,1.08,track))*stain;
+        float dirt=inward*(1.-smoothstep(1.072,1.78,shoulderDist+.37*salt));
+        float scrub=(.286+.043*inward+.108*halt+.423*wear)*rubber+(.13+.33*halt)*oil;
+        vec3 slab=vec3(.327,.325,.304)*(1.+.99*salt+.72*wear);
+        slab*=max(.22,1.-scrub-.43*dirt-.53*seam-.152*halo);
+        wheel=rubber;
+        pavement=mix(pavement,slab,clamp(-profile.y*2.,0.,1.));
+      }
       // A six-metre stroke every fifteen metres. Box filtering keeps the
       // dashed separators thin in the distance even at low render resolution.
       float phase=abs(mod(z+7.5,15.)-7.5);
@@ -86,6 +119,7 @@ function roadMaterial(textures){
       float lineDist=min(abs(lateral-1.875),abs(lateral-5.625));
       float white=min(min(.16/dx,1.),clamp(.5+(.080-lineDist+salt*.023)/dx,0.,1.));
       white*=mix(dash,1.,step(3.75,lateral));
+      if(profile.z<0.&&meter.x>3.75)white*=dash;
       // Negative profiles encode a fourth lane or a single-lane ramp.
       if(profile.x<0. && x>3.75){
         float edge=profile.x< -1.5 ? 9.375 : 5.625+3.75*profile.y;
@@ -115,6 +149,23 @@ function roadMaterial(textures){
       }
       float scuff=(1.-smoothstep(.021,.067,base.r+salt*.071))*nearFade;
       vec3 paint=vec3(.51,.505,.46)*(1.+salt*.63+wear*.68-.57*scuff);
+      // Box-filter the service plaza's yellow hatching across a pixel.
+      // At grazing angles 105 mm mesh strips break up into moving dots.
+      if(depot>0.&&meter.x>40.4&&meter.x<45.72){
+        float d=z+32.-depot;
+        vec3 grid=d< -14.?vec3(-24.,-16.1,2.):d<10.5?vec3(-11.9,8.2,4.):vec3(12.7,23.,2.);
+        float span=(grid.y-grid.x)/grid.z,t=(x-40.511)/5.098;
+        vec2 bands=abs(fract((d-grid.x)/span+vec2(t,-t)+.5)-.5);
+        float pixel=dx/5.098+dz/span;
+        float w=.0525*length(vec2(1./5.098,1./span));
+        vec2 cover=clamp(.5+(w-bands)/pixel,0.,min(1.,2.*w/pixel));
+        float crossBand=mix(cover.x+cover.y-cover.x*cover.y,4.*w,smoothstep(.39,1.,pixel));
+        float rim=abs(x-43.06)-2.549;
+        float edgePaint=clamp(.5+(.048-abs(rim))/dx,0.,min(1.,.096/dx));
+        float ends=clamp(.5+min(d-grid.x,grid.y-d)/dz,0.,1.);
+        white=ends*max(edgePaint,crossBand*clamp(.5-rim/dx,0.,1.));
+        paint=vec3(.894,.462,.015)*(1.+salt*.53+wear*.49-.44*scuff);
+      }
       diffuseColor.rgb*=mix(pavement,paint,white);
     `).replace('#include <roughnessmap_fragment>',`
       float roughnessFactor=clamp(surface.b-.105*wheel-.17*white-.062*resurfaced,.53,1.);

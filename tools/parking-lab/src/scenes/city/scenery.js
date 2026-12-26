@@ -1,3 +1,4 @@
+import {shade} from './ground-shade.js'
 import {Batch,point,offset,rand} from './geom.js'
 import {pose,list,edge,center,express,junctions,signals,rise,speedPlates} from './route.js'
 import {pavement,bridge,expressZone,west} from './pavement.js'
@@ -8,12 +9,12 @@ import {foliage,tree} from './greenery.js'
 import {riverside,canal,surface,villageHouse} from './waterside.js'
 import {rod} from './roadside.js'
 import {inPlaza,inTrack} from './cycleway.js'
-import {streetLot} from './building-plan.js'
+import {streetLot,busBench} from './building-plan.js'
 const urban=s=>s<2340||s>=5550
 const base=s=>-.18-express(s)*7.2
 const occupies=(s,side,padding)=>junctions.some(j=>(!j.side||side===j.side)&&Math.abs(s-j.s)<j.half+padding)
 const valid=(s,side)=>!occupies(s,side,14)&&!bridge(s)
-const signs=[64,262,559,989,1061,1207,1444,1595,1895,2614,2700,2750,2800,4460,4891,5291,6381,
+const signs=[60,262,559,989,1061,1207,1444,1595,1895,2614,2700,2750,2800,4460,4891,5291,6381,
  ...speedPlates.map(([s])=>s),...list.filter(it=>it.sign).map(it=>it.s)]
 const frames=[1612,1680,1810,1975,2078,2024,2298,2510,3430,3730,3902]
 const overhead=[1061,1207,...frames,...signals.map(j=>j.s+j.walk+4.75)]
@@ -22,6 +23,7 @@ function free(s,side){
  // The closed side road at 269, one-way exit at 145 and the approach
  // round the bend to the pedestrian warning at 691 need longer sight lines.
  if(side<0)return s<234||s>274
+ if(s>=706&&s<=769||s>=5844&&s<=5858||s>=6214&&s<=6270||[66,210,354].some(u=>Math.abs(s-u)<3))return false
  if(s>114&&s<140||s>622&&s<652||s>664&&s<692)return false
  // Leave the outside of the final bend open to the garage and e-bike signs.
  if(s>=5817&&s<=5982&&[5850,5940,5982].some(u=>s>u-32&&s<u))return false
@@ -98,6 +100,8 @@ function ground(b,a,z){
 }
 function lamp(b,s,x,side,height){
  const p=pose(s,x),col=0x8c989e
+ const foot=(x,z)=>offset(p,x,.161,z)
+ shade(b,foot(-.53,-.48),foot(.53,-.48),foot(.53,.48),foot(-.53,.48),.54)
  b.box(s,x,.199,.364,.175,.342,0x555e60,'post')
  rod(b,p,[0,.278,0],[0,1.11,0],.146,.107,0x656f72)
  rod(b,p,[0,1.08,0],[0,height-.779,0],.106,.066,col)
@@ -108,15 +112,22 @@ function lamp(b,s,x,side,height){
  b.box(s,x-side*2.378,height-.051,.665,.036,.252,0xe5e3da,'glow')
 }
 function shelter(b,s){
- let x=9.68
- b.box(s,x,.19,2.15,.085,13,0xb6bbb8,'slab')
+ const {x,platform,height,centre,depth}=busBench,seat=platform+height
+ b.box(s,x,platform-.0425,2.15,.085,13,0xb6bbb8,'slab')
  for(let j=-6;j<=6;j+=3)b.box(s+j,x+.48,1.62,.122,2.96,.11,0x426067,'post')
  b.box(s,x+.48,1.5,.086,1.93,11.8,0x819398,'glass')
  b.box(s,x,3.12,2.42,.23,12.54,0x197060)
  b.box(s,x-.15,2.98,2.12,.11,12.24,0xe3dfc6)
- b.box(s,x-.25,.68,.5,.136,5.7,0x825342)
- for(let d of [-1,1])b.box(s+d*2,x-.25,.46,.34,.6,.24,0x374a4f)
- for(let d of [-1,1])b.face('ad',s+4.38*d,x+.41,1.58,1.76,2.1,0xffffff,-Math.PI/2)
+ b.box(s,x-centre,seat-.052,depth,.066,5.7,0x825342)
+ const support=height-.085
+ for(let d of [-1,1])b.box(s+d*2,x-centre,platform+support/2,.30,support,.24,0x374a4f)
+ // Face the boards toward the kerb and keep the bench in front of them.
+ for(let d of [-1,1]){
+   b.box(s+4.38*d,x+.385,1.58,.046,2.19,1.85,0x364d57,'trim')
+   b.face(d<0?'ad':'timetable',s+4.38*d,x+.349,1.58,1.76,2.1,0xffffff,Math.PI/2)
+ }
+ b.face('station',s,x+.39,2.16,2.69,.76,0xffffff,Math.PI/2)
+ for(let i=-2;i<=2;i++)b.box(s,x-centre+i*.076,seat-.0095,.065,.019,5.68,0xa27456,'trim')
 }
 function buildings(b,a,z){
  for(let s=a;s<z;s++){

@@ -1,6 +1,6 @@
 # Parking Lab web package layout
 
-The 5.12.0 distribution separates the web application from its assets.
+The 5.20.3 distribution separates the web application from its assets.
 Building the ZIP writes local files only.
 
 ## Source and responsibility
@@ -15,6 +15,8 @@ textures, voice cues and styles. The split entry and chunk grouping are maintain
 | Drive and practice core | driving-input.js, motor.js, physics.js, training.js, practice.js: control, stepping and scoring |
 | Vehicles and equipment | cars.js, drivers.js, mod-mesh.js, cabin3d.js and per-vehicle optics/lights/wipers: data/geometry and equipment behavior on the selected baseline |
 | Scenes | layout.js, garage.js, outdoor-layout.js, scenes/highway and scenes/city with shared car models, road materials and optics |
+| Seated driver | driver/ handles seated poses with arms at rest, pedal contacts, cameras and the B2 exercise. Visibility uses parkingBody. |
+| On foot | walk/ handles voluntary exit, rig pose, camera, collision, luggage, the lift and return. The selected model key uses parkingDriver. |
 | UI and persistence | fleet.js, scene-picker.js, marks.js, quick-steer.js, drivers.js and the existing storage writes: views, event binding and unchanged key/value contracts |
 | Vendor | the repository's exact Three.js 0.185.1 source with MIT license; GLTFLoader and all application entry/chunk modules resolve to the same engine URL |
 
@@ -41,9 +43,18 @@ missing from the source baseline is not added in this packaging change.
    qualify; the packer verifies their bytes and puts all of them in the ZIP.
 3. Package with the standard-library script, with no dependency install or
    server access. Use tool.json, its matching packaging/ATTRIBUTION.md and the
-   repository's Three.js LICENSE. The 5.12.0 attribution covers five city
-   texture atlases. Cartoon heads are modelled in code and the old face
-   atlas is excluded from both builds. Earlier releases retain their original digests.
+   repository's Three.js LICENSE. The 5.20.3 notices include the Rocketbox and
+   Avatar Studio MIT texts, Ma Shan Zheng OFL 1.1 and credits for the CC0 street and texture sources.
+   The offline page embeds these notices and the binary models.
+   Each of the 37 shared scene models has the role `city-model` and a `data-city-src`
+   path with SHA-256 integrity. The city and highway spurs request their own subsets on demand.
+   The two compressed driver GLBs use the separate role `driver-model`
+   and `data-driver-model` selector. The shared loader checks the same
+   integrity attribute. Showing a seated driver or entering walk mode requests
+   the selected GLB. Boarding reuses an existing cabin actor or transfers
+   the walker and its decoded textures after the door closes. Hiding the seated
+   driver avoids the cockpit request. Switching models releases prior resources.
+   Earlier releases retain their original digests.
    The market title, permissions and entry stay fixed with this refactor. Names/path relationships
    in the generated web assets stay as emitted by the producer. Never
    hand-edit a staged chunk or derive a second asset manifest from UI heuristics.
@@ -58,7 +69,7 @@ the final ZIP:
     python3 pack-split-release.py --root .parking-preview-v3 --entry current.html \
       --inventory "$manifest" --inventory-sha "$sha" --source-root ../.. \
       --tool-json tool.json --attribution packaging/ATTRIBUTION.md \
-      --three-mit ../../static/vendor/three/0.185.1/LICENSE --out /path/to/dist/parking-lab-5.12.0.zip
+      --three-mit ../../static/vendor/three/0.185.1/LICENSE --out /path/to/dist/parking-lab-5.20.3.zip
 
 A reviewer can replay a sparse frozen candidate instead using its source-pinned
 inventory and optional read-only reuse root. In either case the package stores

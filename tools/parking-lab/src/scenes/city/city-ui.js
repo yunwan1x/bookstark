@@ -198,7 +198,7 @@ export function bindCity({root,sim,refresh,choose,syncMode,pause,exit,cfg,save,n
       const distance=Math.max(0,LEN-q.s)
       const km=distance>1000?(distance/1000).toFixed(1)+' km':Math.round(distance)+' m'
       const timed=q.s>=850&&q.s<1338
-      const detail=timed?busTime(q):km
+      const detail=timed?busTime(q):'剩余 '+km
       const label=arrow+' '+road+' '+detail+' '+q.exam
       if(lastHint!==label){
         guide.classList.toggle('timed',timed)

@@ -72,6 +72,6 @@ export function kit(finish){
  function mesh(){
   const m=new T.Mesh(geometry(),basic);m.castShadow=true;m.receiveShadow=true;return m
  }
- return {add,box,egg,cyl,tube,mesh,geometry}
+ return {add,box,egg,cyl,tube,mesh,geometry,profile}
 }
-export function bus(number,photo,id=0){return cityBus(kit,number,photo,id)}
+export function bus(number,photo,id=0,upholstery,polymer){return cityBus(kit,number,photo,id,upholstery,polymer)}

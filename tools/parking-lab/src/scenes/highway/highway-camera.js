@@ -35,6 +35,7 @@ uniform vec4 vehicles[${maxNear}],bounds[${maxNear}],bridge;
 uniform vec3 vertical[${maxNear}];uniform float bridgeY,skew;
 uniform int count;
 uniform float duration,practice;
+uniform bool singleSample;
 varying vec2 coord;
 vec3 reconstruct(vec2 uv,float z){
   vec4 p=inverseProjection*vec4(uv*2.-1.,z*2.-1.,1.);
@@ -84,6 +85,15 @@ void main(){
   vec3 eye=reconstruct(coord,depth);
   float z=-eye.z;
   vec3 col=texture2D(image,coord).rgb;
+  // Without MSAA smooth geometric edges of the wheel, pillars and glass.
+  // Leave coplanar instrument lettering and the road markings alone.
+  float contour=smoothstep(.014,.086,fwidth(z)/max(z,.05));
+  if(singleSample&&contour>.01&&z<3.2){
+    vec2 dx=vec2(stepUV.x,0.),dy=vec2(0.,stepUV.y);
+    vec3 lr=texture2D(image,coord-dx).rgb+texture2D(image,coord+dx).rgb;
+    vec3 tb=texture2D(image,coord-dy).rgb+texture2D(image,coord+dy).rgb;
+    col=mix(col,.25*(lr+tb),.49*contour);
+  }
   #ifndef PARKING_LENS
   vec3 world=(worldFromEye*vec4(eye,1.)).xyz;
   float scenery;
@@ -222,7 +232,7 @@ export function drivingCamera(renderer,car,highPrecision,parking=false){
   const glare=new T.WebGLRenderTarget(1,1,{type,depthBuffer:false})
   const vectors=()=>Array.from({length:maxNear},()=>new T.Vector4())
   const uniforms={
-    image:{value:target.texture},depthImage:{value:depthTexture},scatterImage:{value:glare.texture},
+    image:{value:target.texture},depthImage:{value:depthTexture},scatterImage:{value:glare.texture},singleSample:{value:false},
     inverseProjection:{value:null},worldFromEye:{value:null},eyeProjection:{value:new T.Matrix4()},
     duration:{value:0},stepUV:{value:new T.Vector2()},bridge:{value:new T.Vector4()},
     bridgeY:{value:0},skew:{value:0},vertical:{value:Array.from({length:maxNear},()=>new T.Vector3())},
@@ -248,6 +258,7 @@ export function drivingCamera(renderer,car,highPrecision,parking=false){
   return {render(scene,eye,sim,stopped,practice=0,compact=false){
     const w=renderer.domElement.width,h=renderer.domElement.height
     const coverage=compact?0:samples
+    uniforms.singleSample.value=coverage===0
     if(target.samples!==coverage){target.dispose();target.samples=coverage}
     target.setSize(w,h)
     glare.setSize(Math.ceil(w/6),Math.ceil(h/6))

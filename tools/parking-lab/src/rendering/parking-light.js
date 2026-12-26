@@ -1,3 +1,4 @@
+import {capturePair} from './cube-pair.js'
 import * as T from 'three'
 import {worldLight} from './world-light.js'
 import {sidePanes,windscreen} from '../scenes/highway/highway-glass.js'
@@ -154,27 +155,6 @@ function cube(n,type,depth=false){
   return rt
 }
 
-// CubeCamera.update initialises the six face cameras on the first full
-// capture. Reuse those axes and one fixed origin for subsequent batches.
-// Pair the expensive street views with the ceiling and ground.
-const faces=[0,2,1,3,4,5]
-function capturePair(renderer,scene,camera,start){
-  const rt=camera.renderTarget,texture=rt.texture
-  const target=renderer.getRenderTarget(),face=renderer.getActiveCubeFace(),level=renderer.getActiveMipmapLevel()
-  const mip=texture.generateMipmaps
-  camera.updateMatrixWorld()
-  try{
-    for(let i=start;i<start+2;i++){
-      texture.generateMipmaps=mip&&i===5
-      renderer.setRenderTarget(rt,faces[i])
-      renderer.render(scene,camera.children[faces[i]])
-    }
-    if(start===4)texture.needsPMREMUpdate=true
-  }finally{
-    texture.generateMipmaps=mip
-    renderer.setRenderTarget(target,face,level)
-  }
-}
 // In the bundled Three r185 the separate cube depth attachment is created
 // directly by WebGLTextures, outside the texture-source cache. Its dispose
 // callback clears the properties without deleting that GL object. Keep the
@@ -191,7 +171,8 @@ export function releaseProbe(renderer,rt){
 export function parkingLight(renderer,scene,layout,car,traffic,player,sideCar,cabin,roof,hidden,hdr){
   const room=!layout.outdoor
   const type=hdr?T.HalfFloatType:T.UnsignedByteType
-  const stage=cube(384,type),rolling=[cube(224,type,true),cube(224,type,true)]
+  const size=layout.freeDrive?128:224
+  const stage=cube(layout.freeDrive?192:384,type),rolling=[cube(size,type,true),cube(size,type,true)]
   const camera=new T.CubeCamera(near,far,stage)
   const bounds=room?new T.Vector4(-23,23,-9.1,9.1):new T.Vector4(-26,26,-8.3,8.3)
   const fixed=samples(room,bounds),moving=samples(room,bounds)
@@ -242,7 +223,7 @@ export function parkingLight(renderer,scene,layout,car,traffic,player,sideCar,ca
   }
   return {lens,probe,capture(p,config,compact=false){
     const sun=worldLight.sunDirW.value
-    const direct=room?0:sunVisibility(p,buildings,sun)
+    const direct=layout.freeDrive?layout.session.day*Math.min(1,Math.max(.08,(p.y+4.8)/3)):room?0:sunVisibility(p,buildings,sun)
     const pool=.5+.5*Math.cos(p.x*Math.PI*.4)
     const level=room?.44+.25*pool:.35+.65*direct
     shade.value=room?.34+.17*pool:level
@@ -258,7 +239,7 @@ export function parkingLight(renderer,scene,layout,car,traffic,player,sideCar,ca
       // Also after context restoration, allocate all mip levels before
       // CubeCamera temporarily disables them for its first five faces.
       for(const rt of [stage,...rolling])renderer.initRenderTarget(rt)
-      fixed.lotEye.value.set(room?0:layout.start.x,1.31,room?aim:layout.start.z)
+      fixed.lotEye.value.set(room?0:layout.start.x,1.31+(layout.freeDrive?-4.8:0),room?aim:layout.start.z)
       sample(stage,fixed.lotEye.value,true)
       fixed.lotImage.value=fixed.previousLot.value=stage.texture
       fixed.ready.value=1
@@ -268,11 +249,15 @@ export function parkingLight(renderer,scene,layout,car,traffic,player,sideCar,ca
     const distance=Math.hypot(p.x-moving.lotEye.value.x,p.z-moving.lotEye.value.z)
     if(lastX!==undefined)travel+=Math.hypot(p.x-lastX,p.z-lastZ)
     lastX=p.x;lastZ=p.z
-    if(pending||!moving.ready.value||distance>.91){
-      const fresh=!moving.ready.value||distance>2.15
+    // In the moving cockpit the windshield and bonnet already sample the
+    // forward scene. Refresh the secondary cube gradually, never all six
+    // faces on one moving frame.
+    const interval=layout.freeDrive&&compact?(config.view===0?34:12):layout.freeDrive?5:.91
+    if(pending||!moving.ready.value||distance>interval){
+      const fresh=!moving.ready.value||distance>(layout.freeDrive?48:2.15)
       const partial=compact&&!fresh&&!renderer.xr.enabled
       if(!pending||!partial){
-        origin.set(p.x,car.eye+.07,p.z)
+        origin.set(p.x,car.eye+.07+(p.y||0),p.z)
         travel=0
       }
       // At .91 m the old .86 m blend has finished. Retire both samplers

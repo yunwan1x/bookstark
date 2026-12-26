@@ -140,7 +140,11 @@ export function makeDriverLap(car){
   function update(s,cfg){
     const seatZ=(cfg.seat??0)/100,seatY=(cfg.height??0)/100
     const travel=x=>x===true?1:Number.isFinite(x)?clamp(x,0,1):0
-    const brakeTravel=travel(s.braking),gasTravel=brakeTravel?0:travel(s.gas)
+    const pose=cfg.occupant?.show&&cfg.occupant.pose
+    // Only the drawn plate follows the shoe's short flight. The motor
+    // always receives the user's original, immediate brake demand.
+    const brakeTravel=pose?pose.brake*T.MathUtils.smoothstep(pose.foot,.957,1):travel(s.braking)
+    const gasTravel=pose?pose.gas*(1-T.MathUtils.smoothstep(pose.foot,0,.13)):brakeTravel?0:travel(s.gas)
     const key=[seatZ,seatY,brakeTravel,gasTravel].join('/')
     if(last===key)return
     last=key

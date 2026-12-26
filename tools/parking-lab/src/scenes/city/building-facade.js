@@ -1,6 +1,7 @@
 import {cell,rand} from './geom.js'
 import {curtainUV} from './skyline.js'
 import {roofGarden} from './building-garden.js'
+import {schoolDoors} from './street-services.js'
 
 // Elevations use metres seen from the pavement. Positive depth is inside
 // the site. Return faces, roof furniture and awnings use the same tangent.
@@ -69,13 +70,13 @@ function pitchedRoof(b,f,w,front,back,y){
   box(0,h,mid,w+.36,.175,.235,0x664b3f)
 }
 
-function condenser(f,u,y,d){
+export function condenser(f,u,y,d){
   f.box(u,y,d-.224,1.012,.806,.46,0xbdbcb5)
   f.panel('kit',u,y,d-.469,1.012,.806,cell(2,3),0xf0f0e8)
   f.box(u,y-.436,d-.218,1.175,.078,.566,0x777778)
 }
 
-function housingSkin(b,f,w,d,front,y,levels,kind){
+function housingSkin(b,f,w,d,front,y,levels,kind,campus){
   const span=d-front,height=levels*3.12
   const stone=[0xd3c7b2,0xe8e4dc,0xc8ab98,0xc6cbce][kind]
   f.box(0,y+height/2,front+span/2,w,height,span,stone,'wall')
@@ -84,11 +85,39 @@ function housingSkin(b,f,w,d,front,y,levels,kind){
     const uv=cell(kind,2)
     uv[5]=uv[7]=uv[1]+.49*n/4
     for(const k of pairs){
-      f.panel('blocks',k*w*.25,z+h*.5,front-.052,w*.5,h,uv)
+      if(!campus)f.panel('blocks',k*w*.25,z+h*.5,front-.052,w*.5,h,uv)
       returnWall(b,f,'blocks',k*(w*.5+.045),front,z,span,h,0xdce6ea,uv)
     }
   }
   return stone
+}
+
+function classrooms(f,s,w,front,y,levels){
+  const {box,panel}=f
+  const pitch=w*.242
+  for(let j=0;j<levels;j++){
+    const base=y+j*3.12
+    for(let i=-2;i<2;i++){
+      if(j===0&&s===756&&Math.abs(i+.5)<1)continue
+      const u=(i+.5)*pitch
+      // Use just the upper lights and blinds. A deep sill and solid wall
+      // below each bay hide the full-height apartment windows.
+      const row=(s/18+i+j)%4
+      const x=(j+i)%2?.268:.036,v=.971-row*.127
+      panel('blocks',u,base+1.96,front-.062,pitch-.59,1.585,
+        [x,v-.066,x+.207,v-.066,x+.207,v,x,v],0xdeedf3)
+      box(u,base+1.107,front-.126,pitch-.48,.146,.27,limestone)
+    }
+    if(j)box(0,base,front-.26,w,.209,.92,limestone)
+  }
+  for(let i=-2;i<=2;i++){
+    const bottom=y+(i===0&&s===756?3.12:0),h=y+levels*3.12-bottom
+    box(i*pitch,bottom+h/2,front-.134,.432,h,.66,0x9c5c48)
+  }
+  if(s===756){
+    schoolDoors(f,pitch*2-.434,front)
+    panel('fascia',0,y+levels*3.12-.86,front-.491,w*.59,1.16,cell(24,4,10))
+  }
 }
 
 function balconies(b,f,w,front,y,levels,kind){
@@ -114,7 +143,7 @@ export function apartments(b,f,site,plan,bottom,front){
   const {s,side,width,depth}=site,{kind,form,levels}=plan
   const {box,panel}=f
   const w=width-front*.21,h=levels*3.12,top=bottom+h
-  const stone=housingSkin(b,f,w,depth,front,bottom,levels,kind)
+  const stone=housingSkin(b,f,w,depth,front,bottom,levels,kind,form==='school')
   const mid=bottom+h/2
   if(form==='brick'){
     for(const k of [-1,0,1]){
@@ -127,9 +156,7 @@ export function apartments(b,f,site,plan,bottom,front){
     for(let i=0;i<levels;i+=2)condenser(f,sign*w*.243,bottom+.755+i*3.12,front)
     if(rand(s,3)>.38)return pitchedRoof(b,f,w,front,depth,top)
   }else if(form==='school'){
-    for(let i=-2;i<=2;i++)box(i*w*.242,mid,front-.134,.432,h,.66,0x9c5c48)
-    for(let j=1;j<levels;j++)box(0,bottom+j*3.12,front-.26,w,.209,.92,limestone)
-    if(s===756)panel('fascia',0,top-.86,front-.491,w*.59,1.16,cell(24,4,10))
+    classrooms(f,s,w,front,bottom,levels)
   }else if(form==='loggia'){
     balconies(b,f,w,front,bottom,levels,kind)
     box(0,mid,front-.31,.529,h,.78,stone)

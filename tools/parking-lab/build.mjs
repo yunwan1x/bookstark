@@ -13,7 +13,7 @@ const vendor=resolve('../../static/vendor/three/0.185.1')
 const esbuild=(entry,opts)=>execFileSync(process.env.ESBUILD||'esbuild',[entry,'--bundle','--minify','--charset=utf8',...opts],{maxBuffer:5000000})
 const three=vendor+'/three.module.min.js'
 const license=read(vendor+'/LICENSE','utf8')
-const css=read('styles/style.css','utf8')+read('styles/marks.css','utf8')+read('styles/blind.css','utf8')+read('styles/fleet.css','utf8')+read('styles/measure.css','utf8')+read('styles/sensor.css','utf8')+read('styles/minimal.css','utf8')+read('styles/seat-direct.css','utf8')+read('styles/quick-steer.css','utf8')+read('styles/free-look.css','utf8')+read('styles/outdoor-ui.css','utf8')+read('styles/highway.css','utf8')+read('styles/cockpit-controls.css','utf8')+read('styles/cockpit-media.css','utf8')+read('styles/collision-warning.css','utf8')+read('styles/game.css','utf8')+read('styles/city.css','utf8')
+const css=read('styles/style.css','utf8')+read('styles/marks.css','utf8')+read('styles/blind.css','utf8')+read('styles/fleet.css','utf8')+read('styles/measure.css','utf8')+read('styles/sensor.css','utf8')+read('styles/minimal.css','utf8')+read('styles/seat-direct.css','utf8')+read('styles/quick-steer.css','utf8')+read('styles/free-look.css','utf8')+read('styles/outdoor-ui.css','utf8')+read('styles/highway.css','utf8')+read('styles/cockpit-controls.css','utf8')+read('styles/cockpit-media.css','utf8')+read('styles/collision-warning.css','utf8')+read('styles/game.css','utf8')+read('styles/city.css','utf8')+read('styles/walk.css','utf8')+read('styles/driver.css','utf8')+read('styles/journey.css','utf8')
 const presetJson=JSON.stringify(carRadioPresets()).replaceAll('<','\\u003c')
 let html=read('template.html','utf8').replace('<!--seal-radio-->','<script type="application/json" id="sealRadioStations">'+presetJson+'</script>')
 if(preview){
@@ -57,7 +57,7 @@ for(const [token,url] of embedded)html=html.replace('@'+token,url)
 let extraImgs='<img hidden id="skyTex" src="'+image('webp',read('assets/textures/highway-sky.webp'))+'" alt="">'
 // Keep full-resolution optical surfaces and encode fine-grained materials in
 // AVIF so the entire scene remains available inside the offline HTML file.
-for(const name of ['forest','thicket','hill','hillside','lane','driver','grille','cargo','aluminium','interior','cooler','lamps','ridge','copse','hamlet','paddy','sprays','homestead','strata','chassis']){
+for(const name of ['forest','thicket','hill','hillside','lane','driver','grille','cargo','aluminium','interior','cooler','lamps','ridge','copse','hamlet','paddy','sprays','homestead','strata','chassis','teak','limestone','marble']){
   const format=existsSync('assets/textures/highway-'+name+'.avif')?'avif':'webp'
   const data=read('assets/textures/highway-'+name+'.'+format)
   extraImgs+='<img hidden data-highway="'+name+'" src="'+image(format,data)+'" alt="">'
@@ -74,10 +74,30 @@ for(const name of ['lane','pier','zinc','cut','verge']){
 for(const name of ['resin','basement','inlays','courtyard','paving','estates','fixtures','alloys','sportwheel','dmiwheel','dmioptics','courtfloor','courtlight','optics','alley','groundcover']){
   extraImgs+='<img hidden data-practice="'+name+'" src="'+image('avif',read('assets/textures/parking-'+name+'.avif'))+'" alt="">'
 }
-for(const name of ['signs','shop','blocks','towers','kit','transit']){
+for(const name of ['signs','shop','blocks','towers','kit','transit','repair','wear','upholstery','polymer']){
   const data=read('assets/textures/city-'+name+'.webp')
   extraImgs+='<img hidden data-city="'+name+'" src="'+image('webp',data)+'" alt="">'
 }
+// City scenes and rest stops decode just the requested model packets.
+// Web builds fetch the same immutable GLBs using subresource integrity.
+for(const key of ['mei','kenji','casual','elder','hiker','worker','pupil','girl','resident','mother','visitor','guard','builder','beagle','crowd','riders',
+  'scooter','drain','cover','bollard','cone','bin','barrier',
+  'vending','bench','hydrant','apples','table','chair','cart','flowers',
+  'chalkboard','bakes','cup','geranium','basketbike','paystation']){
+  const data=read('assets/city/'+key+'.glb')
+  const ref=preview?.asset('bin',data,{role:'city-model'})
+  const source=ref?' data-city-src="'+ref.url+'" data-integrity="'+ref.integrity+'"':''
+  extraImgs+='<script type="application/octet-stream" data-city-model="'+key+'"'+source+'>'+(ref?'':data.toString('base64'))+'</script>'
+}
+// Driver packets are separate from the city roster. A garage visit does
+// not fetch the city, and entering the city does not load either driver.
+for(const key of ['jacket','knit']){
+  const data=read('assets/drivers/'+key+'.glb')
+  const ref=preview?.asset('bin',data,{role:'driver-model'})
+  const source=ref?' data-city-src="'+ref.url+'" data-integrity="'+ref.integrity+'"':''
+  extraImgs+='<script type="application/octet-stream" data-driver-model="'+key+'"'+source+'>'+(ref?'':data.toString('base64'))+'</script>'
+}
+if(!preview)extraImgs+='<!--\n'+read('packaging/ATTRIBUTION.md','utf8').replaceAll('-->','-- >')+'\n-->'
 for (let i=1;i<=4;i++) {
   const f=`assets/textures/outdoor-facade-${i}.png`
   if (!existsSync(f)) continue

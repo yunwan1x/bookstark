@@ -52,13 +52,13 @@ export function reflectionCamera(car,highPrecision){
   })
   const uniforms={captureRGB:{value:target.texture},captureZ:{value:target.depthTexture},
     probeMatrix:{value:new T.Matrix4()},captureOn:{value:0}}
-  return {uniforms,draw(paint,state,config,width){
+  return {uniforms,draw(paint,state,config,width,compact=false){
     const {x,y=0,z,yaw,gradeAngle=0,bankAngle=0}=state.pose??state.highway.ego
     const external=config.view===2
     uniforms.captureOn.value=0
     if(config.expand>=0||!external&&Math.abs(config.look)>1.58)return
     const distance=external?.02:car.l*.337
-    const w=width<850?512:width>1540?1024:832
+    const w=compact||width<850?512:width>1540?1024:832
     target.setSize(w,w/2)
     lens.rotation.set(gradeAngle,-yaw,bankAngle,'YXZ')
     lens.position.set(0,car.h*(external?.978:.536),-distance).applyQuaternion(lens.quaternion)

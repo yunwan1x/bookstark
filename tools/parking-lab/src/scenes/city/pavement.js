@@ -1,6 +1,7 @@
+import {seam,wheelPath} from './ground-shade.js'
 import {kerbstone,tactile} from './kerb.js'
 import {splitStrip} from './portals.js'
-import {pose,edge,median,far,express,lanes,tidal,center,pinch,crossStreets,clamp,rise,kerbHeight} from './route.js'
+import {pose,pickupBay,edge,median,far,express,lanes,tidal,center,pinch,crossStreets,clamp,rise,kerbHeight} from './route.js'
 import {railSection,railFinish} from '../highway/highway-scenery-materials.js'
 import {opening,intersections} from './junctions.js'
 import {hedge} from './greenery.js'
@@ -29,7 +30,8 @@ function sidewalk(b,s,t,side,offsetX){
  const r=a=>offsetX(a)+side*span
  const yellowing=side>0&&(s>=5790&&s<5960||s>=6340&&s<6450&&(s-6340)%8<4)
  const h=.154
- const ramp=s>=805&&s<811
+ const driveway=side>0&&s>=5846&&s<5855
+ const ramp=driveway||s>=805&&s<811
  if(ramp){
    // A rolled kerb and warning surface on both sides of the bus crossing.
    const patch=(id,a,z,tint,raise=0)=>{
@@ -40,12 +42,12 @@ function sidewalk(b,s,t,side,offsetX){
    patch('slab',0,.17,0xedeeee)
    patch('pave',.17,1.41,0xe5ebf1)
    patch('pave',1.41,span,0xe5ebf1)
-   tactile(b,s,t,(u,k)=>{
+   if(!driveway)tactile(b,s,t,(u,k)=>{
      const x=.31+.36*k
      return point(u,offsetX(u)+side*x,kerbHeight(x)+.007)
    },true)
    b.wall('slab',s,t,offsetX,0,kerbHeight(0),0xe3e8ec,1)
-   for(const u of [805,811])if(u===s||u===t){
+   for(const u of driveway?[5846,5855]:[805,811])if(u===s||u===t){
      const at=(x,y)=>point(u,offsetX(u)+side*x,y)
      b.quad('slab',at(0,.029),at(.17,.029),at(1.41,h),at(0,h),0xd9d9d2)
    }
@@ -53,7 +55,7 @@ function sidewalk(b,s,t,side,offsetX){
    b.strip('pave',s,t,side>0?l:r,side>0?r:l,h,0xe5ebf1,1,2.55)
    kerbstone(b,s,t,offsetX,side,h+.005)
  }
- if(yellowing){
+ if(yellowing&&!driveway){
    b.strip('curbLine',s,t,a=>offsetX(a)-.03,a=>offsetX(a)+.165,h+.009,yellow,1)
    b.wall('curbLine',s,t,a=>offsetX(a)-.014,.02,h+.014,yellow,1)
   }
@@ -64,7 +66,8 @@ function sidewalk(b,s,t,side,offsetX){
  if(!conflict(s,12,side)){
   // Guide pedestrians past the outer end of parked bicycles.
   tactile(b,s,t,(u,k)=>point(u,offsetX(u)+side*(1.98+.33*k),h+.004))
-  b.line(s,t,a=>offsetX(a)-side*.09,.16,0x334052,'lineShade',.004)
+  seam(b,s,t,offsetX,-side*.42,.004,ramp?.12:.42)
+  if(!ramp)seam(b,s,t,u=>offsetX(u)+side*.17,side*.12,.158,.22)
  }
 }
 function bridgeEnd(b,s,x,side,dir){
@@ -185,10 +188,20 @@ function roadways(b,s,t){
    const x=.39*(s%2?-1:1)
    b.piece('kit',s,s+.68,x-.34,x+.34,x-.34,x+.34,.003,0xc5c8cb,cell(0,3))
  }
- // Bituminous repair strips along the shoulder, and a pair of darker wheel tracks.
+ // Uneven saw cuts, tessellated at the same spacing as the road.
+ if((s<2120||s>5600)&&!conflict(s,19)){
+   const u=s%83
+   if(u>=33&&u<36){
+     const cut=[.15,.04,0,.11],end=[.79,.94,1,.78],i=u-33
+     const x=roadR(s)-1.55
+     const at=(j,side)=>point(s+j-i,x+(side?end:cut)[j],.005)
+     b.quad('repair',at(i,0),at(i,1),at(i+1,1),at(i+1,0),0x929597,[0,i/3,.31,i/3,.31,(i+1)/3,0,(i+1)/3])
+   }
+ }
+ // A pair of darker wheel tracks.
  if(!opening(s+.5,1)&&!opening(s+.5,-1)){
-  for(let i of [-.77,.77])b.line(s,t,a=>i+(k===2?3.6*lanes(a):0),.37,0x252631,'lineShade',.003)
-  if(lanes(s)>.9&&k!==2)for(let x of [2.84,4.36])b.line(s,t,x,.37,0x302e36,'lineShade',.003)
+  for(let i of [-.77,.77])wheelPath(b,s,t,a=>i+(k===2?3.6*lanes(a):0))
+  if(lanes(s)>.9&&k!==2)for(let x of [2.84,4.36])wheelPath(b,s,t,x)
  }
  for(let side of [-1,1]){
   const f=side===1?edge:left,sign=side===1?1:-1
@@ -197,7 +210,7 @@ function roadways(b,s,t){
   if(!opening((s+t)/2,side)){
    if(deflect||expressZone(s)){if(!(side===-1&&s>=3930&&s<3984))rails(b,s,t,side,f,deflect)}
    else if(s>=track.begin&&s<track.end)sidewalk(b,s,t,side,u=>footway(u,side))
-   else if(inPlaza(s))b.line(s,t,a=>f(a)-side*.069,.137,0x41423d,'lineShade',.004)
+   else if(inPlaza(s))seam(b,s,t,f,-side*.28,.004,.36)
    else if(s<4415||s>5530)sidewalk(b,s,t,side,f)
    else {
     b.strip('slab',s,t,a=>f(a)-.2,a=>f(a)+.2,.025,0x95928b,1)
@@ -209,7 +222,7 @@ function roadways(b,s,t){
     }
    }
    if(!(s>=805&&s<811)&&!(side===1&&(s>=5790&&s<5960||s>=6330&&s<6450))){
-    if(side===1&&s>=950&&s<1030||side===1&&s>=3080&&s<3210||side===1&&s>=4740&&s<4800){
+    if(side===1&&(pickupBay(s+.5)>0||s>=950&&s<1030||s>=3080&&s<3210||s>=4740&&s<4800)){
      b.line(s,t,a=>edge(a)-.25,.144)
      if(s%5<=1)b.line(s,t,a=>edge(a)-(edge(a)-roadR(a))-.05,.13)
     }else if(!(side===1&&s>=2142&&s<2254||side===-1&&s>1390&&s<=1484))b.line(s,t,a=>f(a)-sign*(expressZone(s)?(side>0?1.02:.28):.268),.124)

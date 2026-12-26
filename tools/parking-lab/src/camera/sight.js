@@ -141,10 +141,10 @@ export function makeSight(cabin,mirrors,dash){
     const q=screen(ndc)
     return !nearest(q.x,q.y)
   }
-  function sync(cam,cfg){
+  function sync(cam,cfg,station='driver'){
     camera.copy(cam)
     vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse)
-    const key=[cfg.camera,!cfg.cockpitMedia,cam.aspect,cfg.look,cfg.headPitch,cfg.neck,cfg.neckDepth,cfg.neckDrop,cfg.eyeSide,cfg.ipd,cfg.binocular,cfg.levelPitch,cfg.seat,cfg.height,cfg.side,cfg.fov,cfg.radius,cfg.mirrorBase,cfg.convex,JSON.stringify(cfg.mirrorFit),...cfg.mirror.flat()].join('/')
+    const key=[station,cfg.camera,!cfg.cockpitMedia,cam.aspect,cfg.look,cfg.headPitch,cfg.neck,cfg.neckDepth,cfg.neckDrop,cfg.eyeSide,cfg.ipd,cfg.binocular,cfg.levelPitch,cfg.seat,cfg.height,cfg.side,cfg.fov,cfg.radius,cfg.mirrorBase,cfg.convex,JSON.stringify(cfg.mirrorFit),...cfg.mirror.flat()].join('/')
     if(key===last){
       const monitor=id('monitor')
       if(monitor)monitor.hidden=!enabled[3]

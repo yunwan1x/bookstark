@@ -1,3 +1,5 @@
+import {outerEdge,divided,barrier,vergeRail,stopNear} from './highway-stops.js'
+import {highwayFacilities} from './stop-world.js'
 import * as T from 'three'
 import {photo} from './highway-texture.js'
 import {groundOcclusion} from './highway-ground.js'
@@ -78,20 +80,20 @@ const up=new T.Vector3(0,1,0),across=new T.Vector3(1,0,0)
 
 // Distances along the road increase into the scene (-Z). Cache one tangent
 // frame per station. Vertical props stay plumb even when the road curves.
-function route(start){
+function route(start,site){
   const cache=new Map()
   return (s,dir=1)=>{
     let p=cache.get(s)
     if(!p){
       const {x,y,z,yaw,crossSlope}=roadPose(s,0,start)
-      p={x,y,z,c:Math.cos(yaw),t:Math.sin(yaw),crossSlope}
+      p={x,y,z,c:Math.cos(yaw),t:Math.sin(yaw),crossSlope,limit:site?outerEdge(site,s-site.s)+.5:9.4}
       cache.set(s,p)
     }
     return (x,y=0,d=0)=>{
       const lateral=dir>0?x:railFaces.oppositeOrigin-x
       // Carry the outside shoulder elevation into the bank. Extending the
       // road's crossfall to the distant forest would tip entire hillsides.
-      const level=p.y+p.crossSlope*Math.min(9.4,Math.max(-23.65,lateral))
+      const level=p.y+p.crossSlope*Math.min(p.limit,Math.max(-23.65,lateral))
       const v=[p.x+lateral*p.c+dir*d*p.t,level+y,p.z+lateral*p.t-dir*d*p.c]
       v.base=level
       return v
@@ -99,31 +101,59 @@ function route(start){
   }
 }
 
-function pavement({pavement,stone,steel,boards},at,start){
+function pavement({pavement,stone,steel,boards},at,start,site){
+  const extra=s=>site?outerEdge(site,s-site.s)-8.9:0
   // Keep near-plane intersections short. A strip spanning several metres
   // across the eye plane can lose perspective UV precision at zero pitch.
   for(let s=start;s<=start+span;s++){
     const p=at(s),v=(s-start)/4
     const i=pavement.vertex(p(-23.65),null,-23.65/4,v)
-    pavement.vertex(p(9.4),null,9.4/4,v)
+    const rim=9.4+extra(s)
+    pavement.vertex(p(rim),null,rim/4,v)
     if(i)pavement.face(i-2,i-1,i+1,i)
   }
   // Position-dependent resurfacing. The profile is generated from the
   // block, independent of the lifetime or order of the recycled meshes.
   const seed=((start/180*193+151)%924+924)%924
   const age=[seed/924,((seed*173+59)%881)/881,((seed*37+159)%587)/587]
-  for(let i=0;i<pavement.xyz.length/3;i++)pavement.exposure.push(...age)
+  // Only the tiles under the service plaza need its station. Pack the
+  // signed offset above the 0..1 weathering seed, constant per tile.
+  if(site?.kind==='service'&&Math.abs(start+span/2-site.s)<=span/2+25)
+    age[1]+=32+site.s-start
+  for(let i=0;i<pavement.xyz.length/3;i+=2){
+    const s=start+i/2
+    // Negative Z denotes an open deceleration / acceleration lane. Keep
+    // the six mainline markings continuous across the moving tile edge.
+    const u=site?s-site.s:0
+    const open=site&&Math.abs(u)<352&&!divided(site,u)
+    // A negative second component encodes the local concrete toll slab.
+    const slab=site?.toll&&Math.abs(u)<=92
+    const profile=slab?[age[0],-1,age[2]]:open?[age[0],age[1],-1]:age
+    pavement.exposure.push(...profile,...profile)
+  }
   for(let s=start;s<start+span;s+=4){
     const a=at(s),b=at(s+4)
     stone.quad(a(-7.83,.12),a(-6.42,.12),b(-6.42,.12),b(-7.83,.12),0x4d5436)
     for(const dir of [-1,1]){
-      const p=at(s,dir),q=at(s+4,dir)
+      const base=at(s,dir),end=at(s+4,dir)
+      let p=base,q=end
       const strip=(x,y,u,v,tint,layer=stone)=>layer.quad(p(x,y),p(u,v),q(u,v),q(x,y),tint,layer===steel?[2,0,1,1]:undefined)
       strip(-6.47,.14,-6.28,.14,0xc6c1ab);strip(-6.28,.14,-6.24,-.01,0x979589)
+      const a=dir>0?extra(s):0,b=dir>0?extra(s+4):0
+      const rim=(x,h,d)=>base(x+a,h,d),far=(x,h,d)=>end(x+b,h,d)
+      p=rim;q=far
       strip(8.63,.005,8.86,.012,0x8c8779);strip(8.86,.012,8.98,.079,0x858579)
       strip(8.98,.079,9.4,.07,0xc0bca8)
-      for(const side of [-1,1]){
-        const edge=side<0?railFaces.median:railFaces.shoulder
+      const div=site&&dir===1&&divided(site,s+2-site.s)
+      const walk=site?.refuge&&dir===1&&vergeRail(s+2-site.s)
+      const rails=div||walk?[-1,1,...(div?[2]:[]),...(walk?[3]:[])]:[-1,1]
+      for(const id of rails){
+        const side=Math.sign(id)
+        p=id===1?rim:base;q=id===1?far:end
+        // Start the first beam inside the impact absorber. The road's
+        // four-metre section boundary is a metre ahead of its centre.
+        if(id===3&&!vergeRail(s-2-site.s))p=at(s+1)
+        const edge=id===3?barrier:side<0?railFaces.median:railFaces.shoulder
         const post=edge+.181*side
         // Rolled lips and two projecting ridges. The continuous curved
         // normal at each fold is reconstructed in the zinc material.
@@ -286,18 +316,29 @@ function overpass({stone,steel},frame,{skew,deck}){
   for(const x of [-45,31])stone.box(p,x,1,0,8,13.41,12.02,0xaaa797)
 }
 
-function section(group,materials,index){
-  const start=index*span,at=route(start)
+function section(group,materials,index,site){
+  const start=index*span,at=route(start,site)
+  group.userData.site=site
   const batches=Object.fromEntries(Object.keys(materials).map(name=>[name,new Batch()]))
-  pavement(batches,at,start)
-  const site=infrastructure(start)
+  pavement(batches,at,start,site)
+  const block=infrastructure(start)
   for(let s=start;s<start+span;s++){
-    if(s===site.sign)portal(batches,at(s),site.kind)
-    if(s===site.back)portal(batches,at(s,-1),site.reverse)
-    if(s===site.bridge)overpass(batches,at(s),site)
-    if((s-64)%100===0)sideSigns(batches,at(s),s-64)
+    const apron=site&&Math.abs(s-site.s)<314
+    if(s===block.sign&&!apron)portal(batches,at(s),block.kind)
+    if(s===block.back)portal(batches,at(s,-1),block.reverse)
+    if(s===block.bridge)overpass(batches,at(s),block)
+    if((s-64)%100===0&&!apron)sideSigns(batches,at(s),s-64)
   }
-  landscape(batches,at,start,span)
+  // Move the verge with the outside rail. Stretch only the right bank,
+  // fading the displacement before the far terrain skirt. Its drainage,
+  // plants, ledges and villages use this very same sampler.
+  const bank=(s,dir=1)=>{
+    const p=at(s,dir)
+    if(dir<0)return p
+    const extra=outerEdge(site,s-site.s)-8.9
+    return (x,h,d)=>p(x>=9?x+extra*T.MathUtils.clamp((180-x)/128,0,1):x,h,d)
+  }
+  landscape(batches,site?bank:at,start,span)
   for(const [name,batch] of Object.entries(batches)){
     let mesh=group.getObjectByName(name)
     if(!batch.xyz.length){
@@ -328,9 +369,10 @@ export function buildHighway(scene,textures){
   const ridge=photo(textures.ridge,4,false)
   ridge.wrapS=T.MirroredRepeatWrapping
   const skyline=mountains(Batch,photo(textures.hillside,2),ridge)
-  let junction
+  let junction,facilities
   root.userData.dispose=()=>{
     junction?.dispose()
+    facilities?.dispose()
     ridge.dispose();shade.map.dispose()
     const {canopy,cut,paddy,strata,cliffSurface,turfSurface}=materials.land.userData
     canopy.dispose();cut.dispose();paddy.dispose();strata.dispose()
@@ -354,6 +396,11 @@ export function buildHighway(scene,textures){
       junction=h?junctionWorld(root,Batch,materials,network):null
     }
     junction?.update(origin)
+    if(network?.stops){
+      facilities??=highwayFacilities(root,textures,{foliage:materials.foliage,hills:skyline.material.map,
+        sky:root.userData.sky,steel:materials.steel,stone:materials.stone,road:materials.pavement})
+      facilities.update(network,s)
+    }else if(facilities){facilities.dispose();facilities=null}
     if(network)materials.boards.map.userData.setRoute(h?.chosen?h.to[0]:routes[network.route][0])
     const {y,z}=roadPose(s)
     let newRoad=false
@@ -365,7 +412,10 @@ export function buildHighway(scene,textures){
         slot.userData.plants??=[]
         continue
       }
-      if(slot.userData.index!==i){section(slot,materials,i);newRoad=true}
+      const site=network?.stops?stopNear((i+.5)*span,352+span/2):null
+      if(slot.userData.index!==i||slot.userData.site!==site){
+        section(slot,materials,i,site);newRoad=true
+      }
       const frame=h&&i*span>=h.s+departure?h.after:network?.frame()
       if(frame){
         const z0=slot.userData.z

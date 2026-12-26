@@ -67,6 +67,8 @@ function finish(material,type,shared,beams){
         coords.x+=abs(n.x+n.y*.49)*.7;
         vec3 wash=stock(coords,vec2(0.,1.));
         float distress=clamp((dot(wash,vec3(.26,.64,.1))-.536)*1.34,-.63,.24);
+        // The steel and glass are recessed behind the two world-space end planes.
+        ${type==='wall'?'distress*=1.-smoothstep(23.,23.008,abs(p.x));':''}
         float l=dot(outgoingLight,vec3(.234,.666,.10));
         vec3 tint=vec3(1.,.984,.961);
         outgoingLight=mix(outgoingLight,vec3(l),.126)*(1.+distress)*tint;

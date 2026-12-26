@@ -3,6 +3,7 @@ import {pose,junctions,express,armLength} from './route.js'
 import {rand,offset,cell,tex} from './geom.js'
 import {streetLot} from './building-plan.js'
 import {roofGarden} from './building-garden.js'
+import {scenerySample} from '../highway/highway-environment.js'
 import {daylightSky} from '../../rendering/sky-vault.js'
 
 // Only the outer skin is glass. A facade is one quad per plane, independent
@@ -34,7 +35,7 @@ const paneShader=`
 // At roof height the background is often blue, not the horizon's haze.
 // Blend towards the actual daylight panorama before tone mapping. Only
 // the upper portions of distant facades need the extra sky lookup.
-export function bindSkyline({towers,blocks,crown}){
+export function bindSkyline({towers,blocks,crown,shop}){
  const sky={value:null},rotation={value:0},skyDrift={value:new T.Vector2()},haze={value:null}
  for(const material of [towers,blocks,crown]){
    material.onBeforeCompile=shader=>{
@@ -55,8 +56,9 @@ export function bindSkyline({towers,blocks,crown}){
           float depth=length(eyeRay);
           float weight=smoothstep(fogNear,fogFar-9.,depth);
           vec3 air=haze;
-          if(depth>166.&&airRay.y>-.025){
-            air=mix(haze,vaultRadiance(airRay),smoothstep(166.,fogFar-25.,depth));
+          float threshold=.47*fogFar;
+          if(depth>threshold&&airRay.y>-.025){
+            air=mix(haze,vaultRadiance(airRay),smoothstep(threshold,fogFar-25.,depth));
           }
           gl_FragColor.rgb=mix(gl_FragColor.rgb,air,weight);
         #endif
@@ -65,6 +67,23 @@ export function bindSkyline({towers,blocks,crown}){
    }
  }
  return light=>{
+   // Keep the interior visible through the low-iron window. Reflections
+   // strengthen at oblique angles, using the same two captures as the cars.
+   shop.onBeforeCompile=shader=>{
+     Object.assign(shader.uniforms,light.landscape)
+     shader.fragmentShader=scenerySample+'\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+       if(sampleReady>.5 && vViewPosition.z<62.) {
+         vec3 eye=normalize(vViewPosition);
+         vec3 ray=inverseTransformDirection(reflect(-eye,normal),viewMatrix);
+         vec3 world=cameraPosition-transpose(mat3(viewMatrix))*vViewPosition;
+         float angle=1.-abs(dot(eye,normal));
+         float film=(.083+.42*angle*angle)*(1.-smoothstep(29.,62.,vViewPosition.z));
+         vec3 street=landscapeLight(world,ray,.46,outgoingLight);
+         outgoingLight=mix(outgoingLight,street*vec3(.84,.93,.967),film);
+       }
+       #include <opaque_fragment>
+     `)
+   }
    sky.value=light.map
    rotation.value=light.rotation
    skyDrift.value=light.skyDrift.value

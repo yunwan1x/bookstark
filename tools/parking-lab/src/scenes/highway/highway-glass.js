@@ -138,7 +138,7 @@ export function sidePanes(car,shade){
   g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
   const m=new T.ShaderMaterial({
     side:T.DoubleSide,transparent:true,depthWrite:false,
-    uniforms:{size:{value:new T.Vector3(w,h,l)},shade,sunDir:worldLight.sunDirLocal},
+    uniforms:{size:{value:new T.Vector3(w,h,l)},shade,sunDir:worldLight.sunDirLocal,lowered:{value:0}},
     vertexShader:`varying vec3 p,eye;varying vec2 st;
       void main(){
         p=position;st=uv;
@@ -147,8 +147,10 @@ export function sidePanes(car,shade){
         gl_Position=projectionMatrix*viewMatrix*point;
       }`,
     fragmentShader:`varying vec3 p,eye;varying vec2 st;
-      uniform vec3 size,sunDir; uniform float shade;
+      uniform vec3 size,sunDir; uniform float shade,lowered;
       void main(){
+        float edge=1.-st.y-(p.x<0.?lowered:0.);
+        if(edge<0.)discard;
         vec3 d=normalize(eye);
         vec3 n=normalize(vec3(sign(p.x),size.x/size.y*(.08/.35),0.));
         vec3 r=reflect(d,n);
@@ -168,6 +170,11 @@ export function sidePanes(car,shade){
         vec3 bounce=mix(vec3(.057,.115,.129),panel,fascia)+door*vec3(.194,.20,.24);
         vec3 c=mix(bounce*shade+vec3(.24,.22,.16)*sun,vec3(.005),frame);
         float opacity=.039+fres*.061+.065*fascia+.049*door+frame*.82;
+        if(p.x<0.&&lowered>0.){
+          float bevel=1.-smoothstep(.002,.013,edge);
+          c=mix(c,vec3(.33,.61,.62),bevel);
+          opacity+=.67*bevel;
+        }
         gl_FragColor=vec4(c,opacity);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

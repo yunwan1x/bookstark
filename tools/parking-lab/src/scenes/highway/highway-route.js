@@ -44,3 +44,13 @@ export function underpassDistance(s,offset){
   const r=nearestStructure(s)
   return Math.abs(s-r.bridge-r.skew*(offset+7.125))
 }
+
+// Express the road normal in the car's YXZ frame. While merging or slipping,
+// body yaw differs from the heading of the lane. A vehicle driving toward
+// us has the opposite bank and grade, with the very same world-space normal.
+export function roadAttitude(vehicle,p){
+  const a=vehicle.yaw-p.yaw,sn=Math.sin(a),cs=Math.cos(a)
+  const along=Math.tan(p.gradeAngle),across=p.crossSlope
+  vehicle.gradeAngle=Math.atan(along*cs+across*sn)
+  vehicle.bankAngle=Math.atan((across*cs-along*sn)*Math.cos(vehicle.gradeAngle))
+}

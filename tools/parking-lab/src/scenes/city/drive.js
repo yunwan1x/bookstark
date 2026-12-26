@@ -1,7 +1,13 @@
+import {pedestrianGap} from './foot-traffic.js'
+import {roadAcceleration} from '../../physics/road-drive.js'
+import {pickupDuration,advanceMeeting} from './meeting.js'
+import {schoolWalker,observeSchool,schoolClear} from './school-crossing.js'
+import {residentCar,updateResident,homeLead} from './street-traffic.js'
 import {guideDriver,note,boundary,blocked} from './coach.js'
 import {age,platoon,joinFlow,updatePlatoon,gridRelease,cycleSignals,opens,centreLine,aheadOfEgo,passingLimit,homeQueue,cornerLine,updateHome} from './platoon.js'
-import {LEN,clamp,rise,throughLane,limits,list,sector,opposite,lanes,pinch,refuge,far} from './route.js'
+import {LEN,clamp,rise,throughLane,limits,list,sector,opposite,lanes,pinch} from './route.js'
 export const SZ=1/60
+export {pickupDuration}
 export const target=(s,q)=>s<230?29:s<520?26:s<643?36:s<698?32:s<763?23:s<822?16:
  s<935?31:s<1420?38:s<1710?44:s<1870?32:s<2280?47:s<2340?49:s<2510?58:
  s<3350?76:s<3580?72:s<3740?65:s<3890?57:s<4100?50:s<4420?39:
@@ -22,7 +28,7 @@ export function start(seed=0,auto=false){
    scout:32,scoutV:0,scoutWait:0,tail:-27,tailV:0,tailX:0,busS:755,busV:0,busBrake:true,coachS:994.6,coachV:0,coachBrake:true,starts:{},rounds:{},done:{},events:[],visited:0,flashed:'',flashUntil:0,notices:0,
    stopped:false,finish:false,eased:0,parked:0,braking:false,gas:false,brake:false,
    minSpeed:0,maxSpeed:0,speedZone:0,speedCap:limits(0),speeding:false,recovered:0,protect:0,autoM:0,
-   exam:false,ahead:0,feedback:null,pending:null,lastCoach:-10,introUntil:0,gridWait:0,bayWait:0,platoon:platoon(),homeCars:homeQueue(),passSpeed:0,sideOffset:-35,passBay:false,passConflict:!(seed&1)}
+   exam:false,ahead:0,feedback:null,pending:null,lastCoach:-10,introUntil:0,gridWait:0,bayWait:0,platoon:platoon(),homeCars:homeQueue(),resident:residentCar(),passSpeed:0,sideOffset:-35,passBay:false,passConflict:!(seed&1)}
 }
 export const moment=age
 export function past(q,key){return q.starts[key]!==undefined}
@@ -34,20 +40,20 @@ export function lateral(q){
  let progress=rise(0,2.6,q.elapsed)
  return (q.from+(q.to-q.from)*progress)*3.6*lanes(q.s)+(q.passBay?2.55*rise(4740,4759,q.s)*(1-rise(4779,4800,q.s)):0)+2.25*rise(6300,6360,q.s)
 }
+// A waiting car builds speed from rest. Hold it half a ramp's travel
+// nearer so that it reaches the conflict point at the scheduled time.
+const rollOut=(t,duration)=>t>=duration?t:(duration+t*t/duration)/2
 export function actorState(q){
- const a=moment(q,'ped'),t=moment(q,'narrow'),u=moment(q,'priority')
- const person=q.crossing&&q.s>=698&&q.s<=917?
-   Math.max(far(refuge.s)-1.52,
-     clamp(6.99-(a-refuge.start+.94)*1.37,refuge.x,6.99)-Math.max(0,a-refuge.resume)*1.36):null
- const bridgeCar=5042-Math.max(0,t-1.4)*6.7
+ const t=moment(q,'narrow'),u=moment(q,'priority')
+ const bridgeCar=5042-(rollOut(t,1.98)-1.4)*6.7
  const free=moment(q,'secondExit')
- const bridge2=q.entered?5400-u*6.7:5426-(free<3?free*free*1.2:10.8+(free-3)*7.2)
- const time=moment(q,'side'),cross=moment(q,'stop')
- return {person,bridgeCar,bridge2,bridgeSpeed:t>1.4?6.7:0,
-  secondSpeed:q.entered?(past(q,'priority')?6.7:0):Math.min(7.2,free*2.4),
-  passSpeed:past(q,'passing')?7.3:0,passCar:q.passConflict?4826-moment(q,'passing')*7.3:null,
-  sideX:(q.slot?13:5)*7-time*7,sideWait:time<(q.slot?14.5:6.5),
-  stopX:-76+cross*8,stopWait:cross<10.8,
+ const bridge2=q.entered?5400-rollOut(u,1.98)*6.7:5426-(free<3?free*free*1.2:10.8+(free-3)*7.2)
+ const time=moment(q,'side'),cross=moment(q,'stop'),passing=moment(q,'passing')
+ return {...schoolWalker(q),bridgeCar,bridge2,bridgeSpeed:6.7*clamp(t/1.98),
+  secondSpeed:q.entered?6.7*clamp(u/1.98):Math.min(7.2,free*2.4),
+  passSpeed:7.3*clamp(passing/1.98),passCar:q.passConflict?4826-rollOut(passing,1.98)*7.3:null,
+  sideX:(q.slot?13:5)*7-rollOut(time,2.9)*7,sideWait:time<(q.slot?14.5:6.5),sideSpeed:7*clamp(time/2.9),
+  stopX:-76+rollOut(cross,3.6)*8,stopWait:cross<10.8,stopSpeed:8*clamp(cross/3.6),
   overtaking:!q.merged&&q.passS!==undefined?q.passS:null}
 }
 function say(q,msg,seconds=2.0){q.flashed=msg;q.flashUntil=q.t+seconds}
@@ -105,7 +111,7 @@ export function requestLane(q,side){
 }
 // The first car runs its own stop at the end of the one-way street. It
 // turns away before the training car enters, yielding to cross traffic.
-function neighbours(q,dt){
+function neighbours(q,dt,person){
  if(q.scout<599&&(q.s>0||q.auto)){
    const stopX=actorState(q).stopX
    const yielding=stopX>-107&&stopX<21
@@ -113,7 +119,8 @@ function neighbours(q,dt){
    const pace=q.scout<469?7.53:q.scout<535?5.72:9.36
    const demand=waiting?Math.min(pace,Math.sqrt(4*Math.max(0,511.35-q.scout))):pace
    const v=q.scoutV
-   q.scoutV=clamp(demand,v-dt*3.15,v+dt*1.82)
+   const clear=q.scout<516?pedestrianGap(person,q.scout):Infinity
+   q.scoutV=Math.min(clear/dt,clamp(Math.min(demand,Math.sqrt(4*clear)),v-dt*3.15,v+dt*1.82))
    q.scoutBrake=q.scoutV<.1||q.scoutV<v-dt*.66
    if(q.scoutV<.1&&q.scout>=511.25)q.scoutWait+=dt
    q.scout+=dt*q.scoutV
@@ -121,6 +128,7 @@ function neighbours(q,dt){
  // A following car in the mirrors anticipates deceleration rather than
  // copying the player's pedals. It holds short of the meeting places.
  let limit=q.s-9
+ if(q.resident.aheadOfTail)limit=Math.min(limit,q.resident.s-8.6)
  for(const [from,to,stop] of [[506,537,510],[797,823,801],[1320,1359,1329],[4450,4505,4474],[4700,4855,4688],[4920,5031,4932],[5320,5428,5330]]){
    if(q.s>=from&&q.s<to)limit=Math.min(limit,stop)
  }
@@ -132,7 +140,7 @@ function neighbours(q,dt){
    for(const c of q.platoon)if(c.s<q.s&&c.s>q.tail-1&&Math.abs(c.offset-q.tailX)<2.4&&
      c.branch!=='right'&&(c.lane||!q.leftOnly&&c.s<3930))limit=Math.min(limit,c.s-8)
  }
- const gap=limit-q.tail
+ const gap=Math.min(limit-q.tail,pedestrianGap(person,q.tail,q.tailX))
  const target=Math.min(limits(q.s)/3.6,Math.sqrt(5*Math.max(0,gap)),Math.max(0,(q.s-q.tail-7)*.62+(q.v-q.tailV)*.46))
  const prev=q.tailV
  q.tailV=clamp(target,q.tailV-4.6*dt,q.tailV+2.12*dt)
@@ -143,7 +151,7 @@ function neighbours(q,dt){
 }
 // The first car in the mirror follows the queue through the yellow
 // box, then signals and moves right after the far pedestrian crossing.
-function passingCar(q,dt){
+function passingCar(q,dt,person){
  if(q.s<1060||q.merged)return
  if(q.passS===undefined){
    q.passS=Math.min(q.tail-26,q.s-122)
@@ -164,6 +172,8 @@ function passingCar(q,dt){
    if(q.tail<1368||!opens(q,'queue')){lead=0;limit=Math.min(limit,1329)}
  }
  if((u<1398||q.to===1||q.off>1)&&u<q.s&&q.s-11<limit){limit=q.s-11;lead=q.v}
+ const clear=pedestrianGap(person,u,3.6*rise(1368,1412,u))
+ if(clear<limit-u){limit=u+clear;lead=0}
  const gap=Math.max(0,limit-u)
  const pace=u<1368?13.7:q.slot?16:17.7
  const goal=Math.min(pace,Math.sqrt(lead*lead+5*gap),Math.max(0,lead+(gap-before*.82)*.76))
@@ -174,11 +184,11 @@ function passingCar(q,dt){
 }
 // Bus 12 brakes to reveal the crossing, then follows into the lay-by
 // behind bus 37. It never pulls through a car that has stopped alongside.
-function transit(q,dt){
+function transit(q,dt,person){
  if(!past(q,'coach'))return
- const cleared=q.s>=813&&(!q.crossing||moment(q,'ped')>9.1)
+ const cleared=q.s>=813&&(!q.crossing||schoolClear(q))
  const stop=cleared?Math.min(978.5,q.s-14):797.6
- const distance=stop-q.busS
+ const distance=Math.min(stop-q.busS,pedestrianGap(person,q.busS,busLane(person?.s??q.busS),0,true))
  const demand=Math.min(9.7,Math.sqrt(3.8*Math.max(0,distance)))
  const before=q.busV
  q.busV+=clamp(demand-before,-dt*2.6,dt*1.52)
@@ -189,7 +199,7 @@ function transit(q,dt){
 }
 // Route 37 closes its doors, signals, checks the running lane and only
 // then pulls away. It gives the blind crossing behind route 12 time to clear.
-function depart(q,dt){
+function depart(q,dt,person){
  if(!past(q,'station')||q.coachS>1437)return
  const merging=q.coachS<1028
  const adjacent=q.off>1||q.to===1
@@ -197,12 +207,14 @@ function depart(q,dt){
  if(moment(q,'station')<2.65||blocked)return
  let limit=opens(q,'queue')?Infinity:1326.72
  if(adjacent&&q.s>q.coachS)limit=Math.min(limit,q.s-12)
- const d=Math.max(0,limit-q.coachS),prior=q.coachV
+ const clear=person&&q.coachS<1328?pedestrianGap(person,q.coachS,departing(person.s),0,true):Infinity
+ const d=Math.min(clear,Math.max(0,limit-q.coachS)),prior=q.coachV
  const goal=Math.min(merging?8.7:q.coachS>=1310?6.34:10.97,Math.sqrt(d*3.42))
  q.coachV=Math.min(d/dt,clamp(goal,prior-2.75*dt,prior+dt*1.78))
  q.coachBrake=q.coachV<.065||q.coachV<prior-dt*.46
  q.coachS+=q.coachV*dt
 }
+export const departing=s=>3.6+3.43*(1-rise(997,1026,s))
 export function busLane(s){return 3.6+3.4*rise(945,977,s)}
 // The thresholds are training tolerances. A single continuous episode
 // produces one observation. Never ask the driver to speed up into a queue.
@@ -227,21 +239,26 @@ function checkPace(q,dt,s,kmh,line){
  else q.minSpeed=0
  if(q.minSpeed>5.5)note(q,'minimum',false,'低于最低限速','本次通畅路段持续低于 60 km/h。遇到拥堵和紧急情况应优先保证安全。')
 }
-export function step(q,dt=SZ){
+export function step(q,dt=SZ,onFoot=false,person,profile){
  if(q.finish)return
  q.t+=dt
- guideDriver(q)
+ if(!onFoot)guideDriver(q)
  for(const [k,s] of Object.entries(thresholds))if(q.s>=s&&q.starts[k]===undefined)q.starts[k]=q.t
+ observeSchool(q)
  cycleSignals(q)
- joinFlow(q);updatePlatoon(q,dt);updateHome(q,dt);depart(q,dt)
- neighbours(q,dt)
+ joinFlow(q);updatePlatoon(q,dt,person);updateHome(q,dt,person);depart(q,dt,person)
+ neighbours(q,dt,person)
+ updateResident(q,dt,person)
  const s=q.s,kmh=q.v*3.6,a=actorState(q)
  q.elapsed+=dt*clamp(q.v/6);q.blink=Math.max(q.elapsed<2.6?.6:0,q.blink-dt)
  if(q.elapsed>=2.6)q.lane=q.to
  if(s>630&&s<1210){
-  transit(q,dt)
+  transit(q,dt,person)
  }
- passingCar(q,dt)
+ passingCar(q,dt,person)
+ // The viewer is outside a parked car. Let public transport, lights and
+ // the other road users run without scoring a manoeuvre or moving the ego.
+ if(onFoot)return
  if(!q.manual){
  if(s>=881&&s<1080&&q.peak&&q.to===1&&q.elapsed>=2.6)move(q,0)
  if(s>=1615&&s<1695&&q.leftOnly&&q.to===0&&q.elapsed>=2.6){
@@ -268,7 +285,7 @@ export function step(q,dt=SZ){
  const after=q.stopped&&!a.stopWait
  const stops=[
  [511.6,!after,'stopSign','停车让行','八角停字与双白实线前要完全停车观察，确认横向车辆通过后再走。'],
- [801.5,q.crossing&&moment(q,'ped')<8.94,'person','遮挡处的横道','公交车刹车灯、人行横道预告和遮挡同时出现，提前降低车速并停车让行。'],
+ [801.5,q.crossing&&!schoolClear(q),'person','遮挡处的横道','公交车刹车灯、人行横道预告和遮挡同时出现，提前降低车速并停车让行。'],
  [1330,!cleared(q),'green','出口尚未腾空','绿灯还要看网格后的剩余空间，不能在路口内排队。'],
  [1685,q.leftOnly&&q.to===0&&!q.manual&&q.sideOffset<=12,'merge','并线时机','相邻车尚未离开，保持间距，不要强行挤入。'],
  [centreLine,!opens(q,'centre'),'centreLight','长青大道红灯','在停止线前等候，信号放行后还要确认转向车流与前车动向。'],
@@ -284,7 +301,8 @@ export function step(q,dt=SZ){
  [cornerLine,!opens(q,'home'),'homeLight','滨河街信号','注意前方等灯车队的制动灯，给队尾留出停车距离。'],
  [6400,true,'end','到站制动','临停点已到，请预留制动距离。']
  ]
- let line=stops.find(([p,test])=>test&&p>=s-.005)
+ const stop=stops.find(([p,test])=>test&&p>=s-.005)
+ let line=stop
  if(s<511.6&&q.scout<524){
    const limit=q.scout-7.75
    if(!line||limit<line[0])line=[limit,true,'following','跟车间距','注意前车的刹车灯，在停车线前给前车留出起步空间。',q.scoutV]
@@ -292,12 +310,17 @@ export function step(q,dt=SZ){
  if((q.to===1||q.off>1)&&s>900&&s<1347&&!(q.coachS===994.6&&s>975)&&q.coachS>=s&&q.coachS<1339&&(!line||line[0]>q.coachS-11.34)){
     line=[q.coachS-11.34,true,'coachLane','公交车出站','看公交车的左转灯，与出站的车辆保持间距。',q.coachV]
  }
- const lead=s>5710&&s<6490?q.homeCars.at(-1):aheadOfEgo(q)
+ const lead=s>5710&&s<6490?homeLead(q):aheadOfEgo(q)
  const followSpace=lead?.oversize?11.29:7.85
  if(lead&&lead.s>s-.1&&(!line||lead.s-followSpace<line[0])){
     line=[lead.s-followSpace,true,'follow'+sector(s).i,'跟车间距','观察队尾制动灯和相对速度，及时松油，避免过晚刹车。',lead.v||0]
  }
- if(s>506&&s<=511.61&&q.v<.035)q.stopped=true
+ // A car about to clear a junction must not hide a more restrictive
+ // stop line. Compare stopping positions, retaining the bumper guard too.
+ const bumper=line?Math.max(0,line[0]-s-.025):Infinity
+ const guard=7
+ if(stop&&line!==stop&&line[0]+(line[5]||0)**2/(2*guard)>=stop[0])line=stop
+ if(s>506&&s<=511.61&&q.v===0)q.stopped=true
  let desired=target(s,q)/3.6
  for(let look=5;look<95;look+=5)desired=Math.min(desired,Math.sqrt((target(s+look,q)/3.6)**2+2*1.6*look))
  if(line){
@@ -308,32 +331,34 @@ export function step(q,dt=SZ){
    const reserve=.7*speed+2.1*Math.max(0,speed-11)
    desired=Math.min(desired,Math.sqrt(Math.max(0,speed*speed+(distance-reserve)*3.75)))
  }
- let acc=q.auto?clamp((desired-q.v)*3.65,-3.2,2.8):q.brake?-6.25:(q.gas?3.25/(1+.022*q.v):-.42-.015*q.v)-9.81*(q.slope||0)
+ let acc=q.auto?clamp((desired-q.v)*3.65,-3.2,2.8):roadAcceleration(q,dt,q.slope||0,q.gas,q.brake,profile)
  if(line&&q.auto&&line[0]-s<1.05&&!(line[5]>.15))acc=-3
- if(!q.auto){
-   const prev=q.thrust??0
-   acc=q.thrust=prev+clamp(acc-prev,-dt*(q.brake?31:14),dt*(prev<0?22:6))
- }
- else q.thrust=acc
+ if(q.auto)q.thrust=undefined
  if(!q.auto&&s>6387&&s<=6400&&q.v<.06)q.parked+=dt
  else if(!q.auto)q.parked=0
  if(q.auto&&s>6398&&q.v<.06)q.parked+=dt
- const cap=(s<2330?15:s<4350?25.5:14.3)
  const prev=q.v
- q.v=clamp(q.v+dt*acc,0,cap)
+ // Ease out the training speed ceiling before the expressway ends. A
+ // discontinuous 25.5 -> 14.3 m/s cap took 40 km/h away in a single tick.
+ const cap=s<2330?15:25.5-11.2*rise(4140,4350,s)
+ q.v=clamp(q.v+dt*acc,0,Math.max(cap,prev-dt*2.85))
+ if(q.v>=cap)q.thrust=undefined
  if(line){
   const [p,,key,title,why,speed=0]=line
   // Traffic has already advanced one step. Only the closing velocity
   // consumes the remaining gap. Matching a moving car must not set our
   // speed to zero or cause a spurious minimum-speed penalty.
   const gap=p-s,spare=gap-speed*dt
-  if(!q.auto&&q.v>Math.max(.35,speed+.05)&&(q.v*q.v-speed*speed)/14+.15>=spare&&p!==1685)protect(q,key,title,why)
-  if(speed<=.01&&gap<=.035){
+  if(!q.auto&&q.v>Math.max(.35,speed+.05)&&(q.v*q.v-speed*speed)/(2*guard)+.15>=spare&&p!==1685)protect(q,key,title,why)
+  const room=Math.max(0,gap-.025),dv=guard*dt
+  if(speed<=.01&&room<=.5*dv*dt){
     if(p===511.6)q.stopped=true
-    q.v=0
+    q.v=0;q.thrust=undefined
   }else{
-    const safe=Math.sqrt(speed*speed+14*Math.max(0,spare-.025))
-    q.v=Math.min(q.v,safe,Math.max(0,gap-.025)/dt)
+    // Include this tick's advance at vNext in the stopping distance:
+    // vNext*dt + (vNext² - lead²)/(2*guard) <= available space.
+    const safe=Math.sqrt(speed*speed+dv*dv+2*guard*room)-dv
+    q.v=Math.min(q.v,safe,bumper/dt)
   }
  }
  q.braking=q.v<prev-dt*.96||q.v<.05||q.brake
@@ -374,7 +399,8 @@ export function step(q,dt=SZ){
    q.parked=0
    say(q,'向右靠入临停区')
  }
- if(q.parked>.8){
+ advanceMeeting(q)
+ if(q.parked>0&&q.parked>pickupDuration(q)){
   q.finish=true;q.v=0
   note(q,'end',true,'东门接人','单斜杠和黄虚线禁止长时停放。本次其他条件允许，乘客已经就位，接到即走。')
  }

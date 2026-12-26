@@ -1,5 +1,7 @@
 import * as T from 'three'
-import {sheet,tex,label,stroke} from './geom.js'
+import {busWheel,coachWipers} from './bus-cab.js'
+import {busInterior} from './bus-interior.js'
+import {sheet,tex,label,stroke,quadBatch} from './geom.js'
 
 const routes={
   12:[0x327957,0xb7d968,'滨河公园','05172D'],
@@ -9,26 +11,8 @@ const routes={
 const sides=[-1,1],axles=[-3.255,3.42]
 export const doors=[-4.555,.865]
 const tyre=.493,hub=.482,black=0x1b2125,trim=0x343c43,pale=0xe9eeec,rail=0xe4af38
-const seat=0x37536a
 const paint=new T.MeshPhongMaterial({vertexColors:true,specular:0x34404a,shininess:38})
 const rubber=new T.MeshLambertMaterial({color:0x1c1d21,side:T.DoubleSide})
-
-function quadBatch(){
-  const p=[],uv=[],idx=[]
-  function quad(a,b,c,d,coords=[0,0,1,0,1,1,0,1]){
-    const k=p.length/3
-    p.push(...a,...b,...c,...d);idx.push(k,k+1,k+2,k,k+2,k+3)
-    uv.push(...coords)
-  }
-  function geometry(){
-    const g=new T.BufferGeometry()
-    g.setAttribute('position',new T.Float32BufferAttribute(p,3))
-    g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
-    g.setIndex(idx);g.computeVertexNormals()
-    return g
-  }
-  return {quad,geometry}
-}
 
 // One set of route-specific lettering shared by the front, rear and boarding
 // doors. Keep physical body panels and light lenses separate from this print.
@@ -113,21 +97,28 @@ function glazing(photo){
       quad([x,1.326,lo],[x,1.326,hi],[x,2.645,hi],[x,2.645,lo])
     }
   }
-  quad([1.136,1.004,-5.422],[-1.136,1.004,-5.422],[-1.136,2.457,-5.307],[1.136,2.457,-5.307])
+  // Sloping panoramic windshield with a wrap at each A pillar.
+  const edge=(i,top)=>{
+    const x=1.14-i*.19
+    return [x,top?2.457:1.004,(top?-5.307:-5.422)+.071*Math.pow(x/1.14,4)]
+  }
+  for(let i=0;i<12;i++)quad(edge(i,0),edge(i+1,0),edge(i+1,1),edge(i,1),
+    [i/12,0,(i+1)/12,0,(i+1)/12,1,i/12,1])
   const material=new T.MeshPhongMaterial({
-    map:photo,transparent:true,depthWrite:false,shininess:76,specular:0x465863,opacity:.42
+    map:photo,transparent:true,depthWrite:false,shininess:76,specular:0x465863,opacity:.42,
+    side:T.DoubleSide,forceSinglePass:true
   })
   material.onBeforeCompile=shader=>{
     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
       vec3 face=normalize(vNormal);
       vec3 eye=normalize(vViewPosition);
       vec3 r=inverseTransformDirection(reflect(-eye,face),viewMatrix);
-      float grazing=1.-clamp(dot(eye,face),0.,1.);
+      float grazing=1.-clamp(abs(dot(eye,face)),0.,1.);
       vec2 p=vec2(.49+.43*sin(3.*r.x+5.*r.z+7.61*vMapUv.x),.858-.114*cos(4.*r.y+2.7*vMapUv.y));
       vec3 canopy=texture2D(map,clamp(p,vec2(.03,.734),vec2(.959,.966))).rgb;
       vec3 sky=vec3(.31,.43,.55)*smoothstep(.06,.8,r.y);
       diffuseColor.rgb=vec3(.027,.063,.087)+.73*canopy+sky;
-      diffuseColor.a=clamp(.409+grazing*.526,.405,.914);
+      diffuseColor.a=gl_FrontFacing?clamp(.409+grazing*.526,.405,.914):.085+.18*grazing;
     `)
   }
   return new T.Mesh(geometry(),material)
@@ -181,7 +172,7 @@ function sideskin(b,d,color,accent){
   }
 }
 
-function wheels(photo){
+export function busWheels(photo){
   const rings=quadBatch(),discs=quadBatch(),points=[]
   const segments=24
   for(const d of sides)for(const z of axles){
@@ -196,87 +187,74 @@ function wheels(photo){
     }
   }
   const g=discs.geometry(),uv=g.attributes.uv
-  const time={value:0}
+  const half=1.088,wheelbase=axles[1]-axles[0]
+  const spinAngle={value:new T.Vector2()},front={value:new T.Vector4()}
   for(const [i,[x,y]] of points.entries())uv.setXY(i,x,y)
-  const material=new T.MeshLambertMaterial({map:photo,side:T.DoubleSide})
-  material.onBeforeCompile=shader=>{
-    shader.uniforms.wheelAngle=time
-    shader.vertexShader='uniform float wheelAngle;\n'+shader.vertexShader.replace('#include <uv_vertex>',`
-      #include <uv_vertex>
-      float a=wheelAngle*sign(position.x);
-      vMapUv=vec2(.7495,.253)+vec2(.225,.231)*(mat2(cos(a),sin(a),-sin(a),cos(a))*uv);
-    `)
+  const material=new T.MeshLambertMaterial({map:photo,side:T.DoubleSide}),tire=rubber.clone()
+  // Keep a single draw for all four tyres and one for all four rims.
+  // Pivot only the front pair around the hub, using the same inner/outer
+  // steering angles for the tread, the wheel faces and their normals.
+  material.onBeforeCompile=tire.onBeforeCompile=shader=>{
+    shader.uniforms.roll=spinAngle
+    shader.uniforms.frontRack=front
+    shader.vertexShader='uniform vec2 roll; uniform vec4 frontRack;\n'+shader.vertexShader
+      .replace('#include <uv_vertex>',`
+        #include <uv_vertex>
+        #ifdef USE_MAP
+          float a=roll.x*sign(position.x)-roll.y;
+          vMapUv=vec2(.7495,.253)+vec2(.225,.231)*(mat2(cos(a),sin(a),-sin(a),cos(a))*uv);
+        #endif
+      `)
+      .replace('#include <beginnormal_vertex>',`
+        #include <beginnormal_vertex>
+        vec2 cs=position.x<0.?frontRack.xy:frontRack.zw;
+        mat2 steer=mat2(cs,vec2(-cs.y,cs.x));
+        if(position.z<0.)objectNormal.xz=steer*objectNormal.xz;
+      `)
+      .replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        if(position.z<0.){
+          vec2 pivot=vec2(sign(position.x)*${half},${axles[0]});
+          transformed.xz=pivot+steer*(position.xz-pivot);
+        }
+      `)
   }
   const tread=rings.geometry()
-  return {tyres:new T.Mesh(tread,rubber),rims:new T.Mesh(g,material),spin:s=>{time.value=s/tyre%(Math.PI*2)}}
+  return {tyres:new T.Mesh(tread,tire),rims:new T.Mesh(g,material),spin:(s,k,turn)=>{
+    spinAngle.value.set(s/tyre%(Math.PI*2),turn*half/tyre)
+    for(const d of sides){
+      const x=1-d*half*k,y=wheelbase*k,scale=1/Math.sqrt(x*x+y*y)
+      front.value.setComponent(1+d,x*scale).setComponent(2+d,y*scale)
+    }
+  }}
 }
 
-// Low floor interior, raised rear seats above the motor compartment, and
-// an offset cab. Passengers are placed in seats, clear of the boarding wells.
-function saloon(b,seed){
-  const {box,egg,cyl}=b
-  box(0,.425,0,2.408,.096,10.35,0x47494d)
-  box(0,.579,4.111,2.402,.309,2.13,0x4a5051)
-  box(0,2.709,.1,2.392,.099,10.5,0x8e999a)
-  for(const d of sides){
-    box(.57*d,2.369,-.18,.045,.041,9.8,rail)
-    box(.735*d,2.639,0,.132,.036,9.72,pale)
-    for(let i=-4;i<=4;i+=2)box(.57*d,1.585,i*.976,.038,2.134,.038,rail)
-    for(let i=-6;i<=6;i++){
-      const z=i*.657
-      box(.57*d,2.263,z,.022,.186,.027,0x384044)
-      box(.57*d,2.157,z,.034,.037,.119,rail)
-    }
-    for(let i=0;i<9;i++){
-      const z=-3.525+i*1.012
-      if(d>0&&z>.211&&z<1.556)continue
-      const x=d*.924,y=z>2.722?1.132:.905
-      box(x,y-.307,z,.171,.584,.162,trim)
-      box(x,y,z,.447,.104,.451,seat)
-      box(x,y+.355,z+.242,.429,.715,.089,seat,0,-.112)
-      box(x,y+.744,z+.283,.335,.042,.074,0x86969b)
-      if((i*3+seed+2*d)%7>=4)continue
-      const shirt=[0xc6b7a2,0x886a62,0x293746,0x929891,0x374a52][(i+seed+d)%5]
-      const h=y+.696+((i+seed)%3)*.027
-      box(x,y+.321,z,.354,.553,.25,shirt)
-      egg(x,h,z-.029,.105,.136,.119,0xb38368)
-      egg(x,h+.068,z,.116,.118,.128,0x29272a)
-      if((seed+i)%3===1)egg(x,h-.039,z+.085,.109,.16,.084,0x363033)
-    }
-  }
-  box(-.595,1.157,-4.258,.549,.923,.167,0x303438)
-  box(-.596,.813,-4.519,.542,.108,.531,0x303438)
-  box(-.59,1.178,-4.543,.428,.627,.314,0x374e67)
-  egg(-.59,1.583,-4.609,.112,.149,.124,0xc29072)
-  egg(-.59,1.659,-4.585,.119,.098,.134,0x272629)
-  box(-.59,1.558,-4.718,.036,.011,.018,0x313334)
-  for(const d of sides){
-    box(-.59+d*.047,1.565,-4.723,.072,.031,.017,0x383638)
-    box(-.59+d*.082,1.427,-4.702,.054,.13,.021,0x92a6ad,0,0,-d*.677)
-  }
-  egg(-.59,1.527,-4.729,.021,.026,.019,0xc49275)
-  // Steering column, forearms, validator and entrance rail.
-  cyl(-.59,1.012,-4.927,.042,.078,.635,black,0,.312)
-  b.add(new T.TorusGeometry(.211,.02,6,22),black,-.59,1.226,-4.892,0,-1.12)
-  for(const d of sides){
-    box(-.59+.207*d,1.239,-4.688,.104,.126,.335,0x3b5571)
-    egg(-.59+.201*d,1.25,-4.862,.049,.048,.064,0xc29072)
-  }
-  box(-.421,1.025,-5.112,1.349,.206,.402,0x292f36)
-  box(.289,1.157,-4.119,.215,1.123,.266,rail)
-  box(.291,1.684,-4.152,.238,.262,.15,trim)
-  box(.29,1.677,-4.23,.176,.141,.015,0x4f9aab)
+// Leave room for the front tyre to sweep inboard at full lock. Both
+// boarding thresholds stay full width outside the steering well.
+function floor(b,y,w,h,l,color){
+  const a=axles[0]-.59,z=axles[0]+.59
+  b.box(0,y,(a-l*.5)/2,w,h,a+l*.5,color)
+  b.box(0,y,axles[0],1.278,h,z-a,black)
+  b.box(0,y,(z+l*.5)/2,w,h,l*.5-z,color)
 }
-// Paired inward-swinging leaves share one geometry. Keep the pivots fixed
-// to the jambs so the front leaf cannot slide through the mirror or bumper.
+
 function entranceDoors(kit){
   const b=kit()
-  b.box(0,1.351,-.304,.092,2.167,.606,black)
-  b.box(.05,1.445,-.304,.01,1.822,.504,0x283b44)
-  b.box(.058,1.103,-.304,.016,.075,.484,rail)
+  for(const z of [-.572,-.036])b.box(0,1.351,z,.092,2.167,.071,black)
+  b.box(0,2.375,-.304,.092,.119,.606,black)
+  b.box(0,.383,-.304,.092,.231,.606,trim)
+  b.box(0,1.103,-.304,.068,.075,.483,rail)
   b.box(.049,.389,-.304,.033,.201,.552,0x424d4c)
   b.box(.061,1.418,-.03,.014,2.001,.021,0x798381)
+  b.box(-.049,1.427,-.036,.029,2.002,.041,0x808880)
+  b.tube([-.101,.85,-.099],[-.101,1.62,-.099],.018,rail)
+  for(const y of [.85,1.62])b.box(-.068,y,-.09,.101,.043,.049,trim)
   const prototype=b.mesh()
+  const pane=new T.Mesh(new T.PlaneGeometry(.481,1.839).rotateY(Math.PI/2),
+    new T.MeshPhongMaterial({color:0x497083,side:T.DoubleSide,transparent:true,opacity:.29,
+      depthWrite:false,forceSinglePass:true}))
+  pane.position.set(0,1.409,-.304)
+  prototype.add(pane)
   return doors.flatMap(u=>sides.map(d=>{
     const leaf=prototype.clone()
     leaf.scale.z=d
@@ -286,7 +264,7 @@ function entranceDoors(kit){
 }
 function coachwork(b,color,accent){
   const {box,cyl}=b
-  box(0,.37,0,1.802,.417,10.643,black)
+  floor(b,.29,1.802,.306,10.643,black)
   box(0,1.014,5.239,2.312,1.571,.318,color)
   box(0,2.304,5.206,2.354,1.096,.352,black)
   box(0,.642,-5.249,2.314,.867,.296,color)
@@ -297,22 +275,27 @@ function coachwork(b,color,accent){
     sideskin(b,d,color,accent)
     for(const end of sides){
       const front=end<0,z=front?-5.107:5.156
-      cyl(1.023*d,.729,z,.236,.222,1.019,color)
-      cyl(1.024*d,front?1.981:2.253,z,front?.192:.22,.226,front?1.68:1.107,black)
+      cyl(1.023*d,front?.667:.729,z,.236,.222,front?.895:1.019,color)
+      if(front)cyl(1.023*d,1.148,z,.231,.236,.073,trim)
+      cyl((front?1.177:1.024)*d,front?1.932:2.253,front?-5.19:z,front?.071:.22,front?.087:.226,front?1.68:1.107,black)
       cyl(1.014*d,2.848,z,.191,.219,.128,pale)
       box(d*1.111,.673,end*5.324,.159,.828,.13,trim,-d*end*.352)
     }
-    box(d*1.093,1.721,-5.369,.094,1.481,.057,black,0,.079)
-    box(.97*d,.67,-5.404,.362,.234,.079,black)
-    box(.965*d,.708,-5.448,.288,.101,.027,0x859397)
-    for(const z of [-1,1]){
-      cyl((.965+z*.09)*d,.708,-5.46,.048,.048,.036,0xc8d5dd,0,Math.PI/2)
-      cyl((.965+z*.09)*d,.708,-5.475,.033,.033,.016,0x4f6365,0,Math.PI/2)
+    box(d*1.132,1.721,-5.307,.072,1.481,.084,black,0,.079)
+    // Recess each pair of projector lenses in a tall rounded bezel.
+    const x=.949*d
+    for(const [r,z,tint] of [[.144,-5.421,0x969d9e],[.131,-5.439,0x35424a],[.112,-5.449,black]]){
+      box(x,.689,z,2*r,.331,.021,tint)
+      for(const j of [-1,1])cyl(x,.689+j*.165,z,r,r,.02,tint,0,Math.PI/2)
     }
-    box(1.009*d,.406,-5.414,.111,.071,.076,trim)
-    box(1.009*d,.408,-5.452,.078,.043,.014,0xc5ccd0)
-    box(.976*d,.624,-5.449,.29,.028,.021,0xcbd9dc)
-    box(.682*d,.612,-5.397,.161,.349,.078,trim)
+    for(const j of [-1,1]){
+      cyl(x,.689+j*.104,-5.467,.079,.079,.026,0x64737b,0,Math.PI/2)
+      cyl(x,.689+j*.104,-5.48,.061,.061,.027,0x25313a,0,Math.PI/2)
+      b.egg(x,.689+j*.104,-5.496,.043,.043,.021,0xb5c4ca)
+    }
+    box(d*1.142,.707,-5.389,.093,.824,.104,color)
+    box(.747*d,.848,-5.456,.224,.033,.014,pale,0,0,d*.61)
+    for(let j=0;j<3;j++)cyl(d*(.492+.113*j),.556,-5.45,.013,.013,.01,black,0,Math.PI/2)
     box(1.025*d,1.236,5.397,.198,1.372,.092,black)
     box(1.025*d,1.341,5.439,.143,1.031,.026,0x9a1820)
     box(1.025*d,.723,5.44,.144,.127,.029,pale)
@@ -325,9 +308,8 @@ function coachwork(b,color,accent){
     box(d*1.415,2.144,-5.134,.136,.385,.018,0x647782)
     box(d*1.179,2.888,0,.136,.106,10.367,pale)
     box(d*1.082,2.966,0,.112,.052,10.281,0xc5c8c4)
-    // Black sprung wiper arms on the sloping screen.
-    box(.453*d,1.241,-5.416,.874,.035,.023,black,0,0,.118)
-    box(.453*d+.176,1.203,-5.423,.573,.023,.017,black,0,0,.22)
+    b.tube([1.168*d,2.678,-5.205],[1.389*d,2.604,-5.229],.055,trim)
+    for(const y of [1.927,2.356])b.egg(d*1.415,y,-5.231,.079,.076,.086,black)
   }
   box(0,2.909,0,2.324,.174,10.683,pale)
   box(0,3.108,.16,1.541,.281,4.464,0xdddeda)
@@ -342,11 +324,12 @@ function coachwork(b,color,accent){
   }
   box(0,.316,-5.393,2.137,.139,.049,black)
   box(0,.256,-5.391,1.721,.033,.059,0x78898b)
-  box(0,.325,0,2.22,.157,10.79,black)
-  box(0,.821,-5.394,1.618,.226,.056,trim)
-  for(let i=0;i<4;i++)box(0,.737+.052*i,-5.434,1.389,.018,.024,0x626b6b)
-  box(0,1,-5.4,2.025,.056,.054,pale)
-  box(0,.505,0,.604,.201,10.896,black)
+  floor(b,.325,2.22,.157,10.79,black)
+  box(0,.727,-5.409,2.192,.696,.066,0x20252a)
+  box(0,.791,-5.452,1.336,.033,.021,pale)
+  box(0,.351,-5.422,2.179,.073,.064,pale)
+  for(let i=-4;i<=4;i++)box(i*.072,.912,-5.449,.041,.031,.01,0x9da6a8)
+  box(0,.323,0,.604,.201,10.896,black)
   box(0,1.255,5.399,1.899,1.126,.046,0x253032)
   box(0,2.525,5.423,1.742,.304,.03,black)
   box(0,2.59,-5.295,1.734,.302,.018,black)
@@ -373,28 +356,37 @@ function lights(kit){
   const blink=sides.map(d=>{
     const amber=kit()
     amber.box(d*1.025,1.535,5.467,.126,.163,.011,0xffa522)
-    amber.box(d*1.113,.714,-5.463,.066,.118,.014,0xffaf24)
+    amber.box(d*1.105,.714,-5.463,.027,.218,.014,0xffaf24)
     amber.box(d*1.28,.448,-2.48,.013,.061,.153,0xffaf24)
     for(let i=0;i<8;i++)red.box(d*1.025,.903+i*.057,5.469,.107,.036,.012,0xff3c2a)
-    running.box(d*.966,.632,-5.466,.306,.023,.018,0xf7feff)
+    running.box(d*.949,.957,-5.464,.126,.019,.018,0xf7feff)
     running.box(d*1.025,1.136,5.457,.023,.513,.009,0xf41517)
     return bright(amber)
   })
   red.box(0,2.823,5.421,.692,.053,.026,0xff3224)
   return {blink,red:bright(red),running:bright(running)}
 }
-export function cityBus(kit,number,photo,id){
+export function cityBus(kit,number,photo,id,upholstery,polymer){
   const base=new T.Group(),[color,accent,dest,serial]=routes[number]
   const fleetNumber=(Number(serial.slice(0,5))+id*113)%100000
   const plate=String(fleetNumber).padStart(5,'0')+'D'
   base.name='公交 '+number+' 路'
   const b=kit()
   coachwork(b,color,accent)
-  saloon(b,fleetNumber)
+  const inside=busInterior(kit,photo,number,dest,id,upholstery,polymer)
+  base.add(inside.root)
+  base.userData.board=inside.board
+  base.userData.clearRiders=inside.clear
   const body=b.mesh()
   body.material=paint
-  const {tyres,rims,spin}=wheels(photo),leaves=entranceDoors(kit)
-  const lightsSet=lights(kit)
+  const {tyres,rims,spin}=busWheels(photo),leaves=entranceDoors(kit)
+  const lightsSet=lights(kit),wheel=busWheel(kit),wipers=coachWipers(kit)
+  base.add(wheel.axis,...wipers)
+  base.userData.instruments=(degrees,stroke=0,bits)=>{
+    wheel.rim.rotation.z=-degrees*Math.PI/180
+    for(const arm of wipers)arm.children[0].rotation.z=.021+stroke*1.23
+    if(bits!=null)for(let i=0;i<2;i++)lightsSet.blink[i].visible=!!(bits&(1<<i))
+  }
   const shadow=new T.Mesh(new T.PlaneGeometry(3.03,11.66).rotateX(-Math.PI/2),new T.ShaderMaterial({
     transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,
     vertexShader:'varying vec2 p;void main(){p=uv-.5;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
@@ -403,14 +395,16 @@ export function cityBus(kit,number,photo,id){
   shadow.position.y=.006
   base.add(body,tyres,rims,glazing(photo),rearWindow(photo),livery(number,color,dest,plate),shadow,...leaves,
     lightsSet.red,lightsSet.running,...lightsSet.blink)
-  base.userData.drive=(distance,brake,time,signal=0,door=0)=>{
-    spin(distance)
+  base.userData.drive=(distance,brake,time,signal=0,door=0,curve=0,turn=0,middle=door)=>{
+    spin(distance,curve,turn)
+    base.userData.instruments(Math.atan(curve*6.675)*22.5*180/Math.PI)
     lightsSet.red.visible=!!brake
     const phase=time%1.06<.53,travel=Math.min(1,Math.max(0,door))
     for(let i=0;i<2;i++){
-      lightsSet.blink[i].visible=phase&&signal===sides[i]
+      lightsSet.blink[i].visible=phase&&(signal===sides[i]||signal===3)
       const angle=sides[i]*travel*1.495
-      leaves[i].rotation.y=leaves[i+2].rotation.y=angle
+      leaves[i].rotation.y=angle
+      leaves[i+2].rotation.y=sides[i]*Math.min(1,Math.max(0,middle))*1.495
     }
   }
   base.userData.drive(0,false,0)

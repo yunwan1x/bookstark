@@ -1,3 +1,4 @@
+import {sealSelector,sealParking,startButton} from '../cockpit/console-controls.js'
 import {windscreenDepth,windscreenGrid,windscreenPoint} from './front-shell.js'
 import {dmiRimY,dmiWindshieldRim} from './sealdmi.js'
 // 2023 Seal DM-i. Upholstery, vent returns, switchgear and the high centre
@@ -418,7 +419,8 @@ export function sealConsole({zone,sweep,bezel,h,fw,base}){
   }
   // Metallic channel around the crystal selector, central parking switch
   // and the knurled EV/mode and volume rollers to its left and right.
-  const shift=(x,z,d)=>strip(x,z-.238,d)
+  startButton(top,{id:'sealdmi',h},bezel,sweep)
+  const shift=(x,z,d)=>strip(x,z+sealSelector,d)
   bezel(shift,0,0,.207,.142,.017,[
     [0,.002],[.002,.006,0x25272a],[.003,.006,chrome,satin],[.005,.006,0x191a1e]
   ],0x101214,lacquer)
@@ -430,7 +432,7 @@ export function sealConsole({zone,sweep,bezel,h,fw,base}){
     sweep(channel,[[-.00167,.01,0x1b1d22],[-.00104,.0112,0x353941],
       [.0003,.0125,0xc6c8ca,satin],[.0011,.012,0x646a70,satin],[.00167,.010,0x181a1c]],.007,.024)
   }
-  bezel(shift,0,.043,.054,.032,.004,[
+  bezel(shift,0,sealParking,.054,.032,.004,[
     [0,.01],[.001,.011,chrome,satin],[.003,.014,black]
   ],0x303135,satin)
   // The dark shift face is inclined towards the driver. Move the
@@ -461,7 +463,7 @@ export function sealConsole({zone,sweep,bezel,h,fw,base}){
     N:[[0,6],[0,0],[4,6],[4,0]],D:[[0,6],[0,0],[3,0],[4,1],[4,5],[3,6],[0,6]]
   }
   for(const [code,path] of Object.entries(letters)){
-    const park=code==='P',centre=park?.043:-.005+'RND'.indexOf(code)*.0093
+    const park=code==='P',centre=park?sealParking:-.005+'RND'.indexOf(code)*.0093
     const map=park?shift:key
     for(let i=1;i<path.length;i++){
       const [x,z]=path[i-1],[u,v]=path[i],t=Math.atan2(v-z,u-x)
@@ -474,7 +476,7 @@ export function sealConsole({zone,sweep,bezel,h,fw,base}){
     }
   }
   zone?.('hazard',shift,-.067,-.05,.059,.022,.007,.005)
-  zone?.('gearP',shift,0,.043,.054,.032,.014,.008)
+  zone?.('gearP',shift,0,sealParking,.054,.032,.014,.008)
   zone?.('gear',key,0,0,.062,.066,.072,.016)
   zone?.('volume',shift,.083,.041,.029,.043,.012,.008) // outer roller; adjacent .051 is drive MODE
   // Millimetre-scale pad printing on the two banks of switches.

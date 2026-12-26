@@ -22,10 +22,16 @@ export function gaugeText(s,cfg){
 
 // Independent of the DOM so the visibility solver can use the exact same
 // mount and opaque torus. The spokes are a separate alpha-tested layer.
-export function wheelMount({w,h,l,id}){
-  const mount=new T.Group()
-  const lift=id==='golf'?-.016:0
-  mount.position.set(-.21*w,.61*h-.104+lift,Math.min(-.456,-.192*l+.30+.175))
+export function columnY(car,cfg={}){
+  // Maintain thigh clearance with the height-adjustable column. This is
+  // a seat setting, independent of braking, steering or the current view.
+  const height=cfg.height||0
+  const raise=T.MathUtils.clamp((height+.48*(cfg.seat||0)-2)*.0032,0,.054)*T.MathUtils.clamp(height/4,0,1)
+  return .61*car.h-.104+(car.id==='golf'?-.016:0)+raise
+}
+export function wheelMount(car,cfg){
+  const {w,l}=car,mount=new T.Group()
+  mount.position.set(-.21*w,columnY(car,cfg),Math.min(-.456,-.192*l+.30+.175))
   mount.rotation.x=-.297
   return mount
 }
@@ -528,7 +534,10 @@ export function makeDashboard(car,feeds,highway=false,prepareWheel){
       laneMap.value=new T.CanvasTexture(sprite)
       laneMap.value.colorSpace=T.SRGBColorSpace
     }
-    trafficDisplay(laneMap.value.image.getContext('2d'),s.highway,signals)
+    // Read back by the WebGL texture upload at dashboard cadence. Keep
+    // this small canvas beside the dial in system memory to avoid a GPU
+    // canvas-to-texture synchronisation during the main paint.
+    trafficDisplay(laneMap.value.image.getContext('2d',{willReadFrequently:true}),s.highway,signals)
     laneMap.value.needsUpdate=true
   }
   function status(s,speed){
@@ -717,7 +726,44 @@ export function makeDashboard(car,feeds,highway=false,prepareWheel){
   stitch.position.z=.002
   rotor.add(stitch)
   const media=dmi?makeMediaScreen(attach,center,width,height):null
+  let covers,climate
+  const power=off=>{
+    if(!off&&!covers)return
+    if(!covers){
+      const dark=new T.MeshBasicMaterial({color:0x0b1014})
+      covers=[[center,width,height],[cluster,clusterWidth,clusterHeight]].map(([root,w,h])=>{
+        const o=attach(root,new T.PlaneGeometry(w+.002,h+.002),dark,0,0,.005)
+        o.raycast=()=>{}
+        return o
+      })
+    }
+    for(const m of covers)m.visible=off
+  }
   return {group,monitor,rim,spokes,captureCar,mediaFace:media?.mesh,update(s,cfg,reuseDigits=false){
+    mount.position.y=columnY(car,cfg)
+    const opt=cfg.occupant
+    power(opt?.power===false)
+    if(!bands&&opt?.ac&&!climate){
+      const canvas=document.createElement('canvas')
+      canvas.width=464;canvas.height=88
+      const map=new T.CanvasTexture(canvas)
+      map.colorSpace=T.SRGBColorSpace
+      const face=attach(center,new T.PlaneGeometry(width*.501,width*.095),new T.MeshBasicMaterial({map}),
+        -.027,-height*.358,.003)
+      face.raycast=()=>{}
+      const c=canvas.getContext('2d')
+      let last
+      climate=on=>{
+        face.visible=!!on
+        if(!on||on===last)return
+        last=on
+        c.fillStyle='#122a35';c.fillRect(0,0,464,88)
+        c.fillStyle='#93f2d8';c.font='600 55px Arial';c.textAlign='center'
+        c.fillText('A/C   −   '+on+'°   +',232,63)
+        map.needsUpdate=true
+      }
+    }
+    climate?.(opt?.power&&opt.ac&&!cfg.camera&&!cfg.cockpitMedia&&s.gear!=='R'&&opt.temperature)
     media?.update(cfg.cockpitMedia)
     if(!reuseDigits)bands?.(s,cfg)
     column.userData.rings?.(s.headlampMode==='low'||s.headlampMode==='high',!!s.rearFog)
@@ -767,7 +813,8 @@ function screenBands(attach,group,w,h,picture,dmi){
     const freeway=s.highway
     const trip=freeway?(freeway.ego.s/1000).toFixed(1):''
     const beam=!freeway?s.headlampMode:'off'
-    const key=[turn,!!s.braking,!!s.gas,s.gear,!!cfg.camera,trip,!!s.hold,blocked(s),freeway?.mode,freeway?.target,freeway?.guidance,beam].join('/')
+    const climate=cfg.occupant?.ac&&cfg.occupant.temperature
+    const key=[turn,climate,!!s.braking,!!s.gas,s.gear,!!cfg.camera,trip,!!s.hold,blocked(s),freeway?.mode,freeway?.target,freeway?.guidance,beam].join('/')
     if(last===key)return
     last=key
     for(const [i,{ctx:c,map}] of rows.entries()){
@@ -788,7 +835,7 @@ function screenBands(attach,group,w,h,picture,dmi){
         line([[56,38],[56,48]]);line([[56,56],[56,67]])
         label(freeway?.city?'综合训练':freeway?(freeway.mode==='manual'?'手动驾驶':freeway.mode==='assist'?'辅助巡航':'自动巡航'):cfg.camera?'泊车影像':'驾驶状态',99,36)
         if(freeway?.guidance)label(freeway.guidance,470,34,'#92eed8','center')
-        label(freeway?trip+' km':cfg.camera?'后方    |    俯视':s.hold?'驻车保持':blocked(s)?'受阻':'低速行驶',821,30,'#a0c1d4','right')
+        label(freeway?(freeway.city?'已行 ':'')+trip+' km':cfg.camera?'后方    |    俯视':s.hold?'驻车保持':blocked(s)?'受阻':'低速行驶',821,30,'#a0c1d4','right')
       }else{
         c.save();c.translate(102,54);c.rotate(turn*Math.PI/180)
         c.beginPath();c.arc(0,0,23,0,Math.PI*2)
@@ -799,7 +846,8 @@ function screenBands(attach,group,w,h,picture,dmi){
         label((turn<0?'左 ':turn>0?'右 ':'')+Math.abs(turn)+'°',142,36)
         const brake=s.braking||s.hold
         const tint=brake?'#ffb89e':s.gas?'#93f3de':'#8ca3b4'
-        for(let j=0;j<23;j++){
+        if(climate)label('A/C   −   '+climate+'°   +',427,39,'#8ff7d9','center')
+        else for(let j=0;j<23;j++){
           c.fillStyle=j<11&&brake||j>11&&s.gas?tint:j===11?'#f1f6fb':'#334957'
           c.fillRect(316+11*j,j===11?37:43,7,j===11?31:19)
         }

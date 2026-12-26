@@ -1,0 +1,78 @@
+#app header #driverToggle{gap:.4em;padding-inline:.85em;color:var(--mint)}
+#app header #getOut{color:inherit}
+#driverPanel,#rideTask,#app #driverReturn{
+  position:absolute;z-index:7;top:calc(max(var(--pad),env(safe-area-inset-top)) + var(--btn) + 10px);
+  right:max(var(--pad),env(safe-area-inset-right));color:#eef6fa;box-shadow:var(--rim-line);
+  font-size:clamp(13px,1.05vw,16px);background:linear-gradient(160deg,#1b303afa,#0d1922fa);
+  border-radius:16px;box-sizing:border-box
+}
+#driverPanel{
+  padding:10px 13px 14px;width:min(352px,calc(100% - 2 * var(--pad)));
+  max-height:calc(100% - 88px);overflow:auto;overscroll-behavior:contain
+}
+.rideTitle,.rideRow,#rideTask{display:flex;align-items:center;gap:4px}
+.rideTitle{justify-content:space-between;padding-left:5px;font-size:1.16em}
+#driverPanel button,#rideTask button{color:inherit;font-size:inherit;border-radius:10px;padding:0 .78em;min-height:40px;white-space:nowrap}
+#driverPanel .rideTitle button{height:34px;min-height:34px;width:34px;padding:0}
+.rideTitle svg{width:18px;height:18px}
+#driverPanel .rideRow{padding:4px;background:#040b123d;border-radius:12px;margin-top:7px}
+#driverPanel .rideRow button{flex:1;min-height:36px;padding:0 .44em}
+#driverPanel .rideRow output{min-width:2.22em;color:var(--mint);text-align:center}
+#driverPanel button:is(:active,:hover),#rideTask button{background:#f3feff14}
+#driverPanel button[aria-pressed=true]{background:#90ffe523;color:var(--mint)}
+#driverPanel button:disabled,#rideTask button:disabled{opacity:.51}
+#driverPanel .rideGo,#rideTask #rideNext{background:#8cedd1;color:#102c2b;font-weight:650}
+#driverPanel .rideGo{width:100%;margin-top:12px;min-height:44px}
+#driverPanel small{display:block;text-align:center;color:#a5b9c7;margin-top:10px}
+#rideTask{
+  padding:7px 8px 7px 15px;right:auto;left:50%;transform:translateX(-50%);
+  gap:8px;max-width:calc(100% - 2 * var(--pad));white-space:nowrap
+}
+#rideTask strong{display:block;font-weight:600}
+#rideTask small{display:block;color:#b5c9d7;font-size:.87em;margin-top:3px}
+#rideTask div{margin-right:4px}
+/* The complete trip puts a two-line prompt above the clearance warning. */
+#app:not(.rideObserver):has(#rideTask:not([hidden])) #hazard{
+  top:calc(max(var(--pad),env(safe-area-inset-top)) + var(--btn) + 78px)!important
+}
+#app #driverReturn{height:36px;min-height:0;padding:0 .86em;color:var(--mint);font-size:13px}
+#app.rideObserver #rideTask{top:auto;bottom:calc(var(--bottom) + var(--gear) + 20px)}
+@media(min-width:520px){
+  #app.rideObserver #rideTask[data-view="side"]{
+    top:calc(max(var(--pad),env(safe-area-inset-top)) + var(--btn) + 10px);
+    left:max(var(--pad),env(safe-area-inset-left));transform:none;bottom:auto;
+    flex-wrap:wrap;max-width:38%;gap:6px
+  }
+  #rideTask[data-view="side"] small{white-space:normal;line-height:1.35}
+}
+@media(min-width:520px) and (max-width:900px){
+  #rideTask[data-view="side"] div{flex-basis:100%}
+  #rideTask[data-view="side"] button{flex:1}
+}
+@media(max-width:519px) and (orientation:portrait){
+  #app.rideObserver #rideTask{flex-wrap:wrap;justify-content:center;width:max-content}
+  #rideTask div{max-width:100%}
+}
+#app.rideGuide :is(#turnCoach,#firstDrive),#app.rideObserver :is(#interior,#mirrorPills,#headBar){display:none!important}
+#app.hudQuiet :is(#driverPanel,#driverReturn,#rideTask),#app:has(#shrink:not([hidden])) :is(#driverPanel,#rideTask){display:none!important}
+@media(max-width:940px){
+  #app header #driverToggle span{display:none}
+  #app header #driverToggle{width:var(--btn);padding:0}
+}
+@media(max-width:620px){
+  #rideTask{font-size:12px;padding:6px 7px 6px 10px;gap:4px}
+  #rideTask button{padding:0 .64em}
+  #rideTask small{white-space:normal;line-height:1.2}
+  #app header #driverToggle{width:34px}
+}
+@media(max-width:480px) and (orientation:portrait){
+  #app header #driverToggle{display:none}
+}
+@media(max-height:500px){
+  #driverPanel{padding:6px 10px 10px;max-height:calc(100% - 65px)}
+  #driverPanel .rideRow{margin-top:4px;padding:2px}
+  #driverPanel small{display:none}
+  #driverPanel .rideGo{margin-top:6px;min-height:39px}
+  #rideTask{padding:4px 6px 4px 13px}
+  #rideTask button{min-height:36px}
+}

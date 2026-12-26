@@ -324,3 +324,22 @@ test('里程表和滚动距离使用轮胎实际行程，对向车与各条弯�
   }
   assert.ok(curved>50)
 })
+
+test('自由行驶跟车镜头避开近处公交车，邻道、前方、桥下和离开后的车辆不影响原机位',()=>{
+  const p={x:130,y:0,z:-951,yaw:0,gradeAngle:0},car=driverCars[0]
+  const bus={kind:'traffic',x:p.x,y:0,z:p.z+9,yaw:0,w:2.53,l:11,h:3.29}
+  const base=roadOrbit(p,0,car)
+  const near=roadOrbit(p,0,car,[bus])
+  assert.ok(near.eye.y>bus.h+.5)
+  assert.ok(near.eye.z<base.eye.z)
+  const ray=near.eye.clone().lerp(near.aim,(near.eye.z-bus.z+5.5)/(near.eye.z-near.aim.z))
+  assert.ok(ray.y>bus.h)
+  const partial=roadOrbit(p,0,car,[{...bus,z:p.z+16}])
+  assert.ok(partial.eye.y>base.eye.y&&partial.eye.y<near.eye.y)
+  for(const delta of [{x:p.x+3.5},{z:p.z-9},{y:-6},{h:1.8},{z:p.z+22}])
+    assert.deepEqual(roadOrbit(p,0,car,[{...bus,...delta}]),base)
+  assert.deepEqual(roadOrbit(p,0,car,[]),base)
+  assert.deepEqual(roadOrbit(p,Math.PI/2,car,[bus]),roadOrbit(p,Math.PI/2,car))
+  const side=roadOrbit(p,Math.PI/2,car,[{...bus,x:p.x-9,z:p.z,yaw:Math.PI/2}])
+  close(near.eye.y,side.eye.y)
+})

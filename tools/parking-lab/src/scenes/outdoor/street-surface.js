@@ -163,9 +163,59 @@ function contactField(layout){
     }
     c.restore()
   }
-  const t=new T.CanvasTexture(canvas)
-  t.anisotropy=5
-  return t
+  // At 32 texels per metre a fallen leaf is about four texels long.
+  // Keep these small clusters at the tree wells and against the kerb.
+  function leaves(x,z,rx,rz,n){
+    const colours=['#c59850bf','#af733ca8','#b8a866c6','#a68954b3']
+    for(let i=0;i<n;i++){
+      const a=rand()*6.28,r=.56+.6*rand(),s=.046+.042*rand()
+      c.save()
+      c.translate(x+rx*r*Math.cos(a),z+rz*r*Math.sin(a))
+      c.rotate(rand()*6.28)
+      c.beginPath();c.moveTo(-s,0);c.lineTo(-.16*s,-.48*s)
+      c.lineTo(s,0);c.lineTo(.08*s,.42*s);c.closePath()
+      c.fillStyle=colours[Math.floor(rand()*colours.length)];c.fill()
+      c.restore()
+    }
+  }
+  for(const tree of layout.decor||[])if(tree.kind==='tree')leaves(tree.x,tree.z,1.43,.98,13)
+  // Paint the seams as the ironwork is placed, before the first upload.
+  // Neither the mesh nor the white lines inherit this contact shading.
+  function drain(x,z,sign,setback){
+    c.save();c.translate(x,z);c.scale(1,-sign)
+    c.fillStyle='#2b252133';c.fillRect(-.33,-.246,.66,.492)
+    c.fillStyle='#261f1c59';c.fillRect(-.298,-.216,.596,.432)
+    for(const dir of [-1,1]){
+      // Runoff converges from both directions, wider at the inlet.
+      const reach=.8+1.83*rand()
+      const edge=.008-setback
+      c.beginPath();c.moveTo(0,edge)
+      for(let i=24;i>=0;i--){
+        const u=i/24
+        c.lineTo(dir*(.24+u*reach),edge+(setback-.05+.21*rand())*(1-u))
+      }
+      c.lineTo(0,-.145)
+      c.fillStyle='#73502b2c';c.fill()
+      for(let i=0;i<21;i++){
+        c.fillStyle='#452f1e44'
+        c.fillRect(dir*(.3+reach*rand()),edge+.17*rand(),dir*(.02+.095*rand()),.01+.027*rand())
+      }
+      if(rand()<.64)leaves(dir*.62,edge+.104,.28,.065,3+Math.floor(rand()*5))
+    }
+    c.restore()
+  }
+  function lidJoint(x,z){
+    c.save();c.translate(x,z)
+    c.beginPath();c.arc(0,0,.383,0,Math.PI*2)
+    c.lineWidth=.047;c.strokeStyle='#241f1a62';c.stroke()
+    const start=rand()*6.28
+    c.beginPath();c.arc(0,0,.422,start,start+1.3+rand()*2.4)
+    c.lineWidth=.059;c.strokeStyle='#48382b26';c.stroke()
+    c.restore()
+  }
+  const contact=new T.CanvasTexture(canvas)
+  contact.anisotropy=5
+  return {contact,drain,lidJoint}
 }
 
 // Project each cluster onto the shared pavement field from its actual
@@ -329,7 +379,7 @@ function roadLines(layout,root,grit){
     const last=row.at(-1)
     dividers.push(last.x+(parallel?last.l:last.w)*.5)
     const x=dividers[0]-.0475,xx=dividers.at(-1)+.0475
-    rows.push({x,xx,lo,hi})
+    rows.push({x,xx,lo,hi,dividers})
     for(const z of [lo,hi])stripe(x,z,xx,z)
     for(const at of dividers)stripe(at,lo+.0475,at,hi-.0475)
   }
@@ -342,7 +392,7 @@ function roadLines(layout,root,grit){
       stripe(u,d.z1+z*a/l,v,d.z1+z*b/l)
     }
   }
-  if(!vertices.length)return
+  if(!vertices.length)return rows
   const g=new T.BufferGeometry()
   g.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
   g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
@@ -359,13 +409,14 @@ function roadLines(layout,root,grit){
   const lines=cover(root,g,paint,0,0,0,null,false)
   lines.name='Outdoor markings'
   lines.raycast=()=>{}
+  return rows
 }
 
 export function streetSurface(layout,textures,root,resources){
-  const contact=contactField(layout)
+  const {contact,drain,lidJoint}=contactField(layout)
   const ground=cover(root,new T.PlaneGeometry(span,span),asphalt(layout,textures,resources,contact),0,0,0,'室外路面',false)
   ground.rotation.x=-Math.PI/2
-  roadLines(layout,root,ground.material.map)
+  const rows=roadLines(layout,root,ground.material.map)
   const stone=rough(tile(textures.paving,0),0xeceae6,.018)
   const tileFloor=rough(tile(textures.paving,1),0xf6f1eb,.029)
   const iron=rough(tile(textures.paving,2),0xb8b9b9,.007,.67,.17)
@@ -411,8 +462,18 @@ export function streetSurface(layout,textures,root,resources){
     const roadEdge=wall.z-sign*wall.l*.5
     for(let i=-22;i<22;i++)batch.add(inset,i,top+.0005,wall.z,.006,.001,wall.l,0,false)
     for(let x=-18;x<=18;x+=9){
-      const z=roadEdge-sign*.263
-      batch.add(grate,x+sign*.91,.0004,z,.549,.002,.391,0,false)
+      // A solid white stripe across the open slots would float in air.
+      // Keep the surveyed markings fixed and set the inlet just inside.
+      let at=x+sign*.91,setback=.263
+      for(const row of rows){
+        const gap=sign*(roadEdge-(sign>0?row.hi:row.lo))
+        if(gap<-.1||gap>.55)continue
+        for(const u of row.dividers)if(Math.abs(at-u)<.42)at=u+(at<u?-.42:.42)
+        if(at>row.x&&at<row.xx)setback=Math.max(setback,gap+.335)
+      }
+      const z=roadEdge-sign*setback
+      drain(at,z,sign,setback)
+      batch.add(grate,at,.0004,z,.549,.002,.391,0,false)
     }
   }
   for(const road of spec.roads||[]){
@@ -421,6 +482,7 @@ export function streetSurface(layout,textures,root,resources){
     const span=Math.max(road.w,road.l)
     for(let d=3.2;d<span-1.2;d+=13.4){
       const x=road.x+(n?d:.48*road.w),z=road.z+(n?.43*road.l:d)
+      lidJoint(x,z)
       const lid=cover(root,new T.CircleGeometry(.365,40),iron,x,.0012,z,null,false)
       lid.rotation.x=-Math.PI/2
     }

@@ -89,7 +89,7 @@ export class Batch{
    let mesh=new T.Mesh(g,mat)
    mesh.name=id
    if(['solid','rail','slab','kerb','bark','hamlet','homestead','leaf','post','glass','wall','fence','trim'].includes(id))mesh.castShadow=true
-   if(['solid','rail','slab','kerb','bark','hamlet','homestead','road','grass','post','pave','paint','turnPaint','wall','blocks','shop','kit','fascia','trim'].includes(id))mesh.receiveShadow=true
+   if(['solid','rail','slab','kerb','bark','hamlet','homestead','road','repair','grass','post','pave','paint','turnPaint','wall','blocks','shop','kit','fascia','trim'].includes(id))mesh.receiveShadow=true
    if(id==='paint'||id==='turnPaint'||id==='letters'||id==='curbLine')mesh.renderOrder=2
    this.root.add(mesh)
    this.parts.delete(id)
@@ -123,4 +123,21 @@ export function cell(id,cols,rows=cols,border=.005){
  const x=(id%cols)/cols+border,y=1-(Math.floor(id/cols)+1)/rows+border
  const r=x+1/cols-2*border,t=y+1/rows-2*border
  return [x,y,r,y,r,t,x,t]
+}
+
+export function quadBatch(){
+  const p=[],uv=[],idx=[]
+  function quad(a,b,c,d,coords=[0,0,1,0,1,1,0,1]){
+    const k=p.length/3
+    p.push(...a,...b,...c,...d);idx.push(k,k+1,k+2,k,k+2,k+3)
+    uv.push(...coords)
+  }
+  function geometry(){
+    const g=new T.BufferGeometry()
+    g.setAttribute('position',new T.Float32BufferAttribute(p,3))
+    g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+    g.setIndex(idx);g.computeVertexNormals()
+    return g
+  }
+  return {quad,geometry}
 }

@@ -1,3 +1,4 @@
+import {spurPath} from './highway-stops.js'
 import {join,mergeEnd} from './highway-junction.js'
 import {roadPose} from './highway-sim.js'
 import {LEFT,RIGHT,automaticSignalBits} from '../../vehicles/turn-indicators.js'
@@ -35,8 +36,10 @@ export function trafficDisplay(ctx,sim,litBits){
   const hub=sim.network?.current,station=ego.s-hub?.s
   const ramp=hub?.chosen&&station<join
   const aux=station>=-260&&station<0||hub?.chosen&&station<mergeEnd
-  const centre=sim.city?1.8*sim.lanes:ramp?7.5:aux?1.875:0
-  const half=sim.city?1.86+centre:ramp?1.875:aux?7.5:5.625
+  const spur=sim.stops?.inSpur||sim.stops?.active&&ego.offset>5.62
+  const path=d=>spurPath(sim.stops.place,sim.stops.distance+d,sim.stops.ticket)
+  const centre=spur?path(0):sim.city?1.8*sim.lanes:ramp?7.5:aux?1.875:0
+  const half=spur?2.08:sim.city?1.86+centre:ramp?1.875:aux?7.5:5.625
   const home=sim.city?sim.city.to:ramp?2:Math.max(-1,Math.min(aux?2:1,ego.lane+(ego.signal||0)))
   const pose=sim.network?.pose??roadPose
   const base=pose(ego.s,0,ego.s),sine=Math.sin(base.yaw),cosine=Math.cos(base.yaw)
@@ -44,7 +47,13 @@ export function trafficDisplay(ctx,sim,litBits){
   function bend(d){
     if(cache.has(d))return cache.get(d)
     const p=pose(ego.s+d,0,ego.s)
-    const offset=2.2*Math.tanh(((p.x-base.x)*cosine+(p.z-base.z)*sine)*.127)
+    let offset=2.2*Math.tanh(((p.x-base.x)*cosine+(p.z-base.z)*sine)*.127)
+    if(spur){
+      const shift=path(d)-centre
+      // Use a compressed curve so that the off-ramp remains legible
+      // on the small instrument display even 25 m off the main lane.
+      offset+=Math.tanh(shift/6)*5.1
+    }
     cache.set(d,offset)
     return offset
   }
@@ -66,14 +75,14 @@ export function trafficDisplay(ctx,sim,litBits){
   const asphalt=gradient(0,32,0,330,[[0,'#304854'],[.54,'#1c3242'],[1,'#0b1d29']])
   strip(centre-half,centre+half,asphalt)
   const route=gradient(0,42,0,330,[[0,'#3a6070'],[.50,'#207688'],[1,'#164760']])
-  const c=sim.city?3.6*sim.lanes*home:3.75*home
+  const c=spur?centre:sim.city?3.6*sim.lanes*home:3.75*home
   const auto=!sim.mode||sim.mode==='auto'
   if(auto)strip(c-1.74,c+1.74,route)
   for(const sign of [-1,1]){
     if(auto)strip(c+sign*1.66,c+sign*1.73,'#63c6d4')
     strip(centre+sign*half-.047,centre+sign*half+.047,'#b8c7cd')
   }
-  for(let x=centre-half+3.75;x<centre+half;x+=3.75){
+  for(let x=centre-half+3.75;!spur&&x<centre+half;x+=3.75){
     ctx.strokeStyle='#adc3cc'
     for(let d=-24-(ego.s%15);d<290;d+=15){
       ctx.lineWidth=Math.min(3.6,2.9/(1+.009*Math.max(0,d)))
@@ -84,7 +93,7 @@ export function trafficDisplay(ctx,sim,litBits){
   ctx.fillStyle=mist;ctx.fillRect(0,0,504,118)
   function vehicle(v){
     const d=v.s-ego.s,self=v===ego,lock=lead===v
-    if(!self&&ramp&&v.lane!==2||v.opposite||d< -23||d>leadRange&&!lock)return
+    if(!self&&spur&&Math.abs(v.offset-centre)>3.6||!self&&ramp&&v.lane!==2||v.opposite||d< -23||d>leadRange&&!lock)return
     const [x,y]=point(v.offset,d),tall=v.type==='truck'||v.type==='bus'
     const k=self?1:.32+.61/(1+.036*Math.max(d,0))
     const w=(tall?74:61)*k,h=(tall?104:72)*k
@@ -120,6 +129,15 @@ export function trafficDisplay(ctx,sim,litBits){
   }
   for(const v of traffic.filter(v=>!v.opposite).sort((a,b)=>b.s-a.s))vehicle(v)
   vehicle(ego)
+  if(spur&&sim.stops.place.toll&&sim.stops.distance<2){
+    const t=sim.stops
+    const d=2.92-t.distance
+    if(d<130){
+      const [x,y]=point(centre,d)
+      const width=137/(1+.02*d),open=t.gates[t.ticket?1:0]>.91
+      rect(x-width/2,y-1,width,5,2,open?'#69efae':'#fd8f5b')
+    }
+  }
   if(lead){
     rect(192,3,120,34,14,'#102a31e3')
     ctx.textAlign='center';ctx.fillStyle='#a9ffdb';ctx.font='bold 25px Arial'

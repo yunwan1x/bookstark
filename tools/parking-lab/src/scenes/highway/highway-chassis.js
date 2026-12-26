@@ -1,5 +1,6 @@
 import {angles} from '../../physics/physics.js'
 import {wheelLoad} from '../../physics/tire-load.js'
+import {roadProfile,lateralCapacity} from '../../physics/road-drive.js'
 
 // Small-angle dry-road bicycle model. The lane planner specifies the path
 // of the vehicle centre. Solve for the heading and steering required for the
@@ -26,7 +27,7 @@ function spring(frequency,damping){
   }
 }
 
-export function chassis(car,ego,heading){
+export function chassis(car,ego,heading,profile=roadProfile(car)){
   const rear=car.l/2-car.rear,base=car.wb
   const roll=spring(car.suv?1.18:1.42,.62),pitch=spring(1.31,.7)
   // Equivalent axle cornering stiffness per unit of supported mass.
@@ -36,7 +37,7 @@ export function chassis(car,ego,heading){
   let prior=wheelFrame(ego,car)
   ego.rolling=[0,0,0,0]
   Object.assign(ego,{correction:0,correctionRate:0,frontSlip:0,rearSlip:0,
-    lateralAcceleration:0,lateralLoad:0,pitchMotion:0,rollMotion:0,pathYaw:heading})
+    lateralAcceleration:0,lateralLoad:0,cornerDemand:0,pitchMotion:0,rollMotion:0,pathYaw:heading})
   return {
     centre(dt,time){
       // Disturbed lane-centering servo. A slowly changing crosswind and
@@ -73,9 +74,15 @@ export function chassis(car,ego,heading){
     // the driver supplies curvature, not a path prescribed by the planner.
     drive(dt,travel,command,start){
       const speed=travel/dt
-      const k=command/(1+speed*speed*(1/frontStiffness-1/rearStiffness)/base)
-      const bank=gravity*Math.sin(start.bankAngle)
-      const load=k*speed*speed+bank
+      const v2=speed*speed
+      let k=command/(1+v2*(1/frontStiffness-1/rearStiffness)/base)
+      const bank=gravity*Math.cos(start.gradeAngle)*Math.sin(start.bankAngle)
+      const available=Math.max(Math.abs(bank),lateralCapacity(profile,speed,ego.a,start.gradeAngle,start.bankAngle))
+      let load=ego.cornerDemand=k*v2+bank
+      if(v2>1e-6&&Math.abs(load)>available){
+        load=Math.sign(load)*available
+        k=(load-bank)/v2
+      }
       const blend=-Math.expm1(-travel/.66)
       ego.frontSlip+=(load/frontStiffness-ego.frontSlip)*blend
       ego.rearSlip+=(load/rearStiffness-ego.rearSlip)*blend
@@ -87,12 +94,13 @@ export function chassis(car,ego,heading){
       const error=ego.yaw+Math.atan(rear*k)-ego.rearSlip-ego.pathYaw
       const align=-Math.expm1(-travel/(.66+.31*speed))
       ego.pathYaw+=align*Math.atan2(Math.sin(error),Math.cos(error))
-      ego.lateralAcceleration=k*speed*speed
+      ego.lateralAcceleration=k*v2
       ego.lateralLoad=load
       ego.rollMotion=roll(dt,load*(car.suv?.0071:.0055))
       ego.pitchMotion=pitch(dt,(ego.a+gravity*Math.sin(start.gradeAngle))*(car.suv?.0044:.0036))
     },
     steer(dt,start,end,tangent){
+      ego.cornerDemand=0
       const dx=end.x-start.x,dz=end.z-start.z
       const meanGrade=.5*(start.gradeAngle+end.gradeAngle)
       const speed=(ego.v-.5*dt*ego.a)*Math.cos(meanGrade)

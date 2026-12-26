@@ -16,10 +16,29 @@ export function transform(p,v){
 }
 // The orbit is in the vehicle's tangent plane. Rotating the heading first
 // would move the camera above or below that plane when climbing a grade.
-export function roadOrbit(p,orbit,car){
+export function roadOrbit(p,orbit,car,traffic){
   const c=Math.cos(orbit),s=Math.sin(orbit)
   const point=(d,h)=>transform(p,new V(d*s,h,-d*c))
-  return {eye:point(-car.l*.5-5.85,2.58),aim:point(2.85,1.07),
+  const reach=car.l*.5+5.85
+  let lift=0
+  if(traffic){
+    // Project tall vehicles onto and across the actual orbit bearing. Lift
+    // before the windscreen reaches the lens, then settle as it clears.
+    const dx=-Math.sin(p.yaw+orbit),dz=Math.cos(p.yaw+orbit)
+    const fade=t=>t<=0?0:t>=1?1:t*t*(3-2*t)
+    for(const o of traffic){
+      if(o.kind!=='traffic'||o.h<2.04||Math.abs(o.y-p.y)>2.4)continue
+      const x=o.x-p.x,z=o.z-p.z,along=x*dx+z*dz
+      if(along<0)continue
+      const angle=o.yaw-p.yaw-orbit,a=Math.abs(Math.cos(angle)),b=Math.abs(Math.sin(angle))
+      const edge=along-(a*o.l+b*o.w)*.5
+      const side=Math.abs(x*dz-z*dx)-(b*o.l+a*o.w)*.5
+      const weight=fade((reach+4.5-edge)/4.5)*fade((1.22-side)/1.03)*fade((o.h-2.04)/.69)
+      lift=Math.max(lift,weight*Math.min(4.55,o.h+.56))
+    }
+  }
+  const blend=Math.min(lift/3.8,1)
+  return {eye:point(-reach+1.26*blend,2.58+lift),aim:point(2.85-1.16*blend,1.07),
           up:point(0,1).sub(point(0,0)).normalize()}
 }
 // Planar mirrors. Coordinates of a physical mirror point are measured in its
@@ -114,7 +133,7 @@ export function driverCamera(cam,p,car,cfg,aspect){
   }else cam.lookAt(eye.x+Math.sin(yaw),eye.y-Math.tan(pitch),eye.z-Math.cos(yaw))
   cam.aspect=aspect
   cam.fov=2*Math.atan(Math.tan(rad*cfg.fov/2)/aspect)/rad
-  cam.near=driverNear(car,local,cfg,aspect);cam.far=cfg.highway?1700:80
+  cam.near=driverNear(car,local,cfg,aspect);cam.far=cfg.travelRange||(cfg.highway?1700:80)
   cam.updateProjectionMatrix();cam.updateMatrixWorld()
   return cam
 }

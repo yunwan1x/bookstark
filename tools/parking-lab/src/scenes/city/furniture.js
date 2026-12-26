@@ -52,7 +52,7 @@ function sign(b,it){
    // This restriction is for the entrance, not the through lanes.
    x=edge(s)+4.12
    const turn=1.13
-   const t=key==='S35'?s+3:s-3.12
+   const t=key==='S35'?s+3:key==='S8'?s-4.5:s-3.12
    y=key==='S35'?3.04:2.42
    pole(b,t+.163*Math.cos(turn),x+.163*Math.sin(turn),y+.271)
    signPlate(b,key,t,x,y,1.02,1.02,turn)
@@ -158,7 +158,7 @@ function marking(b,it){
    for(let side of [-1,1])b.slash(s-2,side*1.04,s-5.67,0,.171)
  }else if(id===2||id===3){
    // The yellow curb is swept along both the top and vertical face in pavement.js.
-   for(let j=s+12;j<s+(id===2?161:108);j+=33)b.box(j,edge(j)+.45,.61,.135,1.03,.135,0x718082,'post')
+   for(let j=s+12;j<s+(id===2?161:108);j+=33)if(Math.abs(j-5850)>6)b.box(j,edge(j)+.45,.61,.135,1.03,.135,0x718082,'post')
  }else if(id===4){
    // The nose and chevrons use the real two-branch geometry in freeway().
    for(let j=0;j<3;j++){
@@ -229,10 +229,24 @@ function marking(b,it){
    b.bar(s+3.81,-9.99,-3.23,.297)
  }
 }
+function cabinet(b,s){
+ const x=edge(s)+.82
+ b.box(s,x,.222,.68,.136,1.47,0x868888,'slab')
+ b.box(s,x,.917,.568,1.26,1.34,0x77877b,'post')
+ b.box(s,x,1.571,.63,.057,1.415,0x576b68,'post')
+ for(const d of [-1,1]){
+   const u=s+d*.33
+   b.box(u,x-.292,.928,.025,1.17,.631,0x97a597,'trim')
+   b.box(u-d*.24,x-.318,.947,.049,.18,.03,0x323c3f,'trim')
+   for(let i=0;i<5;i++)b.box(u,x-.308,.445+i*.055,.011,.017,.417,0x434e48,'trim')
+ }
+ b.box(s,x-.081,1.228,.195,.133,1.355,0xe5ba50,'trim')
+}
 export function furniture(b,a,z){
  function at(s,cb){if(s>=a&&s<z)cb(s)}
+ for(const s of [77.65,223.3,357.2,702.8,772.2,1018.4,5813,6230,6420.7])at(s,()=>cabinet(b,s))
  for(let it of list)at(it.s,()=>{if(it.sign)sign(b,it);else marking(b,it);b.feature(it.key)})
- for(let [s,id,x,y,w,h] of [[64,'street',3.81],[262,'work',-5.88,2.34,2.8,1.06],[559,'north',3.99],[989,'station',9.41,3.16,2.52,.94],[1444,'roadTitle',edge(1444)+1.42],[1595,'vms',edge(1595)+1.64,2.96,3.08,1.14],[1895,'tide',edge(1895)+1.68,3.27,3.16,1.2],[2614,'remain',8.64,3.1,3.51,1.34],[4460,'river',3.03],[4891,'br1',3.23],[5291,'br2',3.23],[6381,'east',edge(6381)+1.17,3.1,2.84,1.1]])at(s,()=>curbPlate(b,id,s,x,y,w,h))
+ for(let [s,id,x,y,w,h] of [[60,'street',3.31],[262,'work',-5.88,2.34,2.8,1.06],[559,'north',3.99],[989,'station',9.41,3.16,2.52,.94],[1444,'roadTitle',edge(1444)+1.42],[1595,'vms',edge(1595)+1.64,2.96,3.08,1.14],[1895,'tide',edge(1895)+1.68,3.27,3.16,1.2],[2614,'remain',8.64,3.1,3.51,1.34],[4460,'river',3.03],[4891,'br1',3.23],[5291,'br2',3.23],[6381,'east',edge(6381)+1.17,3.1,2.84,1.1]])at(s,()=>curbPlate(b,id,s,x,y,w,h))
  for(let [s,v] of speedPlates)at(s,()=>{let x=edge(s)+.75;pole(b,s+.164,x,3.01);signPlate(b,'max'+v,s,x,2.76,1.08,1.08)})
  at(1207,s=>busBoard(b,s))
  at(2983,()=>windsock(b))

@@ -18,9 +18,9 @@ hook.deregister()
 const png=readFileSync(new URL('../assets/textures/outdoor-asphalt.png',import.meta.url))
 const image={width:png.readUInt32BE(16),height:png.readUInt32BE(20)}
 const noop=()=>{},gradient=()=>({addColorStop:noop})
-function surfaces(index,asphalt=image){
+function surfaces(index,asphalt=image,record={}){
   const document=globalThis.document,path=globalThis.Path2D
-  const ctx=new Proxy({createRadialGradient:gradient,createLinearGradient:gradient},
+  const ctx=new Proxy({createRadialGradient:gradient,createLinearGradient:gradient,...record},
     {get:(o,k)=>o[k]??noop})
   globalThis.document={createElement:()=>({getContext:()=>ctx})}
   globalThis.Path2D??=class Path2D {lineTo(){}}
@@ -35,6 +35,53 @@ const settings=t=>['wrapS','wrapT','wrapR','magFilter','minFilter','anisotropy',
   'format','type','generateMipmaps','premultiplyAlpha','flipY','unpackAlignment','colorSpace',
   'mapping','channel','matrixAutoUpdate'].map(k=>t[k])
 const uvState=t=>[t.offset.toArray(),t.repeat.toArray(),t.center.toArray(),t.rotation,t.matrix.toArray()]
+
+test('雨水箅和井盖接缝对准各布局的铁件，重复进入时落叶保持原位',()=>{
+  function trace(index){
+    const frames=[],rings=[],leaves=[]
+    let at
+    const [ground]=surfaces(index,image,{
+      translate:(x,z)=>{at=[x,z]},
+      fillRect:(x,z,w,l)=>{
+        if(x===-w/2&&z===-l/2&&w>.55&&w<.62&&l>.39&&l<.45)frames.push(at)
+      },
+      arc:(x,z,r)=>{if(r>.365&&r<.4)rings.push(at)},
+      closePath:()=>leaves.push(at)
+    })
+    const eq=([x,z],m)=>Math.hypot(m.x-x,m.z-z)<1e-5
+    const drains=[],lids=[]
+    for(const m of ground.parent.children){
+      if(m.geometry.type==='CircleGeometry')lids.push(m.position)
+      if(!m.isInstancedMesh)continue
+      for(let i=0;i<m.count;i++){
+        const matrix=new T.Matrix4()
+        m.getMatrixAt(i,matrix)
+        if(Math.abs(matrix.elements[0]-.549)<1e-5)drains.push(new T.Vector3().setFromMatrixPosition(matrix))
+      }
+    }
+    assert.equal(frames.length,drains.length)
+    assert.equal(rings.length,lids.length)
+    assert.ok(lids.length>0)
+    assert.ok(lids.every(m=>rings.some(p=>eq(p,m))))
+    assert.ok(drains.every(m=>frames.some(p=>eq(p,m))))
+    const paint=ground.parent.getObjectByName('Outdoor markings')?.geometry.attributes.position
+    for(let i=0;i<paint?.count;i+=4){
+      const corners=[0,1,2,3].map(j=>new T.Vector3().fromBufferAttribute(paint,i+j))
+      const stripe=new T.Box3().setFromPoints(corners)
+      for(const drain of drains){
+        const frame=new T.Box3().setFromCenterAndSize(drain,new T.Vector3(.66,.01,.492))
+        assert.equal(frame.intersectsBox(stripe),false,'雨水箅边框不得穿过车位白线')
+      }
+    }
+    return {frames,rings,leaves}
+  }
+  for(const index of [14,15,16,17,20]){
+    const result=trace(index)
+    assert.deepEqual(result,trace(index))
+    if(index===14)assert.ok(result.frames.length===10&&result.leaves.length>40)
+    if(index===17)assert.equal(result.frames.length,0)
+  }
+})
 
 test('露天路面与白线只共用图源，采样、独立 UV 和点击穿透保持不变',()=>{
   const expected=photo(image,12)

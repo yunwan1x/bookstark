@@ -1,6 +1,6 @@
 import {chassis} from '../highway/highway-chassis.js'
-import {wheelAngle} from '../highway/highway-sim.js'
-import {curvature} from '../../physics/physics.js'
+import {handwheelCurve,wheelAngle} from '../highway/highway-sim.js'
+import {roadProfile} from '../../physics/road-drive.js'
 import {LEN,clamp,pose,rise,edge,throughLane,lanes,limits} from './route.js'
 import {start,step,SZ,requestLane,cue,passClear} from './drive.js'
 import {note,boundary} from './coach.js'
@@ -9,8 +9,17 @@ import {vehicleStream} from './flow.js'
 
 // Stations are in metres along the centre of the through lane. Unlike the
 // rolling motorway, this bounded trip has a fixed, world-space centreline.
-function road(s,x=0){
+function road(s,x=0,car){
   const p=pose(s,x)
+  if(car){
+    // A short hump reaches the axles at different times. Fit the wheel
+    // carriers to the two contact heights, rather than pitching the entire
+    // wheelbase about the one-metre facet under the centre of the car.
+    const rear=car.l/2-car.rear
+    const back=pose(s-rear).y,front=pose(s+car.wb-rear).y
+    p.pitch=Math.atan2(front-back,car.wb)
+    p.y=back+(front-back)*rear/car.wb
+  }
   return {...p,gradeAngle:p.pitch,bankAngle:0}
 }
 // Keep the cockpit and its millimetre-spaced instruments near the origin.
@@ -24,11 +33,12 @@ const network={locate:()=>null,current:null,pose(s,x=0,origin=0){
 // During a steering takeover recover the physical lane first. The sign
 // already points through traffic left before the local lanes split off.
 const laneAt=(s,x)=>lanes(s)<.5?0:clamp(Math.round(x/3.6),0,s>=2030&&s<2142?3:throughLane(s))
-export function createCity(car,seed=0){
+export function createCity(car,seed=0,{grip}={}){
+  const profile=roadProfile(car,grip)
   let q=start(seed),ride,elapsed=0,frames=0,mode='assist',input={},history=[],hornHeld=false
   const ego={id:0,l:car.l,w:car.w,h:car.h}
   const sim={network,ego,get city(){return q},get mode(){return mode},get throttle(){return q.gas},
-    setMode,setInput,tick,retry,reset,begin,horn,rate:1,traffic:[],time:0}
+    setMode,setInput,tick,observe,retry,reset,begin,horn,rate:1,traffic:[],time:0}
   function begin(exam=false){
     if(q.finish||q.s>0)return
     q.exam=exam
@@ -66,7 +76,7 @@ export function createCity(car,seed=0){
   }
   function copyTrip(q){
     return {...q,starts:{...q.starts},events:q.events.slice(),done:{...q.done},
-      platoon:q.platoon.map(c=>({...c})),homeCars:q.homeCars.map(c=>({...c}))}
+      platoon:q.platoon.map(c=>({...c})),homeCars:q.homeCars.map(c=>({...c})),resident:{...q.resident}}
   }
   function remember(){
     // Decisions are append-only. Copy the small list, never the scene or
@@ -82,9 +92,9 @@ export function createCity(car,seed=0){
     frames=snapshot?.frames||0;elapsed=0
     mode='assist';q.manual=q.auto=q.gas=q.brake=q.finish=false
     input={};hornHeld=false;q.parked=0;sim.rate=1
-    const p=road(q.s,q.off)
+    const p=road(q.s,q.off,car)
     Object.assign(ego,p,{s:q.s,offset:q.off,v:q.v,a:0,wheel:snapshot?.wheel||0,yaw:snapshot?.heading??p.yaw})
-    ride=chassis(car,ego,snapshot?.path??p.yaw)
+    ride=chassis(car,ego,snapshot?.path??p.yaw,profile)
     update()
   }
   function reset(next=q.seed){
@@ -121,19 +131,17 @@ export function createCity(car,seed=0){
     return false
   }
   function freeSteer(from,travel){
-    const scale=Math.max(36,q.v*q.v),max=wheelAngle(car,6.5/scale)
-    const turn=input.angle??wheelAngle(car,(input.steer||0)*3.7/scale)
     const rate=SZ*Math.max(38,320/(1+q.v*.21))
-    ego.wheel+=clamp(clamp(turn,-max,max)-ego.wheel,-rate,rate)
+    const curve=handwheelCurve(car,ego,input,q.v,rate)
     const previous=ego.pathYaw
-    ride.drive(SZ,travel,clamp(curvature(car,ego.wheel),-6.5/scale,6.5/scale),from)
+    ride.drive(SZ,travel,curve,from)
     const s=q.s,mid=pose(ego.s+travel*.5)
     const angle=(previous+ego.pathYaw)*.5-mid.yaw
     const off=q.off+travel*Math.cos(mid.pitch)*Math.sin(angle)
     const half=car.w*.5+Math.min(.64,Math.abs(Math.sin(angle))*car.l*.42)
     let left=-1.86+half,right=edge(s)-half
     if(s>=3928&&s<4020)left+=lanes(s)*3.6
-    if((s>=623&&s<850)||(s>=930&&s<1395&&q.peak))right=Math.min(right,1.84-half)
+    if((s>=623&&s<850)||(s>=6213&&s<=6271)||(s>=930&&s<1395&&q.peak))right=Math.min(right,1.84-half)
     if(s>900&&s<1070||s>2940&&s<3270)right=Math.min(right,5.46-half)
     if(s>1392&&s<2270){
       if(s>=1940&&off>5.4-half)return intervene('tunnel','快速路选道','外侧两车道去长青隧道，回到快速路方向。')
@@ -172,9 +180,10 @@ export function createCity(car,seed=0){
     q.to=q.lane=q.from=laneAt(s,off)
   }
   function physics(){
-    const from=road(q.s,q.off),v=q.v
+    const from=road(q.s,q.off,car),v=q.v
     q.slope=from.pitch
-    step(q,SZ)
+    q.cornerDemand=q.manual?ego.cornerDemand:0
+    step(q,SZ,false,null,profile)
     ego.a=(q.v-v)/SZ;ego.v=q.v
     const travel=q.s-ego.s
     if(q.manual)freeSteer(from,travel)
@@ -183,7 +192,7 @@ export function createCity(car,seed=0){
       const delta=q.off-ego.offset
       q.off=ego.offset+clamp(delta,-travel*.235,travel*.235)
     }
-    const end=road(q.s,q.off)
+    const end=road(q.s,q.off,car)
     if(!q.manual){
       const tangent=travel>1e-6?end.yaw+Math.atan2(q.off-ego.offset,
         travel-q.off*(end.yaw-from.yaw)):ego.pathYaw
@@ -203,8 +212,10 @@ export function createCity(car,seed=0){
     sim.guidance=arrow+' '+name
     sim.status=q.finish?'到达东门':q.feedback?.title||(q.flashUntil>q.t?q.flashed:q.exam?'独立考核':hint)
     const base=sim.origin=pose(q.s)
-    const local=network.pose(q.s,q.off,q.s)
-    ego.x=local.x;ego.y=local.y;ego.z=local.z
+    const local=road(q.s,q.off,car)
+    ego.x=local.x-base.x;ego.y=local.y-base.y;ego.z=local.z-base.z
+    ego.gradeAngle=local.pitch
+    ego.driveAcceleration=ego.a+9.80665*Math.sin(local.pitch)
     sim.traffic=vehicleStream(q)
     sim.gap=Infinity;sim.leadId=null
     for(const v of sim.traffic){
@@ -215,6 +226,15 @@ export function createCity(car,seed=0){
     }
     Object.assign(ego,{lane:q.lane,signal:q.blink>0?q.dir:0,brake:q.braking||q.brake})
     sim.lanes=lanes(q.s)
+  }
+  function observe(dt,person){
+    if(q.v!==0||q.auto||q.exam||q.finish)return
+    elapsed+=dt
+    while(elapsed>=SZ){
+      elapsed-=SZ
+      step(q,SZ,true,person)
+    }
+    update()
   }
   function tick(dt){
     elapsed+=dt*(q.auto?sim.rate:1)

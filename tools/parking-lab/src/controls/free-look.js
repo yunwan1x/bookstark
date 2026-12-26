@@ -206,7 +206,7 @@ export function bindFreeLook({cfg,renderer,refresh,menu,head,canUse,aimMirror}){
   window.addEventListener('keydown',e=>{
     if(e.metaKey||e.ctrlKey||e.altKey||e.target.closest?.('input,textarea,[contenteditable=true]'))return
     const key=e.key.toLowerCase()
-    if(key==='g'&&canUse()&&!e.repeat){
+    if(key==='g'&&canUse()&&!app.classList.contains('coachDuty')&&!e.repeat){
       e.preventDefault();e.stopImmediatePropagation();switchMode()
     }else if(key==='escape'&&active()&&!menu.active()&&quick.hidden){
       e.preventDefault();e.stopImmediatePropagation();cancel()

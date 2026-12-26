@@ -132,18 +132,25 @@ export function pedestrians(scene){
         }
       }
     },
-    add(id,s,x,h,yaw,t,walk=0,wave=false,glance=0,frame=null){
+    add(id,s,x,h,yaw,t,walk=0,wave=false,glance=0,frame=null,options={}){
       if(shadow.count>=limit)return
       const p=frame??pose(s,x,h)
-      const scale=.9+rand(id,7)*.166
+      const scale=options.fallbackScale??options.scale??(.9+rand(id,7)*.166)
       const top=coats[id%coats.length],legs=pants[(id*3)%pants.length]
       const phase=t*5.96+id*3.98
-      const bob=.026*walk*Math.abs(sin(phase))
+      // Keep the lowest sole on the walking surface through heel strike.
+      let bob=-1
+      for(const d of [-1,1]){
+        const thigh=walk*(.365*sin(phase)*d+.037)+(1-walk)*d*.029
+        const foot=thigh-walk*(.09+.49*Math.max(0,-d*cos(phase)))
+        const sole=.412*cos(thigh)+.397*cos(foot)-.055*sin(foot)+Math.hypot(.061*cos(foot),.126*sin(foot))
+        bob=Math.max(bob,sole-.872)
+      }
       world.makeRotationY(-p.yaw-yaw).multiply(parent.makeScale(scale,scale,scale)).setPosition(p.x,p.y+.004,p.z)
       put(shadow,world)
       chest.multiplyMatrices(world,parent.makeRotationY(walk*.064*sin(phase)).setPosition(0,bob,0))
       put(jacket,chest,top)
-      if(id%5===1||id%7===3)put(bags,chest)
+      if(options.bag||id%5===1||id%7===3)put(bags,chest)
       look.multiplyMatrices(chest,parent.makeRotationY(.065*sin(t*1.4)+glance))
       put(faces[id%4],look)
       if(id%4===1)put(bun,look,0x28211d)

@@ -1,3 +1,4 @@
+import {walkGuide} from '../../walk/guide.js'
 import {graphic} from './coach-card.js'
 import {points,groups,scoreTrip} from './coach.js'
 import {list,pairs,stages,byKey,LEN} from './route.js'
@@ -77,6 +78,7 @@ export function routeBook(tab,q,art,mode,road=-1){
   '<h3>循迹</h3><p><kbd>W / ↑</kbd> 加速，松开滑行。<kbd>S / ↓</kbd> 制动。<kbd>A / D</kbd> 或左右方向键申请变道。观察后方来车，在允许变道处打灯并线。遇到来车，可提前向右驶入错车道。到东门乘客旁停稳约一秒。</p>'+
   '<h3>手动和示范</h3><p><kbd>M</kbd> 切换模式。手动时自己转动方向盘，或按住 <kbd>A / D</kbd> 转向。触屏用左侧方向键和右侧踏板。按住 <kbd>Z</kbd> 鸣笛，海豹 DM-i 也可按住方向盘中央。示范可调倍速，操作方向键或踏板即接管，拖动方向盘进入手动。</p>'+
   '<h3>观察和重练</h3><p><kbd>V</kbd> 切换驾驶位、跟车和俯瞰视角。<kbd>J / K / L</kbd> 看镜，<kbd>0</kbd> 回正。<kbd>R</kbd> 回退八秒，<kbd>空格</kbd> 暂停。<kbd>B</kbd> 打开路书，选择已遇到的标志、标线或判断点重练。</p>'+
+  walkGuide(true)+
   '<h3>辅助范围</h3><p>路线固定，冲突点设有辅助制动。偏离道路或错过必经车道时，系统会介入并记录。虚构道路上部分标牌有放大，速度和反馈仅用于本次训练，不能作为执法依据。</p>'+sources()
 }
 const scoreRule='从 100 分起算，辅助制动每次减 '+points.brake+' 分，违反标志标线减 '+points.rule+' 分，预判与操控失误减 '+points.skill+' 分，最低 0 分。连续触发同一处错误只扣一次。'

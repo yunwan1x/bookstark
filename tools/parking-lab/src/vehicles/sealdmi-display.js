@@ -147,7 +147,7 @@ export function dmiBands(rows){
         label(c,'海豹 DM-i',124,43,32,fg,600)
         label(c,'收音机',124,81,28,accent,600)
         label(c,hw?hw.guidance||(hw.mode==='manual'?'手动驾驶':hw.mode==='assist'?'辅助巡航':'自动巡航'):cfg.camera?'俯视    |    后方':'驾驶状态',450,68,hw?.guidance?35:40,hw?.guidance?accent:fg,600)
-        label(c,hw?distance+' km':s.hold?'AUTO HOLD':'READY',742,67,34,accent,700)
+        label(c,hw?(hw.city?'已行 ':'')+distance+' km':s.hold?'AUTO HOLD':'READY',742,67,hw?.city?30:34,accent,700)
       }else{
         rect(c,32,22,81,61,22,dark?'#1e404d':'#b3dadd')
         label(c,s.gear,72,68,43,accent,600)
