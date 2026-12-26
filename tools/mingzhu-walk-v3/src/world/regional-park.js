@@ -284,7 +284,7 @@ function garden(ctx,parent,s,ground){
  const at=(u,h,v)=>({x:x+u,z:z+v,y:y+h});
  const mix=gardenMix(s);
  const north=parkNorthWalk(r),radius=-north.end,original=kind==='wetland'?wood:rng()<.4?'#cdb598':'#c3bfae';
- const paving=mix&&kind!=='wetland'&&mix.edging===1?mix.ground:original;
+ const paving=mix&&kind!=='wetland'&&(mix.edging===1||(mix.edging===2&&(kind==='city'||kind==='garden')))?mix.ground:original;
  const petals=2+Math.floor(rng()*4),wave=theme?0:.055+rng()*.079;
  const route=linePose(Array.from({length:52},(_,j)=>{
   const a=j*tau/52,rad=radius*(1-wave*(1-Math.cos(petals*a)));return [rad*Math.sin(a),-rad*Math.cos(a)];
