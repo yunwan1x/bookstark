@@ -1,4 +1,5 @@
 import {landmarkKit,pathLamp} from '../landmarks/landmark-kit.js';
+import {ringMesh} from '../landmarks/swan/swan-lake.js';
 import {groundFinish} from '../rendering/ground-finishes.js';
 import {roll,heldPlot,precinct} from './district-mods.js';
 import {chooseTree} from '../environment/trees.js';
@@ -45,7 +46,7 @@ function wheel(ctx,parent,X,Z,R,at,rimTint=cloud){
   return {...at(X+R*Math.sin(tau*f),y-R*Math.cos(tau*f)-1.29,Z-1.39),yaw:pi};
  },'摩天轮 · 鸟瞰园区','下摩天轮');
 }
-function merry(ctx,parent,X,Z,R,at){
+function merry(ctx,parent,X,Z,R,at,capture){
  const {T,materials}=ctx,g=pivot(T,parent,'旋转木马',X,0,Z),k=landmarkKit(T,materials,g,()=>0);
  k.cyl(0,.34,0,R*2,.62,R*2,wood);k.cyl(0,3.06,0,R*.38,5.38,R*.38,red);
  k.cyl(0,5.27,0,2.12*R,.58,2.12*R,gold);
@@ -67,10 +68,36 @@ function merry(ctx,parent,X,Z,R,at){
   b.finish();
  }
  k.finish();
+ capture(g);
  return motor(16,f=>{
   g.rotation.y=tau*f;horses.forEach((h,i)=>h.position.y=1.82+.32*Math.sin(6*pi*f+i));
   return {...at(X+Math.sin(tau*f)*R*.74,horses[0].position.y+1.3,Z+Math.cos(tau*f)*R*.74),yaw:tau*f+pi/2};
  },'旋转木马','离开木马');
+}
+// Decorative upper crown over the existing gold disc. Opposite independent
+// vertices retain normal directions for the stock front-side and shadow passes.
+function carouselCrown(ctx,root,R){
+ const {T,materials}=ctx,step=tau/28;
+ // The packaged renderer supplies the original triangulator; portable Three
+ // also exposes its genuine ShapeUtils/Earcut interface for simple rings.
+ let triangulation=T;
+ if(typeof T.triangulate!=='function'){
+  if(typeof T.ShapeUtils?.triangulateShape!=='function')throw new TypeError('Carousel crown triangulation unavailable');
+  triangulation={BufferGeometry:T.BufferGeometry,Float32BufferAttribute:T.Float32BufferAttribute,triangulate(flat,holes){
+   if(holes.length)throw new TypeError('Carousel crown expects a simple ring');
+   const points=Array.from({length:flat.length/2},(_,i)=>new T.Vector2(flat[2*i],flat[2*i+1]));
+   return T.ShapeUtils.triangulateShape(points,[]).flat();
+  }};
+ }
+ const facet=ringMesh(triangulation,[[0,0],[0,1],[Math.sin(step),Math.cos(step)],[0,0]],[],(x,z)=>x===0&&z===0?1:0);
+ const positions=Array.from(facet.attributes.position.array);
+ facet.setAttribute('position',new T.Float32BufferAttribute([...positions,...positions],3));
+ facet.setIndex([1,2,0,4,3,5]);
+ facet.computeVertexNormals();
+ const k=landmarkKit(T,materials,root,()=>0);
+ for(let i=0;i<28;i++)k.part(facet,materials.shape,0,5.41,0,R,2.59,R,i%2?red:cloud,i*step);
+ k.finish();
+ return facet;
 }
 function coaster(ctx,parent,r,at){
  const {T,materials}=ctx,k=landmarkKit(T,materials,parent,()=>0),list=[];
@@ -305,7 +332,7 @@ function finishParkTurf(T,m,base,r){
 }
 function garden(ctx,parent,s,ground){
  const {T,materials}=ctx,{x,z,r,kind}=s,theme=kind==='theme',large=r>26,y=ground(x,z);
- let elevation=0;
+ let elevation=0,carouselRotor,carouselGeometry;
  const base=pivot(T,parent,s.name,x,y,z),k=landmarkKit(T,materials,base,()=>elevation);
  const rng=randomStream(s.key),[label,tint]=themes[kind],motors={},actors=[];
  const at=(u,h,v)=>({x:x+u,z:z+v,y:y+h});
@@ -351,7 +378,7 @@ function garden(ctx,parent,s,ground){
  }
  if(theme){
   motors.wheel=wheel(ctx,base,-.386*r,-.132*r,.224*r,at,s.key==='sunacLand'?gold:cloud);
-  motors.carousel=merry(ctx,base,.39*r,-.124*r,9.12,at);
+  motors.carousel=merry(ctx,base,.39*r,-.124*r,9.12,at,g=>{carouselRotor=g});
   motors.coaster=coaster(ctx,base,r,at);
   for(const [id,title,u,v]of s.entries){
    mark(0,0,u,v,3.17,paving,.174);
@@ -389,6 +416,7 @@ function garden(ctx,parent,s,ground){
  }
  k.finish();
  if(mix&&(kind==='city'||kind==='garden'))finishParkTurf(T,materials,base,r);
+ if(carouselRotor)carouselGeometry=carouselCrown(ctx,carouselRotor,9.12);
  return {route,motors,trip(id){const ride=motors[id];return ride?ride.trip():{name:s.name,exit:'起身',at:()=>({...at(-1.85,1.41,-radius+1.06),yaw:0})};},
   update(t,p){
    for(const m of Object.values(motors))m.tick(t);
@@ -398,7 +426,7 @@ function garden(ctx,parent,s,ground){
     const q=route.at((i+.17)*route.length/(theme?20:6)+t*(i%2?1.2:-1.1)),side=i%2?-1.8:1.8;
     a.group.visible=true;walk(a,t,q.x+Math.cos(q.heading)*side,.156,q.z-Math.sin(q.heading)*side,q.heading+(i%2?0:pi),.98);
    }else for(const a of actors)a.group.visible=false;
-  },dispose(){for(const a of actors)a.group.userData.releaseBones?.();}};
+  },dispose(){for(const a of actors)a.group.userData.releaseBones?.();carouselGeometry?.dispose();carouselGeometry=undefined;}};
 }
 export function parkSites(ctx,rows,ground){
  return rows.map(p=>{
