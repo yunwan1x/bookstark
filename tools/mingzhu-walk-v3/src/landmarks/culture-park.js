@@ -1,5 +1,5 @@
 import {chooseTree} from '../environment/trees.js';
-import {landmarkKit,printBoard} from './landmark-kit.js';
+import {landmarkKit,printBoard,matchFixedPaint} from './landmark-kit.js';
 import {actor,walk} from '../gameplay/daily-life.js';
 import {bearing,dinosaur} from './venues/museum-models.js';
 
@@ -347,7 +347,12 @@ function museumExteriors(ctx,scene,data,k,ground,materials){
 
 export function culturePark(ctx,scene,data,ground,register,stepSurface,mapFill){
   const {T,materials, seated}=ctx,group=new T.Group();group.name='安徽文化博物园';scene.add(group);
-  const mat=(kind,extra={})=>new T.MeshStandardMaterial({map:texture(T,kind),roughness:.76,side:T.DoubleSide,...extra});
+  const fixedSurfaces=new Map();
+  const mat=(kind,extra={})=>{
+    const map=texture(T,kind);
+    if(kind==='plaza'||kind==='slate')matchFixedPaint(fixedSurfaces,kind,map);
+    return new T.MeshStandardMaterial({map,roughness:.76,side:T.DoubleSide,...extra});
+  };
   const paving=mat('plaza');
   const mats={stone:mat('slate'),deck:mat('plaza'),metal:mat('slate',{metalness:.47,roughness:.54}),
     glass:mat('glass',{metalness:.44,roughness:.36}),strata:mat('strata'),

@@ -133,7 +133,7 @@ function fixedPaintPixels(map){
   for(let i=3;i<data.length;i+=4)if(data[i]!==255)return null;
   return new Uint32Array(data.buffer,data.byteOffset,w*h);
 }
-function matchFixedPaint(owner,key,map){
+export function matchFixedPaint(owner,key,map){
   try{
     if(!freshFixedPaint(map))return;
     const first=owner.get(key);
