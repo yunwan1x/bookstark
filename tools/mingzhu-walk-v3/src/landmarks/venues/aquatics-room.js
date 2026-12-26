@@ -426,7 +426,7 @@ export function aquaticsRoom(T,materials,entry,actors){
   const walker=venueWalker(v,[0,35.93,Math.PI],floorAt),p=walker.p;
   const walkCast=visitors(v,actors,arena,seats),swimCast=[swimmers(v,actors,pools[0],arena?[1,3,5,7]:[0,2,4,6,8])];
   if(arena)swimCast.push(swimmers(v,actors,trainingPool,[1,3],4));
-  const viewSeat=arena?{x:stand.left+stand.run*3.64,z:-3.01,y:4*stand.rise,yaw:-Math.PI/2}:seats[0];
+  const viewSeat=arena?{x:stand.left+stand.run*3.64,z:-3.01,y:4*stand.rise,yaw:-Math.PI/2}:seats[1];
   const zones=[...surrounds.map(r=>[...r,'#566c6c','']),[...lobby,'#788478','入口'],...pools.map(pool=>[...poolRect(pool),'#367785',pool.label])];
   if(arena)zones.push([stand.left,stand.near,stand.back,stand.far,'#5d7592','看台']);
   const bounds=arena?[-32,-35,61.5,37.6]:[-18,-35,29,37.6];
