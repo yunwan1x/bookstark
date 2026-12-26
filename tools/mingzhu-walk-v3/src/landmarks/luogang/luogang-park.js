@@ -269,7 +269,7 @@ function kites(ctx,scene,ground,toast){
     });
     return {root,thread,tails};
   });
-  function updateKite(o,x,z,t,i,visible,direction,hand){
+  function updateKite(o,x,z,t,i,visible,direction,hand,lineAnchor){
     const {root,thread,tails}=o;root.visible=thread.visible=visible;
     if(!visible)return;
     const wave=t*1.16+i*1.21,reach=16.6+2.18*Math.cos(wave*.41),side=2.9*Math.sin(wave*.64),dy=7.2+i*.83+1.1*Math.sin(wave);
@@ -278,7 +278,12 @@ function kites(ctx,scene,ground,toast){
     const y=hand?.y??ground(x,z)+1.27,len=Math.hypot(dx,dz,dy);
     root.position.set(x+dx,y+dy,z+dz);
     root.rotation.set(-.32+.11*Math.cos(wave),direction+Math.PI+.19*Math.sin(wave*.41),.26*Math.cos(wave*.59));
-    thread.position.set(x+dx*.5,y+dy*.5,z+dz*.5);thread.rotation.set(Math.acos(dy/len),Math.atan2(dx,dz),0,'YXZ');thread.scale.set(.013,len,.013);
+    if(lineAnchor){
+      const dx=root.position.x-lineAnchor.x,dy=root.position.y-lineAnchor.y,dz=root.position.z-lineAnchor.z,len=Math.hypot(dx,dz,dy);
+      thread.position.set(lineAnchor.x+dx*.5,lineAnchor.y+dy*.5,lineAnchor.z+dz*.5);thread.rotation.set(Math.acos(dy/len),Math.atan2(dx,dz),0,'YXZ');thread.scale.set(.013,len,.013);
+    }else{
+      thread.position.set(x+dx*.5,y+dy*.5,z+dz*.5);thread.rotation.set(Math.acos(dy/len),Math.atan2(dx,dz),0,'YXZ');thread.scale.set(.013,len,.013);
+    }
     tails.forEach((bit,j)=>{
       bit.position.set(Math.sin(wave-j*.44)*j*.046,-.95-j*.245,-.09-j*.085);
       bit.rotation.set(.34,0,.37*Math.cos(wave-j*.44));bit.scale.set(.105,.25,.022);
@@ -306,8 +311,9 @@ function kites(ctx,scene,ground,toast){
       if(visible){
         walk(kiteOwner,t,x,ground(x,z),z,dir,0);raise(kiteOwner.rig);
         walk(guest,t,x-1.45,ground(x-1.45,z-1.3)+.026,z-1.3,dir+.42,0);
+        kiteOwner.rig.forearmR.localToWorld(handPosition.set(0,-.27,.018));
       }
-      updateKite(objects[i+1],x,z,t,i+1,!p.overview&&near(p,x,z,230),dir);
+      updateKite(objects[i+1],x,z,t,i+1,!p.overview&&near(p,x,z,230),dir,undefined,visible?handPosition:undefined);
     }
   }};
 }
