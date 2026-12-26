@@ -1,0 +1,202 @@
+import { interactions } from './interactive.mjs'
+import {chromium} from 'playwright-core'
+import {build} from 'esbuild'
+import {readFile,mkdir,writeFile} from 'node:fs/promises'
+import {resolve} from 'node:path'
+import assert from 'node:assert/strict'
+import {fileURLToPath} from 'node:url'
+
+process.chdir(fileURLToPath(new URL('..',import.meta.url)))
+const base=resolve('../../artifacts/flight-sim/review')
+await mkdir(base,{recursive:true})
+const read=p=>readFile(p,'utf8')
+const app=await build({
+  stdin:{contents:await read('src/main.js')+'\n'+await read('tests/replay.js'),resolveDir:resolve('src')},
+  bundle:true,write:false,target:'es2020',minify:true,
+  alias:{three:resolve('../../static/vendor/three/0.185.1/three.module.min.js')},
+  loader:{'.svg':'text','.webp':'dataurl','.bin':'binary','.glb':'binary'}
+})
+const css=await read('style.css')
+const html=(await read('index.html')).replace('/* bundle */',()=>css)
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM,args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader','--ignore-gpu-blocklist']})
+try{
+  const errors=[],records={}
+  const width=Number(process.env.REVIEW_WIDTH||1440)
+  const p=await browser.newPage({viewport:{width,height:Math.round(width*9/16)}})
+  p.on('pageerror',e=>{errors.push(e.message);console.error(e.message)})
+  p.on('console',e=>{if(e.type()==='warning')console.warn(e.text().slice(0,300));if(e.type()==='error'){console.error(e.text());errors.push(e.text())}})
+  await p.route('https://local.test/',route=>route.fulfill({body:html,contentType:'text/html'}))
+  await p.goto('https://local.test/')
+  await p.addScriptTag({content:app.outputFiles[0].text})
+  const ids=process.argv.slice(2)
+  for(const id of ids.length?ids:['home','hangar','takeoff','cruise','final','bay','city']){
+    const snap=async (name,view,action)=>{
+      const data=await p.evaluate(params=>window.review(...params),[view,action])
+      if(data)records[name]=data
+      await p.screenshot({path:base+'/'+name+'.png',timeout:90000,animations:'disabled'})
+      console.log(name,data??'',new Date().toTimeString().slice(0,8))
+    }
+    if(['instruments','manual','automatic','mobile','practice-hk'].includes(id)){
+      await interactions(p,id,base)
+      continue
+    }
+    if(id==='exit-plane'){
+      await p.evaluate(()=>window.setup('final',true))
+      await p.evaluate(()=>window.simulate())
+      assert.ok(await p.locator('#leave').isHidden())
+      await p.keyboard.press('l')
+      const landed=await p.evaluate(()=>window.simulate(110))
+      assert.equal(landed.ended,'着陆完成')
+      console.log(landed.ended,landed.s,landed.throttle,await p.locator('#leaveAfter').isVisible())
+      await p.locator('#leaveAfter').click()
+      await p.locator('#walkAct').waitFor({state:'visible'})
+      const frame=seconds=>p.evaluate(time=>window.walkFrame('',time),seconds)
+      const descending=await frame(5)
+      assert.equal(descending.walk.zone,'stairs')
+      await p.screenshot({path:base+'/disembark.png',timeout:90000})
+      const outside=await frame(17)
+      assert.equal(outside.walk.zone,'apron')
+      assert.equal(outside.s,landed.s)
+      await p.keyboard.press('e')
+      const cabin=await frame(18)
+      assert.equal(cabin.walk.zone,'cabin')
+      await p.keyboard.press('e')
+      const ready=await frame(0)
+      assert.equal(ready.view,'cockpit')
+      assert.equal(ready.s,landed.s)
+      await p.keyboard.press('j')
+      await p.locator('#walkAct').waitFor({state:'visible'})
+      await p.keyboard.press('p')
+      assert.ok(await p.locator('#overlay').isVisible())
+      await p.keyboard.press('p')
+      await frame(0)
+      await p.locator('[data-place="cabin"]').click()
+      await p.locator('#walkAct').click()
+      await p.keyboard.down('w')
+      const taxi=await frame(6)
+      await p.keyboard.up('w')
+      assert.ok(taxi.s>landed.s)
+      console.log('Landed, left via stairs, boarded, left with J, resumed and taxied',landed.s,taxi.s)
+      continue
+    }
+    if(id==='home'){
+      await snap('home')
+      await p.evaluate(()=>window.showPlan())
+      await snap('plan')
+      continue
+    }
+    if(['walk','interior','boarding','hall','character'].includes(id)){
+      await p.evaluate(()=>window.prepareExplore())
+      const frame=async (name='',place='',time=0,settings={})=>{
+        const state=await p.evaluate(args=>window.walkFrame(...args),[place,time,settings])
+        if(name){
+          await p.screenshot({path:base+'/'+name+'.png',timeout:90000,animations:'disabled'})
+          console.log(name,state.walk?.zone||state.view,new Date().toTimeString().slice(0,8))
+        }
+        return state
+      }
+      const key=code=>p.keyboard.press(code)
+      if(id==='character'){
+        await key('h')
+        await frame('climb-side','stairs',0,{x:-8.92,z:-27.7,height:2.657,zone:'stairs',yaw:2.87,pitch:-.12,blend:1,phase:.76})
+        await frame('captain','captain')
+        await frame('cabin-back','cabin',0,{z:7.38,yaw:0,pitch:-.191,first:true})
+        await frame('gate-room','hall',0,{first:false})
+        await frame('aisle','cabin',0,{first:true})
+        await frame('galley','cabin',0,{first:true,z:-18.07,yaw:0})
+        await key('h')
+        await p.keyboard.down('w')
+        await frame('cabin-walk','cabin',6.08,{first:false})
+        await p.keyboard.up('w')
+      }else if(id==='walk'){
+        await frame('walk-start')
+        await key('h')
+        await p.locator('[data-place="captain"]').evaluate(el=>el.click())
+        await frame('captain')
+        await frame('captain-full','apron',0,{yaw:2.2-Math.PI,distance:2.47,pitch:-.082})
+        await frame('stride','apron',0,{yaw:2.15,facing:1.147,distance:3.29,pitch:-.009,blend:1,phase:1.42})
+        await frame('stairs','stairs',0,{distance:4.26})
+        await key('e')
+        const w=await frame('climbing','',6.75)
+        assert.equal(w.walk.zone,'stairs')
+        await frame('climb-side','',.27,{yaw:2.87,pitch:-.12})
+        await frame('threshold','',6.7,{yaw:1.57,pitch:.034})
+      }else if(id==='interior'){
+        await key('h')
+        await frame('passenger','cabin')
+        await key('c')
+        await frame('aisle','cabin')
+        await frame('galley','cabin',0,{z:-18.07,yaw:0})
+        await frame('cabin-back','cabin',0,{z:7.38,yaw:0,pitch:-.191})
+      }else if(id==='hall'){
+        await key('h')
+        await frame('gate-room','hall')
+        await frame('gate-desks','hall',0,{first:true,x:-347,yaw:-1.02,pitch:-.065})
+        await frame('gate-door','hall',0,{first:false,x:-324,pitch:.1,zone:'apron'})
+      }else{
+        await p.locator('[data-place="stairs"]').click()
+        await key('e')
+        const seated=await frame('inside','',18)
+        assert.equal(seated.walk.zone,'cabin')
+        await p.keyboard.down('w')
+        const moved=await frame('cabin-walk','',6)
+        await p.keyboard.up('w')
+        assert.ok(moved.walk.z> -21)
+        await key('e')
+        await key('e')
+        const back=await frame('back-seat')
+        assert.equal(back.view,'cockpit')
+        await p.keyboard.down('w')
+        assert.ok((await frame('','',.5)).throttle>0)
+        await p.keyboard.up('w')
+        console.log('Boarding, walking and pilot takeover passed')
+      }
+      continue
+    }
+    if(id==='airport'||id==='airport-night'){
+      await p.evaluate(id=>window.setup(id),id==='airport'?'takeoff':'final')
+      if(id==='airport'){
+        await snap('tower','terminal')
+        await snap('gates','terminal','gates')
+      }else await snap('tower-night','terminal')
+      continue
+    }
+    if(id==='controls'||id==='lessons'){
+      await p.evaluate(()=>window.setup('final'))
+      if(id==='controls')for(const seat of ['pilot','wide','modes','power','ceiling','fmc'])await snap('seat-'+seat,'seat-'+seat)
+      else{
+        await snap('arrival','seat-pilot','descend')
+        await snap('landing-roll','tail','land')
+      }
+      continue
+    }
+    await p.evaluate(id=>window.setup(id),id==='engine'?'hangar':id)
+    if(id==='engine'){await snap('engine','engine');continue}
+    if(id==='hangar'){await snap('engine','engine');await snap('hangar','external');await snap('deck','cockpit');continue}
+    if(id==='takeoff'){
+      await snap('runway','cockpit')
+      await snap('follow','external','taxi')
+      await snap('liftoff','side','rotate')
+    }
+    if(id==='city'){
+      await snap('city-wing','wing')
+      await snap('city-external','external')
+    }
+    if(id==='bay'){
+      await snap('bay','cockpit','bank')
+      await snap('bay-wing','wing','level')
+      await snap('bay-external','external')
+    }
+    if(id==='cruise'){
+      await snap('cruise','external')
+      await snap('aero','external','aero')
+    }
+    if(id==='final'){
+      await snap('approach','cockpit','descend')
+      await snap('touchdown','tail','land')
+    }
+  }
+  assert.deepEqual(errors,[])
+  const previous=ids.length?await read(base+'/conditions.json').then(JSON.parse).catch(()=>({})):{}
+  await writeFile(base+'/conditions.json',JSON.stringify({...previous,...records},null,2))
+}finally{await browser.close()}

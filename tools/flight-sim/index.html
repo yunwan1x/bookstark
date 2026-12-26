@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+  <title>模拟飞行</title><style>/* bundle */</style>
+</head>
+<body>
+<main id="app" data-page="home">
+  <canvas id="scene" aria-label="三维飞行场景"></canvas>
+  <div id="landing"></div>
+  <header>
+    <svg class="logo" viewBox="0 0 72 32" aria-label="模拟飞行"><path d="M1 27C29 24 44 14 70 3L43 27Z" fill="currentColor"/></svg>
+    <nav>
+      <button data-page="home">自由飞行</button><button data-page="hangar">机库</button>
+      <button data-page="record">飞行记录</button><button data-page="settings">设置</button>
+    </nav>
+    <div class="utilities">
+      <button id="sound" aria-label="开关声音" title="开关声音"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3Z"/><path class="on" d="M16 8q4 4 0 8m3-11q7 7 0 14"/><path class="off" d="m16 9 6 6m0-6-6 6"/></svg></button>
+      <button id="expand" aria-label="切换全屏" title="切换全屏"><svg viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5m0 8v5h-5M3 16v5h5"/></svg></button>
+    </div>
+  </header>
+  <section id="home" class="page">
+    <div class="type"><small>BOEING</small><h1>747-8</h1><div>Intercontinental</div></div>
+    <div class="depart">
+      <div class="places"><div><b>VHHH</b><span>香港国际</span></div><span class="route"><i>✈︎</i></span><div><b>RJTT</b><span>东京羽田</span></div></div>
+      <div class="weather"><svg viewBox="0 0 36 28"><path d="M8 25a6 6 0 0 1 0-12 9 9 0 0 1 17 2 5 5 0 0 1 0 10Z"/><path stroke="var(--gold)" d="M20 7a6 6 0 0 1 10 6M25 1v2m7 2 2-2M32 11h3"/></svg><span id="skyName"></span><span id="clockName"></span></div>
+    </div>
+    <div class="launch"><div id="selected"></div><button id="start" class="primary">开始飞行 <span>→</span></button><button data-page="plan" class="outline">飞行计划</button><button id="practice" class="outline">降落练习</button><button id="explore" class="outline">机场漫步</button></div>
+  </section>
+  <section id="plan" class="page" hidden>
+    <canvas id="map" aria-label="机场卫星图"></canvas>
+    <div class="sidebar">
+      <button class="back" data-page="home">‹　飞行计划</button>
+      <div class="flight-name"><small>机型</small> Boeing 747-8</div>
+      <div class="itinerary"><div>VHHH <small>香港国际 · 07R</small></div><div>RJTT <small>东京羽田 · 34L</small></div></div>
+      <label for="stage">开始位置</label><select id="stage"></select>
+      <label id="lessonLabel" for="lesson" hidden>降落方式</label>
+      <select id="lesson" hidden><option value="manual">手动练习 · 已对正</option><option value="challenge">偏航挑战 · 修正中线偏差</option><option value="auto">辅助着陆 · 随时接管</option></select>
+      <label for="weather">光照与天气</label>
+      <select id="weather"><option value="day">下午多云</option><option value="sunset">黄昏</option><option value="night">雨夜</option></select>
+      <label for="wind">跑道逆风 <output id="windSpeed"></output></label>
+      <input type="range" min="0" max="20" step="1" id="wind" value="0">
+      <button id="accept" class="primary">确认计划　✓</button>
+    </div>
+  </section>
+  <section class="page bar" id="hangar" hidden>
+    <button data-camera="external">整机</button><button data-camera="engine">发动机</button>
+    <button data-camera="cockpit">驾驶舱</button><button data-camera="wing">机翼</button>
+    <button id="launchHangar">起飞 →</button>
+  </section>
+  <section class="page sidebar" id="record" hidden>
+    <button class="back" data-page="home">‹　飞行记录</button>
+    <div id="history"></div>
+  </section>
+  <section class="page sidebar" id="settings" hidden>
+    <button class="back" data-page="home">‹　设置</button>
+    <label for="quality">渲染精度</label>
+    <select id="quality"><option value="0.75">流畅</option><option value="1">均衡</option><option value="1.5">精细</option></select>
+    <label for="initialView">初始机位</label><select id="initialView"><option value="cockpit">机长视角</option><option value="external">外部跟随</option><option value="wing">机翼视角</option><option value="side">跑道侧拍</option><option value="tail">机尾低机位</option><option value="terminal">机场观察</option></select>
+    <label><input type="checkbox" id="assist"> 显示操作提示</label>
+    <label><input type="checkbox" id="mobile"> 显示触控按键</label>
+    <p>模拟飞行 0.3.0 · 实验版<br>局部地景和分段飞行，气动系数为估算。仅供体验，不用于实际驾驶或导航。</p>
+    <small id="credits"></small>
+  </section>
+  <div id="rain" hidden></div>
+  <div id="deck" hidden><img id="panel" alt=""><canvas id="gauges" width="1672" height="941"></canvas></div>
+  <canvas id="cabin" width="1672" height="941" aria-label="机库驾驶舱全景" hidden></canvas>
+  <section class="page" id="flight" hidden>
+    <div id="deckHits" hidden></div>
+    <div id="deckTip" hidden></div>
+    <div id="controls" class="bar">
+      <button id="pause">暂停</button><button id="camera">机长视角</button><button id="aero">气动</button><button id="speed">1×</button><button id="help">操作</button>
+    </div>
+    <div class="bar" id="actions">
+      <button id="leave" hidden>离座</button><button id="gear">轮 ↓</button><button id="flaps">襟翼 20</button><button id="reset" title="重新开始当前航段">重来</button><button id="exit">退出</button>
+    </div>
+    <div class="bar" id="seats" hidden>
+      <button data-seat="pilot">前视</button><button data-seat="wide">全舱</button><button data-seat="modes">自动驾驶</button>
+      <button data-seat="power">油门台</button><button data-seat="ceiling">顶板</button><button data-seat="fmc">飞管</button>
+    </div>
+    <div id="modeLine" hidden></div>
+    <aside id="landingCoach" hidden>
+      <div class="runwayName"><strong id="arrival"></strong><span id="phase"></span></div>
+      <div id="arrivalRange"></div>
+      <div class="landingData">
+        <div><small id="valueA"></small><b id="readingA"></b></div><div><small id="valueB"></small><b id="readingB"></b></div>
+      </div>
+      <div id="localizer"><i></i></div>
+      <div id="correction"></div>
+      <div id="landingKeys"><button id="assistLand"></button><button id="goAround">复飞</button></div>
+    </aside>
+    <div id="advice"></div>
+    <div id="readout" class="bar"></div>
+    <aside id="details" hidden><strong>气动分析</strong><button id="hideDetails" aria-label="关闭气动分析">×</button>
+      <div id="stats"></div><canvas width="260" height="48" id="trend"></canvas>
+      <label><input type="checkbox" id="lines" checked> 机翼流线示意</label>
+      <label><input type="checkbox" id="vectors"> 受力方向</label>
+    </aside>
+    <div id="touch" hidden>
+      <div class="power"><button data-code="KeyW">油门 ＋</button><button data-code="KeyS">油门 −</button><button data-code="Space">刹车</button></div>
+      <div class="stick"><button data-code="ArrowUp">推杆</button><button data-code="ArrowLeft">左</button><button data-code="ArrowRight">右</button><button data-code="ArrowDown">拉杆</button></div>
+    </div>
+    <section id="walkPanel" hidden>
+      <div id="walkTools" class="bar">
+        <button id="person">第三人称</button><button data-place="stairs">客梯</button>
+        <button data-place="cabin">客舱</button><button data-place="hall">航站楼</button>
+        <button data-place="apron">绕机</button><button data-place="captain">机长</button>
+      </div>
+      <div id="walkInfo" class="bar"><strong id="where"></strong><span id="meters"></span><button id="walkPause">暂停</button><button id="walkExit">退出</button></div>
+      <div id="walkPrompt" class="bar"><span>WASD 移动　Shift 快走　拖动环顾　C 切换视角</span><button id="walkAct" class="current"></button></div>
+      <div id="walkPad" class="bar" hidden>
+        <button data-code="KeyW">↑</button><button data-code="KeyA">←</button><button data-code="KeyS">↓</button><button data-code="KeyD">→</button><button data-code="ShiftLeft">快走</button>
+      </div>
+    </section>
+    <div id="overlay" hidden><div class="window">
+      <h2 id="status"></h2><p id="event"></p><div id="landingStats" hidden></div>
+      <div id="keys"><p>W / S　加减油门　　 空格　刹车<br>↓ / ↑　拉杆 / 推杆　 ← / →　左右转向<br>Q / E　方向舵　　　 G　起落架　 F　襟翼<br>C　切换视角　　 A　气动分析　　 P　暂停<br>H　隐藏界面　 V　全舱 / 前视<br>L　辅助着陆　 R　反推　 B　自动刹车<br>U　复飞爬升　 X　断开自动驾驶<br>J　停稳离座　 E　步行交互</p><p>松开俯仰键后保持目标姿态，松开转向键后逐渐回正。拖动驾驶盘和油门杆，滚轮调旋钮。点击飞管数字、行选键和 EXEC 改目标值。</p>
+      <p>降落练习已预设起落架和襟翼。保持对正，提示拉平时按 S 收油、短按 ↓ 抬头，提示松杆时松开。接地后按住空格，或点「保持刹车」，可用 R 开反推。</p></div>
+      <p id="walkHelp" hidden>WASD 行走，方向键转向，按住 Shift 加速。拖动环顾，滚轮调整跟随距离，C 切换人称，H 隐藏界面。按 E 回到客梯、登机或在前舱进入驾驶位。顶部地点按钮可以快速移动。</p>
+      <div><button class="primary" id="leaveAfter" hidden>下机步行</button><button class="primary" id="resume">继续飞行</button><button id="restart">重新开始</button><button id="restartFinal">降落练习</button><button id="quit">返回菜单</button></div>
+    </div></div>
+  </section>
+  <footer id="source" hidden></footer>
+  <div id="loading" hidden>准备地景…</div>
+  <div id="notice" role="status" hidden></div>
+</main>
+<script>/* application */</script>
+</body></html>

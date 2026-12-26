@@ -1,0 +1,122 @@
+import * as T from 'three'
+import {surfaceBatch} from './structures.js'
+import {boxes, mesh} from './primitives.js'
+import {concourse} from './concourse.js'
+import {airfield,wetReflections} from './airfield.js'
+import {canvas} from './terrain.js'
+
+function markings(root,r) {
+  const marks=surfaceBatch()
+  function stripe(x,s,w,l){
+    const n=Math.ceil(l/60),left=x-w/2,right=x+w/2
+    for(let i=0;i<n;i++){
+      const a=-s-l/2+l*i/n,b=a+l/n
+      marks.quad([left,.031,a],[left,.031,b],[right,.031,b],[right,.031,a])
+    }
+  }
+  for(const sign of [-1,1])stripe(sign*29.3,r.length/2,.63,r.length)
+  for(const reverse of [false,true]) {
+    const station=s=>reverse?r.length-s:r.threshold+s
+    for(const sign of [-1,1]){
+      for(let i=0;i<8;i++)stripe(sign*(2.2+i*3.2),station(23),1.8,34)
+      for(const s of [150,300,450,600,750,900]){
+        if(s===300)stripe(sign*13,station(s),6,46)
+        else for(let j=0;j<(s<300?3:s<=600?2:1);j++)stripe(sign*(10+j*2.9),station(s),1.9,23)
+      }
+    }
+    stripe(0,station(.7),60,1.4)
+    const label=canvas(512,512),ctx=label.getContext('2d')
+    const number=(parseInt(r.runway,10)+17)%36+1
+    const name=reverse?String(number).padStart(2,'0')+(r.runway[2]==='R'?'L':'R'):r.runway
+    ctx.textAlign='center'
+    ctx.fillStyle='#eeeade'
+    ctx.font='bold 226px sans-serif'
+    ctx.fillText(name.slice(0,2),256,213)
+    ctx.fillText(name[2],256,443)
+    const decal=new T.CanvasTexture(label)
+    decal.colorSpace=T.SRGBColorSpace
+    decal.anisotropy=8
+    const mat=new T.MeshLambertMaterial({map:decal,transparent:true,depthWrite:false,
+      polygonOffset:true,polygonOffsetFactor:-.43,polygonOffsetUnits:-7})
+    const m=mesh(root,new T.PlaneGeometry(23,46).rotateX(-Math.PI/2),mat,0,.028,-station(72))
+    if(reverse)m.rotation.y=Math.PI
+  }
+  for(let i=r.threshold+118;i<r.length-109;i+=60)stripe(0,i,.9,30)
+  const mat=new T.MeshStandardMaterial({color:0xe9e6d7,roughness:.76,
+    polygonOffset:true,polygonOffsetUnits:-7,polygonOffsetFactor:-.34})
+  mesh(root,marks.geometry(),mat).receiveShadow=true
+}
+
+function airfieldLights(root,r,dusk,bulbs) {
+  const posts=[]
+  for(let s=0;s<=r.length;s+=15){
+    if(s%60===0)for(const sign of [-1,1]){
+      bulbs.push([30.6*sign,.54,s,s>r.length-610?0xffbe4b:0xfff6dc,1.13])
+      posts.push([30.6*sign,.2,-s,.24,.4,.24,0xc59d44],[30.6*sign,.43,-s,.35,.17,.35,0xfff9ec])
+    }
+    const c=s<r.threshold?0x81ff84:s>r.length-300?0xff3020:s>r.length-900&&s%30?0xff4322:0xfff1cc
+    bulbs.push([0,.074,s,c,.72])
+    posts.push([0,.034,-s,.44,.045,.36,0x78797a])
+  }
+  for(let x=-30;x<=30;x+=2) {
+    bulbs.push([x,.19,r.threshold,0x1de578,dusk?1.39:1],[x,.19,r.length,0xe83025,.93])
+  }
+  for(let s=30;s<=900;s+=30){
+    const span=s%150===0?16:2,station=r.threshold-s
+    for(let x=-span;x<=span;x+=2)bulbs.push([x,.42,station,0xffeacf,dusk?.73:.55])
+    if(s<=270)for(const sign of [-1,1])for(let j=0;j<3;j++)bulbs.push([sign*(9+j*1.4),.34,station,0xff4229,.9])
+    if(station<-90){
+      posts.push([0,.18,-station,span*2+.9,.3,.43,0x858480])
+      if(r.id==='tokyo'){
+        posts.push([0,-.36,-station-14.5,2.8,.4,31,0x666961])
+        for(const sign of [-1,1])posts.push([sign*1.12,-3.61,-station,.42,6.89,.42,0x484841])
+      }
+      for(const sign of [-1,1])posts.push([sign*(span-.4),-6,-station,.35,12.46,.35,0xbb9581])
+    }
+  }
+  for(let i=0;i<4;i++){
+    const x=-46-8*i
+    posts.push([x,.42,-r.threshold-320,1.6,.85,1.55,0xb3312e])
+    bulbs.push([x,.85,r.threshold+319.1,i<2?0xff2c13:0xfff3de,1.42])
+  }
+  boxes(root,new T.MeshLambertMaterial(),posts).castShadow=true
+  const positions=[],colors=[],powers=[]
+  for(const [x,h,s,color,power] of bulbs) {
+    positions.push(x,h,-s)
+    colors.push(...new T.Color(color).toArray())
+    powers.push(power)
+  }
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+  g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  g.setAttribute('power',new T.Float32BufferAttribute(powers,1))
+  const m=new T.ShaderMaterial({
+    vertexColors:true,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    uniforms:{intensity:{value:dusk?1.09:.33}},
+    vertexShader:`attribute float power;varying vec3 tint;
+      void main(){
+        vec4 v=modelViewMatrix*vec4(position,1.);
+        float z=max(8.,-v.z);
+        tint=color*power*min(1.,1340./z);
+        gl_Position=projectionMatrix*vec4(v.xyz*(1.-min(2.1/z,.02)),1.);
+        gl_PointSize=clamp((2.91+815./z)*power*clamp(projectionMatrix[1][1]*.28,1.,2.18),1.55,22.);
+      }`,
+    fragmentShader:`uniform float intensity; varying vec3 tint;
+      void main(){
+        float d=length(gl_PointCoord.xy-.5)*2.;
+        float a=exp(-4.41*d*d)*.56+exp(-22.*d*d)*1.36;
+        gl_FragColor=vec4(tint,intensity*a);
+      }`
+  })
+  root.add(new T.Points(g,m))
+}
+
+export function airport(root,r,tarmac,dusk,wet,materials) {
+  const side=r.id==='hk'?-1:1,bulbs=[]
+  const strip=airfield(root,r,side,tarmac,wet,bulbs)
+  markings(root,r)
+  concourse(root,r,side,dusk,bulbs,materials)
+  airfieldLights(root,r,dusk,bulbs)
+  wetReflections(root,bulbs,wet)
+  return strip
+}
