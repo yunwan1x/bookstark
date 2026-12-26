@@ -18,6 +18,32 @@ function registerFootprint(p,register){
   default:{const [,,w,d,h]=p.spec;box(0,0,w*.88,d*.82,Math.min(h,2.9));}
  }
 }
+// The two heavy gardening models differ only in paint. Keep independent
+// geometry/attribute ownership (including GPU buffers), but reuse an already
+// cached immutable Float32 backing only after every eligible stream agrees.
+function shareGardenSkinBacking(T,geo,peer){
+ // StaticDrawUsage (35044) / FloatType (1015); the game runtime facade omits these enums.
+ if(!geo||!peer||geo.length!==2||peer.length!==2||!geo[0]||!peer[0]||geo[0]===peer[0]||geo[1]!==null||peer[1]!==null)return;
+ const a=geo[0],b=peer[0],pairs=[];
+ if(a.index||b.index||!a.getAttribute('color')||!b.getAttribute('color')||Object.keys(a.attributes).length!==4||Object.keys(b.attributes).length!==4)return;
+ for(const [name,size] of [['position',3],['normal',3],['uv',2]]){
+  const x=a.getAttribute(name),y=b.getAttribute(name);
+  if(!x||!y||x===y||x.constructor!==T.Float32BufferAttribute||y.constructor!==T.Float32BufferAttribute||
+     x.itemSize!==size||y.itemSize!==size||x.count!==y.count||x.count<=0||x.normalized!==false||y.normalized!==false||
+     x.name!==y.name||x.usage!==35044||y.usage!==35044||x.gpuType!==1015||y.gpuType!==1015||
+     x.version!==0||y.version!==0||x.updateRanges?.length!==0||y.updateRanges?.length!==0||
+     x.onUploadCallback!==T.Float32BufferAttribute.prototype.onUploadCallback||y.onUploadCallback!==T.Float32BufferAttribute.prototype.onUploadCallback)return;
+  const u=x.array,v=y.array;
+  if(!(u instanceof Float32Array)||!(v instanceof Float32Array)||u.constructor!==Float32Array||v.constructor!==Float32Array||!(u.buffer instanceof ArrayBuffer)||!(v.buffer instanceof ArrayBuffer)||
+     u.buffer===v.buffer||u.buffer.resizable||v.buffer.resizable||u.byteOffset||v.byteOffset||u.byteLength!==u.buffer.byteLength||
+     v.byteLength!==v.buffer.byteLength||u.length!==x.count*size||v.length!==y.count*size)return;
+  const U=new Uint32Array(u.buffer),V=new Uint32Array(v.buffer);
+  if(U.length!==V.length)return;
+  for(let i=0;i<U.length;i++)if(U[i]!==V[i])return;
+  pairs.push([x,y]);
+ }
+ for(const [x,y] of pairs)x.array=y.array;
+}
 const cellSize=120;
 export function createCivicLife(T,scene,ground,register,makePerson){
  const art=civicArt(T),shapes={box:new T.BoxGeometry(1,1,1),cyl:new T.CylinderGeometry(.5,.5,1,10),ball:new T.SphereGeometry(.5,8,6),panel:new T.PlaneGeometry(1,1)};
@@ -39,7 +65,11 @@ export function createCivicLife(T,scene,ground,register,makePerson){
  }
  function drawBatch(id,rows){
   let b=batches.get(id);
-  if(!b){const first=rows[0];b={geo:civicGeometry(T,shapes,art,first.type,first.skin),meshes:[],capacity:0};batches.set(id,b);}
+  if(!b){
+   const first=rows[0],geo=civicGeometry(T,shapes,art,first.type,first.skin);
+   if(first.key==='flowers'||first.key==='nursery')shareGardenSkinBacking(T,geo,batches.get(id^1)?.geo);
+   b={geo,meshes:[],capacity:0};batches.set(id,b);
+  }
   if(rows.length>b.capacity){
    for(const mesh of b.meshes){scene.remove(mesh);mesh.dispose();}
    b.capacity=Math.max(8,rows.length*2);b.meshes=[];
