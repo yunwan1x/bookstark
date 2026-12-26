@@ -288,11 +288,11 @@ export function auditedStationFlow(name,line){
    source:'https://5b2.cscec.com/xwzx/dtxw/202404/3781310.html',sourceName:'中建五局 · 要素大市场站附属工程'};
  }
  if(name==='合肥西站'&&(id==='3'||id==='S1')){
-  return {title:'合肥西站 · 地铁转高铁（现实指引）',steps:['地铁出闸，往 C 口','乘扶梯上行至东广场','按现场导向进入高铁站'],
-   verified:'高铁转地铁：出站后往东广场，从地铁 C 口乘扶梯下行。',
-   limit:'游戏中，3 号线和 S1 线可在站厅换乘。地面示意入口不是实测 C 口，通往国铁站的换乘通道尚未还原。',
-   source:'https://finance.sina.com.cn/roll/2026-11-17/doc-iniyzhhi5536333.shtml',sourceName:'合肥轨道交通、安徽交通广播 · 换乘提示',
-   references:[{source:'https://weibo.com/2/detail/5366664751484325',sourceName:'铁路合肥站 · 2026 年 11 月进站口调整'}]};
+  return {title:'合肥西站 · 公共换乘公告（现实参考）',steps:['2026 年 12 月 26 日起，E、F、J 口新增开放。','E、F 口面向铁路到达旅客换乘；J 口提供公共接驳服务。','实际开放情况以运营方公告及现场标识为准。'],
+   verified:'12 月 25 日发布的公告确认上述新增服务。11 月报道曾提及 C 口；新公告未说明其状态是否变更，不据此判断当前开闭。',
+   limit:'游戏中，3 号线和 S1 线可在站厅换乘。地面示意入口不对应真实出口编号，通往国铁站的换乘通道尚未还原。以上为公共参考，不作现实路线指引。',
+   source:'https://www.thepaper.cn/newsDetail_forward_34788646',sourceName:'合肥市人民政府发布 · 2026-12-25 公告',
+   references:[{source:'https://www.thepaper.cn/newsDetail_forward_34788645',sourceName:'轨道交通公告转发 · 2026-12-25'},{source:'https://ah.people.com.cn/n2/2026/1120/c337309-41755786.html',sourceName:'合肥晚报（人民网转载） · 2026-11-20 历史报道'}]};
  }
  if(name==='南艳湖北'&&id==='7'){
   return {title:'南艳湖北站 · 地面接驳区分',steps:['选择站内出口','出站后核对地面公交站名','公告接驳站名：南艳湖北站东'],

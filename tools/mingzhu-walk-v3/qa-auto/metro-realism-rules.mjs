@@ -66,11 +66,13 @@ assert.match(auditedStationFlow('繁华大道',7).steps.join(' '),/7 号线站�
 assert.match(auditedStationFlow('繁华大道',3).steps.join(' '),/3 号线站台.*站厅.*7 号线方向通道/);
 assert.match(auditedStationFlow('合肥南站',4).verified,/1、5 号线同方向同站台/);
 assert.match(auditedStationFlow('合肥南站',1).limit,/B1 可进入 1、4 号线.*站厅可换乘 5 号线.*未还原 1、5 号线同台换乘/);
-for(const line of [3,'S1']){
+for(const line of [3,'3','S1']){
  const west=auditedStationFlow('合肥西站',line);
- assert.match(west.steps.join(' '),/出闸.*C 口.*上行至东广场/);
- assert.match(west.verified,/东广场.*C 口.*下行/);
- assert.match(west.limit,/不是实测 C 口.*通道尚未还原/);
+ assert.deepEqual(west,{title:'合肥西站 · 公共换乘公告（现实参考）',steps:['2026 年 12 月 26 日起，E、F、J 口新增开放。','E、F 口面向铁路到达旅客换乘；J 口提供公共接驳服务。','实际开放情况以运营方公告及现场标识为准。'],
+  verified:'12 月 25 日发布的公告确认上述新增服务。11 月报道曾提及 C 口；新公告未说明其状态是否变更，不据此判断当前开闭。',
+  limit:'游戏中，3 号线和 S1 线可在站厅换乘。地面示意入口不对应真实出口编号，通往国铁站的换乘通道尚未还原。以上为公共参考，不作现实路线指引。',
+  source:'https://www.thepaper.cn/newsDetail_forward_34788646',sourceName:'合肥市人民政府发布 · 2026-12-25 公告',
+  references:[{source:'https://www.thepaper.cn/newsDetail_forward_34788645',sourceName:'轨道交通公告转发 · 2026-12-25'},{source:'https://ah.people.com.cn/n2/2026/1120/c337309-41755786.html',sourceName:'合肥晚报（人民网转载） · 2026-11-20 历史报道'}]});
 }
 assert.equal(auditedStationFlow('合肥西站',10),null);
 assert.match(auditedStationFlow('合肥大学',7).verified,/B 口/);
