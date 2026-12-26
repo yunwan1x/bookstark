@@ -241,7 +241,8 @@ function hallFitout(v,k,ceramic,metal,arena){
   k.finishBox(cladding,(left+right)*.5,height*.5,near,(right-left)+.3,height,.26,arena?'#6c909c':'#9bafb0');
   for(const [a,b] of [[left,-3.32],[3.32,right]])k.finishBox(cladding,(a+b)*.5,height*.5,far,b-a,height,.25,palette.wall);
   k.finishBox(cladding,0,(height+3.53)*.5,far,6.70,height-3.53,.24,palette.wall);
-  k.finishBox(cladding,(left+right)*.5,height+.19,mid,right-left+.45,.36,depth+.21,arena?'#a4b6b6':'#d3dcd1');
+  const roof=()=>k.finishBox(arena?cladding:interiorFinish(v.T,'acoustic'),(left+right)*.5,height+.19,mid,right-left+.45,.36,depth+.21,arena?'#a4b6b6':'#d3dcd1');
+  if(arena)roof();
   for(let j=0;j<8;j++){
     const z=near+3.5+j*(depth-6.8)/7;
     const x=(left+right)*.5,w=right-left;
@@ -259,6 +260,7 @@ function hallFitout(v,k,ceramic,metal,arena){
   const x=arena?15.25:0;
   v.board(k,x,5.36,near+.15,arena?9.1:7.1,2.18,arena?'游泳竞赛池':'标准游泳池',
     arena?'出发台 · 运动员热身方向 →':'50 米 × 25 米 · 10 条泳道','训练与观赛',arena?'#2a496a':'#366b67');
+  return arena?null:roof;
 }
 
 function trainingAnnex(v,k,ceramic,metal){
@@ -391,9 +393,10 @@ export function aquaticsRoom(T,materials,entry,actors){
   const obstacles=[],k=v.kit(v.root,(x,z,hw,hd)=>obstacles.push([x-hw,z-hd,x+hw,z+hd]));
   const ceramic=interiorFinish(T,'glazedCeramic'),metal=interiorFinish(T,'ribbedMetal'),deckTile=interiorFinish(T,'outdoorPavers');
   const concrete=interiorFinish(T,'concrete'),water=waterSurface(v);
-  hallFitout(v,k,ceramic,metal,arena);
+  const roof=hallFitout(v,k,ceramic,metal,arena);
   deck(k,deckTile,hall,pools.filter(p=>p!==trainingPool));
   lobbyFitout(v,k,ceramic,metal,arena);
+  roof?.();
   if(arena){
     trainingAnnex(v,k,ceramic,metal);deck(k,deckTile,trainingHall,[trainingPool]);divingPlatforms(v,k,ceramic,metal);
     obstacles.push([-30.0,-22.0,-28.50,3.5],[41.79,-35,42.2,19.05]);
