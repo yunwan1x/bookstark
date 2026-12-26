@@ -1,4 +1,5 @@
 import {landmarkKit,pathLamp} from '../landmarks/landmark-kit.js';
+import {groundFinish} from '../rendering/ground-finishes.js';
 import {roll,heldPlot,precinct} from './district-mods.js';
 import {chooseTree} from '../environment/trees.js';
 import {randomStream} from '../core/city-simulation.js';
@@ -276,6 +277,32 @@ export function parkNorthWalk(r){
  const large=r>26,loopWidth=large?4.85:Math.min(2.44,r*.22);
  return {end:-r*.81,loopWidth,width:loopWidth*.83,centreHeight:.142,top:.142+.066/2};
 }
+// The lawn is the first original round-stock instance. Move only that row into
+// the existing ground-finish system after the old kit has finished, before its
+// first upload. Keep the old buffer capacity and conservative culling sphere.
+const parkTurfMaterials=new WeakMap();
+function finishParkTurf(T,m,base,r){
+ const batches=base.children.filter(o=>o.isInstancedMesh&&o.geometry===m.round&&o.material===m.shape);
+ if(batches.length!==1)return;
+ const round=batches[0],matrices=round.instanceMatrix,colors=round.instanceColor;
+ if(!round.boundingSphere||round.boundingBox!==null||!round.castShadow||!round.receiveShadow||!round.frustumCulled||
+   !colors||round.count<1||matrices.version!==0||colors.version!==0||
+   !(matrices.array instanceof Float32Array)||!(colors.array instanceof Float32Array)||
+   matrices.array.length!==round.count*16||colors.array.length!==round.count*3)return;
+ const a=matrices.array,c=colors.array,d=Math.fround(2*r),h=Math.fround(.41),y=Math.fround(-.16);
+ const expected=[d,0,0,0,0,h,0,0,0,0,d,0,0,y,0,1];
+ const green=new T.Color('#799659').toArray().map(Math.fround);
+ if(!expected.every((v,i)=>Object.is(v,a[i]))||!green.every((v,i)=>Object.is(v,c[i])))return;
+ let material=parkTurfMaterials.get(m.shape);
+ if(!material){material=groundFinish(m.shape.clone(),'turf');parkTurfMaterials.set(m.shape,material);}
+ const lawn=new T.InstancedMesh(m.round,material,1);
+ lawn.setMatrixAt(0,new T.Matrix4().fromArray(a,0));
+ lawn.setColorAt(0,new T.Color().fromArray(c,0));
+ lawn.castShadow=round.castShadow;lawn.receiveShadow=round.receiveShadow;lawn.frustumCulled=round.frustumCulled;
+ lawn.computeBoundingSphere();
+ a.copyWithin(0,16);c.copyWithin(0,3);round.count--;
+ base.add(lawn);
+}
 function garden(ctx,parent,s,ground){
  const {T,materials}=ctx,{x,z,r,kind}=s,theme=kind==='theme',large=r>26,y=ground(x,z);
  let elevation=0;
@@ -361,6 +388,7 @@ function garden(ctx,parent,s,ground){
   k.cyl(0,.1785,0,d*.78,.005,d*.78,mix.ground);
  }
  k.finish();
+ if(mix&&(kind==='city'||kind==='garden'))finishParkTurf(T,materials,base,r);
  return {route,motors,trip(id){const ride=motors[id];return ride?ride.trip():{name:s.name,exit:'起身',at:()=>({...at(-1.85,1.41,-radius+1.06),yaw:0})};},
   update(t,p){
    for(const m of Object.values(motors))m.tick(t);
