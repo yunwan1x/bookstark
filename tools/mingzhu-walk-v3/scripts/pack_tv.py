@@ -13,8 +13,15 @@ def pack_tv(release):
     css+=(src/'living-controls.css').read_text()
     app=read('app.js')
     start=app.index("    $('btn-fullscreen').onclick =")
+    # Standalone phone fullscreen is not an embedded control. Preserve the
+    # shared stage binding used by the later HUD listeners.
+    phone_setup="    const togglePhone = phoneFullscreen(stage, $('btn-fullscreen'), resetHudHideTimer);\n"
+    if app[:start].endswith('\n'+phone_setup):
+        start-=len(phone_setup)
     end=app.index("    window.addEventListener('beforeunload'",start)
     app=app[:start]+(src/'living-controls.js').read_text()+app[end:]
+    if 'phoneFullscreen' in app or 'togglePhone' in app:
+        raise ValueError('Live-TV standalone phone fullscreen setup escaped embedded replacement')
     def patch(before,after):
         nonlocal app
         if before not in app:raise ValueError('Live-TV source changed: '+before)
