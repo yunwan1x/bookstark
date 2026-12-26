@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {inTunnel,riverX} from './valley.js'
 import {photo} from '../highway/highway-texture.js'
 import {foliageAt} from '../city/greenery.js'
 import {offset,rand} from '../city/geom.js'
@@ -12,7 +13,7 @@ function heights(road,s,side){
   const inner=side===1,nearPlaza=inner&&(road.id==='G3park'||road.id==='G40bay')
   const spread=nearPlaza?Math.max(0,Math.min(1,(421-Math.abs(s-425))/94)):0
   const urban=Math.min(1,Math.max(0,(-z-4170)/720))
-  const a=urban*(.66+.23*sin(z/419+side)+.13*cos(x/244))
+  const a=urban*Math.min(1,Math.max(0,(Math.abs(x-riverX(z))-142)/180))*(.66+.23*sin(z/419+side)+.13*cos(x/244))
   const ridge=a*(76+12*cos(z/67+x/42)+9*sin(x/22-z/36)+13*cos(x/96+z/163))
   const near=a*(24+9*cos(z/97+x/61)+5*sin(x/41-z/19))
   const foot=11+87*spread
@@ -104,7 +105,7 @@ export function expressTerrain(net,put){
     }
     for(const side of [-1,1])for(let d=7;d<r.length;d+=6+rand(seed++)*7){
       const id=seed,p=r.pose(d,side*(r.width*.5+8+rand(id,6)*12))
-      if(rand(id,1)>.17&&!insideCourt(net,p))plant(net,put,p,id)
+      if(!inTunnel({road:r,s:d},17)&&Math.abs(p.x-riverX(p.z))>53&&rand(id,1)>.17&&!insideCourt(net,p))plant(net,put,p,id)
     }
   }
   for(const site of net.express.sites){
@@ -126,11 +127,28 @@ export function expressTerrain(net,put){
 // only one of the two overlapping roads is visible from a mirror.
 export function horizon(root,textures){
   const grass=photo(textures.verge)
-  grass.repeat.set(900,1100)
+  // Close the urban gaps as well, leaving a real opening for the B2
+  // deck and ramp. A single indexed surface uses one draw in both views.
+  const ground=new T.BufferGeometry(),points=[],uv=[],indices=[]
+  function patch(left,right,near,far){
+    const n=points.length/3
+    for(const [x,z] of [[left,near],[right,near],[right,far],[left,far]]){
+      points.push(x,-.63,z)
+      uv.push(x/10,-z/10)
+    }
+    indices.push(n,n+1,n+2,n,n+2,n+3)
+  }
+  patch(-5160,9040,-27,-9330)
+  patch(-5160,9040,1200,27)
+  patch(-5160,-63,27,-27)
+  patch(97,9040,27,-27)
+  ground.setAttribute('position',new T.Float32BufferAttribute(points,3))
+  ground.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  ground.setIndex(indices)
+  ground.computeVertexNormals()
   const material=new T.MeshLambertMaterial({map:grass,color:0xabb497})
-  const earth=new T.Mesh(new T.PlaneGeometry(9000,11000,36,44),material)
-  earth.name='北岭河谷';earth.position.set(1900,-.235,-7150)
-  earth.rotation.x=-Math.PI*.5
+  const earth=new T.Mesh(ground,material)
+  earth.name='北岭河谷'
   earth.receiveShadow=true
   earth.renderOrder=1
   const forest=photo(textures.ridge,4,false)
@@ -148,7 +166,7 @@ export function horizon(root,textures){
   ridge.name='北岭远山'
   root.add(earth,ridge)
   return {forest,update(p,highway){
-    earth.visible=p.z< -1210
+    earth.visible=p.y==null||p.y> -1.4
     ridge.visible=p.z< -1860
     if(ridge.visible){
       const scale=Math.min(1,Math.max(.64,(-p.z-1270)/1140))

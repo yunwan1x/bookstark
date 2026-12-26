@@ -5,6 +5,8 @@ import {asphalt} from '../city/asphalt.js'
 import {canopyAtlas,leafMaterial,photo} from '../highway/highway-texture.js'
 import {expressCourts,expressMaterials} from './express-courts.js'
 import {expressRoad,guideMaterial} from './express-road.js'
+import {cityBelt} from './city-belt.js'
+import {landscape} from './landscape.js'
 import {expressTerrain,horizon} from './express-terrain.js'
 
 // The topology and collision data stay resident. Meshes are baked in
@@ -19,6 +21,8 @@ function stream(root,net,m){
   }
   expressRoad(net,put)
   expressTerrain(net,put)
+  landscape(net,put)
+  if(m.blockPhoto)cityBelt(net,put)
   let age=0,previous=null
   function show(c,range){
     const root=c.batch.root
@@ -71,6 +75,29 @@ function stream(root,net,m){
   return {update:visit,dispose(){for(const c of active)c.batch.dispose();active.clear();cells.clear()}}
 }
 
+// Project onto the dominant faces of a cut. The same rock strata
+// continue across both sides of a fold without stretching at a cliff.
+function rockMaterial(map){
+  const mat=new T.MeshLambertMaterial({map,vertexColors:true,side:T.DoubleSide})
+  mat.onBeforeCompile=s=>{
+    const vary='varying vec3 cliffPoint; varying vec3 cliffN;\n'
+    s.vertexShader=vary+s.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      cliffPoint=position;
+      cliffN=abs(normal);
+    `)
+    s.fragmentShader=vary+s.fragmentShader.replace('#include <map_fragment>',`
+      vec3 f=cliffN*cliffN;
+      f*=f;
+      f/=max(.0001,dot(f,vec3(1.)));
+      vec3 q=cliffPoint/vec3(8.8,6.4,8.8);
+      vec3 strata=texture2D(map,q.zy).rgb*f.x+texture2D(map,q.xz).rgb*f.y+texture2D(map,q.xy).rgb*f.z;
+      float speckle=texture2D(map,(q.xz+q.y*.53)*.42).g;
+      diffuseColor.rgb*=strata*(.85+.51*speckle);
+    `)
+  }
+  return mat
+}
 function texShadow(){
   return photo(sheet(64,64,c=>{
     const g=c.createRadialGradient(32,32,0,32,32,32)
@@ -90,22 +117,23 @@ function preload(root,groups,finishes,feed){
     pending.push({map})
   }
   const seen=new Set()
-  for(const group of groups)group.traverse(mesh=>{
+  const enqueue=group=>group.traverse(mesh=>{
     const m=mesh.material
-    if(!mesh.isMesh||!m||seen.has(m))return
+    if(!mesh.isMesh||!m||Array.isArray(m)||seen.has(m))return
     seen.add(m)
     pending.push({mesh})
     queue(m.map)
   })
+  for(const group of groups)enqueue(group)
   for(const m of [...Object.values(finishes),feed.stone,feed.steel]){
-    queue(m.map)
-    queue(m.roughnessMap)
+    queue(m?.map)
+    queue(m?.roughnessMap)
   }
   // Upload canvas atlases ahead of linking. Reading the first canvas
   // can otherwise flush a backlog of shader compilations on the GPU.
   pending.sort((a,b)=>Number(!!a.mesh)-Number(!!b.mesh))
   let index=0
-  root.userData.prepareExpress=(renderer,eye,target)=>{
+  const prepare=(renderer,eye,target)=>{
     if(index<pending.length){
       const {map,mesh}=pending[index++]
       if(map){
@@ -121,6 +149,7 @@ function preload(root,groups,finishes,feed){
         const props=renderer.properties.get(mesh.material)
         queue(props.uniforms?.sampleTone?.value)
         queue(props.uniforms?.sampleSurface?.value)
+        queue(props.uniforms?.polymer?.value)
         linked.push(props)
       }finally{
         scene.fog=fog
@@ -131,6 +160,13 @@ function preload(root,groups,finishes,feed){
       if(program&&!program.isReady())linked.push(props)
       else program?.getUniforms()
     }else delete root.userData.prepareExpress
+  }
+  root.userData.prepareExpress=prepare
+  // The GLB skins may finish parsing after the last court in the queue.
+  // Resume the same one-item-per-frame budget, without a second render.
+  return group=>{
+    enqueue(group)
+    root.userData.prepareExpress=prepare
   }
 }
 
@@ -171,20 +207,21 @@ export function buildExpress(root,textures,net,shared,sky){
   const m={
     finish:shared?.finish??physicalTrim(textures),
     repair:shared?.repair??lam({map:photo(textures.city_repair)}),
+    blockPhoto:shared?.blockPhoto,
     leaf:shared?.blockLeaf??leafMaterial(canopy),
     road:shared?.road??asphalt(textures),
     paint:shared?.paint??lam({polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-1}),
     cement:tollSurface(lam({map:photo(textures.pier)})),solid:shared?.solid??lam({}),boards:guideMaterial(),
-    woodland:lam({map:photo(textures.hillside||textures.hill)}),turf:lam({map:photo(textures.verge)}),
+    water:shared?.water,woodland:lam({map:photo(textures.hillside||textures.hill)}),turf:shared?.turf??lam({map:photo(textures.verge)}),
     shade:new T.MeshBasicMaterial({map:texShadow(),side:T.DoubleSide,depthWrite:false,transparent:true}),
-    cut:lam({map:photo(textures.cut)}),light:new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
+    cut:rockMaterial(photo(textures.cut)),light:new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
   }
   const backdrop=horizon(root,textures)
   const feed=expressMaterials(textures,m.leaf,m.road,m.finish.userData,sky,backdrop.forest)
-  const courts=expressCourts(root,textures,feed,net.express.sites)
+  const courts=expressCourts(root,textures,feed,net.pumps?[...net.express.sites,net.pumps]:net.express.sites)
   const surroundings=stream(root,net,m)
-  preload(root,courts.groups,m,feed)
-  return {update(p,dt,state){
+  const prepareCoach=preload(root,courts.groups,m,feed)
+  return {prepareCoach,update(p,dt,state){
     const highway=state?.info?.road.kind==='highway'
     backdrop.update(p,highway)
     courts.update(p)
@@ -195,7 +232,7 @@ export function buildExpress(root,textures,net,shared,sky){
     surroundings.dispose()
     const inherited=new Set(Object.values(shared||{}))
     for(const mat of Object.values(m)){
-      if(inherited.has(mat))continue
+      if(!mat||inherited.has(mat))continue
       mat.map?.dispose();mat.roughnessMap?.dispose();mat.dispose()
     }
   }}

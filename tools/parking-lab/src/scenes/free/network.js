@@ -1,3 +1,4 @@
+import {districts} from './districts.js'
 // All distances in metres. The car points along (sin(yaw),-cos(yaw)).
 // Station belongs to a road, not to the car. Never snap to a reference line.
 const clamp=(v,l,h)=>Math.min(h,Math.max(l,v)),key=(i,j)=>i*131072+j,size=32
@@ -127,29 +128,44 @@ export function makeNetwork(addExpress){
   for(let x=30;x<=90;x++)ramp.push([x,0,floorY*(1-smooth((x-30)/60))])
   ramp.push([130,0,0])
   street('ramp','portal','gate','小区坡道',7.4,10,ramp,{kind:'ramp',noTraffic:true})
-  street('village','gate','jade','榆林巷',8,30,[[130,0],[130,-460]])
-  street('school','jade','ave','明珠路',15,40,[[130,-460],[130,-1620]],{lanes:2,cycle:1.8})
-  street('avenue','ave','split','长青大道',15,50,[[130,-1620],[1200,-1620]],{lanes:2,cycle:1.8})
+  const drift=(a,b,f)=>Array.from({length:Math.ceil((b-a)/4)+1},(_,i)=>{
+    const t=i/Math.ceil((b-a)/4)
+    return f(a+(b-a)*t,smooth(t))
+  })
+  street('village','gate','jade','榆林巷',8,30,[
+    [130,0],...drift(125,397,(d,t)=>[130-295*t,-d]),[-165,-460]
+  ])
+  street('school','jade','ave','明珠路',15,40,[[-165,-460],[-165,-1620]],{lanes:2,cycle:1.8})
+  street('avenue','ave','split','长青大道',15,50,[[-165,-1620],[1200,-1620]],{lanes:2,cycle:1.8})
   street('south','split','hubEast','南环快速路',16,60,[[1200,-1620],[2630,-1620]],{lanes:2})
   const bridges=[]
-  for(let j=0;j<=238;j++){
-    const d=j*5
+  for(let d=0;d<=1316;d+=4){
     const rise=c=>Math.abs(c-d)<120?1.9*(1+Math.cos((c-d)*Math.PI/120)):0
-    bridges.push([2630+18*(1-Math.cos(2*Math.PI*j/238)),d-1620,rise(334)+rise(788)])
+    const sweep=smooth(clamp((d-935)/321,0,1))
+    bridges.push([2630+18*(1-Math.cos(2*Math.PI*Math.min(d/945,1)))-140*sweep,d-1620,rise(334)+rise(788)])
   }
   street('bridge','hubEast','stop','双桥路',8,30,bridges)
-  street('river','stop','corner','滨河街',8,40,[[2630,-430],[2630,0]])
-  street('home','corner','gate','回家连接路',10,40,[[2630,0],[130,0]])
-  street('shops','jade','curb','榆林商街',7.6,20,[[130,-460],[690,-460]],{kind:'alley'})
+  street('river','stop','corner','滨河街',8,40,[[2490,-304],[2490,0]])
+  street('home','corner','gate','回家连接路',10,40,[[2490,0],[130,0]])
+  street('shops','jade','curb','榆林商街',7.6,20,[[-165,-460],[690,-460]],{kind:'alley'})
   street('yard','curb','endYard','尽头小院',5.6,10,[[690,-460],[690,-374]],{kind:'alley',noTraffic:true})
   street('hutong','curb','bend','榆林老巷 · 直角弯',5.8,15,
-    corners([[690,-460],[1020,-460],[1020,-430],[1640,-430]],10),{kind:'alley'})
-  const bends=[]
-  for(let j=0;j<=198;j++){
-    const x=1640+5*j,t=clamp((x-1840)/200,0,1)
-    bends.push([x,-430-27*(1-Math.cos(Math.PI*t*2))])
-  }
+    corners([[690,-460],[1020,-460],[1020,-304],[1640,-304]],10),{kind:'alley'})
+  const bends=drift(1640,2490,x=>{
+    const t=clamp((x-1710)/294,0,1)
+    return [x,-304-55*(1-Math.cos(Math.PI*t*2))]
+  })
   street('old','bend','stop','榆林老巷 · S 弯',6.2,20,bends,{kind:'alley'})
+  for(const [id,start,span] of [['south',1090,87],['home',202,83],['old',736,85]]){
+    const r=net.get(id)
+    r.channel=start
+    for(const p of r.points)p.y=Math.abs(p.s-start)<span?1.25*(1+Math.cos((p.s-start)*Math.PI/span)):0
+    for(const [i,p] of r.points.entries())if(p.d){
+      p.grade=(r.points[i+1].y-p.y)/p.d
+      p.gradeAngle=Math.atan((p.grade+(r.points[i-1]?.grade||0))*.5)
+    }
+  }
+  districts(net,street,corners)
   net.place('base','回家 · B2 026','garage',23,6.15)
   net.place('gate','小区门口','ramp',81)
   net.place('school','明珠小学','school',205,5.5)
@@ -160,8 +176,7 @@ export function makeNetwork(addExpress){
   net.place('pickup','滨河街接人点','river',112,5.4)
   net.place('bridge','双桥路','bridge',757,1.8)
   addExpress?.(net)
-  // Intermediate guidance points keep the ring routes on the intended arm.
   net.place('south','南环快速路','south',620,2)
-  if(net.get('G40south'))net.place('far','南枢纽','G40south',440,6.15)
+  if(net.get('G40south'))net.place('far','东枢纽','G40south',440,6.15)
   return net
 }

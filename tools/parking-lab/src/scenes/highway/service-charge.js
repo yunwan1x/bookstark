@@ -67,7 +67,7 @@ function pedestal(t,d,i,car){
   box(45.183,1.338,d,.023,.032,.152,0x0c1019)
   rod([45.231,1.328,d+.252],[45.191,1.328,d+.252],.059,yellow,9)
   rod([45.19,1.328,d+.252],[45.156,1.328,d+.252],.041,0xcd3022,9)
-  box(45.219,1.167,d,.047,.043,.561,car?0x53e69b:0x68b1e8,'lit')
+  box(45.219,1.167,d,.047,.043,.561,car?0x53e69b:0x68b1e8,'canopyLight')
   number(i,45.266,.881,d)
   detail('phase',45.268,.594,d,.492,.203)
   for(let j=0;j<6;j++)box(45.96,.551+.042*j,d,.031,.018,.743,steel)
@@ -131,7 +131,7 @@ export function charging(t,mid){
   box(39.964,3.806,mid,.194,.57,17.32,green)
   for(let i=-2;i<=2;i++){
     box(43.226,3.634,mid+i*3.28,5.9,.125,.134,0xc3cdce)
-    box(42.371,3.54,mid+i*3.28,2.117,.076,.166,0xffefce,'lit')
+    box(42.371,3.54,mid+i*3.28,2.117,.076,.166,0xffefce,'canopyLight')
   }
   for(let i=0;i<6;i++){
     const d=mid+(i-2.5)*2.81

@@ -232,7 +232,7 @@ export function walkSpace({layout,car,state,world}){
       if(!q)return anchor.y
       if(q.road.id==='ramp'&&x>=90&&Math.abs(z)>3.7)return q.y+.12
       if(['city','alley'].includes(q.road.kind)&&Math.abs(q.offset)>q.road.edge(q.s,Math.sign(q.offset))&&
-        q.s>q.road.startTrim&&q.s<q.road.length-q.road.endTrim)return q.y+.12
+        q.s>q.road.startTrim&&q.s<q.road.length-q.road.endTrim&&!q.road.crossings?.some(c=>Math.abs(c.s-q.s)<c.half))return q.y+.12
       return q.y
     }
     const base=sim||site?road(x,z).y:0,cell=near?.(x,z)
@@ -282,7 +282,8 @@ export function walkSpace({layout,car,state,world}){
       if(a.id==='ramp')return q.dist<(x<90?3.7:8.42)-r
       // A clamped station can be metres beyond the end of a cul-de-sac.
       // Permit an approach only on its sidewalk or inside the paved square.
-      const node=q.s<a.startTrim?layout.net.nodes.get(a.from):q.s>a.length-a.endTrim?layout.net.nodes.get(a.to):null
+      const mid=a.crossings?.find(c=>Math.abs(q.s-c.s)<c.half)
+      const node=mid?layout.net.nodes.get(mid.id):q.s<a.startTrim?layout.net.nodes.get(a.from):q.s>a.length-a.endTrim?layout.net.nodes.get(a.to):null
       if(node&&Math.max(Math.abs(x-node.x),Math.abs(z-node.z))<node.half-r)return true
       return q.dist<a.edge(q.s,Math.sign(q.offset))+3.47-r
     }

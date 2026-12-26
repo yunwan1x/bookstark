@@ -11,16 +11,17 @@ const signs=[
   ['G3　北岭方向','加速车道　↖'],['云栖服务区','停车　餐饮　加油　充电'],
   ['云栖服务区　↗','右侧驶入　减速慢行'],['G40　滨河','滨河出口　↑'],
   ['应急停车带　↗','非紧急情况禁止停车'],['滨河出口　↗','双桥路　市区'],
-  ['G3　北岭　↑','南枢纽　继续环行'],['南枢纽　↗','滨河方向　返程匝道'],
+  ['G3　北岭　↑','东枢纽　继续环行'],['东枢纽　↗','滨河方向　返程匝道'],
   ['滨河收费站','ETC　｜　人工缴费'],['双桥路　↑','滨河街　市区'],
   ['G3　北岭高速','限速 100 km/h'],['G40　滨河高速','限速 100 km/h'],
   ['连续弯道','谨慎驾驶'],['左侧合流　↖','减速让行'],['↖　主线','注意汇入车辆'],
   ['青岚收费站','ETC　｜　人工取卡'],['云栖服务区　2 km','停车　餐饮　加油　充电'],
   ['滨河出口　1 km','提前选择右侧车道'],['滨河出口　500 m','右侧驶出　↗'],
-  ['南枢纽　500 m','返程匝道　↗'],['返回市区　↑','滨河收费站']
+  ['东枢纽　500 m','返程匝道　↗'],['返回市区　↑','滨河收费站'],
+  ['青岚隧道','长度 501 m　开灯行驶'],['北岭隧道','长度 920 m　开灯行驶']
 ]
 export function guideMaterial(){
-  const board=tex(sheet(2048,1536,c=>{
+  const board=tex(sheet(2048,1792,c=>{
     for(const [i,[title,sub]] of signs.entries()){
       c.save();c.translate(i%4*512,Math.floor(i/4)*256)
       c.fillStyle=i===12?'#195291':i===15?'#eeb630':'#086647'
@@ -94,7 +95,7 @@ function gantry(b,p,left,right=undefined,width=7.8){
     const [X,y,z]=offset(p,x,high,-.17)
     b.cuboid({x:X,y,z,yaw:p.yaw},width+.04,h+.04,.128,0x687778)
     const [u,,v]=offset(p,x,high,-.241)
-    b.plane('boards',{x:u,y,z:v,yaw:p.yaw},width,h,W,0,cell(i,4,6,.002))
+    b.plane('boards',{x:u,y,z:v,yaw:p.yaw},width,h,W,0,cell(i,4,7,.002))
   }
   if(right===undefined)board(0,left)
   else{board(-.514*width,left);board(.514*width,right)}
@@ -189,13 +190,13 @@ export function expressRoad(net,put){
       put(p,b=>gantry(b,p,left,right,width))
     }
   }
-  signs('merge',[[532,13],[1354,3]])
-  signs('G3',[[320,13],[1780,15],[4220,4],[-2000,19],[-63,14,5,4.72]])
-  signs('G40',[[177,14],[1620,6],[-72,6,7,4.72]])
-  signs('G40north',[[1360,15],[-1000,20],[-500,21],[-38,9,8,4.72]])
+  signs('merge',[[532,13],[2360,15],[-525,3]])
+  signs('G3',[[160,13],[391,19],[1700,4],[-63,14,5,4.72]])
+  signs('G40',[[177,14],[610,6],[-72,6,7,4.72]])
+  signs('G40north',[[-1000,20],[-500,21],[-38,9,8,4.72]])
   signs('G40south',[[-500,22],[-42,9,10,4.72]])
   signs('returnRamp',[[474,23],[-499,16]])
-  signs('G3south',[[-456,17]])
+  signs('G3south',[[660,13],[3590,15],[12600,14],[-456,17]])
   signs('leave',[[472,23]])
   signs('tollApproach',[[445,11]])
 }

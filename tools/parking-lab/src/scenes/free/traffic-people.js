@@ -133,11 +133,12 @@ export function citizens(net,lights,rand){
   const station=road&&passengers(road)
   const walker=(r,s,side,opt,range,margin)=>plans.push(pavement(r,s,side,id++,rand,opt,range,margin))
   for(const r of net.roads){
-    if(!['village','school','avenue','shops','river','home'].includes(r.id))continue
+    if(!['village','school','avenue','shops','river','home','mall','campus','quay','depot','residence','arcade'].includes(r.id))continue
     for(const sign of [-1,1]){
       const rhythm=r.id==='shops'?43:r.id==='home'?158:76
       for(let s=72+rand()*rhythm;s<r.length-52;s+=rhythm*(.74+rand()*.53)){
         if(lights.some(l=>l.road===r&&Math.abs(l.s-s)<30))continue
+        if(r.crossings?.some(o=>Math.abs(o.s-s)<32)||r.channel&&Math.abs(s-r.channel)<96)continue
         if(r.id==='school'&&Math.abs(s-busStation)<42)continue
         if(r.bays?.some(([start,end,side])=>sign===side&&s>=start-21&&s<=end+21))continue
         walker(r,s,sign,{},13,1.38+rand()*.51)

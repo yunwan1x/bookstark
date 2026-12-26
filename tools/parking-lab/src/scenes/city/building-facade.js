@@ -139,11 +139,12 @@ function balconies(b,f,w,front,y,levels,kind){
   }
 }
 
-export function apartments(b,f,site,plan,bottom,front){
+export function apartments(b,f,site,plan,bottom,front,details){
   const {s,side,width,depth}=site,{kind,form,levels}=plan
   const {box,panel}=f
   const w=width-front*.21,h=levels*3.12,top=bottom+h
-  const stone=housingSkin(b,f,w,depth,front,bottom,levels,kind,form==='school')
+  const stone=housingSkin(b,f,w,depth,front,bottom,levels,kind,form==='school'||!!details)
+  if(details&&form!=='school')details.windows(b,f,site,w,front,bottom)
   const mid=bottom+h/2
   if(form==='brick'){
     for(const k of [-1,0,1]){

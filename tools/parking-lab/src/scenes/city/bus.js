@@ -375,6 +375,7 @@ export function cityBus(kit,number,photo,id,upholstery,polymer){
   coachwork(b,color,accent)
   const inside=busInterior(kit,photo,number,dest,id,upholstery,polymer)
   base.add(inside.root)
+  base.userData.prepareCabin=inside.prepare
   base.userData.board=inside.board
   base.userData.clearRiders=inside.clear
   const body=b.mesh()

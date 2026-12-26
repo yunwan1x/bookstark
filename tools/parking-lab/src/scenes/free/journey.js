@@ -1,3 +1,4 @@
+import {from520} from './migrate.js'
 import {parkingPlace} from '../highway/highway-stops.js'
 import {pickupLayout} from '../../driver/trip.js'
 import {nearest} from '../../physics/motor.js'
@@ -82,7 +83,7 @@ export function freeLayout(car,modsOnly=false,ids=[],storage,restart=false){
     if(!s||!storage||!state.info)return
     try{
       const {x,y,z,yaw}=s.pose
-      storage.setItem(key(car),JSON.stringify({pose:{x,z,yaw,y},destination:state.destination?.key,remaining:state.remaining.map(p=>p.key),seed,
+      storage.setItem(key(car),JSON.stringify({survey:2,pose:{x,z,yaw,y},destination:state.destination?.key,remaining:state.remaining.map(p=>p.key),seed,
         metres:state.metres,seconds:state.seconds,express:net.express.snapshot?.(),wheel:s.wheel,lights:s.headlampMode}))
       lastSave=state.time
       return true
@@ -120,7 +121,8 @@ export function freeLayout(car,modsOnly=false,ids=[],storage,restart=false){
     wasParked=parked
   }
   collect()
-  if(saved?.pose){
+  if(saved?.pose&&saved.survey==null)saved.pose=from520(net,saved.pose)
+  if(saved?.pose&&(saved.survey==null||saved.survey===2)){
     const {x,y,z,yaw}=saved.pose
     const near=[x,y,z,yaw].every(Number.isFinite)&&net.nearest(x,z,y)
     if(near&&Math.abs(y-near.y)<1&&near.dist<(near.road.searchWidth||16)){
@@ -135,6 +137,12 @@ export function freeLayout(car,modsOnly=false,ids=[],storage,restart=false){
         net.express.restore?.(saved.express)
       }
     }
+  }
+  if(saved&&!state.restored){
+    // Never move a live gate or a toll ticket to the fallback garage.
+    state.lights=saved.lights
+    const {refuel,charge,paid,odometer}=saved.express||{}
+    net.express.restore({refuel,charge,paid,odometer})
   }
   contacts(layout.start)
   return layout

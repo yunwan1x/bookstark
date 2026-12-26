@@ -15,6 +15,8 @@ export class StreetBatch extends Batch{
     part.level.push(k,k,k,k)
   }
   *bake(){
+    const road=this.parts.get('road')
+    if(road&&!road.level)road.level=new Float32Array(road.p.length/3)
     const facades=this.parts.get('blockPhoto')
     if(facades&&!facades.level)facades.level=new Float32Array(facades.p.length/3)
     yield* super.bake()
@@ -52,7 +54,7 @@ export function physicalTrim(images){
         bool top=side.y>.65;
         vec2 uvw=top?piecePoint.xz:vec2(side.x>side.z?piecePoint.z:piecePoint.x,piecePoint.y);
         float closeUp=1.-smoothstep(18.,78.,length(vViewPosition));
-        float grit=1.-smoothstep(.06,.75,piecePoint.y);
+        float grit=1.-smoothstep(.06,1.04,piecePoint.y);
         vec2 st=uvw;
         vec2 bumpXY=vec2(.5);
         float power=0.,rough=.66,metal=.0;
@@ -82,12 +84,13 @@ export function physicalTrim(images){
           vec2 seams=1.-smoothstep(vec2(.002),vec2(.015)+fwidth(uvw),f);
           float joint=top?0.:max(seams.x,seams.y);
           diffuseColor.rgb*=packData.a*(.94+clamp(fleck*1.28,-.32,.27)-.24*grit*stain-.28*joint*closeUp);
-          rough=.75+.07*grit;bumpXY=packData.rg;power=.53;
+          diffuseColor.rgb*=1.-.16*grit-.21*closeUp*smoothstep(.37,.71,stain)*(1.-.53*side.y);
+          rough=clamp(.72+.16*grit-.17*fleck+.09*stain,.54,.96);bumpXY=packData.rg;power=.53;
         }else{
           st*=2.17;
           vec4 micro=texture2D(zincData,st);
           float fleck=texture2D(zinc,st).g-.43;
-          diffuseColor.rgb*=.98+fleck*.37-.12*grit;
+          diffuseColor.rgb*=.96+fleck*.42-.22*grit;
           bumpXY=micro.rg;
           if(finishId<3.5){rough=.31+.17*grit+.12*fleck;metal=.19;power=.087;}
           else if(finishId<4.5){rough=.84;power=.4;}

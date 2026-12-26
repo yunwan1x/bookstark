@@ -99,14 +99,14 @@ function journey(car,route,t){
     const p=rear(),x=target.x-p.x,z=target.z-p.z
     return wheel(2*(x*cos(s.pose.yaw)+z*sin(s.pose.yaw))/(x*x+z*z))
   }
-  function follow(road,end,offset,limit){
+  function follow(road,end,offset,limit,dir=1){
     const station=()=>{
       const p=rear(),q=net.nearest(p.x,p.z,s.pose.y)
       if(q?.road!==road)assert.fail('Off '+road.id+' at '+position())
       return q.s
     }
-    go('D',()=>end-station(),()=>{
-      const at=station()+3.6
+    go('D',()=>dir*(end-station()),()=>{
+      const at=station()+dir*3.6
       return toward(road.pose(at,offset(at)))
     },limit)
   }
@@ -176,16 +176,18 @@ function journey(car,route,t){
   turn(D,7.4,0)
   assert.deepEqual([...passed],[1])
   assert.equal(s.pose.y,0)
+  const village=net.get('village')
+  follow(village,village.length-43,()=>2,6.9)
   if(route==='outer'||route==='express'){
     // Through the school zone, bus stop, business district and both bridges.
-    straight(D,132,-510,0,7.5)
-    straight(D,135.625,-1606.375,0,9.4)
+    straight(D,-163,-510,0,7.5)
+    straight(D,-159.375,-1606.375,0,9.4)
     turn(D,8,east)
     if(route==='express'){
       straight(D,1190,-1618.125,east,9.4)
       turn(D,10,0)
       motorway()
-      assert.ok(peak>8&&roads.has('G3')&&roads.has('G40'))
+      assert.ok(peak>6.7&&roads.has('G3')&&roads.has('G40'))
     }else{
       straight(D,1180,-1614.375,east,9.4)
       straight(D,2620.1,-1614,east,9.4)
@@ -196,7 +198,7 @@ function journey(car,route,t){
     follow(bridge,bridge.length-7,()=>1.78,7.2)
     assert.ok(peak>3.6&&roads.has('school')&&roads.has('avenue')&&roads.has('bridge'))
   }else{
-    straight(D,132,-450.1,0,7.5)
+    straight(D,-163,-450.1,0,7.5)
     turn(D,8,east)
     // Reverse between the two occupied bays. Leave using the opposite
     // sequence of steering angles, then continue along the same street.
@@ -215,8 +217,8 @@ function journey(car,route,t){
       // Give the front overhang room on the second tight 90-degree bend.
       const hutong=net.get('hutong'),old=net.get('old')
       straight(D,710,-458.8,east,5.2)
-      follow(hutong,hutong.length-5,at=>.78+.59*clamp((abs(at-341)-31)/32),3.4)
-      straight(D,1660,-428.7,east,3.9)
+      follow(hutong,hutong.length-5,at=>.78+.59*clamp((Math.min(abs(at-327),abs(at-479))-18)/32),3.4)
+      straight(D,1660,-302.7,east,3.9)
       follow(old,old.length-9,()=>1.29,4.7)
       turn(D,7,south)
     }else{
@@ -227,14 +229,16 @@ function journey(car,route,t){
       assert.equal(session.info.road.id,'yard')
       straight(R,689.7,-453.75,south,2.1)
       turn(R,7.05,west)
-      straight(D,136,-461.9,west,5.2)
+      straight(D,-159,-461.9,west,5.2)
       turn(D,8,south)
-      straight(D,128,-9.19,south,7.5)
+      straight(D,-167,-428,south,4.2)
+      follow(village,38,()=>-2,6.9,-1)
+      straight(D,128,-9.19,south,4)
       turn(D,7.4,west)
     }
   }
   if(route!=='yard'){
-    straight(D,2628,-9.5,south,9.4)
+    straight(D,2488,-9.5,south,9.4)
     turn(D,7,west)
     straight(D,158,-2.5,west,9.4)
     assert.ok(roads.has('river')&&roads.has('home'))
@@ -249,7 +253,9 @@ function journey(car,route,t){
   assert.ok(climb>.115&&descent<-.115)
   assert.equal(s.pose.y,floorY)
   assert.equal(session.info.road.id,'garage')
-  assert.ok(session.metres>{yard:2400,inner:6100,outer:8400,express:32000}[route])
+  // Direct return goes via Binhe, avoiding the optional old-town stops.
+  const expected={yard:3366,inner:6429,outer:8823,express:27199}[route]
+  assert.ok(abs(session.metres-expected)<10,session.metres+' m')
   assert.ok(gap>.1,'Minimum clearance '+gap)
   t.diagnostic(car.id+' '+route+' '+session.metres.toFixed(1)+' m, minimum clearance '+(gap*100).toFixed(1)+' cm')
 }

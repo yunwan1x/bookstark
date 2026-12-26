@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {tex,sheet,offset} from '../city/geom.js'
+import {tex,sheet,offset,rand} from '../city/geom.js'
 import {tile} from '../outdoor/street-kit.js'
 import {paintStencils} from './markings.js'
 
@@ -105,16 +105,29 @@ export function groundMaterials(images,road){
     vertexColors:true,side:T.DoubleSide})
   grate.bumpMap=grate.map;grate.bumpScale=.008
   const repair=lam({map:tex(images.city_repair,true,4)})
-  const contactMap=tex(sheet(96,96,c=>{
+  const contactMap=tex(sheet(384,192,c=>{
+    c.scale(2,2)
     const penumbra=c.createRadialGradient(48,48,0,48,48,48)
     penumbra.addColorStop(0,'rgba(9,10,13,.94)')
     penumbra.addColorStop(.4,'rgba(9,10,13,.57)')
     penumbra.addColorStop(1,'rgba(9,10,13,0)')
     c.fillStyle=penumbra;c.fillRect(0,0,96,96)
+    // The second half of the atlas is a feathered crown shadow.
+    c.translate(96,0)
+    c.fillRect(0,0,96,96)
+    c.globalAlpha=.81
+    for(let i=0;i<342;i++){
+      const a=rand(i,7)*Math.PI*2,d=Math.sqrt(rand(i,3))*37,r=1.05+rand(i,4)*5
+      const x=48+d*Math.cos(a),y=48+d*Math.sin(a)
+      const g=c.createRadialGradient(x,y,0,x,y,r)
+      g.addColorStop(0,'#152023e8');g.addColorStop(.59,'#151c20b7');g.addColorStop(1,'#15212b00')
+      c.fillStyle=g;c.fillRect(x-r,y-r,r*2,r*2)
+    }
   }))
   const contact=new T.MeshBasicMaterial({map:contactMap,vertexColors:true,side:T.DoubleSide,
     transparent:true,depthWrite:false,forceSinglePass:true})
   contact.onBeforeCompile=s=>{
+    s.vertexShader=s.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\nvMapUv.x*=.5;')
     s.fragmentShader=s.fragmentShader.replace('#include <color_fragment>','diffuseColor.a*=vColor.r;')
   }
   return {contact,pave:wall(images),court:yard(images),pavers:paving(images),grate,repair,
@@ -138,4 +151,23 @@ export function contact(b,p,w,d,height,strength=1){
   const at=(x,z)=>offset(p,x,height,z)
   const tint=new T.Color().setScalar(strength).getHex()
   b.quad('contact',at(-w,-d),at(w,-d),at(w,d),at(-w,d),tint)
+}
+
+// Split at the kerb so a shadow follows the road and the raised pavement.
+// Use the contact pass, which is already culled from the small mirror feeds.
+export function treeShadow(b,r,s,side){
+  const radius=3.27+rand(s,side)*1.43
+  const along=radius*(.98+rand(s,22)*.36)
+  const shade=0xe0e0e0
+  const draw=(l,u,h)=>{
+    const at=(d,x)=>{
+      const q=r.pose(s+d,side*(r.edge(s+d,side)+x))
+      return [q.x,q.y+h,q.z]
+    }
+    const uv=x=>1.5+(x-.31)/(radius*2)
+    b.quad('contact',at(-along,l),at(-along,u),at(along,u),at(along,l),
+      shade,[uv(l),0,uv(u),0,uv(u),1,uv(l),1])
+  }
+  draw(.31-radius,0,.029)
+  draw(0,Math.min(3.54,.31+radius),.141)
 }

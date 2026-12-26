@@ -251,14 +251,14 @@ export function makeRenderer(canvas,cabin,textures){
    outdoorEnvRT=scene.environment=null
    restoreStage=true
  })
- function releaseExpanded(keep,compact=false){
+ function releaseExpanded(keep,compact=false,journey=false){
    for(const i of [3,4]){
      if(keep===i)continue
      const rt=ui.feeds[i]
      if(i===3)rearFeed.releaseExpanded(rt.base[0])
      const samples=compact?0:mirrorSamples
      if(rt.samples!==samples){rt.dispose();rt.samples=samples;screens.clear(1<<(i-3))}
-     const scale=compact?2/3:1
+     const scale=compact?(journey?.55:2/3):1
      const w=Math.round(rt.base[0]*scale),h=Math.round(rt.base[1]*scale)
      if(rt.width===w&&rt.height===h)continue
      rt.setSize(w,h);screens.clear(1<<(i-3))
@@ -452,11 +452,12 @@ export function makeRenderer(canvas,cabin,textures){
    lens.fov=2*Math.atan(Math.tan(rad*hfov/2)/aspect)/rad
    lens.updateProjectionMatrix();return lens
  }
- function map(x,z,yaw,span,aspect){
+ function map(x,z,yaw,span,aspect,surface){
    ortho.left=-span*aspect/2; ortho.right=-ortho.left
    ortho.top=span/2; ortho.bottom=-ortho.top
-   ortho.position.set(x,18,z);ortho.up.set(Math.sin(yaw),0,-Math.cos(yaw))
-   ortho.lookAt(x,0,z);ortho.updateProjectionMatrix();return ortho
+   // Follow the deck through elevated roads and under the tunnel lining.
+   ortho.position.set(x,surface==null?18:surface+4.25,z);ortho.up.set(Math.sin(yaw),0,-Math.cos(yaw))
+   ortho.lookAt(x,surface??0,z);ortho.updateProjectionMatrix();return ortho
  }
  function pointAt(u,v){
    if(!worldBounds)return null
@@ -502,7 +503,7 @@ export function makeRenderer(canvas,cabin,textures){
    // the still displayed, enlarged buffer while the inspector is open.
    if(!config.sensorCapture){
      const full=view===0&&!config.showroom&&!config.measure?expand:-1
-     releaseExpanded(full,compact)
+     releaseExpanded(full,compact,layout.freeDrive)
      if(view!==0||config.showroom||config.measure)screens.clear()
      if(full>=0)screens.clear(full===3?2:full===4?1:3)
    }
@@ -610,7 +611,7 @@ export function makeRenderer(canvas,cabin,textures){
        finally{glassCar.visible=false}
      }
      const visibility=highway?.visibility??garage.userData.trafficVisibility
-     const smallFeed=layout.freeDrive&&rt&&compact&&rt.width<=416
+     const smallFeed=layout.freeDrive&&rt&&compact&&rt.width<=512
      try{
        if(smallFeed)garage.userData.streetOverlays(false)
        if(visibility)visibility.begin(camera,cityView++,!!shadowPass,beams?null:highway?.sun??garage.userData.freeSun)
@@ -656,7 +657,7 @@ export function makeRenderer(canvas,cabin,textures){
    if(duty&&coach){
      coach.userData.instruments(s.wheel,s.wiperStroke,s.indicatorBits||0)
      if(view===1){
-       paint(map(p.x,p.z,p.yaw,Math.max(24,21/aspect)+Math.abs(s.v)*1.5,aspect),null,true,true,true)
+       paint(map(p.x,p.z,p.yaw,Math.max(24,21/aspect)+Math.abs(s.v)*1.5,aspect,p.y),null,true,true,true)
        return
      }
      if(view===2){
@@ -733,7 +734,7 @@ export function makeRenderer(canvas,cabin,textures){
              hidden=stillGarage&&frontWheelsHidden(eye,glassCar,car)
            }
            if(planar)capture(mirrorCamera(optic,g,mirrorFar||80),rt)
-           else convex(g,g.radius,rt,capture,mirrorFar||120,compact)
+           else convex(g,g.radius,rt,capture,mirrorFar||120,compact,layout.freeDrive)
            return hidden
          }
          if(stillGarage&&i!==1)reflections.side(i,g,rt,s,side)
@@ -744,7 +745,7 @@ export function makeRenderer(canvas,cabin,textures){
        if(stillGarage)reflections.rear(rt,assist&&reverse,()=>rearFeed(p,car,rt,reverse,paint))
        else rearFeed(p,car,rt,reverse,paint)
        screens.drawn(0)
-     }else {paint(map(p.x,p.z,p.yaw,10.5,rt.width/rt.height),rt,true,true);screens.drawn(1)}
+     }else {paint(map(p.x,p.z,p.yaw,10.5,rt.width/rt.height,layout.freeDrive?p.y:null),rt,true,true);screens.drawn(1)}
    }
    const survey=measure.begin(config,aspect,s,car,layout)
    if(survey){
@@ -807,7 +808,7 @@ export function makeRenderer(canvas,cabin,textures){
    }
    if(view!==1)garage.userData.captureCorner?.(paint,p,s.prop,target,player,car)
    if(layout.freeDrive&&view===1){
-     paint(map(p.x,p.z,p.yaw,Math.max(17,15/aspect)+Math.abs(s.v)*1.5,aspect),null,true,true,true)
+     paint(map(p.x,p.z,p.yaw,Math.max(17,15/aspect)+Math.abs(s.v)*1.5,aspect,p.y),null,true,true,true)
      return
    }
    if(layout.freeDrive&&view===2){
@@ -929,7 +930,7 @@ export function makeRenderer(canvas,cabin,textures){
      if(i<3){
        // Shrink the previously enlarged target even when its pane is now
        // off screen. Only the selected mirror needs a full-size texture.
-       const size=expand===i?mirrorPixels(i,W,H):inset?mirrorPixels(i,inset.w,inset.h,inset.margin):compact?(i===1?[468,110]:[306,201]):rt.base
+       const size=expand===i?mirrorPixels(i,W,H):inset?mirrorPixels(i,inset.w,inset.h,inset.margin):compact?(layout.freeDrive?(i===1?[394,93]:[258,170]):i===1?[468,110]:[306,201]):rt.base
        if(rt.width!==size[0]||rt.height!==size[1])rt.setSize(...size)
      }
      if(expand>=0 ? expand!==i : !shown[i]&&!inset)continue

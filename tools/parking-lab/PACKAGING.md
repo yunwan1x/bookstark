@@ -1,6 +1,6 @@
 # Parking Lab web package layout
 
-The 5.20.3 distribution separates the web application from its assets.
+The 5.21.2 distribution separates the web application from its assets.
 Building the ZIP writes local files only.
 
 ## Source and responsibility
@@ -43,7 +43,7 @@ missing from the source baseline is not added in this packaging change.
    qualify; the packer verifies their bytes and puts all of them in the ZIP.
 3. Package with the standard-library script, with no dependency install or
    server access. Use tool.json, its matching packaging/ATTRIBUTION.md and the
-   repository's Three.js LICENSE. The 5.20.3 notices include the Rocketbox and
+   repository's Three.js LICENSE. The 5.21.2 notices include the Rocketbox and
    Avatar Studio MIT texts, Ma Shan Zheng OFL 1.1 and credits for the CC0 street and texture sources.
    The offline page embeds these notices and the binary models.
    Each of the 37 shared scene models has the role `city-model` and a `data-city-src`
@@ -69,7 +69,7 @@ the final ZIP:
     python3 pack-split-release.py --root .parking-preview-v3 --entry current.html \
       --inventory "$manifest" --inventory-sha "$sha" --source-root ../.. \
       --tool-json tool.json --attribution packaging/ATTRIBUTION.md \
-      --three-mit ../../static/vendor/three/0.185.1/LICENSE --out /path/to/dist/parking-lab-5.20.3.zip
+      --three-mit ../../static/vendor/three/0.185.1/LICENSE --out /path/to/dist/parking-lab-5.21.2.zip
 
 A reviewer can replay a sparse frozen candidate instead using its source-pinned
 inventory and optional read-only reuse root. In either case the package stores

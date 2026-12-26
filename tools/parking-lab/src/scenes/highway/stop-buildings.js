@@ -14,6 +14,7 @@ export function serviceCourt(tools,shared){
   materials.leaf=shared.foliage
   serviceGraphics(tools)
   serviceMeters(tools)
+  if(tools.site.fuelOnly){tools.parked=[];forecourt(tools);return}
   tools.parked=serviceFleet(0,trafficModel,freightSize)
   for(const d of [-129,-76,-35,41,79,131])lamp(9.81,d,1)
   for(const d of [-58,-24,31,62])arrow(32.17,d)

@@ -43,6 +43,19 @@ function artwork(){
       label(c,i?'92#   95#':'0#',284,63,44,off,172)
       label(c,i?'汽油':'柴油',284,127,46,off,145)
     })
+    draw('quiet',()=>{
+      fill('#e5e0d3')
+      label(c,'熄火加油',258,65,47,'#a62119',211,800)
+      label(c,'严禁烟火',258,132,42,'#422e25',204,700)
+      c.fillStyle='#40312d'
+      c.fillRect(36,111,85,12)
+      c.fillRect(124,111,5,12)
+      c.lineWidth=6;c.strokeStyle='#656260'
+      c.beginPath();c.moveTo(123,103);c.lineTo(113,83);c.lineTo(122,66);c.lineTo(112,49);c.stroke()
+      c.strokeStyle=red;c.lineWidth=12
+      c.beginPath();c.arc(82,94,64,0,Math.PI*2);c.stroke()
+      c.beginPath();c.moveTo(37,49);c.lineTo(127,139);c.stroke()
+    })
     draw('keypad',()=>{
       fill('#293137')
       for(let j=0;j<10;j++){
@@ -126,6 +139,9 @@ export function serviceGraphics(t){
   const {b,point,box,materials,panel}=t
   materials.detail=new T.MeshBasicMaterial({side:T.DoubleSide,map:artwork(),toneMapped:false})
   materials.lit=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,toneMapped:false})
+  // The hall and the fuel / charging courts have different visibility
+  // ranges in free driving. Share a shader, but keep separate batches.
+  materials.canopyLight=materials.lit.clone()
   const shadow=sheet(64,64,c=>{
     const g=c.createRadialGradient(32,32,4,32,32,32)
     g.addColorStop(0,'#100e0a99');g.addColorStop(.56,'#100d0a40');g.addColorStop(1,'#00000000')

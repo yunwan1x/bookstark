@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {registerHooks} from 'node:module'
+import {pose as cityPose} from '../src/scenes/city/route.js'
 import {makeNetwork} from '../src/scenes/free/network.js'
 import {addExpress} from '../src/scenes/free/express.js'
 import {configureStreets} from '../src/scenes/free/streets.js'
@@ -13,11 +14,19 @@ const hooks=registerHooks({resolve(id,ctx,next){
   return result
 }})
 const {StreetBatch:Batch,coats}=await import('../src/scenes/free/finishes.js')
+const {shadeTree}=await import('../src/scenes/free/planting.js')
+const {housingDetails}=await import('../src/scenes/free/housing.js')
+const {address}=await import('../src/scenes/city/neighbourhood.js')
+const {streetLot}=await import('../src/scenes/city/building-plan.js')
 const {streetBlocks}=await import('../src/scenes/free/blocks.js')
 const {photoUV}=await import('../src/scenes/free/blocks-materials.js')
+const {crossroads}=await import('../src/scenes/free/corners.js')
 const {buildSlice}=await import('../src/scenes/free/street-model.js')
 const {entrance}=await import('../src/scenes/free/entrance.js')
 const {expressRoad}=await import('../src/scenes/free/express-road.js')
+const {mountain}=await import('../src/scenes/free/mountain.js')
+const {cityBelt}=await import('../src/scenes/free/city-belt.js')
+const {tunnels,tunnelMix}=await import('../src/scenes/free/valley.js')
 const {canopyFootprints}=await import('../src/scenes/highway/stop-materials.js')
 const {Group,MeshBasicMaterial}=await import('three')
 hooks.deregister()
@@ -200,4 +209,149 @@ test('the tactile path passes between the platform post and the bench without a 
   }
   assert.ok(Math.abs(length-12.66)<.001)
   b.dispose()
+})
+
+test('new junctions, commercial buildings and guide boards clear the full bus envelope',()=>{
+  const mat=new MeshBasicMaterial(),m=new Proxy({},{get:()=>mat})
+  const scan=(root,id)=>root.traverse(child=>{
+    const a=child.geometry?.attributes.position?.array
+    if(!a)return
+    for(let j=0;j<a.length;j+=3){
+      const x=a[j],y=a[j+1],z=a[j+2]
+      if(y<.22||y>3.35)continue
+      const q=net.nearest(x,z,y-1.65)
+      if(!q?.road.edge||q.dist>10.5||y-q.y<.22||y-q.y>3.3)continue
+      const edge=q.road.edge(q.s,Math.sign(q.offset))
+      if(q.dist<edge-.01)assert.fail(id+' '+child.name+' at '+q.road.id+' '+q.s+' m')
+    }
+    child.geometry.dispose()
+  })
+  for(const p of net.nodes.values())if(p.arms){
+    const root=new Group()
+    crossroads(root,p,m)
+    scan(root,p.id)
+  }
+  for(const r of net.roads)if(r.district)for(let a=0;a<r.length;a+=100){
+    const z=Math.min(a+100,r.length)
+    const segments=r.stretches.filter(seg=>seg.m>=a&&seg.m<z)
+    scan(buildSlice(m,r,{a,z,segments}).root,r.id)
+  }
+  mat.dispose()
+})
+
+test('both tunnel ridges have varied relief, clear lanes and gradual exposure in either direction',()=>{
+  for(const [id,a,z] of tunnels){
+    const road=net.get(id),b=new Batch({})
+    mountain(road,a,z,(_,draw)=>draw(b))
+    const mix=s=>tunnelMix({road,s})
+    for(const [s,sign] of [[a,1],[z,-1]]){
+      assert.equal(mix(s-sign*6),0)
+      assert.equal(mix(s+sign*15),1)
+      assert.ok(mix(s)>0&&mix(s)<mix(s+sign*8))
+    }
+    let max=-Infinity,min=Infinity,ceiling=0
+    for(const name of ['cut','woodland','leaf']){
+      const {p,uv}=b.parts.get(name)
+      assert.ok(p.every(Number.isFinite)&&uv.every(Number.isFinite))
+      for(let i=0;i<p.length;i+=3){
+        const q=net.nearest(p[i],p[i+2])
+        if(!q||q.dist>9.42)continue
+        const h=p[i+1]-q.y
+        assert.ok(h>6.96||h<-.9,id+' '+name+' at '+q.s+' height '+h)
+        if(q.s<a||q.s>z||q.dist>1||name==='leaf')continue
+        ceiling++
+        max=Math.max(h,max)
+        min=Math.min(h,min)
+      }
+    }
+    assert.ok(ceiling>70&&max-min>20)
+  }
+})
+
+test('distant building rows and windbreaks stay off the roads and fill both sides of town',()=>{
+  const b=new Batch({})
+  cityBelt(net,(_,draw)=>draw(b))
+  for(const name of ['solid','blockPhoto','leaf']){
+    const {p,uv}=b.parts.get(name)
+    assert.ok(p.every(Number.isFinite)&&uv.every(Number.isFinite))
+    let east=false,west=false
+    for(let i=0;i<p.length;i+=3){
+      const q=net.nearest(p[i],p[i+2])
+      if(q)assert.ok(q.dist>q.road.width/2+5,name+' at '+q.road.id+' '+q.s)
+      if(p[i]>2360)east=true
+      if(p[i]<500)west=true
+    }
+    assert.ok(east&&west)
+  }
+})
+
+test('parking stops remain below the sill and the contact atlas only reaches the adjoining footway',()=>{
+  for(const [id,start] of [['homesLot',150],['parkLot',200],['mallLot',250]]){
+    const r=net.get(id),a=start,z=a+100
+    const b=buildSlice(sceneMaterials(),r,{a,z,segments:r.stretches.filter(o=>o.m>=a&&o.m<z)})
+    const parts=Object.fromEntries(b.root.children.map(m=>[m.name,m.geometry.attributes]))
+    const {position,level}=parts.finish
+    let stops=0
+    for(let i=0;i<position.count;i++){
+      if(level.getX(i)!==coats.get('rubber')||position.getY(i)>.14)continue
+      const q=net.nearest(position.getX(i),position.getZ(i))
+      if(q?.road!==r||q.dist>r.edge(q.s,Math.sign(q.offset)))continue
+      assert.ok(q.dist>r.width*.5+4.8)
+      stops++
+    }
+    assert.ok(stops>200)
+    assert.equal(parts.road.level.count,parts.road.position.count)
+    assert.ok(parts.contact.uv.array.some(x=>x>1))
+    assert.ok(parts.contact.uv.array.every(x=>x>=0&&x<=2.001))
+    b.dispose()
+  }
+})
+
+
+test('near trees have closed stems, fixed branch junctions and no low leaves over the bus lane',()=>{
+  const plant=(x,street)=>{
+    const b=new Batch(materials)
+    shadeTree(b,{x,y:0,z:8,yaw:.37},7.3,street)
+    return b.parts
+  }
+  for(const street of [true,false]){
+    const b=plant(26,street),leaf=b.get('blockLeaf')
+    assert.deepEqual(plant(26,street),b)
+    assert.notEqual(plant(27,street).get('blockLeaf').p[2],leaf.p[2])
+    const trunk=b.get('blockPhoto'),n=street?8:6
+    const start=trunk.uv.findIndex((u,j)=>j%8===0&&u>.875&&trunk.uv[j+1]>.75&&trunk.uv[j+1]<.875)
+    assert.ok(start>=0)
+    for(let j=0;j<n;j++){
+      const i=start*1.5+j*12
+      assert.deepEqual(trunk.p.slice(i+9,i+12),trunk.p.slice(i+n*12,i+n*12+3))
+      const next=start*1.5+(j+1)%n*12
+      assert.deepEqual(trunk.p.slice(i+3,i+6),trunk.p.slice(next,next+3))
+    }
+    const anchors=new Set()
+    for(let j=0;j<leaf.p.length;j+=12){
+      anchors.add([0,1,2].map(k=>((leaf.p[j+k]+leaf.p[j+3+k])*.5).toFixed(2)).join('/'))
+      if(street)assert.ok(leaf.p[j+1]>3.3)
+    }
+    assert.ok(anchors.size>=8)
+  }
+})
+
+test('residential planting beds hold real foliage and upper floors can use different windows',()=>{
+  let site
+  for(let s=666;s<=1332;s+=18){
+    const lot=streetLot(s,1)
+    if(lot?.plan.form==='garden'){site=lot;break}
+  }
+  assert.ok(site)
+  const b=new Batch({})
+  address(b,site,housingDetails)
+  const leaves=b.parts.get('leaf'),rooms=b.parts.get('blocks')
+  const distinct=new Set()
+  for(let j=0;j<rooms.p.length;j+=12){
+    if(Math.abs(rooms.p[j+7]-rooms.p[j+1]-3.12)<.01)
+      distinct.add(rooms.uv.slice(2*j/3,2*j/3+8).join('/'))
+  }
+  assert.ok(distinct.size>=5)
+  const ground=cityPose(site.s,site.front).y
+  assert.ok(leaves.p.filter((y,i)=>i%3===1&&y-ground>.38&&y-ground<.59).length>=28)
 })

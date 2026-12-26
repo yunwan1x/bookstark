@@ -181,3 +181,25 @@ test('overtaking uses a clear lane and indicates before lateral travel',()=>{
   }
   assert.equal(passing.lane,1)
 })
+
+test('local traffic search finds leaders and pedestrians across cell boundaries in the original order',()=>{
+  const net=setup(true),route=circuit(net,outside,false,buildCrossings(net))
+  const actors=(s,n)=>Array.from({length:n},(_,i)=>vehicle(i+3,route,s+(i<2?i*7:500+i*13),'car',random))
+  function advance(s,count){
+    const row=actors(s,count),first=row[0]
+    const people=[{...row[1].body,external:true,v:0}]
+    if(count>2)for(let i=1;i<30;i++)people.push({...people[0],x:-4500+i*4})
+    flowStep(row,[],people,0,.03)
+    return [first.aim,first.v,first.s,first.brake,first.near.map(o=>o.id)]
+  }
+  let cases=0
+  for(let s=90;s<1100;s+=3){
+    const [a,b]=actors(s,2)
+    if(![82,192].some(d=>Math.floor(a.z/d)!==Math.floor(b.z/d)))continue
+    const expected=advance(s,2)
+    assert.equal(expected.at(-1).length,2)
+    assert.deepEqual(advance(s,37),expected)
+    cases++
+  }
+  assert.ok(cases>5)
+})

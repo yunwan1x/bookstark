@@ -96,6 +96,6 @@ export function crossroads(parent,p,materials){
   b.root.name='路口街景 · '+p.id
   parent.add(b.root)
   return point=>{
-    b.root.visible=Math.abs(point.x-p.x)<248&&Math.abs(point.z-p.z)<248
+    b.root.visible=Math.hypot(point.x-p.x,point.z-p.z)<216
   }
 }

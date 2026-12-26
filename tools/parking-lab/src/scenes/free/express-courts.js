@@ -103,7 +103,7 @@ export function expressCourts(root,textures,shared,sites){
     return {group,update(p){
       const {network,sim,base}=site
       const distance=Math.hypot(p.x-base.x,p.z-base.z)
-      const view=distance<(site.toll?490:680)
+      const view=distance<(site.fuelOnly?355:site.toll?490:680)
       if(!view&&!group.visible)return
       group.visible=view
       if(view){
@@ -119,7 +119,7 @@ export function expressCourts(root,textures,shared,sites){
           if(!inside&&mesh.castShadow)mesh.castShadow=false
         }
       }
-      if(site.refuge)return
+      if(site.refuge||site.fuelOnly)return
       const visitor=site.local(p)
       const staff=view&&site.toll&&Math.abs(visitor.s)<128
       const entering=view&&!site.toll&&visitor.l>10&&Math.abs(visitor.s)<210

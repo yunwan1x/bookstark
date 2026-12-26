@@ -37,6 +37,7 @@ function signage(site){
     const road=site.plate?site.entry?'高速入口':'滨河出口':site.toll?'205 国道':site.refuge?'应急停车带':'服务区'
     const rows=[title,[road+'   ↗',site.name,green],...messages]
     if(site.kind==='service'){
+      if(site.fuelOnly)rows[27]=['西郊加油站','西郊能源','#af2215']
       rows[8]=['空闲','扫码充电','#132938','#87d8fa']
       rows[9]=['充电中','42 %','#142c36','#7afad4']
       rows[10]=['司机之家','休息 · 阅读','#305450']
@@ -48,6 +49,15 @@ function signage(site){
       const w=large?1024:512,h=256
       c.save();c.translate(x,y)
       c.fillStyle=bg;c.fillRect(0,0,w,h)
+      if(site.kind==='service'&&i===27){
+        c.fillStyle='#f2b32c'
+        c.beginPath();c.arc(72,126,53,0,Math.PI*2);c.fill()
+        c.fillStyle=bg
+        for(let j=0;j<4;j++)c.fillRect(18,128+13*j,112,5)
+        label(c,name,310,124,120,'#fffaf0',350,850)
+        c.restore()
+        continue
+      }
       stroke(c,9,9,w-18,h-18,13,null,ink,5)
       label(c,name,w/2,95,large?114:84,ink,w-66,800)
       label(c,sub,w/2,191,large?44:45,ink,w-62,600)

@@ -5,6 +5,7 @@ const widths=[Infinity,1440,1152,960,832,736,672]
 const scales=[1,1,.9,.75,.65,.575,.525]
 export function parkingBudget(){
   let mode,road,level,last,count,over,elapsed,fast,phase,key,previous,active
+  let phaseGroup=false
   let loaded=false,good=0,pressure=0,mirrorStep=0
   function reset(){
     last=null;count=over=elapsed=fast=phase=previous=good=pressure=0;active=loaded=false
@@ -58,7 +59,7 @@ export function parkingBudget(){
         if(road&&mode===1){
           if(mean>27||over>=3){
             loaded=true;good=0
-            if(mean>target*1.01||over>=3)pressure=Math.min(2,pressure+1)
+            if(mean>target*1.01||over>=3||journey&&mean>27.8)pressure=Math.min(2,pressure+1)
           }
           else if(loaded){
             good=mean<20&&over===0?good+count:0
@@ -80,11 +81,22 @@ export function parkingBudget(){
     const fresh=!active||key!==signature||dt>75
     key=signature;active=true
     phase=(phase+1)%4
+    if(phase===0)phaseGroup=!phaseGroup
     // Draw a newly visible glass immediately. Refresh the entire monitor
     // together so that both pictures correspond to the same vehicle pose.
     const seen=previous
     previous=0
     const inspect=Math.abs(c.look)>.22||Math.abs(c.headPitch)>.18
+    // In Park the body is stationary but people and passing traffic still
+    // move. Cycle all mirrors, and refresh the bonnet at half cadence.
+    // Leave parking manoeuvres and the mirror under inspection untouched.
+    const resting=journey&&level>=5&&s.gear==='P'&&!inspect
+    // At driving speed the two small console pictures share a sample.
+    // Preserve the full parking cadence when backing up, looking round
+    // or close to an obstacle. No change to the forward view or mirrors.
+    const cruise=journey&&level>=5&&!inspect&&!s.indicatorBits&&s.gear==='D'&&
+      Math.abs(s.v)>1.5&&!(s.gap<.46)&&!s.hit&&!s.braking
+    const secondary=resting||cruise
     const busy=level>=4
     const even=phase%2===0
     const monitor=!!c.camera
@@ -95,10 +107,10 @@ export function parkingBudget(){
       instruments:fresh||!split||s.gap<.4||(journey?phase===0:monitor?!even:even),
       // Stagger the forward probe against the windscreen capture and
       // the inner mirror. The highway moves metres between captures.
-      hood:fresh||!split||(road&&!loaded&&!journey?even:phase===2),
+      hood:fresh||!split||(road&&!loaded&&!journey?even:phase===2&&(!secondary||phaseGroup)),
       floor:fresh||!split||phase===(monitor?1:0),
       glass:fresh||!split||(inspect?(!busy||even):phase===(monitor?0:3)),
-      shadow:fresh||!split||(journey?phase===1:!even),
+      shadow:fresh||!split||(journey?phase===1&&(!secondary||!phaseGroup):!even),
       feed(i,visible,centralMirror){
         previous|=1<<i
         if(fresh||!split||!(seen&(1<<i)))return true
@@ -107,11 +119,11 @@ export function parkingBudget(){
         if(journey&&i<3){
           if(inspect&&(i===centralMirror||!Number.isInteger(centralMirror)))return true
           if(i!==1&&s.indicatorBits&(i===0?1:2))return true
-          if(level>=5&&Math.abs(s.v)>1.5&&s.gear!=='R')return mirrorStep===i
+          if(resting||level>=5&&Math.abs(s.v)>1.5&&s.gear!=='R')return mirrorStep===i
           return i===1?!even:even
         }
         if(road&&(i===0||i===2))return !loaded||inspect||!!s.indicatorBits||even
-        if(i>=3)return even||!!(visible&24&~seen)
+        if(i>=3)return (secondary?phase===0:even)||!!(visible&24&~seen)
         // Redraw a mirror under inspection every frame. Visible panes
         // away from the gaze keep the usual half-rate schedule under load.
         if(inspect&&(!busy||!Number.isInteger(centralMirror)||i===centralMirror))return true

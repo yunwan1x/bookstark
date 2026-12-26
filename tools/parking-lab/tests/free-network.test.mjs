@@ -102,7 +102,7 @@ test('vacancies change beyond sight while the kerbside training gap stays clear'
     if(Math.hypot(b.x-p.x,b.z-p.z)<340)assert.equal(b.busy,before[i])
     if(b.fixed||b.reserved)assert.equal(b.busy,b.fixed)
   })
-  assert.ok(bays.filter(b=>b.busy&&Math.hypot(b.x-p.x,b.z-p.z)<7).length>=2)
+  assert.ok(bays.filter(b=>b.busy&&Math.hypot(b.x-p.x,b.z-p.z)<=p.l+.01).length===2)
 })
 test('restore at the same kerb, stopped and facing the same way, with the same clock, route and steering',()=>{
   const storage=saveStore(),l=load(storage),s=createState(l,dm)

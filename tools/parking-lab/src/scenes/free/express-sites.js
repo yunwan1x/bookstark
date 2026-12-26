@@ -128,6 +128,18 @@ function stop(net,data,road,emergency){
 export function expressSites(net,data,{rest,bay}){
   toll(net,data,true);toll(net,data,false)
   stop(net,data,rest,false);stop(net,data,bay,true)
+  const road=net.get('forecourt')
+  if(road){
+    const mid=road.length/2
+    const court=station({sites:[]},'forecourt','service',road.name,road.pose(mid-92,-56.9))
+    court.fuelOnly=true
+    court.road=road
+    net.pumps=court
+    for(const x of pumps)net.solid(court.box({x,d:92,w:1.19,l:22.1,h:2.5,name:'西郊加油岛'}))
+    net.solid(court.box({x:74.79,d:90,w:9.1,l:24.02,h:4.9,name:'便利店'}))
+    net.solid(court.box({x:44.31,d:69.38,w:2.94,l:.8,h:10.8,name:'油价牌'}))
+    Object.assign(net.places.find(p=>p.key==='forecourt'),road.pose(mid),{s:mid,offset:0})
+  }
   const g3=net.get('G3')
   net.place('highway','G3 北岭高速','G3',Math.round(g3.length*.3),6.15)
 }
@@ -228,7 +240,9 @@ export function expressState(net,data){
       }
     }
     if(a&&a.l>entryPlane&&a.s>-4&&a.s<24)data.message='云栖服务大厅 · 前方服务台，左右为茶饮区、司机之家和特产店'
-    const port=outlet(local)
+    equipment(outlet(local),vehicle,car,dt)
+  }
+  function equipment(port,vehicle,car,dt){
     const parked=vehicle.gear==='P'&&Math.abs(vehicle.v)<.02
     if(request&&(!parked||port!==request)){
       request=null
@@ -267,6 +281,10 @@ export function expressState(net,data){
     odometer+=ds
     if(state.car?.ev||state.car?.phev)charge=Math.max(0,charge-ds/4900)
     if(!state.car?.ev)refuel=Math.max(0,refuel-ds/6800)
+    if(net.pumps&&Math.abs(p.x-net.pumps.base.x)<160&&Math.abs(p.z-net.pumps.base.z)<95){
+      net.pumps.sim.time=clock
+      equipment(outlet(net.pumps.local(p))==='fuel'?'fuel':null,vehicle,state.car,dt)
+    }
     for(const site of data.sites){
       const {sim,base}=site
       if(Math.abs(base.z-p.z)>600||Math.abs(base.x-p.x)>600){

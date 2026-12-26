@@ -153,3 +153,27 @@ test('行道树涂白处和树皮共用不规则截面，树穴周围有渐暗�
   }
   assert.ok(Math.max(...heights)-Math.min(...heights)>.02)
 })
+
+
+test('西郊和云栖加油站的罩棚照明独立于大厅，充电桩和泵岛的标识有各自的可见范围',t=>{
+  canvas(t)
+  for(const fuelOnly of [true,false]){
+    const model=stopModel({kind:'service',s:0,levelCourt:true,fuelOnly},{})
+    model.textures={}
+    t.after(courtMaterials(model,{},model.textures))
+    serviceCourt(model,{})
+    const {materials,b}=model
+    assert.notEqual(materials.canopyLight,materials.lit)
+    const lamps=b.parts.get('canopyLight'),pumps=b.parts.get('readings')
+    for(const d of [81,86,92,97,103]){
+      assert.ok(lamps.p.some((z,i)=>i%3===2&&Math.abs(z+d)<.85&&lamps.p[i-1]>6))
+    }
+    assert.equal(lamps.p.some((z,i)=>i%3===2&&z>20),!fuelOnly)
+    assert.ok(pumps.p.some((z,i)=>i%3===2&&z< -80))
+    for(const [name,part] of b.parts){
+      assert.ok(materials[name]||name==='leaf',name)
+      assert.ok(part.p.every(Number.isFinite)&&part.c.every(Number.isFinite),name)
+      assert.ok(part.c.every(c=>c>=0),name)
+    }
+  }
+})

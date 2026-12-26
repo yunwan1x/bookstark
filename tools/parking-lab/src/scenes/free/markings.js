@@ -10,7 +10,10 @@ const directions={
   hutong:['直左',null],old:[null,'左右']
 }
 export function paintStencils(){
-  const map=tex(sheet(1024,512,c=>{
+  const map=tex(sheet(1024,768,c=>{
+    for(let i=0;i<80;i++){
+      label(c,String(i+1).padStart(2,'0'),(i%16+.5)*64,512+(Math.floor(i/16)+.5)*51.2,42,'#fff',58,800)
+    }
     for(const [i,t] of ['学校','慢行','公交','停靠','上车','下车','让'].entries()){
       const x=128+256*(i%4),y=128+256*Math.floor(i/4)
       label(c,t,x,y,208,'#fff',221,800)
@@ -28,7 +31,12 @@ export function paintStencils(){
 }
 function stencil(b,p,i,w,l,h,c=white){
   b.quad('streetInk',offset(p,-w/2,h,-l/2),offset(p,w/2,h,-l/2),
-    offset(p,w/2,h,l/2),offset(p,-w/2,h,l/2),c,cell(i,4,2,.003))
+    offset(p,w/2,h,l/2),offset(p,-w/2,h,l/2),c,cell(i,4,3,.003))
+}
+export function bayNumber(b,p,number,side){
+  p.yaw+=side*Math.PI*.5
+  b.quad('streetInk',offset(p,-.445,.021,-.28),offset(p,.445,.021,-.28),
+    offset(p,.445,.021,.28),offset(p,-.445,.021,.28),white,cell(160+number,16,15,.0016))
 }
 function arrow(b,p,text){
   const pt=(x,y)=>offset(p,x,.021,y)

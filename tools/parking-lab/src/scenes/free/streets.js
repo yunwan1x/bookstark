@@ -1,3 +1,4 @@
+import {atJunction} from './districts.js'
 import {trafficFleet} from '../../vehicles/fleet.js'
 import {busStation,schoolGate} from './traffic-path.js'
 
@@ -6,17 +7,20 @@ import {busStation,schoolGate} from './traffic-path.js'
 export const junctionSize={gate:7,jade:11,ave:11,split:11,hubEast:11,stop:8,corner:8,curb:6,endYard:5}
 const shoulders={
   school:[[491,533,1,1.65,9]],
-  shops:[[160,310,1,2.65],[386,430,-1,2.6]],
+  shops:[[156.4,310,1,2.65],[386,430,-1,2.6]],
   river:[[69,153,1,2.7]],
-  village:[[126,187,1,2.65]],
+  village:[[517,563,1,2.65]],
+  campus:[[79,166,1,2.7],[265,407,-1,2.7]],
+  mall:[[224,375,1,2.7]],quay:[[408,547,-1,2.7]],
+  homesLot:[[135,281,1,5.6]],parkLot:[[182,355,-1,5.6]],mallLot:[[222,423,1,5.6]],
   home:[[370,455,1,2.65],[1300,1380,-1,2.65]],
-  hutong:[[134,157,1,2.2],[448,465,-1,2.25],[806,832,1,2.25]],
-  old:[[48,72,-1,2.2],[726,751,1,2.3]]
+  hutong:[[134,157,1,2.2],[395,420,-1,2.25],[806,832,1,2.25]],
+  old:[[460,487,-1,2.2],[868,892,1,2.3]]
 }
 export const gapAt=(r,s,side)=>r.openings.some(o=>o.side===side&&s>=o.start&&s<=o.end)
 export const cityRoad=r=>r.kind==='city'||r.kind==='alley'||r.id==='ramp'
 export const armEnd=(r,node)=>cityRoad(r)?junctionSize[node]||0:0
-export function bridgeAt(r,s){return r.id==='bridge'&&(Math.abs(s-334)<129||Math.abs(s-788)<129)}
+export function bridgeAt(r,s){return r.channel!=null&&Math.abs(s-r.channel)<78||r.id==='bridge'&&(Math.abs(s-334)<129||Math.abs(s-788)<129)}
 function sideWidth(r,s,side){
   let w=r.width/2+(r.cycle||0)
   for(const [a,b,d,u,taper=4] of r.bays){
@@ -32,15 +36,19 @@ const colours=[0xe1e3e4,0x263138,0x346490,0x9e3e3a,0xb9b9b2,0x314657,0xf0f4f3]
 const hash=v=>{const f=Math.sin(v*123.572)*43533;return f-Math.floor(f)}
 export function configureStreets(net,seed){
   const bays=[],ends=[]
+  net.junctions={...junctionSize}
+  for(const p of net.nodes.values())if(p.half)net.junctions[p.id]=p.half
   for(const r of net.roads){
-    r.bays=shoulders[r.id]||[]
+    r.bays=r.id==='forecourt'?[1,-1].map(side=>[r.length/2-54,r.length/2+54,side,9.7,22]):shoulders[r.id]||[]
+    r.pitch=r.lot?2.85:r.id==='shops'?7:6.6
     r.edge=(s,side)=>sideWidth(r,s,side)
-    r.startTrim=armEnd(r,r.from)
-    r.endTrim=armEnd(r,r.to)
+    r.startTrim=net.junctions[r.from]||0
+    r.endTrim=net.junctions[r.to]||0
     if(r.custom)continue
     r.furniture=[]
     if(cityRoad(r)&&r.id!=='ramp'){
       const fixture=(s,side,lamp,variant=0)=>{
+        if(atJunction(r,s,5)||bridgeAt(r,s)||r.id==='forecourt'&&Math.abs(s-r.length/2)<55)return
         const p=r.pose(s,side*(r.edge(s,side)+(lamp?.37:.71)))
         if(!lamp&&side<0)p.yaw+=Math.PI
         r.furniture.push({s,p,lamp,variant,side})
@@ -58,7 +66,7 @@ export function configureStreets(net,seed){
         const seed=r.length*.371+r.width+side*15.63
         const roll=i=>{const f=Math.sin(seed*873.13+i*675.263)*13354.1231;return f-Math.floor(f)}
         for(let j=2;8+j*13<r.length-30;j++){
-          const s=8+j*13
+          const s=8+j*13+(roll(j+81)-.5)*4.8
           if((s+10)%40<1.56||(s+10)%40>38.44||r.id==='bridge'&&(Math.abs(s-334)<140||Math.abs(s-788)<140))continue
           if(r.id==='school'&&side>0&&(Math.abs(s-schoolGate)<42||Math.abs(s-busStation)<11))continue
           if(r.bays.some(([a,b,d])=>side===d&&s>=a-2&&s<=b+2))continue
@@ -69,24 +77,44 @@ export function configureStreets(net,seed){
     }
     const a=r.startTrim,b=r.length-r.endTrim
     const marks=new Set([a,b])
+    if(r.channel)for(const d of [-78,78])marks.add(r.channel+d)
+    for(const c of r.crossings||[])for(const t of [-1,1])marks.add(c.s+t*c.half)
     if(r.id==='ramp')for(const d of [75,83])marks.add(d)
     for(const p of r.points)if(p.s>a&&p.s<b)marks.add(p.s)
     for(const o of r.openings)for(const d of [o.start,o.end])if(d>a&&d<b)marks.add(d)
     for(const [start,end,side,width,taper=4] of r.bays){
       for(const s of [start,start+taper,end-taper,end])marks.add(s)
-      if(width<2.5)continue
+      if(width<2.5||r.id==='forecourt')continue
       let j=0
-      for(let s=start+7.3;s<end-7.2;s+=6.6){
+      for(let s=start+7.3;s<end-7.2;s+=r.pitch){
         const p=r.pose(s,side*(r.width/2+width/2))
-        if(side<0)p.yaw+=Math.PI
-        const slot={...p,s,side,road:r,w:width,l:6.6,key:r.id+'-'+side+'-'+j}
+        if(r.lot)p.yaw-=side*Math.PI/2
+        else if(side<0)p.yaw+=Math.PI
+        const slot={...p,s,side,road:r,w:width,l:r.pitch,key:r.id+'-'+side+'-'+j}
+        if(r.lot)Object.assign(slot,{w:r.pitch,l:5.6})
         // Change occupancy only while the kerb is out of view. Keep a
         // marked arrival space and a training gap between two parked cars.
-        slot.reserved=(r.id==='shops'&&side===1&&j===9)||(r.id==='river'&&j===5)
+        slot.reserved=r.lot&&j===11||(r.id==='shops'&&side===1&&j===9)||(r.id==='river'&&j===5)
         slot.fixed=r.id==='shops'&&side===1&&(j===8||j===10)
         const roll=hash(s+seed+bays.length)
-        slot.car={...trafficFleet[Math.floor(roll*trafficFleet.length)],...p,color:colours[Math.floor(hash(s+seed*.7)*colours.length)],kind:'parked'}
-        slot.busy=slot.fixed||!slot.reserved&&roll<.59
+        // Occupancy is sampled separately. Using the same roll for both
+        // would restrict a 27% full car park to the first two models.
+        let model=Math.floor(hash(seed*.341+s*1.71)*trafficFleet.length)
+        const color=colours[Math.floor(hash(s+seed*.7)*colours.length)]
+        if(r.lot&&j){
+          const previous=bays.at(-1).car
+          while(trafficFleet[model].id===previous.id)model=(model+1)%trafficFleet.length
+        }
+        slot.car={...trafficFleet[model],...p,color,kind:'parked'}
+        if(r.lot){
+          // Mix front-in and back-in parking without moving the saved
+          // space centre. Rendering and collision both use slot.car.
+          const along=(hash(s+seed+52)-.5)*.23
+          slot.car.x+=Math.cos(p.yaw)*along
+          slot.car.z+=Math.sin(p.yaw)*along
+          slot.car.yaw+=(hash(s*2.13+seed)<.24?Math.PI:0)+(hash(s+seed+7.31)-.5)*.058
+        }
+        slot.busy=slot.fixed||!slot.reserved&&roll<(r.lot?.27:.59)
         bays.push(slot)
         j++
       }
@@ -97,6 +125,7 @@ export function configureStreets(net,seed){
       const s=samples[k-1],t=samples[k]
       if(t-s<.0001)continue
       const m=(s+t)/2,high=r.kind==='highway',ramp=r.id==='ramp',bridge=bridgeAt(r,m)
+      if(atJunction(r,m))continue
       const seg={s,t,m,high,ramp,bridge,borders:[]}
       r.stretches.push(seg)
       for(const side of high?[-1,0,1]:[-1,1]){
@@ -109,10 +138,15 @@ export function configureStreets(net,seed){
       }
     }
   }
-  for(const [id,half] of Object.entries(junctionSize)){
+  for(const [id,half] of Object.entries(net.junctions)){
     const p=net.nodes.get(id)
     if(!p)continue
     const arms=new Map()
+    if(p.through){
+      const {road,s}=p.through
+      const k=Math.round(road.pose(s).yaw*2/Math.PI+4)%4
+      for(const d of [k,(k+2)%4])arms.set(d,road.width/2+(road.cycle||0))
+    }
     for(const r of net.roads){
       if(r.from!==id&&r.to!==id)continue
       const from=r.from===id,pos=r.pose(from?0:r.length)

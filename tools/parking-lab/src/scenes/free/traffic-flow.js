@@ -30,7 +30,7 @@ export function vehicle(id,route,s,type,rand,lane=0){
 function updateLeg(v){
   v.leg=v.route.legAt(v.s)
   v.road=v.leg.road
-  v.local=v.leg.dir>0?v.s-v.leg.start:v.leg.end-v.s
+  v.local=v.leg.origin+(v.s-v.leg.start)*v.leg.dir
   v.fx=Math.sin(v.yaw);v.fz=-Math.cos(v.yaw)
 }
 function syncBody(v){
@@ -231,13 +231,44 @@ function external(v,o){
   const z=dx*v.fx+dz*v.fz,x=dz*v.fx-dx*v.fz
   if(Math.abs(z)<55&&Math.abs(x-(1-2*v.lane)*3.75)<2.7)v.space=false
 }
+// Index candidates in their original order. Each bin holds its own
+// neighbourhood so crossing a cell boundary never changes who yields.
+// The exact distances, braking and contact tests remain in follow/external.
+const bins=new WeakMap(),empty=[]
+function nearby(list,span){
+  let grid=bins.get(list)
+  if(!grid||grid.span!==span){
+    const cells=new Map(),pool=[]
+    const key=o=>Math.floor(o.x/span)*65536+Math.floor(o.z/span)
+    grid={span,cells,pool,key,at:o=>cells.get(key(o))||empty}
+    bins.set(list,grid)
+  }
+  const {cells,pool,key}=grid
+  cells.clear()
+  for(const o of list){
+    const id=key(o)
+    if(!Number.isFinite(id))continue
+    for(let j=id-65536;j<=id+65536;j+=65536)for(let k=j-1;k<=j+1;k++){
+      let row=cells.get(k)
+      if(!row){
+        row=pool[cells.size]??=[]
+        row.length=0
+        cells.set(k,row)
+      }
+      row.push(o)
+    }
+  }
+  return grid
+}
 // Work by station on the long divided roads. The short routes share city
 // junctions, so their broad phase works in world metres instead.
 export function flowStep(city,highways,others,t,dt){
+  const streets=city.length>32?nearby(city,82):null
+  const around=others.length>24?nearby(others,192):null
   for(const v of city){
     prepare(v,dt)
-    for(const o of city)if(Math.abs(v.x-o.x)<82)follow(v,o)
-    for(const o of others)external(v,o)
+    for(const o of streets?streets.at(v):city)if(Math.abs(v.x-o.x)<82)follow(v,o)
+    for(const o of around?around.at(v):others)external(v,o)
   }
   for(const row of highways){
     row.sort((a,b)=>a.s-b.s)
@@ -251,7 +282,7 @@ export function flowStep(city,highways,others,t,dt){
           follow(v,o)
         }
       }
-      for(const o of others)external(v,o)
+      for(const o of around?around.at(v):others)external(v,o)
     }
   }
   for(const v of city)integrate(v,t,dt)

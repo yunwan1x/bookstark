@@ -254,3 +254,42 @@ test('city traffic continues moving at a red light, pause and the starting card 
   assert.equal(b.plan(wait,{...c,stopped:true},94,true),null)
   assert.equal(b.plan({...wait,highway:{}},c,124,true),null)
 })
+
+test('free driving keeps all three mirrors live at rest, then refreshes immediately on leaving Park',()=>{
+  const b=parkingBudget(),s={v:0,gear:'P'},view={...cockpit,freeDrive:true,parkingQuality:1}
+  const updates=[]
+  for(let i=0;i<96;i++){
+    const plan=b.plan(s,view,i*32,true)
+    const mirrors=[0,1,2].filter(j=>plan.feed(j,7))
+    if(i>=72)updates.push({mirrors,hood:plan.hood})
+  }
+  for(let i=0;i<24;i+=3){
+    assert.deepEqual(updates.slice(i,i+3).flatMap(f=>f.mirrors).sort(),[0,1,2])
+  }
+  assert.equal(updates.filter(f=>f.hood).length,3)
+  const reverse=b.plan({...s,gear:'R'},view,96*32,true)
+  assert.ok(reverse.hood&&[0,1,2].every(j=>reverse.feed(j,7)))
+})
+
+test('free driving staggers secondary captures without slowing reverse, inspection or close obstacles',()=>{
+  const b=parkingBudget(),view={...cockpit,freeDrive:true,parkingQuality:1}
+  const car={v:7,gear:'D',gap:1.6}
+  let now=0
+  function pass(state,extra={}){
+    const t=b.plan({...car,...state},{...view,...extra},now+=34,true)
+    const a=t.feed(3,24),c=t.feed(4,24)
+    assert.equal(a,c)
+    return {monitor:a,shadow:t.shadow,hood:t.hood}
+  }
+  for(let i=0;i<96;i++)pass()
+  const run=Array.from({length:24},()=>pass())
+  assert.equal(run.filter(f=>f.monitor).length,6)
+  for(const k of ['shadow','hood'])assert.equal(run.filter(f=>f[k]).length,3)
+  for(const [state,extra] of [[{gap:.2}],[{gear:'R',v:-2}],[{v:.62}],[{indicatorBits:1}],[{},{look:.43}]]){
+    pass(state,extra)
+    for(let i=0;i<4;i++){
+      const a=pass(state,extra),c=pass(state,extra)
+      assert.ok(a.monitor||c.monitor)
+    }
+  }
+})

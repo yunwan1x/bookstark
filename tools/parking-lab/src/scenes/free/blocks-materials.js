@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {coats} from './finishes.js'
-import {sheet,tex,label,cell,Batch} from '../city/geom.js'
+import {sheet,tex,label,cell,Batch,rand} from '../city/geom.js'
 import {signboards} from '../city/neighbourhood.js'
 import {canopyAtlas,leafMaterial} from '../highway/highway-texture.js'
 
@@ -91,6 +91,26 @@ function transit(c){
   })
 }
 
+// Bark is packed once in the existing stone atlas. Wavy ridges wrap the
+// circumference of each trunk instead of restarting on each polygon.
+function bark(c){
+  const [x,y,w,h]=rect.bark
+  const pixels=c.createImageData(w,h)
+  const grain=Array.from({length:w},(_,i)=>rand(i,23))
+  const column=(u,scale)=>grain[Math.floor((u+256)/scale)%(256/scale)]
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+    const u=i+1.9*Math.sin(j*.138+i*.037)+3.79*Math.sin(.039*j+.061*i)+1.17*Math.sin(j*.37+i*.55)
+    const split=column(u,2),k=(j*w+i)*4
+    const tone=73+column(u,8)*39+split*37+column(u+.9,1)*41+rand(k)*79
+    const value=split<.19?tone*.68:tone
+    pixels.data[k]=value
+    pixels.data[k+1]=value*.898
+    pixels.data[k+2]=value*.781
+    pixels.data[k+3]=255
+  }
+  c.putImageData(pixels,x,y)
+}
+
 export function blockMaterials(images){
   const atlas=sheet(2048,2048,c=>{
     c.imageSmoothingQuality='high'
@@ -100,7 +120,7 @@ export function blockMaterials(images){
     label(sign,'明 珠 小 学',255,833,63,'#ffe7a8',454)
     const photos={shop:images.city_shop,blocks:images.city_blocks,towers:images.city_towers,
       fascia:boards,kit:images.city_kit,hamlet:images.hamlet,homestead:images.homestead,
-      stone:images.pier,bark:images.cut}
+      stone:images.pier}
     for(const [key,img] of Object.entries(photos))if(img)c.drawImage(img,...rect[key])
     for(const [key,img,i] of [['brick',images.courtyard,2],['plaster',images.courtyard,3],
       ['timber',images.courtyard,0],['roof',images.fixtures,1],['meter',images.fixtures,2]]){
@@ -108,12 +128,13 @@ export function blockMaterials(images){
       const w=img.width/2,h=img.height/2
       c.drawImage(img,i%2*w+3,Math.floor(i/2)*h+3,w-6,h-6,...rect[key])
     }
+    bark(c)
     transit(c)
   })
   const canopy=canopyAtlas(images)
   if(canopy.image?.getContext){
     const image=canopy.image
-    canopy.image=sheet(1024,1024,c=>c.drawImage(image,0,0,1024,1024))
+    canopy.image=sheet(1536,1536,c=>c.drawImage(image,0,0,1536,1536))
     canopy.needsUpdate=true
   }
   const blockPhoto=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,map:tex(atlas,false,4),emissive:0x101112})
@@ -127,6 +148,20 @@ export function blockMaterials(images){
     `)
     shader.fragmentShader=varying+'uniform float shopLight;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
+      if(vMapUv.x>.875 && vMapUv.y>.75 && vMapUv.y<.875 && vColor.b>.66){
+        // Lime wash is translucent where it has worn off the bark.
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.80,.761,.69)*vColor.rgb,
+          smoothstep(.028,.57,sampledDiffuseColor.g)*.6);
+      }
+      if(vMapUv.x<.875 && facadePoint.y>.15 && facadePoint.y<5.6){
+        // Low splash marks and vertical rain streaks. The mineral sample
+        // lives in the unused margin of the same building photo atlas.
+        vec2 uv=vec2(facadePoint.x+facadePoint.z,facadePoint.y);
+        float rain=texture2D(map,vec2(.878,.878)+.118*fract(uv*vec2(.32,.037))).g;
+        float damp=1.-smoothstep(.15,.76+rain,uv.y);
+        float ledge=1.-smoothstep(.08,.85,abs(uv.y-3.72));
+        diffuseColor.rgb*=clamp(.93+.18*rain-damp*(.25+.23*rain)-.16*ledge,.52,1.11);
+      }
       if(vMapUv.x>.875 && vMapUv.y>.375 && vMapUv.y<.75){
         // The narrow right strip contains the brickwork, plaster and tiles.
         vec2 p=vec2(facadePoint.x+facadePoint.z,facadePoint.y);
@@ -143,6 +178,16 @@ export function blockMaterials(images){
     `).replace('#include <emissivemap_fragment>',`
       #include <emissivemap_fragment>
       totalEmissiveRadiance+=diffuseColor.rgb*vec3(.92,.64,.34)*lampFalloff*shopLight;
+      if(vMapUv.x>.5 && vMapUv.x<.875 && vMapUv.y>.625 && shopLight>.0){
+        // Each sample is a whole dwelling. Limit the interior glow to
+        // the glass and keep balcony soffits, floors and piers dark.
+        vec2 pos=(vMapUv-vec2(.5,.625))*vec2(4.,8.)/.375;
+        vec2 frame=abs(fract(pos)-.5);
+        float room=fract(dot(floor(pos),vec2(.567,.326)));
+        float inside=1.-smoothstep(.394,.468,max(frame.x,frame.y));
+        float lit=step(.54,room)*inside*smoothstep(.023,.33,sampledDiffuseColor.g);
+        totalEmissiveRadiance+=sampledDiffuseColor.rgb*vec3(1.92,1.26,.726)*lit*shopLight;
+      }
       if(vMapUv.x<.5 && vMapUv.y>.1875 && shopLight>.0){
         bool windowPane=vMapUv.y>.5;
         vec3 glow=sampledDiffuseColor.rgb;

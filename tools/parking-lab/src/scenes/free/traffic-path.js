@@ -19,13 +19,13 @@ export function buildCrossings(net){
     const road=net.get(id)
     if(!road)return
     const s=station>=0?station:road.length+station,width=curb(road)
-    const minor=key==='jade'||key==='stop'||key==='hubEast'
+    const junction=!!net.nodes.get(key)?.through,minor=junction||key==='jade'||key==='stop'||key==='hubEast'
     const bike=id==='school'&&key==='jade'||id==='avenue'&&key==='split'
     const dedicated=key==='jade'||key==='split'
     const greenEnd=minor?31:29,sideStart=greenEnd+5
     const bikeStart=sideStart+(minor?18:0)
     const walkStart=bikeStart+(dedicated?22:0)
-    const duration=walkStart+(walk?(key==='jade'||key==='school'?21:14):0)
+    const duration=walkStart+(walk?(junction||key==='jade'||key==='school'?21:14):0)
     const a={road,s,width,key,side,walk,phase,greenEnd,sideStart,bike,bikeStart,walkStart,duration,
       stopBars:dirs.map(dir=>({s:s-dir*3.25,dir})),frame:road.pose(s)}
     const pole=(station,offset,r)=>{
@@ -56,6 +56,16 @@ export function buildCrossings(net){
     if(road.to==='split')add(road.id,-16,[1],'split',9,true,false)
     if(road.from==='split'&&!road.oneWay)add(road.id,16,[-1],'split',9,true,false)
   }
+  for(const [key,branch,phase] of [['schoolSide','campus',12],['mallNorth','mall',29],
+    ['upperBank','quay',39],['freightNorth','outer',5],['freightSouth','outer',21]]){
+    const node=net.nodes.get(key)
+    if(!node?.through)continue
+    const {road,s}=node.through
+    add(road.id,s-16,[1],key,phase)
+    add(road.id,s+16,[-1],key,phase)
+    const from=net.get(branch).from===key
+    add(branch,from?16:-16,[from?-1:1],key,phase,true)
+  }
   return lights
 }
 export function lightTime(light,time){
@@ -78,15 +88,21 @@ export function circuit(net,ids,reverse,lights){
   let length=0
   const legs=[],stops=[]
   for(const ref of reverse?[...ids].reverse():ids){
-    const dir=(reverse?-1:1)*(ref[0]==='-'?-1:1),id=ref.replace(/^-/,'')
+    // A local circuit can enter or exit a host street between its ends.
+    const [id,from,to]=Array.isArray(ref)?ref:[ref.replace(/^-/,'')]
+    const station=key=>key===road.from?0:key===road.to?road.length:net.nodes.get(key).through.s
     const road=net.get(id)
-    if(!road||dir<0&&road.oneWay)return null
-    const start=length,end=length+road.length
-    const local=s=>start+(dir<0?road.length-s:s)
-    const leg={road,start,end,dir,local}
+    if(!road)return null
+    const a=from?station(from):ref[0]==='-'?road.length:0
+    const b=to?station(to):ref[0]==='-'?0:road.length
+    const dir=Math.sign(b-a)*(reverse?-1:1),origin=reverse?b:a
+    if(!dir||dir<0&&road.oneWay)return null
+    const span=Math.abs(b-a),start=length,end=length+span
+    const local=s=>start+(s-origin)*dir
+    const leg={road,start,end,dir,origin,span,local}
     legs.push(leg)
     for(const light of lights)if(light.road===road){
-      for(const bar of light.stopBars)if(dir===bar.dir)stops.push({light,s:local(bar.s)})
+      for(const bar of light.stopBars)if(dir===bar.dir&&local(bar.s)>=start&&local(bar.s)<end)stops.push({light,s:local(bar.s)})
     }
     length=end
   }
@@ -94,10 +110,10 @@ export function circuit(net,ids,reverse,lights){
   for(let i=0;i<legs.length;i++){
     const a=legs[i],b=legs[(i+1)%legs.length]
     a.next=b;b.prev=a
-    const pa=a.road.pose(a.dir<0?0:a.road.length),pb=b.road.pose(b.dir<0?b.road.length:0)
+    const pa=a.road.pose(a.origin+a.dir*a.span),pb=b.road.pose(b.origin)
     if(Math.hypot(pa.x-pb.x,pa.z-pb.z)>1)return null
-    a.turn=angle(pb.yaw-pa.yaw)
-    a.blend=freeway?0:Math.min(13,a.road.length*.32,b.road.length*.32)
+    a.turn=angle(pb.yaw-pa.yaw+(a.dir===b.dir?0:Math.PI))
+    a.blend=freeway?0:Math.min(a.road.district||b.road.district?9:13,a.span*.32,b.span*.32)
     a.speed=Math.max(1,a.road.limit/3.6)
   }
   function legAt(s){
@@ -108,20 +124,20 @@ export function circuit(net,ids,reverse,lights){
 }
 
 function onRoad(v,leg,d){
-  const {road,dir}=leg,s=dir>0?d:road.length-d,side=road.width/2
+  const {road,dir,span}=leg,s=leg.origin+d*dir,side=road.width/2
   let offset
   if(v.route.freeway)offset=2.4+3.75*v.lane
   else if(v.type==='cycle'){
     offset=side+(cycleway(road)?.90:-.59)
     if(!cycleway(road)){
-      const approach=(Math.min(d,road.length-d)-13)/23
+      const approach=(Math.min(d,span-d)-13)/23
       const corner=Math.min(1.58,side*.48)
       offset=corner+(offset-corner)*smooth(approach)
     }
     // The through cycle track passes behind the raised boarding island.
     if(road.id==='school'&&dir>0)offset+=1.65*smooth((21-Math.abs(s-busStation))/9)
   }else{
-    const near=Math.min(d,road.length-d),spread=smooth((near-16)/46)
+    const near=Math.min(d,span-d),spread=smooth((near-16)/46)
     offset=road.lanes>1?1.84+(side-3.70)*v.lane*spread:Math.min(2.12,side*.51)
     if(road.kind==='alley')offset=Math.min(1.48,side*.49)
     if(dir<0&&road.kind!=='alley')offset+=.27*smooth((36-near)/19)
@@ -151,7 +167,7 @@ export function sample(v,s){
   const entering=s<leg.start+leg.prev.blend
   const a=entering?leg.prev:leg,b=a.next,d=a.blend
   const t=.5+(entering?s-leg.start:s-leg.end)/(2*d),r=1-t
-  const p=onRoad(v,a,a.road.length-d),q=onRoad(v,b,d)
+  const p=onRoad(v,a,a.span-d),q=onRoad(v,b,d)
   const v0x=Math.sin(p.yaw),v0z=-Math.cos(p.yaw)
   const v1x=Math.sin(q.yaw),v1z=-Math.cos(q.yaw)
   const dx=q.x-p.x,dz=q.z-p.z,det=v0x*v1z-v0z*v1x

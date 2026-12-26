@@ -296,7 +296,7 @@ function estate(b,s,side,setback,gated,width){
   }
 }
 
-function garden(b,f,width,gated,campus){
+function garden(b,f,width,gated,campus,details){
   const {box}=f
   box(0,.065,-2.7,width,.163,5.69,0xc6c6be,'slab')
   if(gated)return
@@ -305,7 +305,8 @@ function garden(b,f,width,gated,campus){
   for(let i=-15;i<=15;i++)picket(b,f,i*width*.032,-4.83,.855,1.765,.062)
   for(const x of [-4.7,4.7]){
     box(x*width/17.32,.33,-2.3,width*.365,.442,1.88,0xa3a39c,'slab')
-    box(x*width/17.32,.73,-2.3,width*.35,.55,1.74,0x587747,'grass')
+    if(details)details.hedge(b,f,x*width/17.32,width*.35)
+    else box(x*width/17.32,.73,-2.3,width*.35,.55,1.74,0x587747,'grass')
   }
 }
 
@@ -457,7 +458,7 @@ function chargers(b,s){
   }
 }
 
-export function address(b,site){
+export function address(b,site,details){
   const {s,side,setback,width,depth,plan,front}=site
   const {form}=plan
   const parking=lotAt(s,side),gated=entrance(s,side)
@@ -473,8 +474,8 @@ export function address(b,site){
   const f=frontage(b,s,side,side*front)
   forecourt(b,site,f,campus)
   if(gardenLot){
-    garden(b,f,width,gated,campus)
-    return apartments(b,f,site,plan,-.23,0)
+    garden(b,f,width,gated,campus,details)
+    return apartments(b,f,site,plan,-.23,0,details)
   }
   if(form==='lobby'||form==='atrium'){
     const top=entranceHall(b,f,site,plan)
@@ -488,6 +489,6 @@ export function address(b,site){
   }else if(form==='office'||form==='gallery'){
     commercial(b,f,site,plan,4.34)
   }else{
-    apartments(b,f,site,plan,4.34,1.19+.84*rand(s,2))
+    apartments(b,f,site,plan,4.34,1.19+.84*rand(s,2),details)
   }
 }

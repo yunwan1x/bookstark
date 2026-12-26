@@ -19,18 +19,27 @@ export function routeTo(net,info,yaw,target){
   }
   const queue=[],seen=new Set()
   const enqueue=(prefix,cost,r,sign,a)=>{
-    const b=sign>0?r.length:0,full=section(r,a,b,sign)
-    const price=length=>length*Math.max(.35,38/(r.limit||30))
-    if(r===goal&&sign*(target.s-a)>=0&&(!r.divided||!target.offset||target.offset*sign>0)){
-      const last=section(r,a,target.s,sign)
-      queue.push({cost:cost+price(last.length),path:prefix.concat(last),finish:true})
+    const cross=sign>0?r.crossings?.find(c=>c.s>a+.001):r.crossings?.findLast(c=>c.s<a-.001)
+    const b=cross?.s??(sign>0?r.length:0),full=section(r,a,b,sign)
+    const append=part=>{
+      const prev=prefix.at(-1)
+      return prev?.road===r&&prev.sign===sign?prefix.slice(0,-1).concat(section(r,prev.a,part.b,sign)):prefix.concat(part)
     }
-    queue.push({cost:cost+price(full.length),path:prefix.concat(full),node:sign>0?r.to:r.from})
+    const price=length=>length*Math.max(.35,38/(r.limit||30))
+    if(r===goal&&sign*(b-target.s)>=0&&sign*(target.s-a)>=0&&(!r.divided||!target.offset||target.offset*sign>0)){
+      const last=section(r,a,target.s,sign)
+      queue.push({cost:cost+price(last.length),path:append(last),finish:true})
+    }
+    queue.push({cost:cost+price(full.length),path:append(full),node:cross?.id??(sign>0?r.to:r.from)})
   }
   for(const sign of [1,-1]){
     if(road.oneWay&&sign<0)continue
     if((road.divided||road.kind==='highway'&&!road.oneWay)&&sign!==(Math.abs(offset)>.45?Math.sign(offset):forward))continue
     enqueue([],sign===forward?0:55,road,sign,s)
+  }
+  for(const c of road.crossings||[])if(Math.abs(c.s-s)<.001){
+    for(const e of net.nodes.get(c.id).edges)if(e.road!==road)
+      enqueue([section(road,s,s,forward)],0,e.road,e.sign,e.sign===1?0:e.road.length)
   }
   // The road graph splits at the start of a physical taper. A car still
   // in the right lane can take the diverging lane until the gore starts.
@@ -57,7 +66,7 @@ export function routeTo(net,info,yaw,target){
     for(const e of net.nodes.get(node).edges){
       const r=e.road
       if(r===last.road&&e.sign===-last.sign)continue
-      const a=e.sign===1?0:r.length
+      const a=e.s??(e.sign===1?0:r.length)
       const delta=Math.abs(wrap(bearing(r,a,e.sign)-bearing(last.road,last.b,last.sign)))
       if(delta>2.6&&(r.divided||last.road.divided||r.kind==='highway'||last.road.kind==='highway'))continue
       enqueue(path,cost+delta*9,r,e.sign,a)

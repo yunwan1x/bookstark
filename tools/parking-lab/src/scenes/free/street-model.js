@@ -1,5 +1,7 @@
-import {groundMaterials,patch} from './pavement.js'
-import {roadMarkings} from './markings.js'
+import {landmarks,streetBoards} from './landmarks.js'
+import {inTunnel} from './valley.js'
+import {groundMaterials,patch,treeShadow,contact} from './pavement.js'
+import {roadMarkings,bayNumber} from './markings.js'
 import {riverMaterial} from './river.js'
 import {crossroads} from './corners.js'
 import {retainingWall,rampEquipment} from './ramp.js'
@@ -10,7 +12,7 @@ import {label,offset,sheet,tex,cell} from '../city/geom.js'
 import {asphalt} from '../city/asphalt.js'
 import {blockMaterials,streetBlocks,courtyard,entranceGarden} from './blocks.js'
 import {busStation} from './traffic-path.js'
-import {gapAt,junctionSize} from './streets.js'
+import {gapAt} from './streets.js'
 
 const W=0xf3f2e6,Y=0xf3b532,G=0x768072
 const boards=[
@@ -20,10 +22,10 @@ const boards=[
  ['住户通道','车牌识别   ·   一车一杆'],['访客登记','榆林新苑   /   值班室'],['P   路内停车','收费时段  08:00 – 20:00'],['此路不通','尽头小院   ·   请掉头'],
  ['地库入口  ↑','榆林新苑   ·   住户车道'],['双桥路  →','滨河街   ·   小区方向'],['←  小区车库','榆林新苑   ·   地下车库'],['小区车库  →','榆林新苑   ·   地下车库'],
  ['←  明珠路','榆林巷   ·   小区车库'],['榆林老巷  →','会车让行  ·  限速 15'],['高速入口  →','青岚收费站  ·  云栖服务区'],['明珠小学','学校区域    注意儿童'],
- ['榆林老巷  ↑','尽头小院  →   进巷慢行'],['滨河街  →','←  双桥路   ·   快速路']
+ ['榆林老巷  ↑','尽头小院  →   进巷慢行'],['滨河街  →','←  双桥路   ·   快速路'],...streetBoards
 ]
 export function streetMaterials(textures){
-  const paper=sheet(2048,1792,c=>{
+  const paper=sheet(2048,2560,c=>{
     for(const [i,[name,sub]] of boards.entries()){
       c.save();c.translate(i%4*512,Math.floor(i/4)*256)
       c.fillStyle=[2,22].includes(i)?'#006647':[12,13,1,0,11].includes(i)?'#095544':i===15?'#973a29':'#1a5390'
@@ -42,8 +44,9 @@ export function streetMaterials(textures){
     light.addColorStop(1,'rgba(222,178,122,0)')
     c.fillStyle=light;c.fillRect(0,0,96,96)
   })
-  const road=asphalt(textures)
+  const road=asphalt(textures,true)
   return {...blockMaterials(textures),...entranceMaterials(textures),...streetFinishes(textures),...groundMaterials(textures,road),road,solid:lam(),
+    turf:lam({map:tex(textures.verge,true,2)}),
     cover:lam({map:tex(textures.concrete,true)}),
     pool:new T.MeshBasicMaterial({map:tex(pool),vertexColors:true,forceSinglePass:true,transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending}),
     lamps:new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}),
@@ -69,7 +72,7 @@ function wall(b,r,s,t,l,u,y,h,col,id='solid'){
 function panel(b,p,y,w,index){
   const h=w*.5
   box(b,p,w+.08,h+.08,.1,y,0x676f70)
-  b.plane('signs',{x:p.x-Math.sin(p.yaw)*.055,z:p.z+Math.cos(p.yaw)*.055,y:p.y+y,yaw:p.yaw},w,h,W,0,cell(index,4,7,.003))
+  b.plane('signs',{x:p.x-Math.sin(p.yaw)*.055,z:p.z+Math.cos(p.yaw)*.055,y:p.y+y,yaw:p.yaw},w,h,W,0,cell(index,4,10,.003))
 }
 function pole(b,p,index,w=3.35,turn=false){
   if(turn)p={...p,yaw:p.yaw+Math.PI}
@@ -117,7 +120,9 @@ function roadSlice(b,r,seg){
   const {s,t,m,high,ramp,bridge,borders}=seg
   const normal=r.width/2,base=normal+(r.cycle||0)
   const right=r.edge(s,1),left=-r.edge(s,-1),R=r.edge(t,1),L=-r.edge(t,-1)
-  strip(b,r,r.id==='yard'?'court':'road',s,t,left,right,L,R,0,ramp?0xdadbd7:W,6.2)
+  const bore=high&&inTunnel({road:r,s:m})
+  const tone=bore?0xaeafb1:ramp?0xdadbd7:W
+  strip(b,r,r.id==='yard'?'court':'road',s,t,left,right,L,R,0,tone,6.2)
   if(high){
     wall(b,r,s,t,-normal,-normal,-.94,0,0x89847b,'stone')
     wall(b,r,s,t,normal,normal,-.94,0,0x89847b,'stone')
@@ -130,10 +135,11 @@ function roadSlice(b,r,seg){
       const d=at(r,s,side*98,0),e=at(r,t,side*98,0)
       d[1]=e[1]=-.51
       if(high){a[1]=c[1]=-.51}
-      b.quad('solid',a,d,e,c,high?0x788561:0x96a582)
+      const uv=[a,d,e,c].flatMap(p=>[p[0]/9,p[2]/9])
+      b.quad('turf',a,d,e,c,high?0x88906c:0x98a37d,uv)
     }
   }
-  if(!high&&r.id!=='yard'){
+  if(!high&&r.id!=='yard'&&!r.oneWay&&!r.lot){
     if(r.width>10)for(const side of [-1,1])dash(b,r,s,t,side*.135,.115,Y)
     else if(r.width>=7&&(!ramp||m<75||m>83))dash(b,r,s,t,0,.115,Y,r.id==='ramp'?0:6,3.3)
   }
@@ -169,7 +175,7 @@ function roadSlice(b,r,seg){
         wall(b,r,s,t,l,u,-1,0,0xa09e98,'stone')
         const x=at(r,s,l,0),z=at(r,t,u,0),v=at(r,s,side*116,0),w=at(r,t,side*116,0)
         x[1]=z[1]=v[1]=w[1]=-1
-        b.quad('water',x,z,w,v,W,[l,s,u,t,side*116,t,side*116,s])
+        if(r.id==='bridge')b.quad('water',x,z,w,v,W,[l,s,u,t,side*116,t,side*116,s])
         // A continuous handrail follows the changing grade. Close-spaced
         // uprights and granite posts distinguish this bridge from G3.
         wall(b,r,s,t,l,u,.935,1.031,0x4b6363,'metal')
@@ -208,18 +214,21 @@ function roadSlice(b,r,seg){
 }
 
 const wayfinding={
-  village:[[334,1,4],[382,1,5],[76,-1,19]],
+  mall:[[137,1,32]],quay:[[42,1,33],[570,1,38]],residence:[[37,1,34]],campus:[[46,1,37]],
+  arcade:[[38,1,35]],mews:[[45,1,39]],forecourt:[[147,1,36]],outer:[[455,1,26]],
+  depot:[[27,1,27]],
+  village:[[442,1,4],[488,1,5],[52,-1,19]],
   school:[[97,1,23],[1065,1,10],[125,-1,9]],
-  avenue:[[887,1,2],[995,1,3],[98,-1,20]],
+  avenue:[[1140,1,2],[1280,1,3],[98,-1,20]],
   south:[[1280,1,17],[140,-1,22]],
-  shops:[[151,1,14],[495,1,24],[86,-1,18]],
+  shops:[[151,1,14],[780,1,24],[86,-1,18]],
   hutong:[[97,-1,6]],yard:[[42,1,15]],
-  bridge:[[1087,1,21],[1147,1,8]],river:[[375,1,19]],
-  home:[[2390,1,16],[108,-1,7]],old:[[942,1,25]]
+  bridge:[[1087,1,21],[1147,1,8]],river:[[262,1,19]],
+  home:[[2280,1,16],[108,-1,7]],old:[[873,1,25]]
 }
 export function buildNodes(parent,net,materials){
   const b=new Batch(materials),nodes=[]
-  for(const [id,half] of Object.entries(junctionSize)){
+  for(const [id,half] of Object.entries(net.junctions)){
     const p=net.nodes.get(id)
     const corners=[[-1,1],[1,1],[1,-1],[-1,-1]].map(([x,z])=>[p.x+x*half,0,p.z+z*half])
     if(id!=='endYard')nodes.push(crossroads(parent,p,materials))
@@ -248,6 +257,11 @@ export function buildSlice(materials,r,chunk){
   const b=new Batch(materials)
   for(const seg of chunk.segments)roadSlice(b,r,seg)
   const high=r.kind==='highway'
+  const asphalt=b.parts.get('road')
+  if(asphalt){
+    const width=high?4.27:r.oneWay?-r.width:r.width/(2*(r.lanes||1))
+    asphalt.level=new Float32Array(asphalt.p.length/3).fill(width)
+  }
   if(!high)roadMarkings(b,r,a,z)
   if(!high&&r.id!=='ramp'&&r.id!=='yard'){
     for(let s=Math.ceil((a-53)/163)*163+53;s<z&&s<r.length-22;s+=163){
@@ -255,7 +269,11 @@ export function buildSlice(materials,r,chunk){
     }
   }
   for(const {s:d,side,lamp:light,p} of r.furniture){
-    if(!light||d<a||d>=z)continue
+    if(d<a||d>=z)continue
+    if(!light){
+      treeShadow(b,r,d,side)
+      continue
+    }
     lamp(b,p,side,r.kind==='alley')
     const w=r.kind==='alley'?4:7,x=side*(r.edge(d,side)-w*.4)
     const spot=(t,off)=>at(r,t,off,.047)
@@ -268,17 +286,29 @@ export function buildSlice(materials,r,chunk){
     b.quad('pool',kerb(-w,.005),kerb(-w,.133),kerb(w,.133),kerb(w,.005),0xffcf91,[.47,0,.53,0,.53,1,.47,1])
   }
   if(high)for(let d=Math.ceil((a-30)/40)*40+30;d<z&&d<r.length-24;d+=40){
-    for(const side of [-1,1])if(!gapAt(r,d,side))lamp(b,r.pose(d,side*(r.edge(d,side)+.37)),side,false)
+    for(const side of [-1,1])if(!inTunnel({road:r,s:d},8)&&!gapAt(r,d,side))lamp(b,r.pose(d,side*(r.edge(d,side)+.37)),side,false)
   }
-  for(const [d,side,index] of wayfinding[r.id]||[])if(d>=a&&d<z)pole(b,r.pose(d,side*(r.edge(d,side)+1.3)),index,r.kind==='alley'?2.25:3.1,side<0)
+  for(const [d,side,index] of wayfinding[r.id]||[])if(d>=a&&d<z)pole(b,r.pose(d,side*(r.edge(d,side)+1.86)),index,r.kind==='alley'?2.25:3.1,side<0)
   if(r.id==='school'&&a<=512&&z>512)box(b,r.pose(512,8.325),1.65,.12,24,.06,0xbbc1ba)
   for(const [start,end,side,width] of r.bays){
-    if(width<2.5)continue
-    for(let d=start+4;d<end-5;d+=6.6){
+    if(width<2.5||r.id==='forecourt')continue
+    if(r.lot)for(let d=start+7.3;d<end-7.2;d+=r.pitch){
+      if(d<a||d>=z)continue
+      const number=Math.round((d-start-7.3)/r.pitch)
+      bayNumber(b,r.pose(d,side*(r.width*.5+.49)),number,side)
+      const x=side*(r.width*.5+width-.36),p=r.pose(d,x)
+      contact(b,p,.59,1.42,.032,.59)
+      box(b,p,.191,.124,1.64,.064,0x353536,'rubber')
+      for(const k of [-.54,.54])box(b,r.pose(d+k,x),.195,.129,.24,.066,0xe4b547,'enamel')
+      const lane=r.pose(d,x-side*2.07)
+      contact(b,lane,1.98,1.17,.027,.13+.047*Math.cos(d*3))
+    }
+    for(let d=start+7.3-r.pitch/2;d<end-4;d+=r.pitch){
       if(d<a||d>=z)continue
       box(b,r.pose(d,side*(r.width+width)/2),width-.15,.012,.11,.017,W,'paint')
     }
   }
+  if(r.district)landmarks(b,r,a,z)
   if(r.id==='yard')courtyard(b,r)
   else if(r.id==='ramp'&&a===0)entranceGarden(b)
   else if(!high&&r.id!=='ramp')streetBlocks(b,r,a,z)

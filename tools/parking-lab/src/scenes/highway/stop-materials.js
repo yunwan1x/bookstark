@@ -75,6 +75,18 @@ const effects={
     vec2 tangentSlope=micro.rg;
     float reliefAmount=.61;
   `,
+  enamel:`
+    vec2 detailUv=st*vec2(1.28,.78);
+    vec4 micro=texture2D(sampleSurface,detailUv);
+    float powder=texture2D(sampleTone,detailUv).r-.41;
+    float run=texture2D(sampleTone,st*vec2(1.4,.163)).g;
+    float splash=(1.-smoothstep(.27,.63+.54*run,metre.y));
+    float shelter=1.-smoothstep(3.1,6.9,metre.y);
+    diffuseColor.rgb*=clamp(.94+.26*powder-.19*shelter-.21*splash-.084*run,.36,1.03);
+    float rough=clamp(.34+.16*run+.22*splash+.11*powder,.32,.73);
+    vec2 tangentSlope=micro.rg;
+    float reliefAmount=.13;
+  `,
   apron:`
     // Poured concrete on the pump apron has broad expansion joints.
     // Wheels follow the island axes, with a small spread nearer the entry.
@@ -91,10 +103,16 @@ const effects={
     float spill=(1.-smoothstep(1.25,2.753,abs(offset-1.377)))*smoothstep(.087,.196,-spot);
     float variation=fract(sin(dot(floor(vec2((st.x-49.)/5.265,st.y*.25)),vec2(17.1,53.81)))*463.52);
     float kerb=(1.-smoothstep(10.29,10.96,abs(st.y-92.)))*smoothstep(1.49,2.11,offset);
-    float dirt=.219*tracks+.158*dust+.184*spill+.348*kerb;
-    diffuseColor.rgb*=vec3(1.,.979,.947)*(.978+variation*.068+aggregate+spot*.532-.285*cover-dirt)*micro.a;
+    vec2 slab=st/vec2(5.265,3.95)-vec2(49./5.265,92./3.95);
+    vec2 joint=abs(fract(slab+.5)-.5);
+    vec2 cut=1.-smoothstep(vec2(.0022),fwidth(slab)+.004,joint);
+    float stain=texture2D(sampleTone,st*vec2(.14,.23)+vec2(offset*.15,.32)).g;
+    float halt=1.-smoothstep(.35,2.82,abs(abs(st.y-90.55)-4.94));
+    float oil=halt*smoothstep(.31,.69,stain-spot)*(.5+.5*spill);
+    float dirt=.215*tracks+.096*dust+.155*spill+.289*kerb+.23*oil+.19*max(cut.x,cut.y);
+    diffuseColor.rgb*=vec3(1.,.979,.947)*max(.088,.91+variation*.097+aggregate+spot*.581-.343*cover-dirt)*micro.a;
     vec2 tangentSlope=micro.rg;
-    float rough=clamp(micro.b+.046-.169*dirt,.56,.95);
+    float rough=clamp(micro.b+.046-.17*dirt-.27*oil,.41,.95);
     float reliefAmount=.692;
   `,
   // The footpath is a series of concrete pours. Keep its yellow edge
@@ -145,7 +163,7 @@ const effects={
   `
 }
 function finish(kind,source,axis,wood){
-  const metal=kind==='alloy',ground=kind==='paving'||kind==='marking'||kind==='apron'||kind==='refuge'
+  const metal=kind==='alloy'||kind==='enamel',ground=kind==='paving'||kind==='marking'||kind==='apron'||kind==='refuge'
   const mat=new T.MeshStandardMaterial({vertexColors:true,metalness:metal?.269:0,side:T.DoubleSide,
     polygonOffset:ground,polygonOffsetFactor:ground?-1:0,polygonOffsetUnits:ground?-2:0})
   mat.customProgramCacheKey=()=>'forecourt-'+kind
@@ -196,7 +214,7 @@ export function canopyFootprints({site,materials,b,point}){
   }
   if(site.toll)shadow(44.75,0,71.85,23.24)
   else{
-    for(const d of chargers)shadow(43.2,d,6.416,17.24)
+    if(!site.fuelOnly)for(const d of chargers)shadow(43.2,d,6.416,17.24)
     shadow(57,92,24.24,27.676)
   }
 }
@@ -229,7 +247,8 @@ export function courtMaterials({origin:p,site,materials:m},shared,textures){
     }
   }
   if(wood&&site.levelCourt){
-    m.enamel=surface(.32,.19)
+    m.enamel=finish('enamel',shared.steel,axis)
+    m.enamel.metalness=.19
     m.insulator=surface(.54)
     m.hose=surface(.89)
   }

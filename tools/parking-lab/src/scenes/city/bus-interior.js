@@ -458,7 +458,14 @@ export function busInterior(kit,photo,number,destination,id,upholstery,polymer){
   group.name='车上乘员'
   near.add(group)
   let people
-  return {root,board(models,distance,time,v){
+  return {root,prepare(models,time){
+    if(!people){
+      people=occupants(group,models,id)
+      people.draw(time,0,0,0)
+      group.visible=false
+    }
+    return near
+  },board(models,distance,time,v){
     group.visible=!!models&&distance<(group.visible?33:30)
     if(!group.visible)return
     people??=occupants(group,models,id)

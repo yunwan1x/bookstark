@@ -29,7 +29,7 @@ function parkedEntry(bay,index){
   }
   return {bay,view:{...car,id,type:'car',parked:true,travel:0,brake:false,signal:0,detailRange:12}}
 }
-export function buildTraffic(root,textures,net,traffic){
+export function buildTraffic(root,textures,net,traffic,prepareCoach){
   const group=new T.Group()
   group.name='自由行驶 · 车流与行人'
   root.add(group)
@@ -48,12 +48,26 @@ export function buildTraffic(root,textures,net,traffic){
   // compact instance prefixes. Keep off-screen sun casters only for depth.
   root.userData.trafficVisibility=cityVisibility(crowdRoot,fleet.userData.batches)
   const cycles=riders(group,fallback)
+  const coaches=new Map(),taxi=taxiSign(group)
+  const transit=photo(textures.city_transit,6,false)
+  function coachFor(v){
+    let coach=coaches.get(v.id)
+    if(!coach){
+      coach=bus(v.routeNumber,transit,v.id,textures.city_upholstery,textures.city_polymer)
+      coach.visible=false
+      coaches.set(v.id,coach)
+      group.add(coach)
+    }
+    return coach
+  }
   let passengerModels
   const models=loadCityModels(assets=>{
     crowd.attach(assets);cycles.attach(assets);passengerModels=assets
+    // Both routes share seat fabric, moulded trim and skin maps. Prepare
+    // one real coach off screen, keeping the original LOD cutoffs.
+    const first=traffic.city.find(v=>v.type==='bus')
+    if(first&&prepareCoach)prepareCoach(coachFor(first).userData.prepareCabin(assets,traffic.time))
   },appearance)
-  const coaches=new Map(),taxi=taxiSign(group)
-  const transit=photo(textures.city_transit,6,false)
   const parked=(net.bays||[]).map(parkedEntry)
   const cyclists=[],cars=[]
   const sim={stops:{parked:[]},city:true,time:0,traffic:cars,ego:{s:0,x:0,z:0},origin:{x:0,y:0,z:0}}
@@ -61,12 +75,7 @@ export function buildTraffic(root,textures,net,traffic){
     if(range2(v,p)>range*range)return
     if(v.type==='cycle'){cyclists.push(v);return}
     if(v.type==='bus'){
-      let coach=coaches.get(v.id)
-      if(!coach){
-        coach=bus(v.routeNumber,transit,v.id,textures.city_upholstery,textures.city_polymer)
-        coaches.set(v.id,coach)
-        group.add(coach)
-      }
+      const coach=coachFor(v)
       coach.userData.board(passengerModels,Math.sqrt(range2(v,p)),traffic.time,v)
       if(operated)root.userData.reliefCoach=coach
       coach.visible=true
@@ -84,7 +93,7 @@ export function buildTraffic(root,textures,net,traffic){
       lights.update(p)
       cars.length=cyclists.length=0
       for(const o of coaches.values())o.visible=false
-      for(const entry of parked)if(entry.bay.busy)draw(entry.view,p,285)
+      for(const entry of parked)if(entry.bay.busy)draw(entry.view,p,218)
       for(const v of traffic.city)draw(v,p,310)
       if(state.duty)draw(state.duty.model,p,310,true)
       for(const row of traffic.highways)for(const v of row)draw(v,p,highway?580:320)

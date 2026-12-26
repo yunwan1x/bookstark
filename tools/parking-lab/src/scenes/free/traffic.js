@@ -6,6 +6,16 @@ function generator(seed){
   let k=Math.imul((Number(seed)||0)|0,0x45d9f3b)^0x1abd343
   return ()=>{k=(Math.imul(k,1664525)+1013904223)>>>0;return k/4294967296}
 }
+export const localCircuits=[
+  ['campus',['shops','schoolShops','jade'],['school','jade','schoolSide']],
+  ['mall',['hutong','mallSouth','curb'],'-shops','school',['avenue','ave','mallNorth']],
+  ['quay',['old','oldBank','stop'],'-bridge',['south','hubEast','upperBank']],
+  ['embankment',['home','lowerBank','gate'],'village','shops','hutong',['old','bend','oldBank']],
+  ['residence',['home','southCourt','gate'],['village','gate','eastCourt']],
+  ['outer',['school','freightSouth','freightNorth']],
+  ['depot',['outer','depotGate','truckGate']],
+  ['arcade',['hutong','eastArch','westArch']]
+]
 function district(net,lights,rand){
   const city=[],highways=[]
   let id=50
@@ -64,6 +74,14 @@ function district(net,lights,rand){
   // U-turns at the two outer crossings. No scooter enters the expressway.
   const rides=circuit(net,['school','avenue','-avenue','-school'],false,lights)
   if(rides)for(let s=38;s<rides.length;s+=93+rand()*93)add(vehicle(++id,rides,s,'cycle',rand))
+  for(const ids of localCircuits){
+    const route=circuit(net,ids,false,lights)
+    if(!route)continue
+    for(let d=60;d<route.length;d+=223+rand()*141){
+      const type=ids[0]==='arcade'||ids[0]==='campus'&&rand()<.45?'cycle':'car'
+      add(vehicle(++id,route,d,type,rand))
+    }
+  }
   return {city,highways}
 }
 // Keep the distant district moving at a lower integration rate. Positions
@@ -89,7 +107,7 @@ export function createTraffic(net,seed=1){
   const rand=generator(seed),lights=buildCrossings(net)
   const {city,highways}=district(net,lights,rand),crowd=citizens(net,lights,rand)
   const obstacles=[],others=[]
-  const urban=districtClock(net,outside,490),express=districtClock(net,motorway,850)
+  const urban=districtClock(net,[...outside,'outer'],490),express=districtClock(net,motorway,850)
   const empty=[]
   let time=0,started=false
   const people=crowd.people
