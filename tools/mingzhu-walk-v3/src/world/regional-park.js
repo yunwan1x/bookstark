@@ -354,6 +354,12 @@ function garden(ctx,parent,s,ground){
   else k.planter(u,v,Math.min(3.6,r*.19),1.13,s.id+j);
   for(let i=0;i<15;i++)k.leaves(u+rng()*2-1,.81,v+rng()-.5,.61,.59,rng()*pi);
  }
+ if(mix&&(kind==='city'||kind==='garden')){
+  // Thin regional stone inlay inside the existing four-spoke pavement.
+  const d=north.width*.92;
+  k.cyl(0,.1755,0,d,.005,d,mix.tone);
+  k.cyl(0,.1785,0,d*.78,.005,d*.78,mix.ground);
+ }
  k.finish();
  return {route,motors,trip(id){const ride=motors[id];return ride?ride.trip():{name:s.name,exit:'起身',at:()=>({...at(-1.85,1.41,-radius+1.06),yaw:0})};},
   update(t,p){
