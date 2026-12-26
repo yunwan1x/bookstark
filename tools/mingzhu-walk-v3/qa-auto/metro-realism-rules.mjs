@@ -78,6 +78,9 @@ assert.equal(auditedStationFlow('合肥西站',10),null);
 assert.match(auditedStationFlow('合肥大学',7).verified,/B 口/);
 assert.match(auditedStationFlow('南艳湖北',7).limit,/没有将接驳站绑定到 B 口/);
 assert.equal(auditedStationFlow('南艳湖南',7),null);
+for(const line of [2,'2'])assert.deepEqual(auditedStationFlow('三里庵',line),{"title":"三里庵站 · 公共商业服务公告（现实参考）","steps":[],"verified":"2026 年 12 月 25 日发布的公告介绍了三里庵站相关的公共商业服务，包括便利零售、特色餐饮、零售文创和便民服务。","limit":"仅作公告当时的公共服务类别参考，不代表实时营业情况，也不是出行指引。游戏保留原有模拟站点与交互，不据此改变游戏。","source":"https://www.thepaper.cn/newsDetail_forward_34788646","sourceName":"合肥市人民政府发布 · 2026-12-25 公告"});
+for(const line of [1,3,4,5,6,7,8,'S1',0,10,null,undefined])assert.equal(auditedStationFlow('三里庵',line),null);
+assert.equal(auditedStationFlow('三里庵站',2),null);
 console.log('Station evidence: verified transfers, same-direction platforms and separation of the two lake stops.');
 
 const renderStops=names.map(name=>({name}));

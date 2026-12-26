@@ -300,6 +300,12 @@ export function auditedStationFlow(name,line){
    limit:'来源没有将接驳站绑定到 B 口；游戏 B 口的公园步行提示为模拟。',
    source:'https://i.ifeng.com/c/8uNkksEWD32',sourceName:'合肥公交开线信息 · 南艳湖北站东'};
  }
+ if(name==='三里庵'&&id==='2'){
+  return {title:"三里庵站 · 公共商业服务公告（现实参考）",steps:[],
+   verified:"2026 年 12 月 25 日发布的公告介绍了三里庵站相关的公共商业服务，包括便利零售、特色餐饮、零售文创和便民服务。",
+   limit:"仅作公告当时的公共服务类别参考，不代表实时营业情况，也不是出行指引。游戏保留原有模拟站点与交互，不据此改变游戏。",
+   source:"https://www.thepaper.cn/newsDetail_forward_34788646",sourceName:"合肥市人民政府发布 · 2026-12-25 公告"};
+ }
  return null;
 }
 export function metroCoverage(network,line){
