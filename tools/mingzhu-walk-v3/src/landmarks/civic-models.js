@@ -136,6 +136,10 @@ export function civicGeometry(T,shapes,art,kind,variation){
  }else if(key==='clock'){
   B(0,.12,0,.75,.19,.65,stone);C(0,1.37,0,.17,2.58,.17,'#536b62');
   C(0,2.88,0,1.13,.22,1.13,'#495a53',0,Math.PI/2);face(0,2.88,.122,1.08,1.08,'dial');face(0,2.88,-.122,1.08,1.08,'dial',Math.PI);
+  // Keep the old dial and pole; reuse solid cylinders for the clock's ornamental foot and collars.
+  C(0,.25,0,.35,.07,.35,'#495a53');C(0,.34,0,.31,.11,.31,steel);
+  C(0,.79,0,.24,.79,.24,'#536b62');C(0,1.205,0,.30,.04,.30,'#495a53');
+  C(0,2.155,0,.27,.08,.27,steel);C(0,2.245,0,.35,.10,.35,'#495a53');
  }else if(key==='recycle'){
   for(const x of [-1.43,1.43])B(x,1.06,-.45,.073,2.07,.074,steel);
   B(0,2.04,0,3.31,.12,1.25,color,0,-.07);
