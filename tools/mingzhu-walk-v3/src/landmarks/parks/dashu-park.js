@@ -51,6 +51,41 @@ function trailMesh(T,root,path,half,ground,material,stairs,colour){
   return mesh;
 }
 
+// The two canopy colour streams are immutable after construction. Preserve
+// each mesh's own attribute/GPU buffer and share only exact CPU array prefixes.
+function shareStaticCanopyColors(T,meshes,geometry,material){
+  const rows=[],seenAttrs=new Set(),seenBuffers=new Set();
+  for(const mesh of meshes){
+    const attr=mesh.instanceColor;
+    if(!mesh.isInstancedMesh||mesh.geometry!==geometry||mesh.material!==material)return;
+    if(mesh.count===0&&attr===null)continue;
+    if(!attr||attr.constructor!==T.InstancedBufferAttribute||!attr.isInstancedBufferAttribute||
+       attr.meshPerAttribute!==1||attr.itemSize!==3||attr.count!==mesh.count||attr.count<=0||
+       attr.normalized!==false||attr.name!==''||attr.usage!==35044||attr.gpuType!==1015||
+       attr.version!==0||attr.updateRanges?.length!==0||
+       attr.onUploadCallback!==T.InstancedBufferAttribute.prototype.onUploadCallback)return;
+    const array=attr.array;
+    if(!(array instanceof Float32Array)||array.constructor!==Float32Array||
+       !(array.buffer instanceof ArrayBuffer)||array.buffer.constructor!==ArrayBuffer||
+       array.buffer.resizable||array.byteOffset||array.byteLength!==array.buffer.byteLength||
+       array.length!==attr.count*3||seenAttrs.has(attr)||seenBuffers.has(array.buffer))return;
+    seenAttrs.add(attr);seenBuffers.add(array.buffer);
+    rows.push({attr,array,bits:new Uint32Array(array.buffer)});
+  }
+  // Sort only this temporary comparison list, not owner tiles or scene order.
+  rows.sort((a,b)=>b.bits.length-a.bits.length);
+  const masters=[];
+  for(const row of rows){
+    const master=masters.find(peer=>{
+      if(peer.bits.length<row.bits.length)return false;
+      for(let i=0;i<row.bits.length;i++)if(row.bits[i]!==peer.bits[i])return false;
+      return true;
+    });
+    if(master)row.attr.array=master.array.subarray(0,row.array.length);
+    else masters.push(row);
+  }
+}
+
 function greenCanopy(ctx,scene,map,ground,trailIndex,clearings){
   const {T,materials:m}=ctx;
   const tiles=[],pitch=200;
@@ -117,6 +152,8 @@ function greenCanopy(ctx,scene,map,ground,trailIndex,clearings){
       scrub:batch(understory,m.panel,m.plant,'大蜀山 · 林下灌木'),
       grass:batch(grass,m.panel,m.grass,'大蜀山 · 地被')});
   }
+  shareStaticCanopyColors(T,tiles.map(tile=>tile.scrub),m.panel,m.plant);
+  shareStaticCanopyColors(T,tiles.map(tile=>tile.grass),m.panel,m.grass);
   return function update(x,z,overview,smooth){
     for(const tile of tiles){
       const d=(x-tile.cx)**2+(z-tile.cz)**2;
