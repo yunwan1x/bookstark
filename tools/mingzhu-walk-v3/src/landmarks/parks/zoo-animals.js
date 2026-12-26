@@ -172,9 +172,9 @@ function flamingo(ctx){
   const segments=[[0,0],[.17,.11],[.40,.17],[.60,.11],[.68,.20],[.69,.36]];
   for(let i=1;i<segments.length;i++){
     const [y,z]=segments[i-1],[Y,Z]=segments[i];
-    n.rod(0,y,z,0,Y,Z,.111-i*.009,pink);n.ball(0,Y,Z,.108-i*.007,.126,.107,pink);
+    n.rod(0,y,z,0,Y,Z,.111-i*.009,rose);n.ball(0,Y,Z,.108-i*.007,.126,.107,rose);
   }
-  n.ball(0,.695,.37,.151,.187,.211,pink);
+  n.ball(0,.695,.37,.151,.187,.211,rose);
   n.ball(0,.634,.475,.123,.131,.190,'#dab7a5',0,.62);
   n.ball(0,.563,.532,.098,.12,.108,'#443e3c',0,.32);
   for(const s of [-1,1])n.ball(s*.069,.727,.404,.046,.044,.041,'#4f4843');
