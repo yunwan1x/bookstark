@@ -50,7 +50,7 @@ export function cityDispatch({ctx,scene,car,ground,glow,nav,bikeNav,playerRig,pl
     try{const previous=localStorage.getItem(storageKey);
       if(previous!==raw&&previous!==null){raw=previous;state=readCareer(raw);refresh();return false;}
       const serialized=JSON.stringify(next);localStorage.setItem(storageKey,serialized);raw=serialized;
-    }catch{if(action?.kind==='building'||action?.kind?.startsWith('toy-'))return false;}state=next;refresh();return true;
+    }catch{if(action?.kind==='building'||action?.kind?.startsWith('toy-')||action?.kind==='food-pay')return false;}state=next;refresh();return true;
   }
   function refresh(){repair=null;boarding=null;handling=null;departure=null;pathFrom=null;world.reset();updateDue=true;renderPhone();}
   window.addEventListener('storage',e=>{if(e.key===storageKey||e.key===null){raw=e.newValue;state=readCareer(raw);refresh();}});
