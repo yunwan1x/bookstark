@@ -1,5 +1,8 @@
 import {landmarkKit,pathLamp} from '../landmarks/landmark-kit.js';
 import {ringMesh} from '../landmarks/swan/swan-lake.js';
+import {ringMesh as courtyardRingMesh} from '../landmarks/swan/swan-lake.js';
+import {openWater} from '../environment/water-surface.js';
+import {atmosphere} from '../environment/atmosphere.js';
 import {groundFinish} from '../rendering/ground-finishes.js';
 import {roll,heldPlot,precinct} from './district-mods.js';
 import {chooseTree} from '../environment/trees.js';
@@ -304,6 +307,78 @@ export function parkNorthWalk(r){
  const large=r>26,loopWidth=large?4.85:Math.min(2.44,r*.22);
  return {end:-r*.81,loopWidth,width:loopWidth*.83,centreHeight:.142,top:.142+.066/2};
 }
+// Replace only the anonymous mirror-courtyard disc's original top. Keep its
+// indexed stock sides and base, and let the existing water system paint the
+// same closed rim in the original world position (with no mirror pass).
+function finishMirrorCourtyard(ctx,base,pad){
+ const {T,materials:m}=ctx;
+ const batches=base.children.filter(o=>o.isInstancedMesh&&o.geometry===m.round&&o.material===m.shape);
+ if(batches.length!==1)return;
+ const round=batches[0],matrices=round.instanceMatrix,colors=round.instanceColor,stock=m.round;
+ const count=round.count,capacity=matrices.count,a=matrices.array,c=colors?.array;
+ if(!round.boundingSphere||round.boundingBox!==null||!round.castShadow||!round.receiveShadow||!round.frustumCulled||
+   !Number.isInteger(count)||count<1||count>capacity||matrices.itemSize!==16||colors?.itemSize!==3||
+   matrices.version!==0||colors?.version!==0||!(a instanceof Float32Array)||!(c instanceof Float32Array)||
+   a.length!==capacity*16||c.length!==capacity*3)return;
+ const f=Math.fround,d=f(2.49*pad.h),expected=[d,0,0,0,0,f(.037),0,0,0,0,d,0,f(pad.x),f(pad.rise+.311),f(pad.z),1];
+ const blue=new T.Color('#6e9fa6').toArray().map(f);
+ let row=-1;
+ for(let i=0;i<count;i++)if(expected.every((v,j)=>Object.is(v,a[i*16+j]))&&blue.every((v,j)=>Object.is(v,c[i*3+j]))){
+  if(row!==-1)return;
+  row=i;
+ }
+ if(row===-1)return;
+ const p=stock.attributes.position,n=stock.attributes.normal,index=stock.index?.array,groups=stock.groups;
+ if(p?.count!==76||n?.count!==76||!(index instanceof Uint16Array)||index.length!==144||
+   groups.length!==3||![[0,72,0],[72,36,1],[108,36,2]].every(([start,count,materialIndex],i)=>
+    groups[i].start===start&&groups[i].count===count&&groups[i].materialIndex===materialIndex))return;
+ // Follow the actual cap triangles' ordered rim, not a new ideal circle.
+ const rim=[];let previous;
+ for(let i=72;i<108;i+=3){
+  const corners=Array.from(index.subarray(i,i+3));
+  if(corners.some(j=>j>=p.count||p.getY(j)!==.5||n.getY(j)!==1))return;
+  const edge=corners.filter(j=>p.getX(j)!==0||p.getZ(j)!==0);
+  if(edge.length!==2||rim.length&&edge[0]!==previous||
+    edge.some(j=>Math.abs(Math.hypot(p.getX(j),p.getZ(j))-.5)>1e-6))return;
+  rim.push(edge[0]);previous=edge[1];
+ }
+ if(new Set(rim).size!==12||Math.hypot(p.getX(rim[0])-p.getX(previous),p.getZ(rim[0])-p.getZ(previous))>1e-6)return;
+ let triangulation=T;
+ if(typeof T.triangulate!=='function'){
+  if(typeof T.ShapeUtils?.triangulateShape!=='function')return;
+  triangulation={BufferGeometry:T.BufferGeometry,Float32BufferAttribute:T.Float32BufferAttribute,triangulate(flat,holes){
+   if(holes.length)throw new TypeError('Mirror courtyard expects a simple ring');
+   const points=Array.from({length:flat.length/2},(_,i)=>new T.Vector2(flat[2*i],flat[2*i+1]));
+   return T.ShapeUtils.triangulateShape(points,[]).flat();
+  }};
+ }
+ const matrix=new T.Matrix4().fromArray(a,row*16);
+ const vertices=rim.map(i=>new T.Vector3().fromBufferAttribute(p,i).applyMatrix4(matrix));
+ const level=f(vertices[0].y),localRing=vertices.map(v=>[f(v.x),f(v.z)]);
+ if(vertices.some(v=>f(v.y)!==level))return;
+ localRing.push(localRing[0]);
+ base.updateWorldMatrix(true,false);
+ const worldRing=localRing.map(([x,z])=>{const q=new T.Vector3(x,level,z).applyMatrix4(base.matrixWorld);return [q.x,q.z];});
+ const shellGeometry=stock.clone();
+ shellGeometry.setIndex([...index.subarray(0,72),...index.subarray(108)]);
+ shellGeometry.clearGroups();shellGeometry.addGroup(0,72,0);shellGeometry.addGroup(72,36,2);
+ const shell=new T.InstancedMesh(shellGeometry,m.shape,1);
+ shell.name='镜面水院 · 原侧底';
+ shell.setMatrixAt(0,matrix);shell.setColorAt(0,new T.Color().fromArray(c,row*3));
+ shell.castShadow=round.castShadow;shell.receiveShadow=round.receiveShadow;shell.frustumCulled=round.frustumCulled;
+ shell.computeBoundingSphere();
+ const animate=openWater(T,base,{outer:worldRing},(_T,_outline,_holes,height)=>courtyardRingMesh(triangulation,localRing,[],height),
+  {level,name:'镜面水院 · 水面',palette:'park'});
+ const surface=animate.surfaces[0];
+ surface.water.userData.surveyOwned=true; // Original regional release owns just this water geometry/material.
+ base.add(shell);
+ // Preserve all other active instances, the allocated capacity and the old
+ // conservative sphere, including the untouched tail from the turf split.
+ a.copyWithin(row*16,(row+1)*16,count*16);c.copyWithin(row*3,(row+1)*3,count*3);round.count--;
+ return {update(t){animate(t,ctx.dark?.value??0,atmosphere.wet.value);},
+  dispose(){surface.uniforms.shoreField.value.dispose();shellGeometry.dispose();}};
+}
+
 // The lawn is the first original round-stock instance. Move only that row into
 // the existing ground-finish system after the old kit has finished, before its
 // first upload. Keep the old buffer capacity and conservative culling sphere.
@@ -333,6 +408,7 @@ function finishParkTurf(T,m,base,r){
 function garden(ctx,parent,s,ground){
  const {T,materials}=ctx,{x,z,r,kind}=s,theme=kind==='theme',large=r>26,y=ground(x,z);
  let elevation=0,carouselRotor,carouselGeometry;
+ let mirrorPad,mirrorCourtyard;
  const base=pivot(T,parent,s.name,x,y,z),k=landmarkKit(T,materials,base,()=>elevation);
  const rng=randomStream(s.key),[label,tint]=themes[kind],motors={},actors=[];
  const at=(u,h,v)=>({x:x+u,z:z+v,y:y+h});
@@ -359,6 +435,7 @@ function garden(ctx,parent,s,ground){
  }
  if(mix){
   const pad=gardenPad(s,ground);
+  if(mix.name==='镜面水院'&&!s.door&&(kind==='city'||kind==='garden'))mirrorPad=pad;
   elevation=pad.rise;
   leisureKit(k,pad,mix);
   elevation=0;
@@ -416,6 +493,7 @@ function garden(ctx,parent,s,ground){
  }
  k.finish();
  if(mix&&(kind==='city'||kind==='garden'))finishParkTurf(T,materials,base,r);
+ if(mirrorPad)mirrorCourtyard=finishMirrorCourtyard(ctx,base,mirrorPad);
  if(carouselRotor)carouselGeometry=carouselCrown(ctx,carouselRotor,9.12);
  return {route,motors,trip(id){const ride=motors[id];return ride?ride.trip():{name:s.name,exit:'起身',at:()=>({...at(-1.85,1.41,-radius+1.06),yaw:0})};},
   update(t,p){
@@ -426,7 +504,8 @@ function garden(ctx,parent,s,ground){
     const q=route.at((i+.17)*route.length/(theme?20:6)+t*(i%2?1.2:-1.1)),side=i%2?-1.8:1.8;
     a.group.visible=true;walk(a,t,q.x+Math.cos(q.heading)*side,.156,q.z-Math.sin(q.heading)*side,q.heading+(i%2?0:pi),.98);
    }else for(const a of actors)a.group.visible=false;
-  },dispose(){for(const a of actors)a.group.userData.releaseBones?.();carouselGeometry?.dispose();carouselGeometry=undefined;}};
+   mirrorCourtyard?.update(t);
+  },dispose(){for(const a of actors)a.group.userData.releaseBones?.();carouselGeometry?.dispose();carouselGeometry=undefined;mirrorCourtyard?.dispose();mirrorCourtyard=undefined;}};
 }
 export function parkSites(ctx,rows,ground){
  return rows.map(p=>{
