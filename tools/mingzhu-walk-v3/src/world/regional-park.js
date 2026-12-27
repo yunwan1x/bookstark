@@ -405,10 +405,81 @@ function finishParkTurf(T,m,base,r){
  a.copyWithin(0,16);c.copyWithin(0,3);round.count--;
  base.add(lawn);
 }
+// Keep the original decorative lamp parts and stock shape. Only their lens
+// rows move to a weather-driven emissive copy of that material, not a light.
+const parkLampMaterials=new WeakMap();
+function finishParkLampLenses(ctx,base,parts){
+ const {T,materials:m,dark}=ctx;
+ if(parts?.length!==13||!dark||typeof dark!=='object'||!Number.isFinite(dark.value)||
+   !m.shape.isMeshStandardMaterial||m.shape.emissiveMap||![m.shape.emissive.r,m.shape.emissive.g,m.shape.emissive.b].every(v=>v===0))return;
+ const batches=base.children.filter(o=>o.isInstancedMesh&&o.geometry===m.unit&&o.material===m.shape);
+ if(batches.length!==1)return;
+ const stock=batches[0],matrices=stock.instanceMatrix,colors=stock.instanceColor;
+ const count=stock.count,capacity=matrices.count,a=matrices.array,c=colors?.array;
+ if(!stock.boundingSphere||stock.boundingBox!==null||!stock.castShadow||!stock.receiveShadow||!stock.frustumCulled||
+   count!==capacity||count<=13||matrices.itemSize!==16||colors?.itemSize!==3||colors.count!==capacity||
+   matrices.version!==0||colors.version!==0||!(a instanceof Float32Array)||!(c instanceof Float32Array)||
+   a.length!==capacity*16||c.length!==capacity*3)return;
+ const f=Math.fround,paint=new T.Color('#ffe5ad').toArray().map(f),rows=[];
+ for(const part of parts){
+  const [x,y,z,w,h,d,color]=part;
+  if(part.length!==7||color!=='#ffe5ad'||w!==.49||h!==.54||d!==.45||
+     (y!==3.6&&y!==4.65)||![x,y,z].every(Number.isFinite))return;
+  const expected=[f(w),0,0,0,0,f(h),0,0,0,0,f(d),0,f(x),f(y),f(z),1];
+  let found=-1;
+  for(let i=0;i<count;i++)if(expected.every((v,j)=>Object.is(v,a[i*16+j]))&&paint.every((v,j)=>Object.is(v,c[i*3+j]))){
+   if(found!==-1)return;
+   found=i;
+  }
+  if(found<0||rows.length&&found<=rows[rows.length-1])return;
+  rows.push(found);
+ }
+ // Allocate the new batch first. The original capacity, tail and conservative
+ // sphere remain intact; only the surviving active prefix is compacted.
+ let pool=parkLampMaterials.get(m.shape),entry=pool?.get(dark);
+ if(!entry){
+  const material=m.shape.clone();
+  material.emissive.set('#ffe5ad');
+  entry={material,refs:0};
+ }
+ const lens=new T.InstancedMesh(m.unit,entry.material,13);
+ lens.name='园灯 · 原灯罩';
+ const matrix=new T.Matrix4(),color=new T.Color();
+ rows.forEach((row,i)=>{
+  lens.setMatrixAt(i,matrix.fromArray(a,row*16));
+  lens.setColorAt(i,color.fromArray(c,row*3));
+ });
+ lens.castShadow=stock.castShadow;lens.receiveShadow=stock.receiveShadow;
+ lens.frustumCulled=stock.frustumCulled;lens.renderOrder=stock.renderOrder;
+ lens.layers.mask=stock.layers.mask;lens.visible=stock.visible;lens.computeBoundingSphere();
+ if(!pool){pool=new WeakMap();parkLampMaterials.set(m.shape,pool);}
+ pool.set(dark,entry);entry.refs++;
+ const update=()=>{
+  const intensity=Number.isFinite(dark.value)?.84*Math.max(0,Math.min(1,dark.value)):0;
+  if(entry.material.emissiveIntensity!==intensity)entry.material.emissiveIntensity=intensity;
+ };
+ update();
+ base.add(lens);
+ const selected=new Set(rows);let write=0;
+ for(let read=0;read<count;read++)if(!selected.has(read)){
+  if(write!==read){a.copyWithin(write*16,read*16,(read+1)*16);c.copyWithin(write*3,read*3,(read+1)*3);}
+  write++;
+ }
+ stock.count=write;
+ let released=false;
+ return {update,dispose(){
+  if(released)return;
+  released=true;
+  if(--entry.refs===0){pool.delete(dark);entry.material.dispose();}
+ }};
+}
+
 function garden(ctx,parent,s,ground){
  const {T,materials}=ctx,{x,z,r,kind}=s,theme=kind==='theme',large=r>26,y=ground(x,z);
  let elevation=0,carouselRotor,carouselGeometry;
  let mirrorPad,mirrorCourtyard;
+ let parkLampLenses;
+ const lensParts=large&&!s.door&&(kind==='city'||kind==='garden')&&ctx.dark&&Number.isFinite(ctx.dark.value)?[]:null;
  const base=pivot(T,parent,s.name,x,y,z),k=landmarkKit(T,materials,base,()=>elevation);
  const rng=randomStream(s.key),[label,tint]=themes[kind],motors={},actors=[];
  const at=(u,h,v)=>({x:x+u,z:z+v,y:y+h});
@@ -428,7 +499,11 @@ function garden(ctx,parent,s,ground){
   if(mix?.edging===2)mark(u*.89,v*.89,U*.89,V*.89,.18,mix.tone,.149);
   if(i%13===0)mark(0,0,u,v,north.width,paving,north.centreHeight);
   if(large&&i%4===2){
+   const oldBox=k.box;let firstLens=true;
+   if(lensParts)k.box=(...args)=>{oldBox(...args);if(firstLens){lensParts.push(args);firstLens=false;}};
+   try{
    pathLamp(k,u*1.09,v*1.09,s.id%2?'regionalHigh':'regionalLow',tint);
+   }finally{if(lensParts)k.box=oldBox;}
    const b=route.at(route.length*i/52).heading;
    k.bench(u-3.18*Math.cos(b),v+3.18*Math.sin(b),2.28,b-pi/2,.16);
   }
@@ -495,6 +570,7 @@ function garden(ctx,parent,s,ground){
  if(mix&&(kind==='city'||kind==='garden'))finishParkTurf(T,materials,base,r);
  if(mirrorPad)mirrorCourtyard=finishMirrorCourtyard(ctx,base,mirrorPad);
  if(carouselRotor)carouselGeometry=carouselCrown(ctx,carouselRotor,9.12);
+ if(lensParts)parkLampLenses=finishParkLampLenses(ctx,base,lensParts);
  return {route,motors,trip(id){const ride=motors[id];return ride?ride.trip():{name:s.name,exit:'起身',at:()=>({...at(-1.85,1.41,-radius+1.06),yaw:0})};},
   update(t,p){
    for(const m of Object.values(motors))m.tick(t);
@@ -505,7 +581,8 @@ function garden(ctx,parent,s,ground){
     a.group.visible=true;walk(a,t,q.x+Math.cos(q.heading)*side,.156,q.z-Math.sin(q.heading)*side,q.heading+(i%2?0:pi),.98);
    }else for(const a of actors)a.group.visible=false;
    mirrorCourtyard?.update(t);
-  },dispose(){for(const a of actors)a.group.userData.releaseBones?.();carouselGeometry?.dispose();carouselGeometry=undefined;mirrorCourtyard?.dispose();mirrorCourtyard=undefined;}};
+   parkLampLenses?.update();
+  },dispose(){for(const a of actors)a.group.userData.releaseBones?.();carouselGeometry?.dispose();carouselGeometry=undefined;mirrorCourtyard?.dispose();mirrorCourtyard=undefined;parkLampLenses?.dispose();parkLampLenses=undefined;}};
 }
 export function parkSites(ctx,rows,ground){
  return rows.map(p=>{
