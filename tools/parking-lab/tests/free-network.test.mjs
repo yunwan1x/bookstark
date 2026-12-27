@@ -203,7 +203,9 @@ test('a lift departure unlocks the actual 026 vehicle before walking to its door
 })
 test('recommended routes preserve the chosen branch and do not reset the driver at a stop',()=>{
   const expected=['serviceLane leave binToll bridge old hutong yard shops','south bridge river home',
-    'shops yard hutong old river home','G40south returnRamp tollApproach binToll bridge']
+    'shops yard hutong old river home','G40south returnRamp tollApproach binToll bridge',
+    'school outer forecourt outer school','mall hutong arcade hutong old quay parkLot quay south']
+  assert.equal(itineraries.length,expected.length)
   const start=net.nearest(0,6.15,floorY)
   itineraries.forEach(([,keys],i)=>{
     const points=keys.split(' ').map(goal)

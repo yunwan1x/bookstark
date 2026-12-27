@@ -12,6 +12,24 @@ const chase=(a,b,f,dt)=>mix(a,b,1-Math.exp(-f*dt))
 // reverse on return so a hand stays on the moving door in both directions.
 export function dismount(anchor,car,out,u){
   const {frame,side,angle,spread}=out
+  if(car.heavy){
+    const coach=car.heavy==='coach'
+    // Move across the aisle first. Descend the three treads in rhythm
+    // with the shoes, facing the grab rail on the high truck cab.
+    const across=rise(.13,.49,u),down=rise(.38,.81,u),settle=rise(.72,.97,u)
+    const x=mix(mix(-.61,side*1.11,across),side*(car.w*.5+spread),down)
+    const z=frame.z+.57+(coach?0:.35*down)
+    const p=localPoint(anchor,x,z)
+    const floor=coach?1.027:1.155
+    const level=(rise(.36,.51,u)+rise(.51,.66,u)+rise(.66,.81,u))/3
+    const y=mix((anchor.y||0)+floor-z*Math.tan(anchor.gradeAngle||0),out.door.y,level)
+    const yaw=side*(coach?1.56:-1.56)*rise(.105,.361,u)*(1-settle)
+    const swing=side*angle*rise(0,.19,u)*(1-rise(.81,1,u))
+    return {...p,y,yaw:anchor.yaw+yaw,swing,seat:.49,sit:1-rise(.105,.31,u),side,
+      travel:across*(coach?1.78:.54)+down*1.53,motion:rise(.2,.36,u)*(1-rise(.74,.9,u)),
+      front:coach?1:-1,duck:.24*rise(.18,.34,u)*(1-rise(.61,.82,u)),look:0,
+      reach:{d:side,x:.36*side,y:1.14,z:.4,weight:rise(.24,.38,u)*(1-rise(.68,.82,u))}}
+  }
   const swing=side*angle*rise(.015,.306,u)*(1-rise(.568,.888,u))
   const turn=rise(.115,.387,u),cross=rise(.218,.578,u)
   // Turn along the body as soon as the first foot lands in a narrow
@@ -72,7 +90,7 @@ export function walkMotion(space,out,car){
       q.fly={x:person.x,y:person.y+1.63,z:person.z}
       q.pitch=-.091
     }else if(next==='orbit'){
-      q.pitch=-.204;q.zoom=5.85
+      q.pitch=-.204;q.zoom=car.heavy?9.25:5.85
     }else{
       if(prev==='orbit'||prev==='free')q.azimuth=person.yaw
       q.pitch=next==='eyes'?-.076:-.184
@@ -256,10 +274,10 @@ export function walkMotion(space,out,car){
         q.progress+=dt/.26
         if(q.progress>=1)q.phase='done'
       }else if(q.phase==='out'){
-        q.progress=clamp(q.progress+dt/2.05)
+        q.progress=clamp(q.progress+dt/(car.heavy?3.25:2.05))
         if(q.progress===1)q.phase='walk'
       }else if(q.phase==='in'){
-        q.progress=clamp(q.progress-dt/1.83)
+        q.progress=clamp(q.progress-dt/(car.heavy?3.16:1.83))
         if(!q.progress)q.phase='done'
       }
     }

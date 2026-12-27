@@ -1,3 +1,5 @@
+import {coachSize,stakeSize} from '../../vehicles/heavy-spec.js'
+
 // The court sits between the through lorry row and the service building.
 // Both pedestrian crossings interrupt the parking stripes and keep-clear
 // hatching. The roadside sign is off the pedestrian ramp and the aisle.
@@ -45,10 +47,10 @@ export function serviceFleet(s,model,truck){
   let i=13000
   return visitors.map(({x,d,angle,truck:heavy,charging,fuel})=>{
     if(charging||fuel)while(model(i).ev!==!!charging)i++
-    const id=i++,car=heavy?truck:model(id)
+    const id=i++,car=heavy?(d===-45||d===0?coachSize:d===30?stakeSize:truck):model(id)
     const offset=charging?chargeTail-car.l*.5:x
     return {id,angle,l:car.l,w:car.w,h:car.h,offset,s:s+d,type:heavy?'truck':'car',
-      charging,fuel,parked:true,v:0,signal:0,travel:0,brake:false,detailRange:17}
+      heavy:car.heavy,charging,fuel,parked:true,v:0,signal:0,travel:0,brake:false,detailRange:17}
   })
 }
 export function serviceObjects(){

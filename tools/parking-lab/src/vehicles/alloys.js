@@ -42,7 +42,7 @@ export function sealSidewall(){
 }
 
 export function wheelSpec(car,r){
-  const style=car.id==='su7'||car.id==='seagull'?0:car.id==='songplus'?2:car.suv?1:car.id==='golf'||car.id==='b17'?2:car.id==='sealdmi'?4:3
+  const style=car.id==='su7'||car.id==='seagull'||car.id==='g28'?0:car.id==='songplus'||car.id==='magotan'?2:car.suv?1:car.id==='golf'||car.id==='b17'?2:car.id==='sealdmi'?4:3
   const [x,y,a,b,u,v]=tiles[style===4?2:style]
   const inches=Number(/R\s*(\d+)/.exec(car.tyre)?.[1])||18
   const lip=Math.min(.825,Math.max(.62,(inches*.0127+(style===4?.0215:.011))/r))

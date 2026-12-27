@@ -4,7 +4,7 @@ const paint=1,rubber=6,dark=7,black=15
 const path=(n,fn)=>Array.from({length:n+1},(_,i)=>fn(i/n))
 const raised=(p,d)=>[p[0],p[1]+d,p[2]]
 
-export function roadDetails({strip,tri,quad},{suv,song,gull,saloon,w,h,l,cowl,back,deck,skin,crown,belt,ends}){
+export function roadDetails({strip,tri,quad},{suv,song,gull,saloon,petrol,w,h,l,cowl,back,deck,skin,crown,belt,ends}){
   // Base gasket and swept blade on the rear deck. The fin sits behind
   // the glass roof. End both skins at a common point on the centreline.
   const station=gull?.282:suv?.308:.125
@@ -24,8 +24,8 @@ export function roadDetails({strip,tri,quad},{suv,song,gull,saloon,w,h,l,cowl,ba
   for(const s of [-1,1]){
     // A closed panel gap around each filler door. Both PHEVs have a
     // fuel flap opposite the charging flap. The EV locations differ.
-    if(song||saloon||(gull?s===1:s===-1)){
-      const u=song?.365:saloon?.361:gull?.355:-.319
+    if(petrol?s===1:song||saloon||(gull?s===1:s===-1)){
+      const u=petrol?.362:song?.365:saloon?.361:gull?.355:-.319
       const y=belt(u)-(gull?.134:suv?.147:.126)
       const round=song&&s>0
       const edge=d=>path(28,t=>{

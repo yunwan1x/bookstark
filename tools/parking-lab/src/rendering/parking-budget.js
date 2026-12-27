@@ -117,18 +117,18 @@ export function parkingBudget(){
     // three mirrors. Keep their parked cadence until road speed.
     const departing=journey&&level>=5&&!inspect&&!signals&&s.gear==='D'&&
       s.v>=0&&s.v<=1.5&&s.gap>.62&&!s.hit&&!s.braking&&Math.abs(s.wheel||0)<18
-    // On the ramp the garage behind the car and the street ahead are
-    // both visible. Allow an extra step only after two busy windows.
+    // Both the exit ramp and urban traffic can saturate the GPU with
+    // multiple views. Allow an extra step only after two busy windows.
     // Keep the full manoeuvring budget whenever the driver needs it.
-    const ramp=journey&&c.onRamp&&level===6&&pressure===2&&
+    const relief=journey&&(c.onRamp||c.streetTraffic)&&level===6&&pressure===2&&
       (resting||departing||cruise)&&s.gap>.62&&!s.braking&&!s.hit&&!signals&&Math.abs(s.wheel||0)<18
-    const secondary=(resting||cruise||ramp)&&!delayed
+    const secondary=(resting||cruise||relief)&&!delayed
     const stagger=secondary||departing&&!delayed
     const busy=level>=4
     const even=phase%2===0
     mirrorStep=(mirrorStep+1)%3
     return {
-      width:ramp?560:widths[level],scale:scales[level],compact:split,
+      width:relief?560:widths[level],scale:scales[level],compact:split,
       // At 672 px the unfocused wing mirror is under 120 px across.
       // Retain the normal sampling grid for checks and manoeuvres.
       peripheral:journey&&level===6&&!inspect&&!signals&&!s.braking&&!s.hit&&
@@ -153,7 +153,7 @@ export function parkingBudget(){
           if(i!==1&&signals&(i===0?1:2))return true
           // Keep phase zero clear for the paired parking views. In the
           // other phases update one mirror at a time, including the rear.
-          if(ramp&&monitor&&!delayed)return phase===i+1
+          if(relief&&monitor&&!delayed)return phase===i+1
           if(!delayed&&(resting||departing||level>=5&&Math.abs(s.v)>1.5&&s.gear!=='R'))return mirrorStep===i
           return i===1?!even:even
         }

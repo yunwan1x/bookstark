@@ -1,3 +1,5 @@
+import {stationModels,stationSheet} from './station-model.js'
+import {stationAt} from './heavy-stations.js'
 import {streetRepairs} from './road-features.js'
 import {streetLamp,roadSigns,guideUV} from './roadside.js'
 import {landmarks,streetBoards} from './landmarks.js'
@@ -16,6 +18,8 @@ import {asphalt} from '../city/asphalt.js'
 import {blockMaterials,streetBlocks,courtyard,entranceGarden} from './blocks.js'
 import {busStation} from './traffic-path.js'
 import {gapAt} from './streets.js'
+import {streetEventSigns,eventFixtures} from './worksite.js'
+import {curbHeight} from './street-events.js'
 
 const W=0xf3f2e6,Y=0xf3b532,G=0x768072
 const boards=[
@@ -31,6 +35,7 @@ export function streetMaterials(textures){
   const paper=sheet(2048,2560,c=>{
     c.scale(1,10/12)
     roadSigns(c,textures.city_signs)
+    streetEventSigns(c)
     for(const [i,[name,sub]] of boards.entries()){
       c.save();c.translate(i%4*512,Math.floor(i/4)*256)
       c.fillStyle=[2,22].includes(i)?'#006647':[12,13,1,0,11].includes(i)?'#095544':i===15?'#973a29':'#1a5390'
@@ -56,6 +61,8 @@ export function streetMaterials(textures){
     cover:lam({map:tex(textures.concrete,true)}),
     pool:new T.MeshBasicMaterial({map:tex(pool),vertexColors:true,forceSinglePass:true,transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending}),
     lamps:new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}),
+    beacon:new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}),
+    stationBoards:lam({map:stationSheet(),emissive:0x171e23}),
     signs:lam({map:tex(paper),alphaTest:.43,emissive:0x3a4348,emissiveMap:null}),
     water:riverMaterial(textures)}
 }
@@ -137,14 +144,16 @@ function roadSlice(b,r,seg){
   }
   if(!high&&r.id!=='yard'&&!r.oneWay&&!r.lot){
     if(r.width>10)for(const side of [-1,1])dash(b,r,s,t,side*.135,.115,Y)
-    else if(r.width>=7&&(!ramp||m<75||m>83))dash(b,r,s,t,0,.115,Y,r.id==='ramp'?0:6,3.3)
+    else if(r.width>=7&&(!ramp||m<75||m>83)&&!(r.zebra&&Math.abs(m-r.zebra.s)<2))
+      dash(b,r,s,t,0,.115,Y,r.id==='ramp'?0:6,3.3)
   }
   for(const side of [1,-1]){
     if(r.lanes>1)dash(b,r,s,t,side*(high?4.27:normal/2),.14,W,high?15:9,high?6:3)
-    if(!gapAt(r,m,side))dash(b,r,s,t,side*(high?8.04:normal-.21),high?.18:.112,W)
+    const layby=stationAt(r,m,side)
+    if(!gapAt(r,m,side))dash(b,r,s,t,side*(high?8.04:normal-.21),high?.18:.112,W,layby?4:0,2.3)
     if(high)dash(b,r,s,t,side*.58,.18,Y)
     if(r.cycle){
-      const v=side>0?right:left,V=side>0?R:L
+      const v=layby?base:side>0?right:left,V=layby?base:side>0?R:L
       strip(b,r,'paint',s,t,v-1.76*side,v-.1*side,V-1.76*side,V-.1*side,.005,0xab604c)
     }
   }
@@ -187,6 +196,15 @@ function roadSlice(b,r,seg){
       }
     }else if(ramp){
       retainingWall(b,r,s,t,side)
+    }else if(r.zebra&&Math.abs(m-r.zebra.s)<2){
+      const v=r.zebra.s
+      const pt=(d,x)=>at(r,d,l+side*x,curbHeight(d-v,x))
+      b.quad('stone',at(r,s,l,-.03),at(r,t,u,-.03),pt(t,0),pt(s,0),0x979688)
+      for(const [i,j] of [[0,.19],[.19,1.42],[1.42,3.5]]){
+        b.quad(i?'pavers':'stone',pt(s,i),pt(s,j),pt(t,j),pt(t,i),i?0xf3f0e9:0xb8b9b4,
+          [(l+side*i)/4,s/4,(l+side*j)/4,s/4,(u+side*j)/4,t/4,(u+side*i)/4,t/4])
+      }
+      tactile(b,r,s,t,side,l,u)
     }else{
       const w=3.5*side
       wall(b,r,s,t,l,u,-.03,.124,0xa6a698,'stone')
@@ -271,6 +289,7 @@ export function buildSlice(materials,r,chunk){
     }
   }
   if(!high)roadMarkings(b,r,a,z)
+  if(r.zebra||r.works)eventFixtures(b,r,a,z)
   for(const args of streetRepairs(r,a,z))patch(b,r,...args)
   if(r.id==='ramp')speedHumps(b,r,a,z)
   for(const {s:d,side,lamp:light,p} of r.furniture){
@@ -316,6 +335,7 @@ export function buildSlice(materials,r,chunk){
       box(b,r.pose(d,side*(r.width+width)/2),width-.15,.012,.11,.017,W,'paint')
     }
   }
+  if(r.stations)stationModels(b,r,a,z)
   if(r.district)landmarks(b,r,a,z)
   if(r.id==='yard')courtyard(b,r)
   else if(r.id==='ramp'&&a===0)entranceGarden(b)

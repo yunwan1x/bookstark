@@ -19,7 +19,7 @@ export function setRoadGrip(s,layout,profile,dry,info){
   }
   const u=clamp((Math.abs(s.v)-2)/20),speed=u*u*(3-2*u)
   s.roadWet=wet
-  profile.grip=dry*(1-wet*(.155+.215*speed)-water*.084*speed)
+  profile.grip=dry*(1-wet*(.155+.215*speed)-water*(weather==='storm'?.151:.084)*speed)
 }
 
 // A tyre touches a short strip, not a mathematical point. Feather steel
@@ -49,28 +49,33 @@ function contacts(p,car,info,ds){
   if(a===list.length||list[a].s>info.s+reach)return
   const sn=Math.sin(p.yaw),cs=Math.cos(p.yaw),grade=Math.cos(p.gradeAngle||0)
   const rear=car.rear-car.l/2,track=car.track??car.w-.25
+  const hubs=car.heavy?2*car.axles.length:4
   let sample
   for(let j=a;j<list.length&&list[j].s<=info.s+reach;j++){
     const f=list[j],dx=p.x-f.p.x,dz=p.z-f.p.z
     const across=dx*f.cos+dz*f.sin,along=dx*f.sin-dz*f.cos
     const c=cs*f.cos+sn*f.sin,t=sn*f.cos-cs*f.sin
-    for(let i=0;i<4;i++){
-      const side=(i%2-.5)*(i<2?track:car.rearTrack??track)
-      const axle=(rear+(i<2?car.wb:0))*grade
+    for(let i=0;i<hubs;i++){
+      const row=i>>1,dual=car.heavy&&row>=car.steering
+      const side=(i%2-.5)*(dual||!car.heavy&&i>=2?car.rearTrack??track:track)
+      const axle=(car.heavy?-car.axles[row]:rear+(i<2?car.wb:0))*grade
       const x=across+side*c+axle*t,d=along+axle*c-side*t
-      const y=elevation(f,x,d)
+      // A twin pair runs on one hub. A raised edge under either tyre
+      // moves both. On a diagonal crossing the patches are offset in s.
+      const y=dual?Math.max(elevation(f,x-.153*c,d+.153*t),elevation(f,x+.153*c,d-.153*t)):elevation(f,x,d)
       // At 160 km/h the 120 Hz step can span an entire 26 cm joint.
       // Sample half a step back for spring/strike integration, but keep
       // each visible hub at its actual end-of-step height.
-      const mid=Math.abs(ds)>.135?elevation(f,x-.5*ds*t,d-.5*ds*c):y
+      const xmid=x-.5*ds*t,dmid=d-.5*ds*c
+      const mid=Math.abs(ds)<=.135?y:dual?Math.max(elevation(f,xmid-.153*c,dmid+.153*t),
+        elevation(f,xmid+.153*c,dmid-.153*t)):elevation(f,xmid,dmid)
       if(!(y||mid))continue
-      sample??={tyres:[0,0,0,0],load:[0,0,0,0],mask:0,kinds:[]}
+      sample??={tyres:Array(hubs).fill(0),load:Array(hubs).fill(0),mask:0,kinds:[]}
       sample.tyres[i]=Math.max(sample.tyres[i],y)
       sample.load[i]=Math.max(sample.load[i],mid)
       if(Math.max(y,mid)>f.h*.12){
-        const axle=i<2?0:1
-        sample.mask|=1<<axle
-        sample.kinds[axle]=f.kind
+        sample.mask|=1<<row
+        sample.kinds[row]=f.kind
       }
     }
   }
@@ -88,12 +93,12 @@ export function settleRoad(s,car,info,dt,speed=0){
   const ds=speed*dt
   const input=info?.road?.pose&&contacts(s.pose,car,info,ds)
   if(!input&&!last)return
-  const tyres=input?.tyres||[0,0,0,0],mask=input?.mask||0
+  const tyres=input?.tyres||Array(car.heavy?2*car.axles.length:4).fill(0),mask=input?.mask||0
   const z=[],v=[]
-  const w=car.id==='citybus'?7.4:car.suv?8.6:9.7,damping=1.06*w
+  const w=car.heavy?7.6-1.1*(s.payloadFraction||0):car.id==='citybus'?7.4:car.suv?8.6:9.7,damping=1.06*w
   const h=dt/2,denom=1+damping*h+w*w*h*h
   let active=false
-  for(let i=0;i<4;i++){
+  for(let i=0;i<tyres.length;i++){
     const y=tyres[i],prev=last?.tyres[i]||0
     // Integrate contact height through the substep. In particular a
     // motorway joint must not appear wider at a lower display rate.
@@ -112,13 +117,27 @@ export function settleRoad(s,car,info,dt,speed=0){
     return
   }
   const front=(z[0]+z[1])/2,rear=(z[2]+z[3])/2
-  const pitch=(front-rear)/car.wb,heave=rear+pitch*(car.l/2-car.rear)
+  let pitch=(front-rear)/car.wb,heave=rear+pitch*(car.l/2-car.rear)
   const track=car.track??car.w-.25
-  const bank=.5*((z[1]-z[0])/track+(z[3]-z[2])/(car.rearTrack??track))
+  let bank=.5*((z[1]-z[0])/track+(z[3]-z[2])/(car.rearTrack??track))
+  if(tyres.length>4){
+    // Fit a common plane to all axles. Regress on the actual lever arms
+    // so the two unequal axle spacings are reflected in pitch and heave.
+    let sum=0,y=0,xx=0,xy=0,side=0
+    const n=car.axles.length
+    for(let i=0;i<n;i++){
+      const x=-car.axles[i],h=.5*(z[2*i]+z[2*i+1])
+      sum+=x;y+=h;xx+=x*x;xy+=x*h
+      side+=(z[2*i+1]-z[2*i])/(i<car.steering?track:car.rearTrack)
+    }
+    pitch=(n*xy-sum*y)/(n*xx-sum*sum)
+    heave=(y-sum*pitch)/n
+    bank=side/n
+  }
   s.roadRide={tyres,mask,z,v,pitch,heave,bank,active}
   const hits=mask&~(last?.mask||0)
   if(hits&&Math.abs(speed)>.12){
-    const kind=input.kinds[hits&1?0:1]
+    const kind=input.kinds[31-Math.clz32(hits&-hits)]
     s.roadHit=(s.roadHit||0)+1
     s.roadKind=kind
     s.roadImpact=impact[kind]*Math.min(1,Math.sqrt(Math.abs(speed)/(kind==='hump'?4:10)))

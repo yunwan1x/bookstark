@@ -25,10 +25,11 @@ const near=(actual,expected)=>assert.ok(Math.abs(actual-expected)<.00001,actual+
 const sample=Array.from({length:28},(_,i)=>i)
 const serial=c=>sample.find(i=>trafficModel(i)===c)
 
-test('四款比亚迪在市区、高速和车位都有分布，保留三辆驾驶车和出租车',()=>{
+test('新增七款车在市区、高速和车位都有分布，保留三辆驾驶车和出租车',()=>{
   assert.deepEqual(driverCars.map(c=>c.id),['su7','golf','sealdmi'])
   for(const id of [17,591])assert.equal(trafficModel(id).id,'b17')
-  assert.equal(new Set(sample.map(trafficModel)).size,9)
+  assert.equal(trafficModel(600).id,'golf')
+  assert.equal(new Set(sample.map(trafficModel)).size,12)
   assert.deepEqual(new Set(sample.map(trafficModel)),new Set(roadsideFleet))
   const net=configureStreets(makeNetwork(addExpress),24),traffic=createTraffic(net,24)
   const carModels=xs=>xs.filter(v=>v.type==='car').map(v=>trafficModel(v.id))
@@ -36,7 +37,7 @@ test('四款比亚迪在市区、高速和车位都有分布，保留三辆驾�
   const toll=tollTraffic(trafficModel,freightSize).vehicles
   for(const c of roadAdditions){
     const count=sample.filter(i=>trafficModel(i)===c).length
-    assert.equal(count,3)
+    assert.equal(count,c.ev||c.phev?3:2)
     assert.equal(new Set(sample.slice(0,7).map(i=>trafficPaint(i*28+serial(c)))).size,7)
     for(const line of [traffic.city,traffic.highways.flat(),service,toll]){
       assert.ok(carModels(line).includes(c),c.id)
@@ -55,7 +56,7 @@ test('四款比亚迪在市区、高速和车位都有分布，保留三辆驾�
   }
 })
 
-test('比亚迪近车网格复用，车身、轮距和车轴与碰撞模型配套',t=>{
+test('新车型近车网格复用，车身、轮距和车轴与碰撞模型配套',t=>{
   for(const c of roadAdditions){
     near(c.front+c.rear+c.wb,c.l)
     const car=makeCar(c),twin=makeCar({...c,color:0x888888})
@@ -84,7 +85,7 @@ test('比亚迪近车网格复用，车身、轮距和车轴与碰撞模型配�
   }
 })
 
-test('秦、宋的插混牌和两辆纯电车的号牌在跟车和远处保持同一编号，刹车、转向照常工作',t=>{
+test('插混、纯电和燃油小客车的号牌在跟车和远处保持同一编号，刹车、转向照常工作',t=>{
   const group=makeHighwayTraffic()
   t.after(()=>group.userData.dispose())
   const traffic=roadAdditions.map(c=>{
@@ -98,7 +99,7 @@ test('秦、宋的插混牌和两辆纯电车的号牌在跟车和远处保持�
     const car=group.getObjectByName('Highway car '+v.id)
     const m=car.children[0].material
     sheets.push(m.uniforms.plates.value)
-    assert.equal(m.uniforms.id.value,33+v.id%31)
+    assert.equal(m.uniforms.id.value,(v.ev||v.phev?33:1)+v.id%31)
     assert.equal(m.uniforms.signalState.value.y,1)
     assert.equal(m.uniforms.trafficBlink.value,+(v.id*.37%1<.5))
     assert.notEqual(car.userData.left.rotation.x,0)
@@ -107,12 +108,13 @@ test('秦、宋的插混牌和两辆纯电车的号牌在跟车和远处保持�
   assert.notEqual(sheets[0],sheets[1])
   assert.equal(sheets[1],sheets[2])
   assert.equal(sheets[0],sheets[3])
+  for(const sheet of sheets.slice(4))assert.equal(sheet,sheets[1])
   draw()
   for(const [i,v] of traffic.entries()){
     const mesh=group.getObjectByName('City '+trafficModel(v.id).id)
     assert.equal(mesh.material.uniforms.plates.value,sheets[i])
     const state=mesh.geometry.attributes.trafficState
-    assert.equal(state.getZ(0),33+v.id%31)
+    assert.equal(state.getZ(0),(v.ev||v.phev?33:1)+v.id%31)
     assert.equal(state.getY(0),1)
     assert.equal(state.getX(0),+(v.id*.37%1<.5))
   }

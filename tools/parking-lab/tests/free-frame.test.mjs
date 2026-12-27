@@ -64,8 +64,8 @@ test('恢复高速存档时货车共用天空，五张车身贴图优先分帧�
   let active=null
   const renderer={
     initTexture(map){log.push(map)},getRenderTarget:()=>active,setRenderTarget:t=>active=t,
-    properties:{get(m){assert.ok(m===material||paints.includes(m));return {}}},
-    compile(mesh){log.push(mesh.material===material?'truck':mesh.material)}
+    properties:{get(m){assert.ok(m===material||paints.includes(m)||m===fleet.getObjectByName('Coach glazing')?.material);return {}}},
+    compile(mesh){log.push(mesh.material===material?'truck':mesh.name==='Coach glazing'?'coach windows':mesh.material)}
   }
   const advance=()=>root.userData.prepareExpress(renderer,eye,target)
   for(const [i,paint] of paints.entries()){
@@ -86,9 +86,13 @@ test('恢复高速存档时货车共用天空，五张车身贴图优先分帧�
   }
   advance()
   advance()
-  assert.deepEqual(log,[first,...maps,'truck',next])
+  assert.deepEqual(log,[first,...maps,'truck','coach windows'])
+  advance()
+  assert.equal(log.at(-1),next)
   assert.equal(active,null)
-  for(let i=0;i<paints.length+2;i++)advance()
+  // Link both freight programs and each passenger program, then retire
+  // the preparation callback on the following frame.
+  for(let i=0;i<paints.length+3;i++)advance()
   approach()
   assert.equal(root.userData.prepareExpress,undefined)
   fleet.userData.dispose()

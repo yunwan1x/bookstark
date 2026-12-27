@@ -15,6 +15,11 @@ export function landingOffset({end,z},angle){
   return Math.min(.586,Math.max(.32,(end-z)*Math.sin(angle)*.605))
 }
 export function doorFrame(car,side){
+  if(car.heavy){
+    const coach=car.heavy==='coach',centre=coach?-4.884:-4.67
+    return {side,x:side*(coach?1.27:1.2),z:centre-.57,end:centre+.57,
+      sill:coach?.36:.45,seatY:coach?1.49:1.62,belt:1.92,glassInset:.14}
+  }
   const [a,b,c,d,e,f,g,glassInset]=cuts[car.id]||cuts.su7
   const {l,w,h}=car
   return {x:side*w*.469,z:a*l,end:b*l,sill:c*h,belt:d*h,topFront:e*l,topBack:f*l,top:g*h,

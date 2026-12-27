@@ -13,9 +13,10 @@ import {riders} from './traffic-riders.js'
 import {tunnelMix} from './valley.js'
 import {trafficWeather} from './traffic-weather.js'
 import {sheltered} from './weather.js'
+import {operatedHeavy} from '../../vehicles/heavy-operated.js'
 
 const appearance=new Set(['riders','crowd','elder','visitor','casual','hiker','resident',
-  'mei','mother','kenji','girl','pupil'])
+  'mei','mother','kenji','girl','pupil','builder'])
 const range2=(p,q)=>(p.x-q.x)**2+(p.z-q.z)**2
 // Both directions use the same road stations. A car can be under a portal
 // while the observer (or a car reflected in a mirror) is still in daylight.
@@ -116,11 +117,12 @@ export function buildTraffic(root,textures,net,traffic,prepareTraffic,vault,stre
     }
     return coach
   }
-  let passengerModels
+  let passengerModels,activeHeavy
   const models=loadCityModels(assets=>{
     crowd.attach(assets)
     const ridersGroup=cycles.attach(assets)
     passengerModels=assets
+    fleet.userData.attachDrivers(assets)
     // These are the actual instanced meshes. Warm their map and program
     // over separate frames before riders and walkers enter the street.
     prepareTraffic?.(ridersGroup)
@@ -162,15 +164,37 @@ export function buildTraffic(root,textures,net,traffic,prepareTraffic,vault,stre
   }
   return {
     ready:models.ready,
-    update(p,dt,state){
+    update(p,dt,state,streetWidth=0){
       const highway=state.info?.road.kind==='highway'
       lights.update(p)
       effects.begin(p,state)
       cars.length=cyclists.length=0
       for(const o of coaches.values())o.visible=false
-      for(const entry of parked)if(entry.bay.busy)draw(entry.view,p,218)
+      for(const {bay,view} of parked)if(bay.busy){
+        if(bay.doorRisk)view.leftDoor=bay.leftDoor
+        view.detailRange=view.leftDoor?40:streetWidth&&streetWidth<=736?9:12
+        draw(view,p,218)
+      }
+      if(traffic.events?.rider)draw(traffic.events.rider,p,138)
       for(const v of traffic.city)draw(v,p,310)
-      if(state.duty)draw(state.duty.model,p,310,true)
+      if(state.standbyBus)draw(state.standbyBus.model,p,310)
+      for(const truck of state.heavyParked||[])draw(truck,p,310)
+      const active=state.bus?.heavy
+      if(activeHeavy&&activeHeavy.id!==active){
+        activeHeavy.dispose()
+        delete root.userData.activeHeavy
+        activeHeavy=null
+      }
+      if(active){
+        approach()
+        if(!activeHeavy){
+          activeHeavy=operatedHeavy(active,fleet.userData.cabParts(),textures)
+          activeHeavy.id=active
+          root.userData.activeHeavy=activeHeavy
+          group.add(activeHeavy.group)
+        }
+        activeHeavy.update(state.bus,state,passengerModels,trafficExposure(state.bus.model,state.day))
+      }else if(state.duty)draw(state.duty.model,p,310,true)
       // A motorway save may be much closer than the usual approach.
       if(highway)approach()
       for(const row of traffic.highways)for(const v of row)draw(v,p,highway?580:320)
@@ -185,7 +209,7 @@ export function buildTraffic(root,textures,net,traffic,prepareTraffic,vault,stre
       sim.weather=state.weather
       sim.ego.x=p.x;sim.ego.z=p.z;sim.ego.s=state.info?.s||0
       sim.time=traffic.time
-      fleet.userData.update(sim,p,0)
+      fleet.userData.update(sim,p,streetWidth)
       taxi(sim)
       // World coordinates are passed as a frame. The scalar coordinates
       // rank walker distance to the observer even after leaving the car.
@@ -207,8 +231,10 @@ export function buildTraffic(root,textures,net,traffic,prepareTraffic,vault,stre
         o.userData.clearRiders()
       }
       delete root.userData.reliefCoach
-      models.dispose()
+      activeHeavy?.dispose()
+      delete root.userData.activeHeavy
       fleet.userData.dispose()
+      models.dispose()
       transit.dispose()
       // Release locally owned coach and fallback geometries. The skins and
       // the shared passenger car cache have their own lifetimes above.

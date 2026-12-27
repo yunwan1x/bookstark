@@ -143,7 +143,7 @@ export function walkCamera(q,p,height,aspect,indoor,boom){
 export function walkStage(scene,player,car,frame,layout,state){
   const indoor=!layout.outdoor
   const releaseFittings=fittings(scene,layout,state.highway)
-  const door=frontDoor(car,player,frame)
+  const door=layout.session?.bus?.heavy?null:frontDoor(car,player,frame)
   const shade=new T.InstancedMesh(contact(),new T.MeshBasicMaterial({
     color:0x171b24,
     vertexColors:true,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1
@@ -169,7 +169,7 @@ export function walkStage(scene,player,car,frame,layout,state){
     shade.visible=model.visible&&!(p.sit>.18)
     if(model.visible){
       const c=Math.cos(p.yaw),s=Math.sin(p.yaw)
-      const ground=layout.outdoor?(x,z)=>q.space.height(p.x-c*x+s*z,p.z-s*x-c*z)-p.y:null
+      const ground=layout.outdoor&&!(car.heavy&&p.swing)?(x,z)=>q.space.height(p.x-c*x+s*z,p.z-s*x-c*z)-p.y:null
       const dy=driver.pose(p,ground)
       contactPose(shade,driver,dy,p.motion||0,p.sit||0,false,ground)
       const back=camera.inside?camera.recede:0

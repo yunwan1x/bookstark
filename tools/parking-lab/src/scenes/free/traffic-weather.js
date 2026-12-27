@@ -4,6 +4,7 @@ import {freightAxles} from '../highway/highway-traffic.js'
 import {coachSpec} from './bus-duty.js'
 import {weatherFor,roadCover,sheltered} from './weather.js'
 import {waterAt} from './road-water.js'
+import {largeBody} from '../../vehicles/heavy-spec.js'
 
 // Two shared batches, independent of traffic density. The camera, mirrors
 // and reversing display see the same footprints and wheel positions.
@@ -229,7 +230,7 @@ export function trafficWeather(net,exposureAt){
     const lit=player?(brake?1-day.value:0):night
     const moving=film>0&&speed>1.6&&d2<67*67&&nMist<limit
     if(!(lit>.001&&nLights<limit)&&!moving)return
-    const shape=player?driver.car:v.type==='truck'?freightSize:v.type==='bus'?coachSpec:v.body||trafficModel(v.id)
+    const shape=player?driver.car:v.type==='truck'?(largeBody(v.heavy)||freightSize):v.type==='bus'?coachSpec:v.body||trafficModel(v.id)
     const c=Math.cos(v.yaw),t=Math.sin(v.yaw)
     const s=player?driver.info?.s:v.local
     const slope=Math.tan(v.gradeAngle||0)
@@ -254,8 +255,8 @@ export function trafficWeather(net,exposureAt){
     // The truck's handling model uses the tandem bogie centre. Spray
     // leaves the last tyre, behind that centre and beside the flap.
     const truck=v.type==='truck'
-    const rear=truck?-freightAxles[2]:shape.rear-shape.l*.5
-    const front=truck?-freightAxles[0]:rear+shape.wb,track=.5*shape.track
+    const rear=truck?-(shape.axles||freightAxles).at(-1):shape.rear-shape.l*.5
+    const front=truck?-(shape.axles||freightAxles)[0]:rear+shape.wb,track=.5*shape.track
     const a=player?v.yaw-driver.info.yaw:0
     const dir=player?Math.cos(a):v.leg?.dir||1
     const shift=player?Math.sin(a):0

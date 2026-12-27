@@ -1,6 +1,7 @@
 import {mirrorRainGLSL} from '../scenes/free/glass-film.js'
 import {busDisplays} from '../scenes/city/bus-cab.js'
 import {coachLampPoints,coachLightSource} from '../scenes/city/bus.js'
+import {drivingLamps,lampPoints} from '../vehicles/heavy-operated.js'
 import {buildJourney} from '../scenes/free/world.js'
 import {cabinDriver} from '../driver/cabin.js'
 import {elevator} from '../walk/lift.js'
@@ -498,18 +499,25 @@ export function makeRenderer(canvas,cabin,textures){
    if(view!==0||expand>=0||!garage.userData.cornerRim||config.measure||config.showroom)placeMenu(null)
    const assist=config.assist&&!config.measure
    if(layout.freeDrive){
+     const {air,info}=layout.session
+     const kind=info?.road.kind
+     config={...config,freeDrive:true,onRamp:kind==='ramp',streetTraffic:kind==='city'||kind==='alley',
+       mirrorWet:air?.beads||0,sideOpening:air?.opening||0}
+   }
+   const plan=budget.plan(s,config,performance.now(),!localCars.size)
+   if(layout.freeDrive){
      const q=config.walk?.q,point=q?(q.mode==='free'?q.fly:q.person):s.pose
      // Manual pedals are overlaid on the render state rather than the
      // parked/saved vehicle. Sample the same brake as the rear lamp.
      layout.session.footBrake=!q&&!!s.braking
-     garage.userData.drive(point,layout.session)
+     // A small driving image can batch mid-distance street cars. Inspections
+     // and the full-resolution still keep the full approach distance.
+     const streetWidth=config.streetTraffic&&view===0&&!q&&plan?.compact?plan.width:0
+     garage.userData.drive(point,layout.session,streetWidth)
      garage.userData.prepareExpress?.(renderer,lens,ui.feeds[0])
      for(let i=0;i<layout.parked.length;i++)traffic.children[i].visible=point.x<51&&Math.abs(point.z)<18
-     const air=layout.session.air
-     config={...config,freeDrive:true,travelRange:garage.userData.range,onRamp:layout.session.info?.road.kind==='ramp',
-       mirrorWet:air?.beads||0,sideOpening:air?.opening||0}
+     config.travelRange=garage.userData.range
    }
-   const plan=budget.plan(s,config,performance.now(),!localCars.size)
    const compact=!!plan?.compact
    const dpr=Math.min(window.devicePixelRatio,1.75,1920/width,2160/height,Math.sqrt(2304000/(width*height)))
    const density=plan?Math.min(dpr,plan.width/width,Math.max(dpr*plan.scale,Math.min(dpr,672/width))):dpr
@@ -568,8 +576,8 @@ export function makeRenderer(canvas,cabin,textures){
    sealDome?.(lit?personal.readingLights:0)
    if(duty&&beams&&!sealOutdoor)sealOutdoor=makeSealOutdoorProjector(scene,true)
    if(!duty&&!sealHeadlights&&sealOutdoor){sealOutdoor.dispose();sealOutdoor=null}
-   sealOutdoor?.update(p,beams,duty?coachLightSource:undefined)
-   garage.userData.headlamps?.(p,beams,duty?coachLampPoints:sealHeadlights?sealLampPoints:undefined)
+   sealOutdoor?.update(p,beams,duty?.heavy?drivingLamps(duty.heavy):duty?coachLightSource:undefined)
+   garage.userData.headlamps?.(p,beams,duty?.heavy?lampPoints(duty.heavy):duty?coachLampPoints:sealHeadlights?sealLampPoints:undefined)
    const rearFog=beams>0&&!!s.rearFog
    player.userData.headlampLevel?.(ownBeams,ownFog);glassCar.userData.headlampLevel?.(ownBeams,ownFog)
    garage.userData.updateSensors?.(p,car,s.gear==='R',!!s.braking,sealHeadlights,rearFog)
@@ -674,6 +682,22 @@ export function makeRenderer(canvas,cabin,textures){
        if(shadowPass&&parkedSun)sunDepth.end()
        if(windowMask.visible)cabinView.visible=false
      }
+   }
+   const active=garage.userData.activeHeavy
+   if(active&&duty?.heavy){
+     if(active.draw(s,duty,layout.session,config,aspect,paint,perspective,compact))return
+     if(walking){
+       const {eye,aim,fov}=walking
+       paint(perspective(eye,aim,fov,aspect))
+       return
+     }
+     if(view===1)paint(map(p.x,p.z,p.yaw,Math.max(26,22/aspect)+Math.abs(s.v)*1.5,aspect,p.y),null,true,true,true)
+     else{
+       const {traffic,info,car:spec}=layout.session
+       const {eye,aim,up,fov}=roadOrbit(p,config.orbit,spec,traffic.obstacles,info,aspect,config.low)
+       paint(perspective(eye,aim,fov,aspect,up),null,true)
+     }
+     return
    }
    const coach=garage.userData.reliefCoach
    if(coach){
@@ -997,5 +1021,5 @@ export function makeRenderer(canvas,cabin,textures){
      ui.draw(renderer,expand,aspect,0,config.mirrorWet)
    }
  }
- return {load,draw,pointAt,measure,releaseWalk,get world(){return garage},get coachSight(){return garage?.userData.reliefCoach?.userData.displays?.sight},get sight(){return sight}}
+ return {load,draw,pointAt,measure,releaseWalk,get world(){return garage},get coachSight(){return garage?.userData.activeHeavy?.displays.sight??garage?.userData.reliefCoach?.userData.displays?.sight},get sight(){return sight}}
 }

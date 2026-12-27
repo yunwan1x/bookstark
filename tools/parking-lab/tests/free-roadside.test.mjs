@@ -39,9 +39,12 @@ test('每个限速牌与所在道路一致，预告牌和摄像机只设在相�
     if(notice!==undefined){
       notices[notice]++
       if(notice<3){
-        assert.equal(r.id,notice===1?'village':'school')
-        const ahead=([schoolGate,villageGate,busStation][notice]-s)*side
+        const zebra=notice===1&&r.zebra
+        if(zebra)assert.ok(r.id==='mall'||r.id==='quay')
+        else assert.equal(r.id,notice===1?'village':'school')
+        const ahead=((zebra?zebra.s:[schoolGate,villageGate,busStation][notice])-s)*side
         assert.ok(ahead>0&&ahead<100)
+        if(zebra)assert.ok(ahead>24&&ahead<=64)
         if(notice===2)assert.equal(side,1)
       }
     }
@@ -71,7 +74,7 @@ test('每个限速牌与所在道路一致，预告牌和摄像机只设在相�
     }
   }
   assert.deepEqual(seen,new Set(postedSpeeds))
-  assert.deepEqual(notices.slice(0,3),[2,1,1])
+  assert.deepEqual(notices.slice(0,3),[2,5,1])
   assert.ok(notices[3]>0&&cameras>2)
   t.diagnostic(notices.join('/')+' warnings, '+cameras+' camera arms')
 })

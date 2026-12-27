@@ -1,3 +1,4 @@
+import {raining} from '../free/weather.js'
 import {beadsGLSL} from '../free/glass-film.js'
 import {Vector4} from 'three'
 
@@ -5,8 +6,8 @@ import {Vector4} from 'three'
 // the same angular state. Time comes from the traffic solver, never RAF.
 const strokeDuration=1.22
 const fract=x=>x-Math.floor(x)
-function start(time,id){
-  const period=1.85+1.27*fract(id*.61803399)
+function start(time,id,storm){
+  const period=storm?1.26+.12*fract(id*.73):1.85+1.27*fract(id*.61803399)
   return time-period*fract(time/period+fract(id*.41421356))
 }
 
@@ -27,16 +28,16 @@ export function trafficWipers(material){
     material.uniforms.jacketTint.value=fract(v.id*.38196601)
     const t=sim.time||0,park=v.parked&&!v.taxi
     const visible=Math.max(0,Math.min(1,(19-d)/7))
-    const wet=visible&&(sim.weather==='rain'||sim.weather==='wet')&&!sim.underRoof?.(v)
-    const powered=wet&&!park&&sim.weather==='rain'
+    const wet=visible&&(raining(sim.weather)||sim.weather==='wet')&&!sim.underRoof?.(v)
+    const powered=wet&&!park&&raining(sim.weather)
     // Under a roof, let an active sweep return to the cowl, then stay
     // parked. Discard stale state when a car is recycled or rewound.
     if(t<last||t-last>strokeDuration||park)began=-Infinity
-    if(powered)began=start(t,v.id)
+    if(powered)began=start(t,v.id,sim.weather==='storm')
     const elapsed=t-began
     const stroke=elapsed<strokeDuration?.5-.5*Math.cos(2*Math.PI*elapsed/strokeDuration):0
     last=t
-    const level=wet?(sim.weather==='rain'?1:.38):0
+    const level=wet?(raining(sim.weather)?1:.38):0
     const active=powered||stroke>0
     water.set(stroke,level,level||stroke?visible:0,+active)
   }

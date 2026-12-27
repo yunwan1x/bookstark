@@ -2,6 +2,8 @@
 // control run or a claimed factory maximum. Drive, lift and brake are m/s²,
 // power W/kg at the wheels, aero = rho*Cd*A/(2*m) in 1/m, take-up m/s³.
 const models={
+  coach:  {drive:1.86,power:222000/15400,brake:6.07,lift:.31,aero:3.9/15400,rolling:.008,rise:3.7},
+  stake:  {drive:1.94,power:287000/22600,brake:6.7,lift:.26,aero:4.8/22600,rolling:.009,rise:3.7},
   citybus:{drive:1.48,power:180000/12600,brake:5.78,lift:.69,aero:3.5/12600,rolling:.009,rise:3.94},
   su7:     {drive:4.45,power:83,brake:8.12,lift:.58,aero:.00015,rise:8.5},
   golf:    {drive:3.28,power:50,brake:7.56,lift:.20,aero:.00031,rise:5.4},

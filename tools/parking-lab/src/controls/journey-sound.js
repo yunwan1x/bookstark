@@ -1,6 +1,6 @@
 import {tunnelMix} from '../scenes/free/valley.js'
 import {roadWater} from '../scenes/free/road-water.js'
-import {sheltered} from '../scenes/free/weather.js'
+import {sheltered,raining} from '../scenes/free/weather.js'
 
 const sat=x=>Math.min(1,Math.max(0,x))
 const sq=x=>x*x
@@ -23,23 +23,28 @@ export function passBy(q,look=0){
 
 export function acousticFrame(net,q,exterior=false,look=0){
   const s=q.vehicle,air=q.air,open=exterior?1:q.bus?Math.max(q.bus.front,q.bus.middle):air.opening
-  const speed=Math.abs(s.v),drive=sat((s.axleThrust||0)/3.5)
+  const diesel=q.bus?.heavy?q.bus:null
+  const speed=Math.abs(s.v),drive=sat(diesel?Math.abs(s.axleThrust||0)/2:(s.axleThrust||0)/3.5)
   const info=q.walker?net.nearest(q.walker.x,q.walker.z,q.walker.y):q.info
   const tunnel=tunnelMix(info),garage=info?.road.kind==='garage'
-  const rain=q.walker?q.weather==='rain'&&!sheltered(net,q.walker,info):q.rain>0
-  const wet=garage||tunnel>.98?0:(s.roadWet??(q.weather==='rain'?1:q.weather==='wet'?.55:0))
+  const rain=q.walker?raining(q.weather)&&!sheltered(net,q.walker,info):q.rain>0
+  const wet=garage||tunnel>.98?0:(s.roadWet??(raining(q.weather)?1:q.weather==='wet'?.55:0))
   const roll=sat(speed/26)**.76,throttle=sat(drive+.11*roll)
   const id=q.car.id,petrol=id==='golf',hybrid=id==='sealdmi'
   const distance=q.walker?Math.hypot(q.walker.x-s.pose.x,q.walker.z-s.pose.z):0
   const nearby=1/(1+sq(distance/4))
-  const fires=nearby*(petrol?1:hybrid?sat((drive-.55)*3+(speed-16)*.09):0)
+  const fires=nearby*(diesel?diesel.engine?(diesel.heavy==='stake'?1.2:.78):0:petrol?1:hybrid?sat((drive-.55)*3+(speed-16)*.09):0)
   const [left,right]=passBy(q,look)
   const sweep=s.wiperActive?Math.sin(Math.PI*sat(s.wiperStroke||0)):0
-  return {open,wet,roll,speed,throttle,fires,left,right,rain:+rain,
+  return {open,wet,roll,speed,throttle,fires,left,right,rain:rain&&q.weather==='storm'?1.42:+rain,
     space:garage?.63:tunnel,splash:wet*sat(speed/9)*roadWater(info,q.weather),
-    engineHz:petrol?28+throttle*46+Math.min(1,speed/18)*30:44+drive*40+roll*26,
+    // Six cylinders, four strokes. Firing rate follows gear changes even
+    // when road speed stays almost constant.
+    engineHz:diesel?Math.max(30,(diesel.rpm||600)/20):petrol?28+throttle*46+Math.min(1,speed/18)*30:44+drive*40+roll*26,
+    airBrake:diesel?nearby*((diesel.exhaust||0)+(diesel.fault==='air'&&diesel.air>20?.22:0)):0,
+    retarder:diesel?.engine&&s.v>0&&!drive?nearby*(diesel.retarder||0)/3*sat(speed/10):0,
     motorHz:(q.bus?125:208)+speed*(q.bus?12:19),
-    motor:petrol?0:(.16+.84*throttle)*sat(speed*.6)*(1-.72*fires),
+    motor:petrol||diesel?0:(.16+.84*throttle)*sat(speed*.6)*(1-.72*fires),
     fan:exterior||q.bus?0:Math.max(air.fan,air.ac?.33+.018*Math.abs(air.temperature-23):0),
     windowMotor:!q.bus&&Math.abs(air.target-air.opening)>.001?nearby:0,
     sweep:exterior?0:sweep,hit:s.roadHit,kind:s.roadKind,impact:s.roadImpact||0}
@@ -101,6 +106,7 @@ export function roadVoices(ac,output=ac.destination){
   const left=voice(735,-.87),right=voice(775,.88),film=voice(2930,.14)
   const spatter=voice(2140,.34),roof=voice(820,-.25,drops),glass=voice(1770,.42,drops)
   const fan=voice(520,.09),regulator=voice(387,-.77,hiss,4),wipe=voice(820,-.08)
+  const brakeValve=voice(1760,.31,hiss,.83),retarder=voice(300,-.23,hiss,2.6)
   let previous,now,stopped=true
   function push(node,value,delay=.058){
     if(params.get(node)===value)return
@@ -134,6 +140,8 @@ export function roadVoices(ac,output=ac.destination){
     push(engine.hz,a.engineHz,.135);push(engine.g,a.fires*(.015+.047*a.throttle),.105)
     push(turn.hz,a.engineHz*2.4);push(turn.g,a.fires*(.068+.17*a.throttle))
     push(motor.hz,a.motorHz,.075);push(motor.g,.014*a.motor)
+    push(brakeValve.g,.133*a.airBrake,.021)
+    push(retarder.hz,134+a.speed*17);push(retarder.g,.17*a.retarder)
     push(tyre.g,roll*(.134+.078*a.wet+.06*open));push(tyre.hz,239+roll*476)
     push(air.g,(.061+.285*open)*roll**1.7);push(air.hz,508+roll*942)
     push(roar.g,roll*open*(.17+.26*roll))

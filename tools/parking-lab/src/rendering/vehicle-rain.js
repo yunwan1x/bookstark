@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {sheltered} from '../scenes/free/weather.js'
+import {sheltered,raining} from '../scenes/free/weather.js'
 import {inTunnel} from '../scenes/free/valley.js'
 import {beadsGLSL} from '../scenes/free/glass-film.js'
 
@@ -17,7 +17,7 @@ export function surfaceWater(layout){
       const q=layout.session,air=q.air,now=q.time||0
       const covered=q.bus?q.bus.underCover!==false:info?.road.kind==='garage'||inTunnel(info)||
         (q.weather==='wet'&&layout.net?.express&&sheltered(layout.net,p,info))
-      const rain=q.weather==='rain'&&!covered&&(!!q.bus||q.rain>0)
+      const rain=raining(q.weather)&&!covered&&(!!q.bus||q.rain>0)
       // A wet start has a film already. Under cover only moisture actually
       // carried in on the vehicle remains, drying with the cabin simulation.
       const deposit=rain ? .76 : q.weather==='wet'&&!covered ? .32 : 0

@@ -1,3 +1,5 @@
+import {petrolFace,petrolBadge} from './petrol-trim.js'
+
 // Project each trim strip onto its curved end panel. Coordinates run
 // across half the fascia and up the body, except the metric plate and badge.
 const paint=1,metal=3,led=4,red=5,rubber=6,dark=7,plate=8,grille=9,optic=10,lens=12,vent=14,black=15
@@ -6,6 +8,7 @@ const mix=(a,b,f)=>a+(b-a)*f
 export function roadFascia({strip,quad,box},ends,{id,rear,w,h,l,b,base,skin}){
   const gull=id==='seagull',suv=id==='yuanplus',saloon=id==='qinplus',song=id==='songplus'
   const sign=rear?1:-1
+  const petrol=id==='magotan'||id==='g28'||id==='xtrail'
   for(const s of [-1,1]){
     const point=(u,v,d)=>ends(rear,s*u,Math.min(b,v*h),d)
     function band(k,rows,d=.008){
@@ -30,6 +33,10 @@ export function roadFascia({strip,quad,box},ends,{id,rear,w,h,l,b,base,skin}){
     }
     const line=(k,rows,thick,d)=>band(k,rows.map(([x,y])=>[x,y,y+thick]),d)
     const path=[0,.09,.19,.29,.39,.48,.57,.66,.75,.84,.91,1]
+    if(petrol){
+      petrolFace({id,rear,s,h,l,base,skin,band,line,strip,path})
+      continue
+    }
     if(song&&!rear){
       songFront({band,line,strip,path,skin,s,h,base})
       continue
@@ -118,6 +125,14 @@ export function roadFascia({strip,quad,box},ends,{id,rear,w,h,l,b,base,skin}){
     }else{
       front({band,line,saloon,suv,gull,strip,path,skin,s,h,base})
     }
+  }
+  if(petrol){
+    const centre=rear?(id==='magotan'?.274:id==='g28'?.473:.418):.319
+    const z=ends(rear,0,centre*h,.022)[2]
+    box(dark,0,centre*h,z-sign*.015,.462,.157,.025)
+    box(plate,0,centre*h,z,.443,.139,.006)
+    petrolBadge({strip,quad,ends,w,h,id,rear})
+    return
   }
   const centre=rear?(song?.414:saloon?.254:suv?.322:.310):.319
   const z=sign*(l*.5-(rear&&song?.063:.004))

@@ -30,6 +30,9 @@ export function doorMirrorPose({id,h=1.48,l}){
 }
 
 function shellEnvelope(car,side) {
+  // Include the curved front cap and the two cells of the truck mirror.
+  if(car.heavy==='coach')return Object.freeze({x:side*1.373,y:2.843,z:-5.8,w:.212,l:.51,h:.698})
+  if(car.heavy==='stake')return Object.freeze({x:side*1.39,y:2.359,z:-5.565,w:.214,l:.289,h:.945})
   if(car.id==='citybus')return Object.freeze({x:side*1.385,y:2.296,z:-5.215,w:.24,l:.245,h:.888})
   const {w,l,h=1.48} = car
   const row = imported[car.id]
@@ -95,15 +98,29 @@ export function frontTires(pose,car,wheel,height=Infinity) {
   const r = tireRadius(car), w = tireWidth(car)
   const l = 2*Math.sqrt(Math.max(0,r*r-Math.max(0,wheelLoad(car).hub-height)**2))
   const {left,right} = angles(car,wheel)
-  return [-1,1].map(side=>place(pose,{
+  const boxes=[-1,1].map(side=>place(pose,{
     x:side*car.track/2,z:car.l/2-car.rear-car.wb,w,l,
     yaw:side<0?left:right,part:side<0?'左前轮':'右前轮'
   }))
+  if(car.heavy&&car.steering===2){
+    const a=angles(car,wheel,1)
+    for(const side of [-1,1])boxes.push(place(pose,{x:side*car.track/2,z:car.axles[1],w,l,
+      yaw:side<0?a.left:a.right,part:side<0?'左第二前轮':'右第二前轮'}))
+  }
+  return boxes
 }
 
 export function rearTires(pose,car,height=Infinity) {
   const r=tireRadius(car),w=tireWidth(car,true)
   const l=2*Math.sqrt(Math.max(0,r*r-Math.max(0,wheelLoad(car,true).hub-height)**2))
+  if(car.heavy){
+    const boxes=[]
+    for(let i=car.steering;i<car.axles.length;i++)for(const side of [-1,1])for(const offset of [-.153,.153]){
+      boxes.push(place(pose,{x:side*(car.rearTrack/2+offset),z:car.axles[i],w,l,
+        part:(side<0?'左':'右')+'第'+(i+1)+'轴'+(offset<0?'内胎':'外胎')}))
+    }
+    return boxes
+  }
   return [-1,1].map(side=>place(pose,{x:side*(car.rearTrack??car.track)/2,
     z:car.l/2-car.rear,w,l,part:side<0?'左后轮':'右后轮'}))
 }
@@ -114,7 +131,12 @@ export function referenceTracks(poses,car){
   const front=car.l/2-car.rear-car.wb,back=car.l/2-car.rear
   const points=[]
   for(const side of [-1,1]){
-    points.push({x:side*car.track/2,z:front},{x:side*(car.rearTrack??car.track)/2,z:back})
+    if(car.heavy){
+      for(const [i,z] of car.axles.entries()){
+        if(i<car.steering)points.push({x:side*car.track/2,z})
+        else for(const offset of [-.153,.153])points.push({x:side*(car.rearTrack/2+offset),z})
+      }
+    }else points.push({x:side*car.track/2,z:front},{x:side*(car.rearTrack??car.track)/2,z:back})
   }
   for(const side of [-1,1]){
     const shell=mirrorShell(car,side)

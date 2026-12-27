@@ -13,7 +13,10 @@ const mounts={
   qinplus: [.750,.333,.092,2],
   yuanplus:[.938,.451,.112,15],
   seagull: [.940,.467,.104,15],
-  songplus:[.938,.451,.118,15]
+  songplus:[.938,.451,.118,15],
+  magotan: [.762,.349,.108,2],
+  g28:     [.770,.354,.104,2],
+  xtrail:  [.938,.451,.112,15]
 }
 
 // Use the shell itself as the depth-tested lens. The shader runs after

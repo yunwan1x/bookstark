@@ -1,4 +1,6 @@
+import {stationLanes,stationAt,laneEdge} from './heavy-stations.js'
 import {atJunction} from './districts.js'
+import {streetEvents} from './street-events.js'
 import {parkRow,refreshBay} from './kerb-parking.js'
 import {busStation,schoolGate,villageGate,throughSignals} from './traffic-path.js'
 
@@ -7,6 +9,10 @@ import {busStation,schoolGate,villageGate,throughSignals} from './traffic-path.j
 export const postedSpeeds=[10,15,20,30,40,50,60]
 export function lampType(road,s,dir){
   if(road.kind==='highway'||road.lot||road.oneWay&&dir<0)return null
+  if(road.zebra){
+    const ahead=(road.zebra.s-s)*dir
+    if(ahead>24&&ahead<=64)return {notice:1}
+  }
   if(road.id==='school'){
     const children=dir*(schoolGate-s)
     if(children>=60&&children<100)return {notice:0}
@@ -82,7 +88,8 @@ function sideWidth(r,s,side){
   for(const [a,b,d,u,taper=4] of r.bays){
     if(side===d&&s>=a&&s<=b)w+=u*Math.min(1,(s-a)/taper,(b-s)/taper)
   }
-  return w
+  const lane=stationAt(r,s,side)
+  return lane?laneEdge(lane,s,w):w
 }
 export function between(a,b,w,h,kind){
   return {x:(a.x+b.x)/2,z:(a.z+b.z)/2,y:(a.y+b.y)/2,w,l:Math.hypot(a.x-b.x,a.z-b.z)+.012,h,
@@ -90,6 +97,7 @@ export function between(a,b,w,h,kind){
 }
 export function configureStreets(net,seed){
   const bays=[],ends=[]
+  stationLanes(net)
   net.junctions={...junctionSize}
   for(const p of net.nodes.values())if(p.half)net.junctions[p.id]=p.half
   for(const r of net.roads){
@@ -99,10 +107,13 @@ export function configureStreets(net,seed){
     r.startTrim=net.junctions[r.from]||0
     r.endTrim=net.junctions[r.to]||0
     if(r.custom)continue
+    streetEvents(net,r)
     r.furniture=[]
     r.guides=guidePosts(net,r)
     if(cityRoad(r)&&r.id!=='ramp'){
       const fixture=(s,side,lamp,variant=0)=>{
+        if(stationAt(r,s,side,lamp?2:7))return
+        if(r.zebra&&Math.abs(s-r.zebra.s)<(lamp?5:10))return
         if(atJunction(r,s,5)||bridgeAt(r,s)||r.id==='forecourt'&&Math.abs(s-r.length/2)<55)return
         const p=r.pose(s,side*(r.edge(s,side)+(lamp?.37:.71)))
         if(!lamp&&side<0)p.yaw+=Math.PI
@@ -135,6 +146,8 @@ export function configureStreets(net,seed){
     }
     const a=r.startTrim,b=r.length-r.endTrim
     const marks=new Set([a,b])
+    for(const k of r.stations||[])for(const s of [k.start,k.begin,k.end,k.finish])marks.add(s)
+    if(r.zebra)for(const d of [-2,-1.45,1.45,2])marks.add(r.zebra.s+d)
     if(r.channel)for(const d of [-78,78])marks.add(r.channel+d)
     for(const c of r.crossings||[])for(const t of [-1,1])marks.add(c.s+t*c.half)
     if(r.id==='ramp')for(const d of [75,83])marks.add(d)
@@ -155,6 +168,7 @@ export function configureStreets(net,seed){
         // marked arrival space and a training gap between two parked cars.
         slot.reserved=r.lot&&j===11||(r.id==='shops'&&side===1&&j===9)||(r.id==='river'&&j===5)
         slot.fixed=r.id==='shops'&&side===1&&(j===8||j===10)
+        if(r.id==='shops'&&side===1&&j===16)r.doorBay=Object.assign(slot,{doorRisk:true})
         bays.push(slot)
         j++
       }
@@ -211,14 +225,14 @@ export function configureStreets(net,seed){
   return net
 }
 const inView=(p,b)=>p&&(p.x-b.x)**2+(p.z-b.z)**2<=340**2
-export function updateBays(net,vehicle,time,seed,walker,parked){
+export function updateBays(net,vehicle,time,seed,walker,parked,fleet,standby){
   const epoch=Math.floor(time/67)
   for(const b of net.bays){
-    if(b.epoch===epoch||b.reserved||b.fixed)continue
+    if(b.epoch===epoch||b.reserved||b.fixed||b.doorRisk)continue
     if(b.epoch!=null){
       // A bay may be far from the current car but still under a walker
       // or occupied by the vehicle left behind at a coach handover.
-      if(inView(vehicle.pose,b)||inView(walker,b)||inView(parked,b))continue
+      if(inView(vehicle.pose,b)||inView(walker,b)||inView(parked,b)||inView(standby,b)||fleet?.some(v=>Math.abs(b.x-v.x)<13&&Math.abs(b.z-v.z)<13))continue
       b.busy=refreshBay(b,seed,epoch)
     }
     b.epoch=epoch

@@ -4,6 +4,8 @@ import {tunnelArt} from './express-tunnel.js'
 import {patch} from './pavement.js'
 import {cell,label,offset,sheet,tex} from '../city/geom.js'
 import {signMaterial} from '../highway/highway-texture.js'
+import {booths,fan} from '../highway/toll-layout.js'
+import {checkBay} from '../highway/service-plan.js'
 
 const W=0xf4f3e7,amber=0xffc02c,steel=0x90999d
 const at=(p,y=0)=>[p.x,p.y+y,p.z]
@@ -112,6 +114,39 @@ function dash(put,a,c,width=.185){
   const u=(c.z-a.z),v=a.x-c.x,r=width*.5/Math.hypot(u,v)
   const point=(p,k)=>[p.x+u*k*r,p.y+.022,p.z+v*k*r]
   put(a,b=>b.quad('paint',point(a,1),point(a,-1),point(c,-1),point(c,1),W))
+}
+// Follow the surveyed curve of the outer freight lane. The last two
+// metres meet the flared paint on the existing toll island exactly.
+function freightLane(put,site){
+  const axis=d=>fan(d,booths.at(-1))
+  for(const dir of [-1,1])for(const side of [-1,1]){
+    const mark=d=>site.world(axis(d)+side*3.24,d*dir)
+    for(let d=35;d<185;d+=8)dash(put,mark(d),mark(d+4),.15)
+  }
+  for(const d of [-210,-158,-114,77,145,202]){
+    const p=site.world(axis(d),d)
+    p.yaw+=Math.atan((axis(d+.1)-axis(d-.1))*5)
+    put(p,b=>arrow(b,p))
+  }
+}
+function extendedBay(put,site){
+  // Four longer, backed-in layover spaces behind the car park.
+  let first=true
+  for(const {s,offset,type} of site.sim.parked){
+    if(type!=='truck')continue
+    const mark=(u,v)=>site.world(offset+u,s+v)
+    if(first)dash(put,mark(-2,-7),mark(-2,7),.14)
+    dash(put,mark(2,-7),mark(2,7),.14)
+    dash(put,mark(-2,7),mark(2,7),.14)
+    first=false
+  }
+  // Keep the original passenger markings. Four outer corners fit a
+  // twelve-metre vehicle and finish before the pedestrian crossing.
+  for(const dx of [-1,1])for(const dir of [-1,1]){
+    const p=(u,v)=>site.world(checkBay+dx*u,dir*v)
+    dash(put,p(2,6.07),p(2,7.18),.17)
+    dash(put,p(2.08,7.1),p(1.13,7.1),.17)
+  }
 }
 function taper(put,{p,pose,length}){
   // The broken line ends before the diagonal hatch and reflective nose.
@@ -291,7 +326,9 @@ export function expressRoad(net,put){
       if(site.toll&&Math.abs(rows[i].d+rows[i-1].d)>798)continue
       put(rows[i].r,b=>apron(b,rows[i-1],rows[i],site.toll?site:null))
     }
+    if(site.key==='service')extendedBay(put,site)
     if(!site.toll)continue
+    freightLane(put,site)
     for(const p of site.posts)put(p,b=>{
       fixture(b,p,.266,.928,.266,.464,0xd04b29)
       for(const y of [.58,.76])fixture(b,p,.272,.105,.272,y,0xf2f0d6)

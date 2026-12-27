@@ -66,7 +66,7 @@ function rim(car,k){
 // from a dragged wheel or a preset remains an actual steering angle.
 export function keyWheel(car,v,steer){
   const lock=curvature(car,Math.sign(steer)*car.lock)
-  return rim(car,steer*Math.min(Math.abs(lock),3.7/Math.max(1,v*v)))
+  return rim(car,steer*Math.min(Math.abs(lock),(car.heavy?2.8:3.7)/Math.max(1,v*v)))
 }
 
 export function freePedals(s,car,profile,dir,gas,brake,creep,h){
@@ -121,7 +121,7 @@ export function freeArc(s,car,profile,handwheel,v,acceleration){
   const v2=v*v
   // Water softens turn-in progressively, even before reaching the limit.
   // Preserve the low-speed measured steering map and the dry response.
-  const compliance=(car.suv?1/102-1/119:1/117-1/134)*(1+.29*(s.roadWet||0))
+  const compliance=(car.heavy?.0021+.0008*(s.payloadFraction||0):car.suv?1/102-1/119:1/117-1/134)*(1+.29*(s.roadWet||0))
   const command=curvature(car,handwheel)
   let k=command/(1+Math.max(0,v2-4)*compliance/car.wb)
   const available=Math.max(Math.abs(side),lateralCapacity(profile.road,v,acceleration,grade,bank))

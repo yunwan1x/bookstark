@@ -143,7 +143,13 @@ export function bindWalk({app,renderer,cfg,prepare,notify,refresh}){
       k='tour'
     }
     if(k==='coach'){
-      if(q.phase!=='walk'||q.task||q.mode==='free')return
+      if(q.phase!=='walk'||q.mode==='free')return
+      if(session.ctx.heavy){
+        flash(session.ctx.lock())
+        update()
+        return
+      }
+      if(q.task)return
       const ctx=session.ctx,coach=ctx.coach?.(q.person)
       if(!coach)return flash('在停稳的公交前门旁接车')
       end()
@@ -174,6 +180,10 @@ export function bindWalk({app,renderer,cfg,prepare,notify,refresh}){
     }
     if(k==='hide'){minimal(!root.classList.contains('minimal'));return}
     if(k==='return'||k==='board'){
+      if(session.ctx.heavy?.locked){
+        if(k==='board')return flash('车辆已上锁 · 按 J 解锁')
+        session.ctx.lock()
+      }
       if(session.driver&&q.task?.trip){
         input.release()
         if(k==='return')q.task.cancel()
@@ -250,7 +260,7 @@ export function bindWalk({app,renderer,cfg,prepare,notify,refresh}){
       q.person.y=space.height(q.person.x,q.person.z)
       q.azimuth=q.person.yaw
     }
-    if(ctx.site)q.task=inspection(q,car,ctx.site)
+    if(ctx.site||ctx.heavy)q.task=inspection(q,car,ctx.site||{},ctx.heavy)
     if(journey)q.task=pickupTask(q,car,layout,journey)
     session={ctx,q,button,driver:null,journey}
     menu(false)
@@ -259,6 +269,7 @@ export function bindWalk({app,renderer,cfg,prepare,notify,refresh}){
     minimal(false)
     root.focus({preventScroll:true})
     if(fromLift)flash('B2 · T 解锁 026 号车，Y 步行上车',4)
+    else if(ctx.heavy)flash('正在下车 · T 绕车检查 · J 锁车 · Y 回驾驶位',3.8)
     else if(!journey?.pickup)flash(ctx.site?.refuge?'从右侧下车，携带警示牌':out.side===1?'左侧空间不足，从右侧下车':'正在下车',2)
     update()
     change(style)
@@ -276,7 +287,11 @@ export function bindWalk({app,renderer,cfg,prepare,notify,refresh}){
     if(root.dataset.mode!==mode)root.dataset.mode=mode
     const p=fly?q.fly:person
     text(board,q.task?.trip&&actor?(q.task.stage==='board'?'上车':q.task.stage==='arrive'?'完成':'下一步'):!actor||phase==='out'?'取消':q.task?.emergency?'结束演练':q.trail&&!q.arrive?'快速上车':'上车')
-    $('#walkCoach').hidden=!live||!!q.task||fly||!session.ctx.coach?.(person)
+    const pickup=live&&!q.task&&!fly&&session.ctx.coach?.(person)
+    const remote=live&&!fly&&session.ctx.heavy
+    $('#walkCoach').hidden=!pickup&&!remote
+    if(remote)text($('#walkCoach'),remote.locked?'解锁 J':'锁车 J')
+    if(pickup)text($('#walkCoach'),pickup.heavy?'驾驶'+pickup.name+' J':'公交接班 J')
     tour.hidden=!(live&&session.ctx.site?.kind==='service')
     if(tour.hidden&&!places.hidden)menu(false)
     task.hidden=!(q.task&&live)

@@ -103,7 +103,7 @@ export function routeAtlas(canvas,select){
   let frame,view=fit('guide'),pins=[],drag=false,request=0
   function paint(){
     if(!frame)return
-    const {net,pose,path,goal}=frame
+    const {net,pose,path,goal,stations}=frame
     const width=canvas.clientWidth||830,height=canvas.clientHeight||535
     const ratio=Math.min(2,Math.max(1.5,window.devicePixelRatio||1))
     const w=Math.round(width*ratio),h=Math.round(height*ratio)
@@ -195,10 +195,10 @@ export function routeAtlas(canvas,select){
     function dot(a,b,r,col){c.beginPath();c.arc(a,b,r,0,2*Math.PI);c.fillStyle=col;c.fill()}
     // Keep the blue position arrow and exit names visible among clustered stops.
     occupied.push([x(pose)-10,z(pose)-12,x(pose)+10,z(pose)+12])
-    const order=new Set([goal?.key,...(guide?[...fullOrder,...cityOrder]:broad?fullOrder:cityOrder),...(view.span<2400?net.places.map(p=>p.key):[])])
+    const order=new Set([goal?.key,...stations.map(p=>p.key),...(guide?[...fullOrder,...cityOrder]:broad?fullOrder:cityOrder),...(view.span<2400?net.places.map(p=>p.key):[])])
     pins=[]
     for(const key of order){
-      const p=net.places.find(o=>o.key===key)
+      const p=goal?.key===key?goal:stations.find(o=>o.key===key)||net.places.find(o=>o.key===key)
       if(!p)continue
       const a=x(p),b=z(p)
       if(a<3||b<3||a>width-3||b>height-3)continue
@@ -305,11 +305,11 @@ export function routeAtlas(canvas,select){
       if(request)cancelAnimationFrame(request)
       request=0;frame=null;pins=[]
     },
-    show(net,pose,path,goal,mode,reset){
+    show(net,pose,path,goal,mode,reset,stations=[]){
       if(!frame&&!reset&&mode==='world'&&view.follow){
         view.x=pose.x;view.z=pose.z
       }else if(reset||!frame||frame.mode!==mode||frame.net!==net)view=fit(mode)
-      frame={net,pose,path,goal,mode}
+      frame={net,pose,path,goal,mode,stations}
       if(canvas.clientWidth)paint()
     }}
 }

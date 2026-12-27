@@ -4,7 +4,7 @@ import {hingeX,hingeZ} from './taxi-boarding.js'
 // Select complete connected components of the stock B17: steel skin,
 // handle, window frame and glass. Selecting individual points inside the
 // same box would also pull out the roof, rear quarter and fixed glass.
-function components(g){
+function components(g,side){
   const p=g.attributes.position,idx=g.index.array
   const id=Int32Array.from({length:p.count},(_,i)=>i)
   function root(i){
@@ -18,7 +18,7 @@ function components(g){
   }
   const outside=new Uint8Array(p.count)
   for(let i=0;i<p.count;i++){
-    if(p.getX(i)<.60||p.getY(i)<.25||p.getY(i)>1.425||p.getZ(i)<.12||p.getZ(i)>1.17)
+    if(p.getX(i)*side<.60||p.getY(i)<.25||p.getY(i)>1.425||p.getZ(i)<.12||p.getZ(i)>1.17)
       outside[root(i)]=1
   }
   const active=[]
@@ -26,7 +26,7 @@ function components(g){
   return active
 }
 
-export function swing(geometry,indices){
+export function swing(geometry,indices,side=1){
   const {position,normal}=geometry.attributes
   const base=position.array.slice(),directions=normal?.array.slice()
   const start=indices[0],span=indices.at(-1)-start+1
@@ -36,8 +36,8 @@ export function swing(geometry,indices){
     last=angle
     const c=Math.cos(angle),s=Math.sin(angle)
     for(const i of indices){
-      const x=base[3*i]-hingeX,z=base[3*i+2]-hingeZ
-      position.setXYZ(i,hingeX+c*x+s*z,base[3*i+1],hingeZ+c*z-s*x)
+      const x=base[3*i]-side*hingeX,z=base[3*i+2]-hingeZ
+      position.setXYZ(i,side*hingeX+c*x+s*z,base[3*i+1],hingeZ+c*z-s*x)
       if(normal){
         const nx=directions[3*i],nz=directions[3*i+2]
         normal.setXYZ(i,c*nx+s*nz,directions[3*i+1],c*nz-s*nx)
@@ -84,19 +84,25 @@ function lining(){
   door.position.set(hingeX,0,hingeZ)
   return door
 }
-export function taxiDoor(body){
+export function taxiDoor(body,side=1){
   const shell=body.children[0],stock=shell.geometry
-  const moving=stock.clone(),panel=components(moving)
-  const rotate=swing(moving,panel)
+  const moving=stock.clone(),panel=components(moving,side)
+  if(!panel.length){moving.dispose();return}
+  const rotate=swing(moving,panel,side)
   const seat=cabin(),trim=lining()
+  if(side<0){
+    seat.scale.x=-1
+    trim.scale.x=-1
+    trim.position.x=-hingeX
+  }
   seat.name='Taxi rear bench'
   trim.name='Taxi door lining'
   body.add(seat,trim)
   shell.geometry=moving
   return {
     update(angle){
-      rotate(angle)
-      trim.rotation.y=angle
+      rotate(angle*side)
+      trim.rotation.y=angle*side
       seat.visible=trim.visible=angle>0
     },
     dispose(){

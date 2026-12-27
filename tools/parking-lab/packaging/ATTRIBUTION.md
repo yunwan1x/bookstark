@@ -34,6 +34,8 @@
 
 秦 PLUS DM-i、元 PLUS、海鸥和宋 PLUS DM-i 由程序按车辆截面生成，外观为近似。尺寸参考 [秦 PLUS DM-i](https://www.17vin.com/gonggao/40333/BYD7152WT6HEVC.html)、[元 PLUS](https://www.17vin.com/gonggao/40112/BYD7003BEVA3.html)、[海鸥](https://en.17vin.com/gonggao/447205/BYD7001BEVA3.html)、[宋 PLUS DM-i](https://www.17vin.com/gonggao/39969/BYD6483ST6HEV7.html)的车辆公告资料。实车照片用于对照车身比例，未随游戏分发。轮组沿用工具的轮胎与轮辋系统。
 
+5.26.0 的大众迈腾、宝马 325Li、日产奇骏、长途客车和四轴高栏货车采用程序生成的近似车体。长途客车及高栏货车的两张专用车身材质由 OpenAI 图像生成工具制作，包含模拟的漆面、玻璃、灯具、锁扣和磨损细节，转换为 WebP 后内嵌。车型名称和外观标识用于辨识。未使用车厂提供的工程模型。
+
 ## 高速场景
 
 天空使用 Greg Zaal 原摄、Jarod Guest 处理的 [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky)。已转为 WebP，依 [CC0](https://polyhaven.com/license) 内嵌。

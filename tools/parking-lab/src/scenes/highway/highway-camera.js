@@ -281,7 +281,7 @@ export function drivingCamera(renderer,car,highPrecision,parking=false,journey=n
     uniforms.stepUV.value.set(1/w,1/h)
     uniforms.practice.value=practice
     if(journey){
-      uniforms.wet.value=!!scene.fog&&(journey.weather==='wet'||journey.weather==='rain')
+      uniforms.wet.value=!!scene.fog&&(journey.weather==='wet'||journey.weather==='rain'||journey.weather==='storm')
       if(scene.fog)uniforms.wetHaze.value.copy(scene.fog.color)
     }
     uniforms.duration.value=stopped||practice?0:1/800

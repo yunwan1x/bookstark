@@ -27,7 +27,7 @@ const cars = new Map(), wheels = new Map(), plateGeometry = new Map()
 let activeStockDmi
 
 const alloy={value:null},lampMap={value:null},sealLamps={value:null}
-const lampFamilies={su7:1,golf:2,b17:3,et5:5,m03:7,sealdmi:8,qinplus:9,yuanplus:10,seagull:11,songplus:12}
+const lampFamilies={su7:1,golf:2,b17:3,et5:5,m03:7,sealdmi:8,qinplus:9,yuanplus:10,seagull:11,songplus:12,magotan:13,g28:14,xtrail:15}
 export function wheelTexture(wheels,lights,dmi){
   for(const [uniform,image] of [[alloy,wheels],[lampMap,lights],[sealLamps,dmi]]){
     if(!image||uniform.value?.image===image)continue
@@ -519,10 +519,11 @@ void main(){
   }
   else if(kind<8.5){
     float front=step(local.z,0.);
-    float rear=lampFamily==9.?.254:lampFamily==10.?.322:lampFamily==11.?.310:lampFamily==12.?.414:lampFamily==7.?${plateHeight('m03')}:
+    float rear=lampFamily==13.?.274:lampFamily==14.?.473:lampFamily==15.?.418:
+      lampFamily==9.?.254:lampFamily==10.?.322:lampFamily==11.?.310:lampFamily==12.?.414:lampFamily==7.?${plateHeight('m03')}:
       lampFamily==8.?${plateHeight('sealdmi')}:.396;
     vec2 q=vec2(sign(local.z)*local.x,local.y-dimensions.y*mix(rear,lampFamily==8.?${frontPlateHeight('sealdmi')}:.319,front));
-    q=q/((lampFamily==8.||lampFamily>=9.)?vec2(.480,.140):vec2(.443,.139))+.5;
+    q=q/((lampFamily>=8.&&lampFamily<=12.)?vec2(.480,.140):vec2(.443,.139))+.5;
     float row=id+clamp(q.y,.02,.98);
     float t=lampFamily==8.?(id==32.?q.y:(row-32.)/32.):(lampFamily==9.||lampFamily==12.)?(row-32.)/32.:row/64.;
     // Select the province and letter separately. Two models assigned

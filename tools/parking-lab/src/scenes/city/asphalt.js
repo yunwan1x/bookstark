@@ -11,6 +11,7 @@ export function asphalt(textures,journey=false){
   if(journey){
     mat.defines={...mat.defines,JOURNEY_TRACKS:1}
     mat.userData.rainFilm={value:0}
+    mat.userData.storm={value:0}
   }
   const wearMap=surfaceMap(textures.city_wear)
   // The scan is a two metre square. Only the shoulder has trapped litter.
@@ -29,11 +30,12 @@ export function asphalt(textures,journey=false){
     shader.fragmentShader='uniform sampler2D kerbPhoto; varying vec2 kerbMetres;\n'+shader.fragmentShader
     if(journey){
       shader.uniforms.rainFilm=mat.userData.rainFilm
+      shader.uniforms.storm=mat.userData.storm
       shader.vertexShader='attribute float level,roadRoof; varying float laneWidth,skyAccess;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
         laneWidth=level;skyAccess=1.-roadRoof;
       `)
-      shader.fragmentShader=standingWater+'\nuniform float rainFilm; varying float laneWidth,skyAccess;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      shader.fragmentShader=standingWater+'\nuniform float rainFilm,storm; varying float laneWidth,skyAccess;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
         #include <opaque_fragment>
         gl_FragColor.a=1.-water;
       `)
@@ -73,7 +75,7 @@ export function asphalt(textures,journey=false){
           float standing=0.;
           if(rainFilm>.0&&skyAccess>.99&&cover>.0){
             float grain=.84*(pores.g-.5)+.82*(scatter.y-.44)+.71*tyre;
-            standing=standingWater(m,laneWidth,grain)*cover;
+            standing=standingWater(m,laneWidth,grain,storm)*cover;
             water=mix(water,.904+.094*rainFilm,standing);
           }
           bitumen*=1.-rut-.14*seal-.19*standing;

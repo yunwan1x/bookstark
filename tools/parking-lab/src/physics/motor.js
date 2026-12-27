@@ -1,5 +1,6 @@
 import {parkingDrive,pedalRate,settleRide,turningCreep} from './parking-drive.js'
 import {freeProfile,groundPose,keyWheel,freePedals,freeArc} from './free-drive.js'
+import {heavyPedals} from './heavy-drive.js'
 import {roadUnder,setRoadGrip,settleRoad} from './road-contact.js'
 import {wheelLoad} from './tire-load.js'
 import { advance, angles, clearance, curvature, measuredWheels } from './physics.js'
@@ -58,16 +59,27 @@ function pairs(pose,layout,car,wheel,visit,limit,turning=false,obstacles=layout.
     const obstacle=obstacles[index]
     // Reject only when even the expanded world boxes cannot meet.
     // (w+l)/2 bounds either projected half extent at every orientation.
-    const reach=limit()+overhang+(layout.includeMirrors?mirrorWidth:0)+(obstacle.w+obstacle.l)/2+1e-9
+    const otherMirror=layout.includeMirrors?(obstacle.mirrorOverhang??mirrorWidth):0
+    const reach=limit()+overhang+otherMirror+(obstacle.w+obstacle.l)/2+1e-9
     if(!obstacle.outline&&(Math.abs(obstacle.x-pose.x)>halfX+reach||Math.abs(obstacle.z-pose.z)>halfZ+reach))continue
     const d = clearance(body,obstacle)
     const parked = layout.includeMirrors && (obstacle.wb || layout.parked?.includes(obstacle))
-    if (d>limit()+overhang+(parked?mirrorWidth:0)) continue
+    if (d>limit()+overhang+(parked?otherMirror:0)) continue
     // The nominal box remains a conservative broad phase. Refine the built
     // scene with the actual 3D surface. Practice markers keep their original
     // rectangular calibration and an unrecognised body falls back to its box.
     const low=isKerb(obstacle)
     const solid=builtObstacle(layout,obstacle)
+    // The skirt and tanks of these high-floor vehicles clear street kerbs.
+    // Both rear patches of a tandem and each steering knuckle can touch.
+    if(car.heavy&&(low||obstacle.kind==='kerb'&&obstacle.h<=.18)){
+      for(const tire of rearTires(pose,car,obstacle.h))
+        visit(tire,obstacle,obstacle,clearance(tire,obstacle))
+      const front=frontTires(pose,car,wheel,obstacle.h)
+      for(let i=0;i<front.length;i++)visit(front[i],obstacle,obstacle,clearance(front[i],obstacle),i)
+      if(!limit())return
+      continue
+    }
     const envelope=low?section(car,pose,Math.round(obstacle.h*1000)):
       solid?(full??=section(car,pose)||body):body
     const shape=envelope||body
@@ -122,7 +134,7 @@ export function createState(layout,car) {
   const pose = {...layout.start}
   if(layout.freeDrive)groundPose(pose,layout,car)
   const gear=layout.freeDrive?'P':layout.route?.[0]?.ds>0?'D':'R'
-  const state={pose,wheel:0,roll:[0,0,0,0],gear,v:0,gap:nearest(pose,layout,car),hit:false,hold:true}
+  const state={pose,wheel:0,roll:Array(car.heavy?2*car.axles.length:4).fill(0),gear,v:0,gap:nearest(pose,layout,car),hit:false,hold:true}
   if(layout.freeDrive)settleRoad(state,car,roadUnder(layout,pose),0)
   return state
 }
@@ -152,6 +164,20 @@ export function shiftGear(s, gear, gas, serviceBrake=false) {
 export function rollBy(roll,car,wheel,ds,rim=wheel) {
   const k=curvature(car,wheel), spin=-ds/wheelLoad(car).rolling, rearSpin=-ds/wheelLoad(car,true).rolling
   const front=k*car.track/2, rear=k*(car.rearTrack??car.track)/2
+  if(car.heavy){
+    for(let i=0;i<car.axles.length;i++){
+      const steering=i<car.steering,offset=steering?front:rear
+      if(steering){
+        const {left,right}=angles(car,rim,i),side=k*(car.l/2-car.rear-car.axles[i])
+        roll[i*2]=(roll[i*2]||0)+spin*((1+offset)*Math.cos(left)+side*Math.sin(left))
+        roll[i*2+1]=(roll[i*2+1]||0)+spin*((1-offset)*Math.cos(right)+side*Math.sin(right))
+      }else{
+        roll[i*2]=(roll[i*2]||0)+rearSpin*(1+offset)
+        roll[i*2+1]=(roll[i*2+1]||0)+rearSpin*(1-offset)
+      }
+    }
+    return roll
+  }
   if(rim!==wheel||measuredWheels(car)){
     // Only the component along the rolling direction spins a free wheel.
     const {left,right}=angles(car,rim)
@@ -177,6 +203,15 @@ export function rollTwist(roll,car,wheel,pose,v,dt){
   const front=yaw*car.track/2,rear=yaw*(car.rearTrack??car.track)/2
   const {left,right}=angles(car,wheel)
   const f=-dt/wheelLoad(car).rolling,r=-dt/wheelLoad(car,true).rolling
+  if(car.heavy){
+    for(let i=0;i<car.axles.length;i++){
+      const steer=i<car.steering,offset=steer?front:rear
+      const a=angles(car,wheel,i),local=side-yaw*car.axles[i]
+      roll[i*2]=(roll[i*2]||0)+(steer?f:r)*((fore+offset)*Math.cos(a.left)+local*Math.sin(a.left))
+      roll[i*2+1]=(roll[i*2+1]||0)+(steer?f:r)*((fore-offset)*Math.cos(a.right)+local*Math.sin(a.right))
+    }
+    return roll
+  }
   roll[0]+=f*((fore+front)*Math.cos(left)+frontSide*Math.sin(left))
   roll[1]+=f*((fore-front)*Math.cos(right)+frontSide*Math.sin(right))
   roll[2]+=r*(fore+rear)
@@ -368,6 +403,10 @@ function steer(s,layout,car,target,physical=false,onSteerTouch,turnRate=TURN_RAT
   const a0 = angles(car,from), a1 = angles(car,target)
   const delta = [a1.left-a0.left,a1.right-a0.right]
   const tires = frontTires(s.pose,car,from)
+  if(tires.length===4){
+    const start=angles(car,from,1),end=angles(car,target,1)
+    delta.push(end.left-start.left,end.right-start.right)
+  }
   // Each upright pivots about a fixed hub. Its full-height swept disc
   // also encloses every shorter chord used for low pavement edges.
   const radius=Math.hypot(tires[0].w,tires[0].l)/2
@@ -375,7 +414,7 @@ function steer(s,layout,car,target,physical=false,onSteerTouch,turnRate=TURN_RAT
   for (const obstacle of layout.obstacles) {
     const reach=radius+(obstacle.w+obstacle.l)/2+1e-9
     let boxes
-    for (let i=0;i<2;i++) {
+    for (let i=0;i<tires.length;i++) {
       const hub=tires[i], k=delta[i]
       if (!k || !obstacle.outline&&(Math.abs(hub.x-obstacle.x)>reach||Math.abs(hub.z-obstacle.z)>reach)) continue
       boxes??=obstacle.h<tireRadius(car) ? frontTires(s.pose,car,from,obstacle.h) : tires
@@ -384,11 +423,11 @@ function steer(s,layout,car,target,physical=false,onSteerTouch,turnRate=TURN_RAT
       const contour=obstacleContour(layout,obstacle)
       const t = firstContact(a,contour,{x:a.x,z:a.z,k,vx:0,vz:0},1)
       if (t===Infinity) continue
-      const key = i?'right':'left', end = a0[key]+t*k
+      const key = i%2?'right':'left', end = (i<2?a0:angles(car,from,1))[key]+t*k
       let lo=0,hi=1
       for (let n=0;n<36;n++) {
         const mid=(lo+hi)/2
-        if ((angles(car,from+(target-from)*mid)[key]-end)*k<0) lo=mid
+        if ((angles(car,from+(target-from)*mid,i>>1)[key]-end)*k<0) lo=mid
         else hi=mid
       }
       if (hi<=u) {
@@ -541,7 +580,8 @@ export function step(s, layout, car, input, dt) {
   const bus=layout.session?.bus
   // Door and traction interlocks below do not press the driver's air pedal.
   if(bus)bus.serviceBrake=!!pedalLevel(input.brake)
-  if(bus&&(bus.frontOpen||bus.middleOpen||bus.front||bus.middle||bus.air<480||!bus.charge)){
+  const heavy=layout.freeDrive&&bus?.heavy&&bus.heavy===car.heavy
+  if(bus&&!heavy&&(bus.frontOpen||bus.middleOpen||bus.front||bus.middle||bus.air<480||!bus.charge)){
     input={...input,gas:0,brake:1,creep:false}
   }
   const direction = s.gear === 'R' ? -1 : s.gear === 'D' ? 1 : 0;
@@ -588,6 +628,7 @@ export function step(s, layout, car, input, dt) {
     // calibrated rate. Only sustained directional input changes with load.
     const turnRate=profile&&input.steering&&!input.center
       ? profile.steer*(.88+.12*Math.min(1,Math.abs(s.v)/1.2))/(road?1+.21*Math.max(0,Math.abs(s.v)-2):1):TURN_RATE
+    const diesel=heavy&&heavyPedals(bus,s,car,road,direction,gas,brake,baseSpeed,h)
     if (s.gear === 'P') {
       const nextWheel = s.wheel + Math.max(-turnRate*h, Math.min(turnRate*h, wheelTarget - s.wheel));
       const contactTime=steer(s,layout,car,nextWheel,physical,input.onSteerTouch,turnRate,clear);
@@ -603,7 +644,7 @@ export function step(s, layout, car, input, dt) {
       continue;
     }
     if (gas) s.hold = false;
-    const drive=road&&freePedals(s,car,profile,direction,gas,brake,baseSpeed,h)
+    const drive=diesel||road&&freePedals(s,car,profile,direction,gas,brake,baseSpeed,h)
     const creep=profile&&!road&&!gas&&baseSpeed&&s.wheel
       ?turningCreep(baseSpeed,car.wb,curvature(car,s.wheel)):demandSpeed
     const target = drive?drive.target:s.hold || brake || !demandSpeed ? 0 : direction * creep;

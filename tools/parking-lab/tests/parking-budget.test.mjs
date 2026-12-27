@@ -465,6 +465,18 @@ test('straight ramp exit under sustained load reduces paired console draws, pres
   }
 })
 
+test('busy streets can reduce the straight-ahead workload and restore detail for a driver check',()=>{
+  const b=parkingBudget(),view={...cockpit,freeDrive:true,parkingQuality:1,streetTraffic:true}
+  let t=0
+  const sample=(extra={},cfg={})=>b.plan({gear:'D',gap:1.8,wheel:0,v:6,...extra},{...view,...cfg},t+=35,true)
+  for(let i=0;i<44;i++)assert.ok(sample().width>=672)
+  for(let i=0;i<60;i++)sample()
+  assert.equal(sample().width,560)
+  for(const extra of [{gear:'R',v:-1},{gap:.4},{braking:true},{hit:true},{indicatorBits:LEFT},{wheel:23}])
+    assert.equal(sample(extra).width,672)
+  for(const cfg of [{look:.42},{headPitch:-.25},{streetTraffic:false}])assert.equal(sample({},cfg).width,672)
+})
+
 test('the extra ramp budget needs sustained pressure and exits immediately on inspection or close manoeuvres',()=>{
   const b=parkingBudget(),view={...cockpit,freeDrive:true,parkingQuality:1,onRamp:true}
   let t=0

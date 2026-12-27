@@ -411,10 +411,25 @@ export function walkSpace({layout,car,state,world}){
     // Project traffic just once per door check, never on a driving frame.
     const paths=free||sim?(free?layout.session.traffic.obstacles:[...sim.traffic,...nearby]).map(b=>approach(b,vehicle)).filter(Boolean):[]
     const safe=(p,r,skipSelf)=>open(p.x,p.z,r,skipSelf)&&!paths.some(b=>nearBox(p.x,p.z,b,r))
-    for(const side of choose?[choose]:site?.refuge?[1]:[-1,1]){
+    for(const side of choose?[choose]:site?.refuge||car.heavy==='coach'?[1]:[-1,1]){
       if(site?.refuge&&side!==1)continue
       const frame=doorFrame(car,side)
       const front=frame.z,len=frame.end-front
+      if(car.heavy){
+        // The coach folds inwards. On a truck check the outward arc
+        // before committing the driver to the lower step.
+        const coach=car.heavy==='coach',spread=coach?.79:.94
+        const door=localPoint(anchor,side*(car.w*.5+spread),front+(coach?.57:.92))
+        if(!safe(door,.32,false))continue
+        let clear=true
+        for(let j=1;j<=10&&clear;j++){
+          const a=j*.113
+          const p=localPoint(anchor,frame.x+side*(coach?.16:len*Math.sin(a)),front+(coach?j*.1:len*Math.cos(a)))
+          clear=safe(p,.16,true)
+        }
+        if(clear)return {side,angle:1.13,spread,door:{...door,y:height(door.x,door.z)},frame}
+        continue
+      }
       for(const angle of doorAngles){
         const spread=landingOffset(frame,angle)
         const door=localPoint(anchor,side*(car.w*.5+spread),frame.end+.285)

@@ -72,7 +72,7 @@ export function parkRow(bays,first,seed){
     // Local demand varies by district and block. Keep the occupancy
     // draw separate from the choice of vehicle and its orientation.
     if(!road.lot)slot.demand=(demand[road.id]??.58)+.16*(hash(seed*.571+Math.floor(s/32))-.5)
-    slot.busy=slot.fixed||!slot.reserved&&hash(s+seed+i)<(slot.demand??.27)
+    slot.busy=slot.fixed||slot.doorRisk||!slot.reserved&&hash(s+seed+i)<(slot.demand??.27)
     const draw=hash(seed*.341+s*1.71)
     let model
     if(road.lot){
@@ -80,8 +80,9 @@ export function parkRow(bays,first,seed){
       while(roadsideFleet[k].id===previous?.car.id)k=(k+1)%roadsideFleet.length
       model=roadsideFleet[k]
     }else if(slot.fixed||slot.reserved)model=training(s)
+    else if(slot.doorRisk)model=models.find(m=>m.id==='b17')
     else{
-      const next=bays[i+1]?.fixed?training(bays[i+1].s).id:null
+      const next=bays[i+1]?.doorRisk?'b17':bays[i+1]?.fixed?training(bays[i+1].s).id:null
       const pool=models.filter(m=>m.id!==previous?.car.id&&m.id!==occupied?.car.id&&m.id!==next)
       model=pool[Math.floor(draw*pool.length)]
     }

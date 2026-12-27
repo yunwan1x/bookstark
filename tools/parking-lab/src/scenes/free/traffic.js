@@ -1,6 +1,8 @@
 import {buildCrossings,lightTime,circuit,outside,inside,motorway,busStation} from './traffic-path.js'
 import {vehicle,flowStep,overlaps} from './traffic-flow.js'
 import {citizens} from './traffic-people.js'
+import {platformPeople} from './heavy-work.js'
+import {encounters} from './encounters.js'
 
 function generator(seed){
   let k=Math.imul((Number(seed)||0)|0,0x45d9f3b)^0x1abd343
@@ -82,6 +84,19 @@ function district(net,lights,rand){
       add(vehicle(++id,route,d,type,rand))
     }
   }
+  // Opposing drivers on the streets with a crossing or a work site.
+  // Keep the existing vehicle colours and pedestrian schedules stable.
+  const counterflow=generator(id)
+  for(const ids of localCircuits){
+    const road=net.get(ids[0])
+    if(!road?.zebra&&!road?.works)continue
+    const route=circuit(net,ids,true,lights)
+    const leg=route?.legs.find(a=>a.road===road)
+    if(!leg)continue
+    for(let s=117;s<leg.span-36;s+=296+counterflow()*89){
+      add(vehicle(++id,route,leg.local(s),'car',counterflow))
+    }
+  }
   return {city,highways}
 }
 // Keep the distant district moving at a lower integration rate. Positions
@@ -107,6 +122,7 @@ export function createTraffic(net,seed=1){
   const rand=generator(seed),lights=buildCrossings(net)
   const {city,highways}=district(net,lights,rand),crowd=citizens(net,lights,rand)
   const obstacles=[],others=[]
+  const events=encounters(net)
   const urban=districtClock(net,[...outside,'outer'],490),express=districtClock(net,motorway,850)
   const empty=[]
   let time=0,started=false
@@ -119,6 +135,8 @@ export function createTraffic(net,seed=1){
     if(state.bus)driver.coach=state.bus.model
     others.push(driver)
     if(state.parkedBody)others.push({...state.parkedBody,v:0,external:true})
+    for(const o of state.heavyParked||[])others.push({...o,external:true})
+    if(state.standbyBus)others.push({...state.standbyBus.model,v:0,external:true})
     const walker=state.walker
     if(walker)others.push(player(walker,{w:.59,l:.59,h:1.79}))
     if(!started){
@@ -138,8 +156,10 @@ export function createTraffic(net,seed=1){
       time+=step
       others.length=actors
       for(const light of lights)lightTime(light,time)
-      crowd.update(p,time,step,others,city,state.bus?.model,state.weather)
+      crowd.update(p,time,step,others,city,state.bus?.heavy?null:state.bus?.model,state.weather)
+      platformPeople(state.bus,people)
       for(const o of people)if(!o.onBoard)others.push(o)
+      events.update(p,step,city,others)
       for(const o of net.expressTraffic||[])others.push(o)
       if(step>0){
         const local=urban(p,step),fast=express(p,step)
@@ -155,6 +175,8 @@ export function createTraffic(net,seed=1){
     for(const v of city)near(v.body)
     for(const row of highways)for(const v of row)near(v.body)
     for(const o of people)if(!o.onBoard)near(o)
+    if(events.leaf)near(events.leaf)
+    if(events.rider)near(events.rider)
   }
-  return {update,obstacles,lights,city,highways,people,get time(){return time}}
+  return {update,obstacles,lights,city,highways,people,events,get time(){return time}}
 }

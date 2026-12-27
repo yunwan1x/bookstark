@@ -15,6 +15,45 @@ export const driver=(car,cfg)=>new V().copy(eyePoint(car,cfg))
 export function transform(p,v){
   return orient(v.clone(),p).add(new V(p.x,p.gradeAngle===undefined?0:p.y,p.z))
 }
+// The ordinary 12 m chase arm crosses the boarding hall on the door side.
+// Move the camera along the public side of the columns, below the canopy,
+// then frame the two ends of the body by their angles from that position.
+function platformView(view,p,car,stations,aspect){
+  const {eye,aim}=view
+  let fov=Math.max(66,Math.min(91,aspect*49))
+  for(const stop of stations||[]){
+    if(Math.abs((p.y||0)-stop.y)>2)continue
+    const c=Math.cos(stop.yaw),s=Math.sin(stop.yaw)
+    const along=s*(p.x-stop.x)-c*(p.z-stop.z)
+    const edge=Math.min(along+49,(stop.weigh?80:49)-along)
+    if(edge<=0)continue
+    const fade=Math.min(1,edge/12)
+    const clip=(c*(eye.x-stop.x)+s*(eye.z-stop.z)-5.07)*fade*fade*(3-2*fade)
+    if(clip<=0)continue
+    eye.x-=c*clip
+    eye.z-=s*clip
+    const blend=Math.min(1,clip/1.75)
+    eye.y-=Math.max(0,eye.y-stop.y-4.17)*blend
+    const target=Math.atan2(p.x-eye.x,p.z-eye.z)
+    const u=Math.cos(p.yaw),v=Math.sin(p.yaw)
+    let left=0,right=0
+    for(const a of [-1,1])for(const b of [-1,1]){
+      const dx=p.x-eye.x+a*u*car.w/2-b*v*car.l/2
+      const dz=p.z-eye.z+a*v*car.w/2+b*u*car.l/2
+      const delta=Math.atan2(dx,dz)-target
+      const angle=Math.atan2(Math.sin(delta),Math.cos(delta))
+      left=Math.min(left,angle)
+      right=Math.max(right,angle)
+    }
+    const angle=target+(left+right)/2
+    const span=Math.hypot(p.x-eye.x,p.z-eye.z)
+    aim.lerp(new V(eye.x+span*Math.sin(angle),(p.y||0)+car.h*.47,eye.z+span*Math.cos(angle)),blend)
+    fov+=Math.max(0,Math.min(129,(right-left)*180/Math.PI+8)-fov)*blend
+    break
+  }
+  view.fov=fov
+  return view
+}
 // The orbit is in the vehicle's tangent plane. Rotating the heading first
 // would move the camera above or below that plane when climbing a grade.
 export function roadOrbit(p,orbit,car,traffic,info,aspect=1,low=false){
@@ -60,8 +99,9 @@ export function roadOrbit(p,orbit,car,traffic,info,aspect=1,low=false){
     look*=1+(ratio-1)*mix
     back+=(span-back)*mix
   }
-  return {eye:point(-back,height),aim:coach?transform(p,new V(0,1.56,-1.65)):point(look,1.07),
+  const view={eye:point(-back,height),aim:coach?transform(p,new V(0,1.56,-1.65)):point(look,1.07),
           up:point(0,1).sub(point(0,0)).normalize()}
+  return car.heavy?platformView(view,p,car,info?.road.stations,aspect):view
 }
 // Planar mirrors. Coordinates of a physical mirror point are measured in its
 // own frame. The reflected eye and that physical point determine the exact ray.

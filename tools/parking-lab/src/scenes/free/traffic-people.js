@@ -1,65 +1,10 @@
 import {curb,wrap,smooth,clamp,busStation,schoolGate} from './traffic-path.js'
-import {overlaps} from './traffic-flow.js'
-import {mirrorWidth} from '../../physics/footprint.js'
+import {actor,paced,moving,look,facing,blocker,commit} from './pedestrian-motion.js'
+import {raining} from './weather.js'
+import {walkAcross,inspection,busSight} from './street-activity.js'
 import {island,bench} from './boarding.js'
 
-const looks=['elder','visitor','casual','hiker','resident','mei','mother','kenji']
 function guardPoint(){return {x:101.09,y:.12,z:5.69,yaw:0}}
-function actor(id,opt={}){
-  const options={model:looks[id%looks.length],...opt}
-  return {id,options,x:0,z:0,y:0,yaw:0,v:0,walk:0,w:.52,l:.5,h:1.73,
-    name:'行人',kind:'pedestrian',wait:0,phase:0,visible:false}
-}
-// Integrate a smooth speed ramp onto a constant-speed middle section.
-// This eases the actual body position and the clip weight together.
-function paced(t,duration,ramp){
-  if(t<=0)return 0
-  if(t>=duration)return 1
-  const edge=Math.min(t,duration-t),u=edge/ramp
-  const distance=edge<ramp?ramp*u*u*u*(1-.5*u):edge-.5*ramp
-  const fraction=distance/(duration-ramp)
-  return t<duration/2?fraction:1-fraction
-}
-const moving=(t,duration,ramp)=>smooth(Math.min(t,duration-t)/ramp)
-function look(o,value,dt){
-  const head=o.options.look
-  o.options.look=head==null||!o.visible?value:head+clamp(value-head,-dt*2.7,dt*2.7)
-}
-function facing(p,target){
-  const dx=target.x-p.x,dz=target.z-p.z,s=Math.sin(p.yaw),c=Math.cos(p.yaw)
-  return clamp(Math.atan2(-dx*c-dz*s,Math.max(.16,dx*s-dz*c)),-.75,.75)
-}
-function blocker(o,p,others){
-  for(const b of others){
-    if(Math.abs(b.x-p.x)>9||Math.abs(b.z-p.z)>9)continue
-    // A vehicle can creep inside the waiting margin. Let a pedestrian
-    // walk away from it, but never step through the body from there.
-    const margin=b.external&&b.w>1&&!b.coach ? .20+mirrorWidth : .20
-    if(!overlaps(p,b,margin))continue
-    const closing=(p.x-o.x)*(b.x-o.x)+(p.z-o.z)*(b.z-o.z)>0
-    if(closing||!overlaps(o,b,margin)||overlaps(p,b,0))return b
-  }
-}
-function commit(o,p,walk,phase,dt,others,checked=false){
-  if(!p){o.visible=false;return}
-  p.w=o.w;p.l=o.l;p.h=o.h
-  if(!o.visible&&others.some(b=>overlaps(p,b,.13)))return
-  const distance=o.visible?Math.hypot(p.x-o.x,p.z-o.z):0
-  if(distance>1e-6&&!checked){
-    const stop=blocker(o,p,others)
-    if(stop){
-      o.wait+=dt;o.walk=0;o.v=0
-      look(o,facing(o,stop),dt)
-      return
-    }
-  }
-  o.v=dt>0?clamp(distance/dt,0,2.4):0
-  // Keep each person's gait continuous through turns, blocked steps and
-  // door alignments. Use the accepted distance, not the planned journey.
-  o.options.phase=o.visible?o.options.phase+distance:phase
-  o.x=p.x;o.y=p.y;o.z=p.z;o.yaw=p.yaw
-  o.walk=walk;o.visible=true
-}
 
 // Check the waiting end of a zebra for an approaching vehicle that cannot
 // stop in the next step. A vehicle moving away never blocks a crossing.
@@ -324,9 +269,14 @@ export function citizens(net,lights,rand){
   }
   const shops=net.get('shops')
   if(shops)walker(shops,217,1,{model:'resident',delivery:true,meal:.9},5.4,1.19)
+  for(const r of net.roads){
+    if(r.zebra)plans.push(walkAcross(r,id++))
+    if(r.works)plans.push(inspection(r,id++))
+  }
+  if(road)plans.push(busSight(road,id++))
   let rain
   return {people,update(p,t,dt,others,city,driven,weather){
-    const falling=+(weather==='rain')
+    const falling=+raining(weather)
     rain=rain==null?falling:rain+clamp(falling-rain,-dt*.89,dt*.89)
     people.length=0
     // A cyclist or car already stranded across the zebra cannot yield
@@ -339,7 +289,7 @@ export function citizens(net,lights,rand){
         task.o.visible=false
         continue
       }
-      task.update(t,dt,roadUsers,rain)
+      task.update(t,dt,roadUsers,rain,p)
       const o=task.o
       if(o.visible&&(o.x-p.x)**2+(o.z-p.z)**2<132**2)people.push(o)
     }

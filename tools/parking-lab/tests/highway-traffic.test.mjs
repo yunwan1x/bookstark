@@ -308,6 +308,99 @@ test('驶离与卸载时释放私有材质，保留共用车牌、车身、车�
   t.after(()=>assert.deepEqual(seen,['finish','other','cargo','common']))
 })
 
+test('长途客车与四轴货车按轮位滚动，转向桥和双胎分开，远景收起玻璃和轮组',t=>{
+  const coach={...vehicle(5,'truck',26),heavy:'coach',yaw:0,steerCurve:.047}
+  const stake={...vehicle(7,'truck',46),heavy:'stake',yaw:0,steerCurve:.047}
+  const {obj,update}=setup(t,coach,stake)
+  const wheels=obj('Truck wheel'),mat=new Matrix4()
+  assert.equal(wheels.count,6+12)
+  const loc=(i,v)=>{
+    wheels.getMatrixAt(i,mat)
+    close(mat.elements[13],.51)
+    return [mat.elements[14]+v.s,Math.abs(mat.elements[2])]
+  }
+  const expected=[-3.38,-3.38,2.67,2.67,2.67,2.67,-4.35,-4.35,-2.25,-2.25,
+    2.25,2.25,2.25,2.25,3.6,3.6,3.6,3.6]
+  const turn=expected.map((z,i)=>{
+    const [actual,sine]=loc(i,i<6?coach:stake)
+    close(actual,z)
+    if(z>0)close(sine,0)
+    else assert.ok(sine>.1)
+    return sine
+  })
+  assert.ok(turn[6]>turn[8])
+  const glass=obj('Coach glazing'),body=obj('Intercity coach LOD 2')
+  assert.ok(glass.visible&&glass.material.transparent)
+  assert.deepEqual(glass.instanceMatrix.array,body.instanceMatrix.array)
+  assert.equal(body.geometry.attributes.trafficState.getY(0),1)
+  for(const d of [130,260]){
+    coach.s=stake.s=d
+    update()
+    assert.equal(glass.count+wheels.count,0)
+    for(const key of ['Stake truck','Intercity coach']){
+      const mesh=obj(key+' LOD '+(d>210?0:1))
+      assert.equal(mesh.count,1)
+      assert.ok(mesh.geometry.attributes.position.array.every(Number.isFinite))
+    }
+  }
+})
+
+test('客货车玻璃与车身同步明暗和淡出，服务区停放保留号牌、切断行车灯',t=>{
+  const group=makeHighwayTraffic(null,0,{},null,undefined,undefined,trafficExposure)
+  t.after(()=>group.userData.dispose())
+  const traffic=['coach','stake'].map((heavy,i)=>({
+    ...vehicle(35+i,'truck',18),heavy,x:0,truckRange:18,parked:true,visibility:.76
+  }))
+  const sim={city:true,ego:{x:0,z:0},traffic,day:.12,time:0}
+  group.userData.update(sim)
+  const glass=group.getObjectByName('Coach glazing'),cab=group.getObjectByName('Stake glazing')
+  assert.equal(glass.material,cab.material)
+  for(const [i,mesh] of [glass,cab].entries()){
+    const body=group.getObjectByName((i?'Stake truck':'Intercity coach')+' LOD 2')
+    assert.equal(mesh.count,1)
+    for(const piece of [mesh,body]){
+      const {trafficLight,trafficState}=piece.geometry.attributes
+      close(trafficLight.getX(0),trafficExposure(traffic[i],.12))
+      close(trafficState.getW(0),-.24)
+      assert.equal(trafficState.getZ(0),67+i)
+    }
+    assert.ok(mesh.geometry.attributes.normal.array.every(Number.isFinite))
+  }
+  for(const v of traffic){v.parked=false;v.visibility=1}
+  sim.day=1
+  group.userData.update(sim)
+  for(const [i,mesh] of [glass,cab].entries()){
+    close(mesh.geometry.attributes.trafficLight.getX(0),1)
+    assert.equal(mesh.geometry.attributes.trafficState.getZ(0),3+i)
+  }
+})
+
+test('服务区客货车中景钢轮沿本轴采样轮毂，侧面底板与后梁不穿出车板',t=>{
+  const coach={...vehicle(5,'truck',32),heavy:'coach',parked:true,truckRange:18}
+  const stake={...vehicle(7,'truck',36),heavy:'stake',parked:true,truckRange:18}
+  const {obj}=setup(t,coach,stake)
+  for(const [key,n] of [['Intercity coach',4],['Stake truck',8]]){
+    const {position:p,trafficPart:part,uv}=obj(key+' LOD 1').geometry.attributes
+    const centres=new Set()
+    for(let i=0;i<p.count;i++){
+      if(part.getX(i)!==9)continue
+      const dx=uv.getX(i)*1254-738,dy=(1-uv.getY(i))*1254-1032
+      assert.ok(Math.hypot(dx,dy)<207)
+      if(Math.hypot(dx,dy)<.01)centres.add([p.getX(i),p.getZ(i)].join(','))
+    }
+    assert.equal(centres.size,n)
+  }
+  const {position:p,trafficPart:part}=obj('Stake truck LOD 1').geometry.attributes
+  let deck=0
+  for(let i=0;i<p.count;i++){
+    if(part.getX(i)!==1||Math.abs(Math.abs(p.getY(i)-1.235)-.0615)>.0001)continue
+    deck++
+    assert.ok(p.getZ(i)<5.925)
+    assert.ok(Math.abs(p.getX(i))<1.244)
+  }
+  assert.equal(deck,24)
+})
+
 test('十分钟连续巡航抽查，远近车辆无遗漏、无残影、实例容量有效',t=>{
   const flow=makeHighwayTraffic(),sim=createHighway(fleet[0])
   t.after(()=>flow.userData.dispose())
@@ -319,6 +412,11 @@ test('十分钟连续巡航抽查，远近车辆无遗漏、无残影、实例�
       if(!obj.isInstancedMesh){n++;continue}
       assert.ok(obj.count<=obj.instanceMatrix.count)
       assert.equal(obj.visible,obj.count>0)
+      if(obj.name==='Coach glazing'||obj.name==='Stake glazing'){
+        const name=obj.name==='Coach glazing'?'Intercity coach':'Stake truck'
+        assert.equal(obj.count,flow.getObjectByName(name+' LOD 2').count)
+        continue
+      }
       if(obj.name==='Truck wheel'||obj.name==='Traffic contact')continue
       for(let j=0;j<obj.count;j++)if(!obj.geometry.attributes.trafficState.getW(j))n++
     }
@@ -389,6 +487,28 @@ test('停车区和车流的三档简化模型均有四处接地胎面',()=>{
     }
     car.children[0].material.dispose()
   }
+})
+
+test('自由驾驶低分辨率下中距离轿车分批绘制，近车、开门车和大客车保留近景',t=>{
+  const passing=vehicle(14,'car',20),near=vehicle(21,'car',6)
+  const door={...vehicle(3,'car',21),parked:true,detailRange:40,leftDoor:.7}
+  const taxiId=Array.from({length:100},(_,i)=>i+4).find(id=>trafficModel(id).id==='b17')
+  const taxi={...vehicle(taxiId,'car',20),taxi:true,rearDoor:.6}
+  const coach={...vehicle(35,'truck',24),heavy:'coach'}
+  const {group,sim,obj}=setup(t,passing,near,door,taxi,coach)
+  sim.city=true
+  const see=width=>group.userData.update(sim,{x:0,z:0},width)
+  for(const width of [672,560]){
+    see(width)
+    assert.ok(!obj('Highway car 14'))
+    assert.equal(obj('City su7').count,1)
+    assert.ok(obj('Highway car 21'))
+    for(const v of [door,taxi])assert.ok(obj('Highway car '+v.id).getObjectByName('Taxi door lining'))
+    assert.equal(obj('Intercity coach LOD 2').count,1)
+  }
+  see(0)
+  assert.ok(obj('Highway car 14'))
+  assert.equal(obj('City su7').count,0)
 })
 
 test('服务区密集停放时跟随观察者挑选近车，远车保留真实车型和空座状态',t=>{

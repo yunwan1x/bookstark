@@ -23,7 +23,7 @@ export function curvature(car, wheel) {
 
 // Optional measured front-wheel angles and trajectory are independent.
 export const measuredWheels=car=>car.steeringMap?.left?.[0]?.length===4&&car.steeringMap?.right?.[0]?.length===4
-export function angles(car, wheel) {
+export function angles(car, wheel, axle=0) {
   if (wheel && measuredWheels(car)) {
     const magnitude=Math.min(car.lock,Math.abs(wheel)), sign=Math.sign(wheel)
     const data=car.steeringMap[sign<0?'left':'right']
@@ -39,9 +39,11 @@ export function angles(car, wheel) {
   }
   const k = curvature(car, wheel);
   const offset = k * car.track / 2;
+  if(axle>=1&&car.heavy&&axle>=car.steering)return {left:0,right:0}
+  const lever = axle&&car.heavy ? car.l/2-car.rear-car.axles[axle] : car.wb
   return {
-    left: Math.atan2(k * car.wb, 1 + offset),
-    right: Math.atan2(k * car.wb, 1 - offset),
+    left: Math.atan2(k * lever, 1 + offset),
+    right: Math.atan2(k * lever, 1 - offset),
   };
 }
 

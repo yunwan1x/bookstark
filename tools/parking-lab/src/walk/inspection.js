@@ -17,6 +17,13 @@ export function inspectionSpots(space,car){
       spot:place(space,localPoint(space.anchor,x+side*.883,z+(x?0:Math.sign(z)*1.05))),
       focus:place(space,localPoint(space.anchor,x,z))}
   }
+  if(car.heavy){
+    const wheels=side=>car.axles.map((z,i)=>spot((side<0?'左':'右')+'侧第'+(i+1)+'轴',
+      side*half,z,'检查轮组',i<car.steering?'胎面、转向拉杆与轮毂':'双胎间隙、胎侧与紧固件'))
+    const side=car.heavy==='coach'?1:-1
+    return [...wheels(side),spot('车尾',0,car.l/2,'检查车后',car.heavy==='coach'?'后舱盖与制动灯':'尾门锁扣、绑带和反光标识'),
+      ...wheels(-side).reverse(),spot('车头',0,-car.l/2,'检查灯光','前照灯、玻璃与盲区')]
+  }
   return [
     spot('左后轮',-half,rear,'查看胎侧','注意鼓包和划伤'),
     spot('左前轮',-half,front,'查看胎面','观察花纹和异物'),
@@ -60,7 +67,7 @@ function marker(space,p){
   return {x,z,y:space.height(x,z),yaw:p.yaw||0}
 }
 
-export function inspection(q,car,site){
+export function inspection(q,car,site,duty){
   const {space,person:p}=q,{anchor}=space
   const emergency=site.refuge
   const locationLabel=emergency&&site.key?site.name+' · '+space.frame.route:emergency?(space.frame.route??'高速')+' K'+(268+Math.floor(anchor.s/1000))+'+'+String(Math.floor(anchor.s%1000)).padStart(3,'0'):''
@@ -69,9 +76,14 @@ export function inspection(q,car,site){
   const point=(s,x)=>marker(space,space.frame.point(s,x))
   const target=emergency?point(metric.rear-164,walkway):null
   const refuge=emergency?point(anchor.s-3.6,walkway):null
-  const can=emergency?null:place(space,localPoint(anchor,car.w*.5+.191,car.l/2-car.rear+.226))
+  const can=emergency||car.heavy?null:place(space,localPoint(anchor,car.w*.5+.191,car.l/2-car.rear+.226))
+  if(duty&&checks){
+    checks.forEach((c,i)=>{c.done=!!(duty.checked&(1<<i))})
+    const defect={tyre:'轮胎失压 · 回驾驶位按 U 报修',air:'气路漏气 · 回驾驶位按 U 报修',engine:'启动故障 · 回驾驶位按 U 报修'}[duty.fault]
+    if(defect)checks[duty.fault==='tyre'?0:duty.fault==='engine'?car.steering===1?car.axles.length:checks.length-1:1].detail=defect
+  }
   const state={checks,can,metric,target,refuge,emergency,alarm:false,warning:null,animation:null,
-    tick,prompt,act,pose,guide:null,hide:false,finished:false}
+    tick,prompt,act,pose,guide:null,hide:false,finished:!!checks?.every(o=>o.done)}
   let last='',until=0
   function hint(str){last=str;until=q.time+2.25}
   function nearest(){
@@ -159,6 +171,7 @@ export function inspection(q,car,site){
       if(state.finished){
         if(alt){
           for(const item of checks)item.done=false
+          if(duty)duty.checked=duty.checks=0
           state.finished=false;last='';until=0
         }else q.back()
         return
@@ -224,7 +237,11 @@ export function inspection(q,car,site){
       lookAtWarning()
     }else{
       a.check.done=true
-      hint(a.check===checks[4]?'已移开轮边空罐':a.check.name+' · 已查看')
+      if(duty){
+        duty.checked|=1<<checks.indexOf(a.check)
+        duty.checks=checks.filter(o=>o.done).length
+      }
+      hint(can&&a.check===checks[4]?'已移开轮边空罐':a.check.name+' · 已查看')
       state.finished=checks.every(o=>o.done)
     }
   }

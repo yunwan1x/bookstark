@@ -100,3 +100,51 @@
  #freeMap .cabinControls input{flex:1 0 96px;max-width:180px}
  #freeMap #freeTrips{margin-top:9px}
 }
+
+/* Keep the windshield clear. Full dispatch and service actions live in U. */
+#rigBar{position:absolute;left:50%;transform:translateX(-50%);top:calc(10px + env(safe-area-inset-top));display:flex;align-items:center;gap:4px;padding:4px 7px;border-radius:15px;z-index:7;background:#0e2227eb;border:1px solid #d9ffff27;pointer-events:auto}
+#rigBar[hidden],.walking #rigBar,.hudQuiet #rigBar,.panel #rigBar,.rigDuty :is(#glance,#monitor,#interior){display:none!important}
+#app.journey:has(.fly:not([hidden])) #rigBar{z-index:2}
+#rigBar button{background:#ffffff14;border:1px solid transparent;color:#edfaf7;border-radius:9px;font:600 13px/1.3 system-ui,sans-serif;padding:9px 10px;white-space:nowrap;font-size:13px;height:auto}
+#rigBar button:first-child{padding:2px 10px;text-align:left;background:none}
+#rigBar small{display:block;max-width:150px;text-overflow:ellipsis;overflow:hidden;color:#94edd7;font-size:11px}
+#rigBar button[aria-pressed=true]{background:#a3f1d4;color:#113238}
+#freeMap [data-heavy],#freeMap [data-dispatch]{border-color:#6faea1;color:#085a4c;background:#e3f5ee}
+#freeMap [hidden]{display:none!important}
+#heavyDispatch{margin:auto;width:min(94vw,782px);max-height:94dvh;overflow:auto;color:#182e32;background:#f4f7f5;border-radius:18px;border:1px solid #a8c8c2;padding:0;box-shadow:0 18px 80px #03161964;font:14px/1.5 system-ui,sans-serif}
+#heavyDispatch::backdrop{background:#03161bc4}
+#heavyDispatch :is(header,footer){position:static;inset:auto;display:flex;align-items:center;justify-content:space-between;gap:10px;pointer-events:auto;padding:16px 24px;background:#103739;color:white;height:auto}
+#heavyDispatch header small{color:#a2e5d0;letter-spacing:.09em}
+#heavyDispatch h2{font-size:21px;margin:4px 0 0;line-height:1.2}
+#heavyDispatch footer{background:#e2efe9;color:#1c6357;font-weight:600;padding-block:12px}
+#heavyDispatch section{border-bottom:1px solid #dce6e1;padding:14px 24px}
+#heavyDispatch section>b{font-size:16px}
+#heavyDispatch section div{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
+#heavyDispatch p{margin:7px 0;color:#4f6a68;font-size:13px}
+#heavyDispatch button{font:inherit;font-size:13px;border:1px solid #bfd2cd;color:#183e40;background:white;height:auto;padding:7px 12px;white-space:nowrap;border-radius:8px;cursor:pointer}
+#heavyDispatch button.selected,#heavyDispatch button:enabled:hover{background:#047760;color:white;border-color:#047760}
+#heavyDispatch button:disabled{opacity:.48;cursor:default}
+#heavyDispatch .rigStats{display:grid;grid-template-columns:repeat(6,1fr);padding:12px 24px;background:#dcece6;gap:10px}
+#heavyDispatch .rigStats small{display:block;color:#4a6566;margin-bottom:3px}
+#heavyDispatch .rigStats b{white-space:nowrap;font-variant-numeric:tabular-nums}
+#heavyDispatch .rigTrim label{flex:auto;display:flex;align-items:center;gap:8px;white-space:nowrap;font-size:12px}
+#heavyDispatch input{accent-color:#107766;min-width:65px;max-width:115px}
+@media(max-width:1100px){
+ #rigBar{top:calc(62px + env(safe-area-inset-top));left:auto;right:8px;transform:none}
+ #rigBar button{font-size:12px;padding:8px 6px}
+ #heavyDispatch .rigStats{grid-template-columns:repeat(3,1fr)}
+}
+@media(max-width:690px){
+ #rigBar{top:calc(56px + env(safe-area-inset-top));padding:3px}
+ #rigBar button:first-child{padding-inline:4px}
+ #rigBar small{max-width:115px}
+ .rigDuty #freePanel small{display:none}
+ .rigDuty #freePanel{max-width:180px}
+ #heavyDispatch :is(header,footer,section,.rigStats){padding:10px 12px}
+ #heavyDispatch h2{font-size:17px}
+ #heavyDispatch button{padding:7px}
+}
+@media(max-width:510px){
+ #rigBar{top:calc(105px + env(safe-area-inset-top));right:auto;left:8px}
+ .rigDuty #freePanel{max-width:calc(100vw - 16px)}
+}

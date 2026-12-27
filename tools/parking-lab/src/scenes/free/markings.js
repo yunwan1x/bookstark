@@ -2,6 +2,7 @@ import * as T from 'three'
 import {offset,cell,label,sheet,tex} from '../city/geom.js'
 import {busStation,schoolGate} from './traffic-path.js'
 import {island,islandFence} from './boarding.js'
+import {stopLine,curbHeight} from './street-events.js'
 
 const white=0xe7e6da,amber=0xe8ac39
 const directions={
@@ -98,6 +99,31 @@ function platform(b,r){
 }
 export function roadMarkings(b,r,a,z){
   const inside=s=>s>=a&&s<z
+  if(r.zebra&&inside(r.zebra.s)){
+    const {s,half}=r.zebra
+    for(let i=-Math.floor((half-.32)/.82);i*.82<=half-.32;i++){
+      const x=i*.82,worn=Math.abs(Math.abs(x)-half*.5)
+      const p=(k,x)=>offset(r.pose(s+k,x),0,.022)
+      b.quad('paint',p(-1.88,x-.226),p(-1.88,x+.226),p(1.88,x+.226),p(1.88,x-.226),
+        Math.abs(worn-.8)<.34?0xcacbc1:white)
+    }
+    for(const dir of [-1,1]){
+      const x=dir*half*.5
+      const line=r.pose(s-dir*stopLine,x)
+      line.y+=.019
+      b.cuboid(line,half-.52,.004,.23,white,'paint')
+      const p=r.pose(s-dir*8.66,x)
+      if(dir<0)p.yaw+=Math.PI
+      stencil(b,p,6,1.34,2.73,.021)
+      for(const d of [18,34])diamond(b,r.pose(s-dir*d,x))
+      const edge=(d,depth)=>offset(r.pose(s+d,dir*(half+depth)),0,curbHeight(d,depth)+.008)
+      // A warning field across the walking line joins the through strip.
+      for(const [k,l,t,u] of [[-1.45,1.45,.33,.88],[-.19,.19,.88,1.42],[-.19,.19,1.42,1.8]]){
+        b.quad('pavers',edge(k,t),edge(l,t),edge(l,u),edge(k,u),0xffbd52,
+          [0,0,0,(l-k)/4,(u-t)/4,(l-k)/4,(u-t)/4,0])
+      }
+    }
+  }
   if(r.cycle){
     for(const sign of [-1,1])for(let s=43;s<r.length-32;s+=119){
       if(!inside(s)||r.id==='school'&&Math.abs(s-busStation)<35)continue

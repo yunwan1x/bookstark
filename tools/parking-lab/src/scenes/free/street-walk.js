@@ -3,6 +3,7 @@ import {shopDetails,shopProps} from '../city/building-plan.js'
 import {busStation,schoolGate} from './traffic-path.js'
 import {island,islandFence,bench,schoolFence} from './boarding.js'
 import {frontage,onStreet,plots,plotSite,shopFixtures,template} from './frontage-plan.js'
+import {curbHeight} from './street-events.js'
 
 // Register static walk obstacles on foot, independent of which streamed
 // tiles happen to be resident. Never rebuild a street on camera rotation.
@@ -84,4 +85,5 @@ export function walkStreet(net,q){
   }
   if(r.id==='school'&&Math.abs(s-busStation)<=island.length/2&&Math.abs(x-island.centre)<=island.width/2)
     return q.y+island.top
+  if(r.zebra&&Math.abs(s-r.zebra.s)<2)return q.y+curbHeight(s-r.zebra.s,Math.abs(x)-r.zebra.half)
 }

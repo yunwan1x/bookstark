@@ -3,6 +3,7 @@ import {cloudDrift,daylightAt} from './highway-weather.js'
 import {skyVault} from '../../rendering/sky-vault.js'
 import {worldLight} from '../../rendering/world-light.js'
 import {makeHighwayTraffic} from './highway-traffic.js'
+import {loadCityModels} from '../city/city-assets.js'
 import {crossingTraffic} from './highway-crossing.js'
 import {roadPose} from './highway-sim.js'
 import {movingEnvironment} from './highway-environment.js'
@@ -32,6 +33,7 @@ export function highwayLight(scene,textures,forest,hdr=false,headlamps=null,urba
   const {sky,map,skyDrift}=skyVault(textures.sky,azimuth,fog.color)
   const environment=movingEnvironment(hdr,headlamps)
   const flow=makeHighwayTraffic(map,sky.material.uniforms.rotation.value,textures,forest,skyDrift,environment.uniforms)
+  const drivers=urban?null:loadCityModels(flow.userData.attachDrivers,new Set(['kenji','resident']))
   let prepared=false,site=null
   scene.add(hemi,sun,sun.target,sky,flow)
   return {fog,mirrorFog,map,skyDrift,sun,landscape:environment.uniforms,batches:flow.userData.batches,viewRange:urban?370:1700,rotation:sky.material.uniforms.rotation.value,update(sim,observer,width){
@@ -72,6 +74,7 @@ export function highwayLight(scene,textures,forest,hdr=false,headlamps=null,urba
       }
       if(!prepared){
         warm(flow.userData.prepare(renderer))
+        if(!urban)flow.userData.prepareCoach()
         warm(flow)
         if(prepareTransit)warm(prepareTransit())
       }
@@ -93,6 +96,7 @@ export function highwayLight(scene,textures,forest,hdr=false,headlamps=null,urba
   },dispose(){
     scene.remove(hemi,sun,sun.target,sky,flow)
     flow.userData.dispose?.()
+    drivers?.dispose()
     environment.dispose()
     scene.background=null
     sun.shadow.dispose()

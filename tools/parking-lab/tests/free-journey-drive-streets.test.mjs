@@ -251,6 +251,17 @@ test('new junctions, commercial buildings and guide boards clear the full bus en
       const q=net.nearest(x,z,y-1.65)
       if(!q?.road.edge||q.dist>10.5||y-q.y<.22||y-q.y>3.3)continue
       const edge=q.road.edge(q.s,Math.sign(q.offset))
+      // Only a registered roadwork obstacle may take up the shoulder.
+      // Its visible mesh must stay inside the collision volume and leave
+      // the passing coach (centre 1.54 m from the line) room for mirrors.
+      if(q.road.works&&q.offset>=3.15&&q.dist<edge-.01){
+        const marked=net.nearby(x,z).some(o=>{
+          if(o.kind!=='roadworks'||y>o.y+o.h+.001)return false
+          const dx=x-o.x,dz=z-o.z,c=Math.cos(o.yaw),s=Math.sin(o.yaw)
+          return Math.abs(dx*c+dz*s)<=o.w/2+.001&&Math.abs(dx*s-dz*c)<=o.l/2+.001
+        })
+        if(marked)continue
+      }
       if(q.dist<edge-.01)assert.fail(id+' '+child.name+' at '+q.road.id+' '+q.s+' m')
     }
     child.geometry.dispose()

@@ -177,6 +177,33 @@ test('the aerial ETC reader checks speed, and the third staffed lane does not in
   }
 })
 
+test('四轴货车两向通过收费站，转角随车道曲率变化，进入直道后回正',()=>{
+  const plaza=tollTraffic(trafficModel,freightSize,true)
+  const road={pose:(s,x)=>({x,z:-s,yaw:0,gradeAngle:0,crossSlope:0})}
+  const last=new Map(),seen=new Set()
+  for(let i=0;i<240;i++){
+    plaza.update(road,0,0,i*.1)
+    for(const v of plaza.vehicles){
+      if(v.heavy!=='stake')continue
+      if(Math.abs(v.s)<87){
+        assert.equal(Math.abs(v.steerCurve),0)
+        assert.equal(Math.abs(v.turnTravel),0)
+      }
+      const prev=last.get(v.id)
+      if(prev&&Math.abs(v.s)>96&&Math.abs(v.s)<140){
+        const length=Math.hypot(v.z-prev.z,v.x-prev.x)
+        const turn=v.yaw-prev.yaw
+        assert.ok(Math.abs(turn/length-(v.steerCurve+prev.k)/2)<.000002)
+        assert.ok(Math.abs(turn-(v.turnTravel-prev.angle))<1e-9)
+        assert.ok(Math.abs(v.steerCurve)>.0005)
+        seen.add(v.opposite)
+      }
+      last.set(v.id,{x:v.x,z:v.z,yaw:v.yaw,k:v.steerCurve,angle:v.turnTravel})
+    }
+  }
+  assert.equal(seen.size,2)
+})
+
 test('收费站四列车队连续运行两百秒，完全隐藏才回收，轮子和车身都不跳帧',()=>{
   const sim=run('toll'),plaza=tollTraffic(trafficModel,freightSize)
   const station=sim.stops.place.s

@@ -1,11 +1,19 @@
+import {heavyPanel} from './heavy-panel.js'
+import {heavyHandback} from './heavy-duty.js'
+import {phases,workHint,workLabel,atBay,nextBay} from './heavy-work.js'
+import {heavyRestriction,heavyTarget} from './navigation.js'
 import {conditions} from './weather.js'
 import {driveHint} from './access.js'
+import {streetAdvisory} from './street-events.js'
 import {routeAtlas} from './atlas.js'
 import {doorLock,handbackHint} from './bus-duty.js'
 import {clockLabel,metres,previewRoute,itineraries,coachItineraries,garageStop} from './navigation.js'
 const coachWarning='地库限高 · 公交禁止驶入'
 const set=(el,value)=>{if(el.textContent!==value)el.textContent=value}
-export function journeyPanel({app,notify,roadAudio,exit,freeze,lift,coachChange,coachDoor}){
+export function journeyPanel({app,notify,roadAudio,exit,freeze,lift,coachChange,coachDoor,coachButton,dismount}){
+  const dispatch=heavyPanel({freeze,coachButton,coachDoor,coachChange,dismount})
+  const dispatchPanel=()=>dispatch.open(layout)
+  const places=()=>layout.session.bus?.heavy?[...layout.session.bus.stations,...layout.net.places]:layout.net.places
   const bar=document.createElement('div')
   bar.id='freePanel';bar.hidden=true
   bar.innerHTML='<button id="freeRoute" title="目的地与地图 (M)"><span id="freeLimit"></span><span><b></b><small></small></span></button><button id="freeAct" hidden></button>'
@@ -14,7 +22,15 @@ export function journeyPanel({app,notify,roadAudio,exit,freeze,lift,coachChange,
   coach.innerHTML='<span></span><button data-door="front">前门 K</button><button data-door="middle">中门 L</button><button data-handback>交车 J</button>'
   for(const b of coach.querySelectorAll('[data-door]'))b.onclick=()=>coachDoor(b.dataset.door)
   coach.querySelector('[data-handback]').onclick=()=>coachChange()
-  app.append(bar,coach)
+  const rig=document.createElement('div')
+  rig.id='rigBar'
+  rig.hidden=true
+  rig.innerHTML='<button data-rig="panel" title="调度、车辆与检修 (U)"><b></b><small></small></button><button data-rig="engine">启动 5</button><button data-rig="front"></button><button data-rig="middle"></button>'
+  for(const b of rig.children){
+    const cmd=b.dataset.rig
+    b.onclick=()=>cmd==='panel'?dispatchPanel():coachButton(cmd)
+  }
+  app.append(bar,coach,rig)
   const map=document.createElement('dialog')
   map.id='freeMap'
   map.innerHTML='<header><div><strong>自由行驶路网</strong><small></small></div>'+
@@ -30,7 +46,7 @@ export function journeyPanel({app,notify,roadAudio,exit,freeze,lift,coachChange,
     '<input data-gain type="range" min="0" max="100" aria-label="行车声音量"><output data-percent></output></div>'+
     '<div id="freeTrips" aria-label="推荐路线"></div><main><section><canvas aria-label="实时路线图，滚轮或双指缩放，拖动平移"></canvas><div class="mapTools"><button data-plus aria-label="放大地图">＋</button><button data-minus aria-label="缩小地图">−</button><button data-locate aria-label="回到车辆位置">◎</button></div><div class="mapModes" aria-label="地图范围"><button data-mode="guide">导览</button><button data-mode="city">街区</button><button data-mode="world">全图</button></div></section>'+
     '<div class="destinations"><b>导航目的地</b><div class="mapKey"><i></i>城市<i></i>高速<i></i>老街</div><div id="freePlaces"></div><p></p><button data-go>开始导航</button><button data-cancel>取消导航</button></div></main>'+
-    '<div class="tripActions"><button data-coach>公交接班 Shift+B</button><button data-lift>从电梯口步行取车</button><button data-exit>保存并返回练习</button></div>'
+    '<div class="tripActions"><button data-coach>公交接班 Shift+B</button><button data-heavy="coach">长途大巴 · 长青客运站</button><button data-heavy="stake">四轴货车 · 西郊物流园</button><button data-dispatch>调度台 U</button><button data-lift>从电梯口步行取车</button><button data-exit>保存并返回练习</button></div>'
   document.body.append(map)
   const query=id=>map.querySelector(id)
   const limit=bar.querySelector('#freeLimit'),title=bar.querySelector('b'),sub=bar.querySelector('small'),action=bar.querySelector('#freeAct')
@@ -39,25 +55,33 @@ export function journeyPanel({app,notify,roadAudio,exit,freeze,lift,coachChange,
   query('[data-minus]').onclick=()=>atlas.zoom(.625)
   query('[data-locate]').onclick=()=>{mode='world';showMap();atlas.locate()}
   let layout,goal,remaining,stamp=-1,mode='guide'
-  const active=()=>!!layout&&map.open
+  const active=()=>!!layout&&(map.open||dispatch.active)
   function showMap(reset=false){
     const {net,session:q}=layout,pose=q.vehicle.pose
     const stops=goal?[goal,...remaining]:[]
-    const blocked=q.bus&&stops.some(garageStop)
-    const route=blocked?null:previewRoute(net,q.info,pose.yaw,stops,!!q.bus)
+    const heavy=q.bus?.heavy
+    const blocked=heavy?stops.map(p=>heavyRestriction(net,p)).find(Boolean):q.bus&&stops.some(garageStop)&&coachWarning
+    const route=blocked?null:previewRoute(net,q.info,pose.yaw,stops,heavy||!!q.bus)
     const keys=stops.map(p=>p.key).join(' ')
     for(const b of query('#freeTrips').children)b.setAttribute('aria-pressed',String(b.dataset.trip===keys))
-    atlas.show(net,pose,route?.path,goal,mode,reset)
+    const stations=heavy?[...q.bus.stations,...net.places.filter(p=>['service','fuel','forecourt'].includes(p.key)).map(p=>heavyTarget(net,p))]:[]
+    atlas.show(net,pose,route?.path,heavy?heavyTarget(net,goal):goal,mode,reset,stations)
     for(const b of query('.mapModes').children)b.setAttribute('aria-pressed',String(mode===b.dataset.mode))
     for(const b of query('#freePlaces').children)b.setAttribute('aria-pressed',String(goal?.key===b.dataset.key))
     const summary=remaining.length?stops.map(p=>p.label).join(' → '):route?.label
     const unavailable=q.info?.road.kind==='highway'?'当前车道没有通往目的地的出口':'请回到道路附近再试'
     const desc=goal?(route?metres(route.total)+' · '+summary:unavailable):'选推荐路线或单个目的地，途中随时可以改道。'
-    set(query('p'),blocked?coachWarning:desc)
+    set(query('p'),blocked||desc)
     query('[data-go]').disabled=!route
     query('[data-cancel]').hidden=!q.destination
-    const reason=q.bus&&handbackHint(q.bus)
-    set(query('[data-coach]'),q.bus?'交还公交 J'+(reason?' · '+reason:''):q.duty?'回到公交 Shift+B':'明珠路 · 公交接班 Shift+B')
+    const reason=heavy?heavyHandback(q.bus,layout):q.bus&&handbackHint(q.bus)
+    for(const b of map.querySelectorAll('[data-heavy]')){
+      b.hidden=!!q.bus
+      const d=q.heavyFleet?.[b.dataset.heavy]
+      if(d)set(b,d.spec.name+' · '+(d.metres||d.phase!=='free'?'继续驾驶':d.stations[0].label))
+    }
+    query('[data-dispatch]').hidden=!heavy
+    set(query('[data-coach]'),q.bus?(heavy?'交车 J':'交还公交 J')+(reason?' · '+reason:''):q.duty?'回到公交 Shift+B':'明珠路 · 公交接班 Shift+B')
     query('[data-lift]').hidden=!(q.vehicle.gear==='P'&&Math.hypot(pose.x,pose.z-6.15)<.6)
   }
   function choose(p,keepView=false){
@@ -129,17 +153,25 @@ export function journeyPanel({app,notify,roadAudio,exit,freeze,lift,coachChange,
     if(!layout||map.open)return
     const q=layout.session
     goal=q.destination;remaining=q.remaining
-    const trips=q.bus?coachItineraries:itineraries
+    const d=q.bus
+    const trips=d?.heavy?[
+      ...d.stations.map(p=>[p.label,p.key]),
+      ['经云栖服务区','service '+d.stations[1].key],
+      ['云栖加油站','fuel'],['东枢纽环线','highway far '+d.stations[0].key]
+    ]:q.bus?coachItineraries:itineraries
+    fillPlaces()
     for(const [i,b] of [...query('#freeTrips').children].entries()){
+      b.hidden=!trips[i]
+      if(b.hidden)continue
       const [label,keys]=trips[i]
       set(b,label);b.dataset.trip=keys
     }
     for(const b of query('#freePlaces').children){
-      const p=layout.net.places.find(p=>p.key===b.dataset.key)
-      const blocked=!!q.bus&&garageStop(p)
-      b.disabled=blocked
-      b.title=blocked?coachWarning:''
-      set(b,blocked?p.label+' · 限高':p.label)
+      const p=places().find(p=>p.key===b.dataset.key)
+      const blocked=d?.heavy?heavyRestriction(layout.net,p):d&&garageStop(p)&&coachWarning
+      b.disabled=!!blocked
+      b.title=blocked||''
+      set(b,blocked?p.label+' · '+(d?.heavy?blocked:'限高'):p.label)
     }
     if(mode==='city'&&(q.vehicle.pose.z< -2310||goal?.z< -2310))mode='world'
     freeze(true)
@@ -167,6 +199,8 @@ export function journeyPanel({app,notify,roadAudio,exit,freeze,lift,coachChange,
     else close()
   }
   query('[data-close]').onclick=close
+  query('[data-dispatch]').onclick=()=>{close();dispatchPanel()}
+  for(const b of map.querySelectorAll('[data-heavy]'))b.onclick=()=>{close();coachChange(b.dataset.heavy)}
   for(const b of query('.mapModes').children)b.onclick=()=>{mode=b.dataset.mode;showMap(true)}
   query('[data-coach]').onclick=()=>{close();coachChange()}
   query('[data-exit]').onclick=()=>{close();exit()}
@@ -178,7 +212,7 @@ export function journeyPanel({app,notify,roadAudio,exit,freeze,lift,coachChange,
     const b=document.createElement('button')
     b.textContent=label;b.dataset.trip=keys
     b.onclick=()=>{
-      const next=b.dataset.trip.split(' ').map(k=>layout.net.places.find(p=>p.key===k))
+      const next=b.dataset.trip.split(' ').map(k=>places().find(p=>p.key===k))
       goal=next.shift();remaining=next
       mode='guide'
       showMap(true)
@@ -186,6 +220,7 @@ export function journeyPanel({app,notify,roadAudio,exit,freeze,lift,coachChange,
     query('#freeTrips').append(b)
   }
   function act(){
+    if(layout?.session.bus?.heavy&&!layout.net.express.actionLabel)return coachButton('work')
     if(!layout||!layout.net.express.actionLabel)return
     const m=layout.net.express.action(layout.session)
     if(m)notify(m)
@@ -193,16 +228,22 @@ export function journeyPanel({app,notify,roadAudio,exit,freeze,lift,coachChange,
   action.onclick=act
   function attach(l){
     if(map.open)close()
+    dispatch.close()
     layout=l;stamp=-1;mode='guide';goal=null;remaining=[]
     app.classList.toggle('journey',!!l)
     coach.hidden=true
     app.classList.remove('coachDuty')
     bar.hidden=!l
+    rig.hidden=true
+    app.classList.remove('rigDuty')
+    fillPlaces()
+  }
+  function fillPlaces(){
     const list=query('#freePlaces');list.replaceChildren()
-    if(!l)return
+    if(!layout)return
     const rank='base gate school bus shops yard alley pickup bridge south qing bin service fuel charge emergency highway far'.split(' ')
-    const order=p=>rank.indexOf(p.key)<0?100:rank.indexOf(p.key)
-    for(const p of [...l.net.places].sort((a,b)=>order(a)-order(b))){
+    const order=p=>p.heavy?-1:rank.indexOf(p.key)<0?100:rank.indexOf(p.key)
+    for(const p of [...places()].sort((a,b)=>order(a)-order(b))){
       const b=document.createElement('button')
       b.textContent=p.label;b.dataset.key=p.key
       b.onclick=()=>choose(p)
@@ -211,7 +252,13 @@ export function journeyPanel({app,notify,roadAudio,exit,freeze,lift,coachChange,
   }
   function update(){
     const {net,session:q}=layout
-    const d=q.bus
+    const heavy=q.bus?.heavy?q.bus:null
+    const d=heavy?null:q.bus
+    if(rig.hidden===!!heavy){
+      rig.hidden=!heavy
+      app.classList.toggle('rigDuty',!!heavy)
+      stamp=-1
+    }
     if(coach.hidden===!!d){
       coach.hidden=!d
       app.classList.toggle('coachDuty',!!d)
@@ -230,6 +277,15 @@ export function journeyPanel({app,notify,roadAudio,exit,freeze,lift,coachChange,
         b.dataset.moving=d[key]>0&&d[key]<1?'yes':'no'
       }
     }
+    if(heavy){
+      const [panel,ignition,front,middle]=rig.children
+      const c=heavy.heavy==='coach'
+      set(panel.firstChild,(c?'大巴':'高栏')+' · '+phases[heavy.phase]+'　U')
+      set(panel.lastChild,workHint(heavy))
+      set(ignition,heavy.engine?'熄火 5':'启动 5')
+      set(front,c?'前门 K':'左门 K');set(middle,c?'中门 L':'右门 L')
+      for(const b of [ignition,front,middle])b.setAttribute('aria-pressed',String(!!heavy[b===ignition?'engine':b.dataset.rig+'Open']))
+    }
     stamp=q.time
     const road=q.info?.road,ex=net.express,s=q.vehicle
     const garage=road?.kind==='garage',home=q.destination?.key==='base'
@@ -241,13 +297,15 @@ export function journeyPanel({app,notify,roadAudio,exit,freeze,lift,coachChange,
     const access=gate.side*s.pose.z<.2?'请靠右驶入本车道':
       gate.angle>=.92?'已抬杆 · 请慢行':gate.wait?'正在抬杆 · 请稍候':'靠右慢行 · 车牌识别'
     const tip=d&&road?.id==='ramp'?coachWarning:ex.message||(garage?hint:road?.id==='ramp'&&s.pose.x>83&&s.pose.x<109?
-      access:q.route?.label||driveHint(layout))
+      access:streetAdvisory(q.info,s)||q.route?.label||driveHint(layout))
     set(limit,String(road?.limit||10))
     limit.classList.toggle('over',Math.abs(s.v)*3.6>(road?.limit||10)+1)
     set(title,(road?.name||'自由行驶')+'　'+clockLabel(q.seconds))
     set(sub,tip)
-    set(action,ex.actionLabel?ex.actionLabel+'  T':'')
-    action.hidden=!ex.actionLabel
+    const work=heavy&&(heavy.operation||atBay(heavy,nextBay(heavy)))&&workLabel(heavy)
+    const label=ex.actionLabel||work
+    set(action,label?label+'  T':'')
+    action.hidden=!label
   }
-  return {attach,active,open,update,close,act,shortcut,changeCabin}
+  return {attach,active,open,dispatchPanel,update,close,act,shortcut,changeCabin}
 }

@@ -8,7 +8,7 @@ import {buildTraffic} from './traffic-view.js'
 import {buildExpress} from './express-world.js'
 import {tunnelMix} from './valley.js'
 import {floorY} from './network.js'
-import {weatherFor,sheltered} from './weather.js'
+import {weatherFor,sheltered,raining} from './weather.js'
 import {drizzle} from './drizzle.js'
 
 export function streetStream(root,net,materials){
@@ -27,7 +27,7 @@ export function streetStream(root,net,materials){
       if(d>=0&&d<r.length)chunks[first+Math.floor(d/block)].segments.push(seg)
     }
   }
-  let age=0,lastX,lastZ,lastNight
+  let age=0,lastX,lastZ,lastNight,lastFog
   const loaded=new Set(),todo=[]
   const closeOnly=new Set(['contact','entryGlass','repair','grate','pool'])
   function show(c,night){
@@ -56,17 +56,17 @@ export function streetStream(root,net,materials){
         !near&&(mesh.name==='finish'||mesh.name==='lamps')))mask.push(mesh)
     }
   }
-  function update(p,night){
+  function update(p,night,fogBound=false){
     // Stationary steering and mirror changes do not shift a street.
     // Keep draining preloads and ageing recently passed slices.
-    if(!todo.length&&loaded.size<=40&&lastX===p.x&&lastZ===p.z&&lastNight===night)return
-    lastX=p.x;lastZ=p.z;lastNight=night
+    if(!todo.length&&loaded.size<=40&&lastX===p.x&&lastZ===p.z&&lastNight===night&&lastFog===fogBound)return
+    lastX=p.x;lastZ=p.z;lastNight=night;lastFog=fogBound
     age++
     todo.length=0
     for(const c of chunks){
       if(c.empty)continue
       const dx=c.center.x-p.x,dz=c.center.z-p.z
-      const far=c.highway?800:night?193:244
+      const far=c.highway?800:fogBound?157:night?193:244
       const limit=far+160+c.radius
       if(Math.abs(dx)>limit||Math.abs(dz)>limit){
         if(c.batch)c.batch.root.visible=false
@@ -209,7 +209,7 @@ export function buildJourney(scene,layout,textures,hdr){
   data.cover=materials.cover
   data.fog=fog
   data.sky=vault.map
-  data.drive=(p,state)=>{
+  data.drive=(p,state,streetWidth)=>{
     const dt=lastTime==null?0:state.time-lastTime
     lastTime=state.time
     const x=p.x,y=p.y||0,z=p.z
@@ -219,10 +219,11 @@ export function buildJourney(scene,layout,textures,hdr){
     const tunnel=tunnelMix(info)
     const cloud=data.cloud=worldLight.cloudCover.value=weather.cloud
     const outside=cloud*(1-tunnel)*(1-underground)
-    const falling=p===state.vehicle?.pose?state.rain>0:state.weather==='rain'&&!sheltered(net,p,info)
+    const falling=p===state.vehicle?.pose?state.rain>0:raining(state.weather)&&!sheltered(net,p,info)
     if(falling&&!rain){rain=drizzle();root.add(rain.lines)}
     rain?.update(state,falling)
     materials.road.userData.rainFilm.value=weather.film
+    materials.road.userData.storm.value=+(state.weather==='storm')
     const open=1-underground,d=state.day-Math.max(0,state.day-.56)*tunnel,t=state.dusk
     // Ramp up the viewing distance continuously on the approach to the
     // toll plaza. The service lane shares the same air as the mainline.
@@ -236,12 +237,17 @@ export function buildJourney(scene,layout,textures,hdr){
     materials.pool.visible=d<.72
     materials.pool.opacity=.73*Math.max(0,.72-d)
     materials.lamps.color.setScalar(1+(1-d)*1.2)
+    materials.beacon.color.setScalar(state.time%1.04<.62?2.9:.11)
     materials.signs.emissiveIntensity=.32+(1-d)*.84
     skyColor.setRGB(skyLevel*(1+t*.58),skyLevel*(1-t*.18),skyLevel*(1-t*.5)+.035)
     fog.color.copy(pale).lerp(amber,t*.65*(1-cloud)).multiplyScalar(Math.max(.042,skyLevel))
     fog.density=(.0055-.00362*valley)*(1+outside*(.63+1.45*valley))
+    if(state.weather==='storm')fog.density*=1+.68*outside
     scene.environmentIntensity=1-open*(1-tunnel)*(.55*(1-d)+.31*d*cloud)
-    data.range=355+745*valley
+    // At 0.015 per metre, the contribution beyond 157 m is below
+    // one part in 255. Keep the same cut in mirrors and the main view.
+    const fogBound=fog.density>=.015&&valley===0
+    data.range=fogBound?164:355+745*valley
     materials.water.userData.phase.value=state.time
     materials.water.color.setScalar(.083+.917*d)
     vault.skyDrift.value.x=state.time*.0004
@@ -260,10 +266,10 @@ export function buildJourney(scene,layout,textures,hdr){
     }
     // The night sky and exponential fog obscure the far street beyond
     // 190 m. Keep highway sight lines and all moving traffic independent.
-    parts.update(p,d<.34&&valley===0)
+    parts.update(p,d<.34&&valley===0,fogBound)
     gates(state,p)
     service.update(p,dt,state)
-    actors.update(p,dt,state)
+    actors.update(p,dt,state,streetWidth)
   }
   for(const name of ['headlamps','updateSensors','pauseHeadlamps','elevator'])data[name]=deck.userData[name]
   data.dispose=()=>{

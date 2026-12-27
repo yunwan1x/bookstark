@@ -31,7 +31,7 @@ function fleet(t,traffic,city=true){
   return {sim,obj:name=>group.getObjectByName(name),view:z=>group.userData.update(sim,{x:0,z})}
 }
 
-test('跟车看高位制动灯，九款车的车窗或扰流板都露出完整灯带，三档简模位置相同',t=>{
+test('跟车看高位制动灯，十二款车的车窗或扰流板都露出完整灯带，三档简模位置相同',t=>{
   const entries=Array.from(new Set(roadsideFleet),spec=>{
     const id=Array.from({length:28},(_,i)=>i).find(i=>trafficModel(i)===spec)
     assert.notEqual(id,undefined,spec.id)
@@ -48,7 +48,7 @@ test('跟车看高位制动灯，九款车的车窗或扰流板都露出完整�
       const {spec,v}=e
       const mesh=prefix?obj(prefix+spec.id):obj('Highway car '+v.id).children[0]
       const mount=mesh.material.uniforms.stopMount.value
-      const spoiler=['yuanplus','songplus','seagull'].includes(spec.id)
+      const spoiler=['yuanplus','songplus','seagull','xtrail'].includes(spec.id)
       assert.equal(mount.w,spoiler?15:2)
       assert.ok(mount.x>.72&&mount.x<.96&&mount.z*spec.w>.13&&mount.z*spec.w<.25)
       if(!prefix){

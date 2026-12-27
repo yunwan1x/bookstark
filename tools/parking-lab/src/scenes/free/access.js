@@ -53,9 +53,11 @@ export function exitRestriction(road,site){
 }
 export function driveHint(layout){
   const {vehicle:s,info,bus}=layout.session
-  if(bus)return 'G 精简界面 · 停稳挂 P 后按 J 交车'
+  if(bus&&!bus.heavy)return 'G 精简界面 · 停稳挂 P 后按 J 交车'
   const stopped=s.v===0&&(!s.rigid||s.rigid.still)
   const site=stopped&&layout.atSite(s.pose)
+  if(bus?.heavy)return stopped&&s.gear==='P'&&!exitRestriction(info?.road,site)?
+    'Y 下车检查 · U 车辆调度':'M 地图 · U 车辆调度'
   if(exitRestriction(info?.road,site))return 'M 地图 · 选择目的地'
   return stopped?'M 地图 / 公交 · Y 下车':'M 地图 · 停稳后可下车'
 }

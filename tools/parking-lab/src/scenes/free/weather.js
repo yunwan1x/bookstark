@@ -4,8 +4,10 @@ import {inTunnel,tunnels} from './valley.js'
 export const conditions=[
   {id:'clear',name:'晴天',cloud:0,film:0},
   {id:'wet',name:'雨后',cloud:.38,film:.74},
-  {id:'rain',name:'小雨',cloud:1,film:1}
+  {id:'rain',name:'小雨',cloud:1,film:1},
+  {id:'storm',name:'暴雨',cloud:1,film:1}
 ]
+export const raining=id=>id==='rain'||id==='storm'
 export const weatherFor=id=>conditions.find(w=>w.id===id)??conditions[0]
 
 // Use the same station coordinates as the roofs. A rain sensor is a point

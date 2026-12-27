@@ -6,6 +6,9 @@ import {spurPath,stopObstacles,outerEdge,barrier,parkingPlace} from '../highway/
 const clamp=(v,l=0,h=1)=>Math.max(l,Math.min(h,v))
 const xyz=p=>[p.x,p.z,p.y]
 const blend=t=>clamp(t)**2*(3-2*clamp(t))
+// The rightmost lane has its own detector and an eight-metre island pitch.
+// It remains a live AI freight queue until a player truck takes the route.
+const wideLane=booths.length-1,truckChannels=[...channels,booths[wideLane]]
 
 // Adapt the existing station/lateral coordinates to a level, fixed site.
 // Cross sections, contact footprints and the detailed highway models all
@@ -101,7 +104,14 @@ function stop(net,data,road,emergency){
   if(!emergency){
     net.place('fuel','云栖加油站',spur.id,at(90),56.89-spurPath(site,90))
     net.place('charge','云栖充电区',spur.id,at(-40)-1.56,42.44-checkBay).yaw=site.base.yaw-Math.PI/2
+    // The angled stops share one narrow, fenced access lane. A static
+    // coach in the first stall blocks the 12 m player's swept path even
+    // when the next stall is empty. Lay over behind the hall instead.
+    let stage=0
     site.sim.parked=serviceFleet(0,trafficModel,freightSize).map(o=>{
+      if(o.type==='truck'){
+        o.s=-87;o.offset=61.3+4*stage++;o.angle=Math.PI
+      }
       const pose=world(o.offset,o.s)
       Object.assign(o,pose,{yaw:pose.yaw+o.angle,name:'停放车辆',detailRange:8,truckRange:18})
       net.solid(o)
@@ -153,8 +163,11 @@ function levelAt(site,p){
   if(!ramp&&l<46.16)return
   return .127*(ramp?clamp((l-45.27)/.96):1)
 }
-function outlet(a){
-  if(Math.abs(a.s-92)<10.6&&a.l>47&&a.l<68&&pumps.some(x=>Math.abs(x-a.l)<3.05))return 'fuel'
+function outlet(a,diesel){
+  if(Math.abs(a.s-92)<10.6&&pumps.some(x=>Math.abs(x-a.l)<3.05)){
+    if(diesel&&Math.abs(a.l-pumps[0])>=3.05)return 'petrol'
+    return 'fuel'
+  }
   for(const mid of chargers){
     const along=(a.s-mid)/3.28,index=Math.round(along)
     if(index>=-2&&index<=1&&index!==0&&Math.abs(along-index)<.45&&a.l>39.15&&a.l<43.89)return 'charge'
@@ -181,14 +194,25 @@ export function expressState(net,data){
     data.actionLabel=label
     op=fn
   }
+  // Game tariffs only. Lock the weight class at entry, even if the game
+  // is reloaded or the truck is unloaded before reaching the exit.
+  function tariff(){
+    if(duty?.heavy==='stake')return 52+Math.round(2.6*tonnes())
+    return duty?.heavy==='coach'?80:48
+  }
+  function tonnes(){
+    return clamp(duty?.massKg/1000||12.6+(duty?.load||0),12.6,28.6)
+  }
   function exitPrice(){
-    return Math.max(1,Math.round(((receipt?odometer-receipt.start:0)/1000)*.48))
+    return Math.max(1,Math.round(((receipt?odometer-receipt.start:0)/1000)*(receipt?.cents??tariff())/100))
   }
   function gate(site,local,state,dt){
     const {vehicle,car}=state,{l,s}=local,{sim,entry}=site
-    const idx=channels.findIndex(x=>Math.abs(l-x)<2.04)
+    const truck=duty?.heavy==='stake',lanes=truck?truckChannels:channels
+    const idx=lanes.findIndex(x=>Math.abs(l-x)<2.04)
+    if(truck)sim.gates[3]??=0
     const ticket=idx>0,price=exitPrice()
-    const goal=entry?'取卡':'缴费 '+price+' 元'
+    const goal=entry?(truck?'称重取卡':'取卡'):'缴费 '+price+' 元'
     const at=s<.8&&s> -12,correct=Math.cos(vehicle.pose.yaw-site.base.yaw)>.85
     const open=()=>{
       sim.active=idx
@@ -200,10 +224,16 @@ export function expressState(net,data){
     }
     if(s<=-21||s>12){sim.active=-1;sim.fare=undefined}
     if(s> -124&&s<=-24)data.message=site.name+' · 左侧 ETC 20 km/h，中间两条人工通道'
+    if(truck&&s> -288&&s<=-21){
+      const error=fan(s,booths[wideLane])-l
+      data.message=site.name+' · 最右侧超宽车道 · '+(Math.abs(error)<1.25?'保持居中':error>0?'靠右驶入':'靠左调整')
+    }else if(duty?.heavy==='coach'&&s> -230&&s<=-21)data.message=site.name+' · 客车走人工通道或左侧 ETC'
+    if(truck&&s>=12&&s<248&&l>tollEdge(s,57))data.message='沿超宽车道驶出 · 注意左侧车流'
     if(idx>=0&&s> -21&&s<3&&correct){
       if(sim.active===idx)data.message=sim.gates[idx]<.93?'请等栏杆抬起':'绿灯放行 · 缓慢通过'
       else if(ticket){
-        data.message='人工通道 · 停稳后'+goal
+        const lane=truck?(idx===3?'超宽车道':'人工通道')+' · '+tonnes().toFixed(1)+' 吨':'人工通道'
+        data.message=lane+' · 停稳后'+goal
         if(at&&Math.abs(vehicle.v)<.034&&!state.walker)prompt(goal,open)
       }else{
         if(Math.abs(vehicle.v)>20/3.6)data.message='ETC 请降到 20 km/h 以内'
@@ -215,6 +245,7 @@ export function expressState(net,data){
       const type=ticket?'人工':'ETC'
       if(entry){
         receipt={start:odometer,type}
+        if(duty?.heavy)receipt.cents=tariff()
         tell('青岚入口 · '+type+' 已通行，请沿加速车道汇入',6)
       }else{
         const fare=sim.fare??price
@@ -223,11 +254,12 @@ export function expressState(net,data){
         tell('滨河出口 · '+type+' 已扣费 '+fare+' 元 · 前往双桥路',6)
       }
     }
-    for(let i=0;i<channels.length;i++){
+    for(let i=0;i<lanes.length;i++){
       const near=i===idx&&Math.abs(s-2.92)<(car?.l??5)*.5+.58
       if(i===sim.active)sim.gates[i]=clamp(sim.gates[i]+dt*1.27)
       else if(!near)sim.gates[i]=clamp(sim.gates[i]-dt*.85)
-      if(sim.gates[i]<.91)data.obstacles.push(sim.arms[4+i])
+      if(i===3)sim.plaza.arms[wideLane]=sim.gates[i]
+      else if(sim.gates[i]<.91)data.obstacles.push(sim.arms[4+i])
     }
     for(let i=0;i<booths.length;i++){
       if(i<4||i>=7)if(!(sim.plaza.arms[i]>=.91))data.obstacles.push(sim.arms[i])
@@ -248,23 +280,38 @@ export function expressState(net,data){
       }
     }
     if(a&&a.l>entryPlane&&a.s>-4&&a.s<24)data.message='云栖服务大厅 · 前方服务台，左右为茶饮区、司机之家和特产店'
-    equipment(outlet(local),vehicle,car,dt)
+    if(duty?.heavy&&!walker){
+      const {s,l}=local
+      if(s> -246&&s< -65&&l>8.6&&l<19.5)data.message='云栖服务区 · 分隔岛左侧为大车休息区'
+      if(Math.abs(s)<65&&l>9.2&&l<19.5)
+        data.message='大车休息区 · 对齐斜列标线，挂 P 熄火后按 U 休息'
+      if(Math.abs(s)<29&&Math.abs(l-checkBay)<5.8)
+        data.message=Math.abs(s)<1.22&&Math.abs(l-checkBay)<.85?
+          '大车检查位 · 停稳挂 P 可下车检查':'大车检查位 · 对齐白色四角停稳'
+    }
+    equipment(outlet(local,duty?.heavy),vehicle,car,dt)
   }
   function equipment(port,vehicle,car,dt){
     const parked=vehicle.gear==='P'&&Math.abs(vehicle.v)<.02
-    if(request&&(!parked||port!==request)){
+    const diesel=!!duty?.heavy
+    if(request&&(!parked||port!==request||diesel&&duty.engine)){
       request=null
       tell('已断开设备',1.8)
     }
     if(!port)return
-    const fuel=port==='fuel',name=fuel?'加油':'充电'
+    if(port==='petrol'){data.message='请前往蓝色 0 号柴油岛';return}
+    const fuel=port==='fuel',name=fuel?(diesel?'加柴油':'加油'):'充电'
     if(fuel?car?.ev:!(car?.ev||car?.phev)){
       data.message=fuel?'纯电车型请前往充电区':'燃油车型请前往加油站'
       return
     }
     if(!parked){data.message='停稳挂 P 后可'+name;return}
+    if(diesel&&duty.engine){data.message='停稳挂 P 后熄火，再加柴油';return}
     if(request){
-      if(fuel)refuel=clamp(refuel+dt*2,0,100)
+      if(fuel){
+        refuel=clamp(refuel+dt*(diesel?100*8/car.tank:2),0,100)
+        if(diesel)duty.fuel=refuel/100
+      }
       else{
         charge=clamp(charge+dt*.8,0,100)
         if(duty)duty.charge=charge/100
@@ -277,7 +324,7 @@ export function expressState(net,data){
     const level=fuel?refuel:charge
     // The bus battery also supplies auxiliaries while parked. Match the
     // rounded dashboard reading after the charging contactor opens.
-    const percent=duty?Math.round(level):Math.floor(level)
+    const percent=duty&&!diesel?Math.round(level):Math.floor(level)
     data.message=(fuel?'油量 ':'电量 ')+percent+'%'+(request?' · '+name+'中':'')
     if(request||percent<100)prompt((request?'停止':'开始')+name,()=>{
       request=request?null:port
@@ -305,14 +352,16 @@ export function expressState(net,data){
     clock+=dt
     const ds=Math.abs(vehicle.v||0)*dt
     odometer+=ds
-    if(duty)charge=duty.charge*100
+    if(duty?.heavy)refuel=clamp(duty.fuel)*100
+    else if(duty)charge=duty.charge*100
     else{
       if(state.car?.ev||state.car?.phev)charge=Math.max(0,charge-ds/4900)
       if(!state.car?.ev)refuel=Math.max(0,refuel-ds/6800)
     }
     if(net.pumps&&Math.abs(p.x-net.pumps.base.x)<160&&Math.abs(p.z-net.pumps.base.z)<95){
       net.pumps.sim.time=clock
-      equipment(outlet(net.pumps.local(p))==='fuel'?'fuel':null,vehicle,state.car,dt)
+      const port=outlet(net.pumps.local(p),duty?.heavy)
+      equipment(port==='charge'?null:port,vehicle,state.car,dt)
     }
     for(const site of data.sites){
       const {sim,base}=site
@@ -327,14 +376,14 @@ export function expressState(net,data){
         sim.plaza.update(site.network,0,0,clock)
         gate(site,local,state,dt)
         for(const o of sim.plaza.vehicles){
-          if(o.visibility<.22)continue
+          if(o.visibility<.22||o.plazaLane===wideLane&&duty?.heavy==='stake')continue
           o.detailRange=Math.min(o.detailRange,8)
           o.truckRange=22
           fleet.push(o)
           if(Math.abs(o.x-p.x)<26&&Math.abs(o.z-p.z)<26)data.obstacles.push(o)
         }
       }else if(site.refuge){
-        if(local.l>8.98&&Math.abs(local.s)<160&&!state.walker&&!state.bus){
+        if(local.l>8.98&&Math.abs(local.s)<160&&!state.walker&&(!state.bus||duty?.heavy)){
           const stopped=vehicle.v===0&&(!vehicle.rigid||vehicle.rigid.still)
           const parked=stopped&&parkingPlace(site,{s:local.s,offset:local.l,yaw:p.yaw,v:0},base.yaw)
           data.message=parked?'应急停车带 · 已停稳 · Y 下车检查':'应急停车带 · 仅限紧急情况，请顺向停入黄框'
@@ -349,9 +398,18 @@ export function expressState(net,data){
         }
       }
     }
+    if(!data.message&&duty?.heavy&&!state.walker){
+      const grade=vehicle.pose.gradeAngle||0,road=state.info?.road
+      if(road?.kind==='highway'&&Math.abs(grade)>.011){
+        const per=Math.abs(100*Math.tan(grade)).toFixed(1)+'%'
+        data.message=grade>0?'上坡 '+per+' · 留意挡位及转速':'连续下坡 '+per+' · 留意缓速器和制动温度'
+      }else if(road?.kind==='alley'||road?.lot||road?.kind==='city'&&road.width<7.4)
+        data.message='前方狭窄 · 大车请绕行主路'
+    }
     if(clock<until&&!data.actionLabel)data.message=flash
   }
   function snapshot(){return personal||current()}
+  function dutySnapshot(){return duty?current():null}
   function current(){
     const active=data.sites.find(p=>p.toll&&p.sim.active>=0)
     const gate=active&&{key:active.key,index:active.sim.active,lift:active.sim.gates[active.sim.active],
@@ -365,11 +423,13 @@ export function expressState(net,data){
     receipt=obj.receipt?{start:valid(obj.receipt.start,0,odometer),type:obj.receipt.type==='ETC'?'ETC':'人工'}:null
     for(const site of data.sites)if(site.toll){
       site.sim.active=-1
+      site.sim.gates.length=duty?.heavy==='stake'?truckChannels.length:channels.length
       site.sim.gates.fill(0)
       site.sim.passed=false;site.sim.fare=undefined
     }
+    if(duty?.heavy&&receipt&&Number.isInteger(obj.receipt.cents))receipt.cents=clamp(obj.receipt.cents,48,127)
     const gate=obj.gate,site=data.sites.find(p=>p.toll&&p.key===gate?.key)
-    if(site&&Number.isInteger(gate.index)&&gate.index>=0&&gate.index<channels.length){
+    if(site&&Number.isInteger(gate.index)&&gate.index>=0&&gate.index<(duty?.heavy==='stake'?truckChannels:channels).length){
       site.sim.active=gate.index
       site.sim.gates[gate.index]=valid(gate.lift,0,1)
       site.sim.passed=gate.passed===true
@@ -385,5 +445,5 @@ export function expressState(net,data){
       if(y!==undefined)return y
     }
   }
-  return Object.assign(data,{update,action,snapshot,restore,walkHeight,message:'',actionLabel:''})
+  return Object.assign(data,{update,action,snapshot,dutySnapshot,restore,walkHeight,message:'',actionLabel:''})
 }

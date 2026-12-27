@@ -1,3 +1,4 @@
+import {narrowedOffset} from './street-events.js'
 // Metres in the same world as the player. Going around the circuit never
 // replaces the car, its wheel travel or the driver's selected destination.
 export const clamp=(u,l=0,h=1)=>Math.max(l,Math.min(h,u))
@@ -155,12 +156,15 @@ function onRoad(v,leg,d,out){
     const near=Math.min(d,span-d),spread=smooth((near-16)/46)
     offset=road.lanes>1?1.84+(side-3.70)*v.lane*spread:Math.min(2.12,side*.51)
     if(road.kind==='alley')offset=Math.min(1.48,side*.49)
+    if(road.id==='hutong'&&v.verge)offset+=v.verge*smooth((near-9)/12)
     if(dir<0&&road.kind!=='alley')offset+=.27*smooth((36-near)/19)
     if(v.type==='bus'){
       if(road.id==='school'&&dir>0)offset+=.36*smooth((35-Math.abs(s-busStation))/21)
       offset+=(road.lanes>1?.56:-.29)*smooth((35-near)/20)
     }else if(v.taxi&&road.id==='river')offset+=.62*smooth((23-Math.abs(s-v.taxiAt))/17)
+    else if(v.pickupAt&&road.id==='mall')offset+=1.09*smooth((26-Math.abs(s-v.pickupAt))/24)
   }
+  if(road.works&&dir>0)offset=narrowedOffset(road.works,s,offset)
   const p=road.pose(s,dir*offset,out)
   if(dir<0){
     p.yaw+=Math.PI;p.gradeAngle=-(p.gradeAngle||0);p.bankAngle=-(p.bankAngle||0)

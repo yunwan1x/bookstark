@@ -1,6 +1,8 @@
 // Training estimates, not measured pedal maps. Speed in km/h, acceleration
 // in m/s², torque rise in seconds, steering wheel speed in degrees/s.
 const profiles={
+  coach:  {creep:2.4,gas:1.3,coast:.31,brake:4.1,rise:.4,steer:435,returnGain:.82},
+  stake:  {creep:1.9,gas:1.1,coast:.26,brake:3.7,rise:.42,steer:422,returnGain:.78},
   citybus:{creep:2.1,gas:1.16,coast:.69,brake:3.26,rise:.32,steer:425,returnGain:.84},
   su7:    {creep:2.2,gas:1.58,coast:1.06,brake:3.65,rise:.10,steer:380,returnGain:1.07},
   golf:   {creep:3.0,gas:1.28,coast:.72, brake:3.40,rise:.24,steer:365,returnGain:1.00},
@@ -61,6 +63,13 @@ export function settleRide(s,previous,k,dt,car,gradeLoad=0,bankLoad=0){
   // load depends on speed squared, so roll still follows the curve.
   const accel=Math.max(-4,Math.min(4,(s.v-previous)/dt+gradeLoad))
   const lateral=s.v*s.v*k+bankLoad
+  if(car.heavy){
+    const load=s.payloadFraction||0,truck=car.heavy==='stake'
+    const freq=(truck?8.2:7.5)-load*1.2
+    spring(s,'pitchMotion','pitchRate',accel*(.0032+.0007*load),freq,.68,dt)
+    spring(s,'rollMotion','rollRate',Math.max(-.095,Math.min(.095,lateral*((truck?.008:.009)+.0034*load))),freq*.85,.69,dt)
+    return
+  }
   spring(s,'pitchMotion','pitchRate',accel*(car.suv?.0036:.003),car.suv?9:10.5,.68,dt)
   spring(s,'rollMotion','rollRate',lateral*(car.suv?.007:.006),car.suv?8:9.5,.71,dt)
 }

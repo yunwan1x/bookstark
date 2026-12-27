@@ -1,3 +1,4 @@
+import {stationAt} from './heavy-stations.js'
 import {streetDrains,streetCovers} from './road-features.js'
 import {market,nearChannel,onStreet,template,frontage,plots,plotSite} from './frontage-plan.js'
 import {contact} from './pavement.js'
@@ -489,6 +490,18 @@ export function streetBlocks(b,road,a,z){
   for(const side of sides){
     const seed=salt+side*15.63
     plots(road,start,end,side,(s,seed)=>lot(b,road,s,side,seed))
+    if(road.works){
+      // Back the row of cottages with walled gardens. Leave the truck
+      // gate and the bend clear of this second row.
+      const {start:from,end:to}=road.works
+      for(let d=18*Math.ceil(Math.max(from-144,a)/18);d<Math.min(z,to+144);d+=18){
+        const f=road.pose(d,side*26)
+        if(side<0)f.yaw+=pi
+        courtWall(b,(u,x,y)=>offset(f,x,y,9.1-u),18.2,seed+d)
+        for(const k of [-4,5])grass(b,f,k,2+rand(d,k)*3,6+4*rand(seed+d,k),2)
+        if(!(d%36))house(b,road.pose(d,side*39),d%10,.94)
+      }
+    }
     if(id==='old'||id==='hutong'){
       // Fences and a second row of pitched roofs close the gaps between
       // the historic frontages, including the seam joining the two lanes.
@@ -508,7 +521,7 @@ export function streetBlocks(b,road,a,z){
     }
     if(!road.lot&&!['rural','depot','park','old','fuel'].includes(road.district)&&!['bridge','old','hutong'].includes(id)){
       for(let s=72*Math.ceil(Math.max(72,a)/72);s<Math.min(z,road.length-72);s+=72)
-        if(!nearChannel(road,s,48)&&!(id==='mall'&&side===-1&&Math.abs(s-311)<75))skyline(b,road,s,side,seed+s)
+        if(!stationAt(road,s,side,18)&&!nearChannel(road,s,48)&&!(id==='mall'&&side===-1&&Math.abs(s-311)<75))skyline(b,road,s,side,seed+s)
     }
   }
   for(const {s,p,lamp,variant,side} of road.furniture){

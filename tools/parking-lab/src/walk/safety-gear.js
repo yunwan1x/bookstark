@@ -121,7 +121,7 @@ export function safetyGear(scene){
         warning.position.copy(normal).multiplyScalar(.082).applyQuaternion(feet.quaternion).add(feet.position)
         warning.quaternion.copy(feet.quaternion).multiply(hinge.setFromAxisAngle(axis,-1.483*(1-open)))
       }
-    }else{
+    }else if(t.can){
       can??=item('轮边空罐',canModel())
       can.visible=!t.checks[4].done
       if(can.visible){

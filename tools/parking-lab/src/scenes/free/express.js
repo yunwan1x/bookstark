@@ -155,6 +155,14 @@ function orient(net,data){
   for(const site of data.sites){
     if(site.toll)continue
     const road=site.road
+    if(site.key==='service'){
+      // The first row of angled lorry stalls is closer to G3's centreline
+      // than to the service aisle. The continuous guardrail separates them.
+      net.get('G3park').bias=(x,z)=>{
+        const p=site.local({x,z})
+        return p.l>9.2&&Math.abs(p.s)<144?1024:0
+      }
+    }
     assignLane(road,s=>6.15*(1-blend(Math.min(s,road.length-s),0,61)),
       (x,z)=>site.local({x,z}).l<6.95?110:0)
   }

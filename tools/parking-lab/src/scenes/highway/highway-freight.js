@@ -71,7 +71,7 @@ function serviceFittings({quad,box},d){
     stud(1.173,.87,z,.013,.007,0x444746)
   }
 }
-export function serviceBay({quad,box},d,detail){
+export function serviceBay({quad,box},d,detail,compact=false){
   const segment=(p,q,start,end,u,v,width,w)=>quad(white,underbody,
     [d*p[0],p[1],start],[d*p[0],p[1],end],[d*q[0],q[1],end],[d*q[0],q[1],start],
     chassisUV(u,v,width,w))
@@ -106,7 +106,7 @@ export function serviceBay({quad,box},d,detail){
           i===4?hardware:0,at(a,i-1),at(a,i),at(b,i),at(b,i-1))
       }
     }
-    serviceFittings({quad,box},d)
+    if(!compact)serviceFittings({quad,box},d)
   }
 }
 
@@ -120,7 +120,7 @@ const profiles=[
   [103,225,1.132,374,415],[66,171,1.117,395,405],
   [41,155,1.082,423,384],[28,150,1.046,443,360]
 ]
-export function cabinSkin({quad,box,loft},detail,paint,chrome,turnLeft,turnRight){
+export function cabinSkin({quad,box,loft},detail,paint,chrome,turnLeft,turnRight,fairing){
   const corner=detail===2?[0,.49,.84,.956,1]:[0,.863,1]
   for(const d of [-1,1]){
     const xyz=([sy,fy,w,x],u)=>[d*w*u,sideY(sy),sideZ(x)-.083*(1-u**8)-.023*(1-u*u)]
@@ -188,7 +188,8 @@ export function cabinSkin({quad,box,loft},detail,paint,chrome,turnLeft,turnRight
         }
       }
       for(const [y,z] of [[2.812,-5.45],[1.896,-5.683]]){
-        box(0x202325,d*1.28,y,z,.237,.036,.051)
+        box(0x202325,d*1.249,y,z,.278,.036,.051)
+        box(0x181c21,d*1.137,y,z+.053,.072,.078,.161)
         box(0x181c21,d*1.38,y+(y<2?.073:-.079),-5.583,.033,.196,.04)
         box(0x222629,d*1.385,y,(z-5.583)/2,.047,.036,Math.abs(z+5.583)+.036)
       }
@@ -206,7 +207,8 @@ export function cabinSkin({quad,box,loft},detail,paint,chrome,turnLeft,turnRight
     }
   }
   const y=sideY(28)-.008
-  loft(white,paint,[[-5.108,y,y+.003,1.037,1.036],[-4.89,y,y+.196,1.099,1.066],
+  if(fairing)fairing()
+  else loft(white,paint,[[-5.108,y,y+.003,1.037,1.036],[-4.89,y,y+.196,1.099,1.066],
     [-4.53,y,3.512,1.117,1.077],[-4.23,y,3.663,1.125,1.082],[-3.55,y,3.749,1.11,1.068]])
   if(detail)for(const x of [-.97,.97])box(0xdc8b33,x,2.998,-5.12,.068,.042,.044)
 }

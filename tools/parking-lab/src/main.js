@@ -2,6 +2,8 @@ import {journeySound} from './controls/journey-sound.js'
 import {availableCoach,takeCoach,returnCoach,toggleDoor,doorLock,coachSpec} from './scenes/free/bus-duty.js'
 import {roadUnder,settleRoad} from './physics/road-contact.js'
 import {freeLayout} from './scenes/free/journey.js'
+import {takeHeavy,leaveHeavy,heavyCommand,heavyDoor,parkedHeavy} from './scenes/free/heavy-duty.js'
+import {driveLock} from './scenes/free/heavy-work.js'
 import {journeyPanel} from './scenes/free/interface.js'
 import {exitRestriction} from './scenes/free/access.js'
 import {driverPanel} from './driver/panel.js'
@@ -202,7 +204,7 @@ function halt(exitLook=true){
   // A stopped tyre can still be on top of a grate or speed hump. Retain
   // settled heights, and remove only residual motion when parking mid-bounce.
   // At handover the session has already selected the incoming vehicle.
-  if(s.roadRide?.active)settleRoad(s,s===layout.session?.duty?.state?coachSpec:car,roadUnder(layout,s.pose),0)
+  if(s.roadRide?.active)settleRoad(s,s===layout.session?.duty?.state?layout.session.duty.spec||coachSpec:car,roadUnder(layout,s.pose),0)
   delete s.pitchMotion;delete s.rollMotion;delete s.pitchRate;delete s.rollRate
   if(!s.wheel)fixedAngle=false
   if(film)film.play=false
@@ -270,6 +272,11 @@ function reset(rebuild=false,exam=false,pickup=false,travel=false){
   if(travel){
     s.wheel=layout.session.wheel||0
     if(layout.session.lights!=null)s.headlampMode=layout.session.lights
+    if(layout.session.resumeHeavy){
+      const restored=takeHeavy(layout,s,layout.session.resumeHeavy)
+      if(typeof restored!=='string')s=restored
+      else layout.session.resumeError=restored
+    }
     layout.advance(s,0)
     journey.attach(layout)
     cfg.view=0
@@ -293,7 +300,8 @@ function reset(rebuild=false,exam=false,pickup=false,travel=false){
     view(0)
     if(renderer.flat)assisted()
     notify('随机起点 · 停稳挂 P 后提交。调用辅助视图将记为辅助练习。',3500)
-  }else if(travel)notify(layout.session.restored?'已恢复上次停放位置 · M 地图':'B2 · 026　向右出库 · M 地图与步行取车',3600)
+  }else if(travel&&layout.session.bus?.heavy)notify('已恢复'+currentCar().name+' · 5 启动 · U 调度台',4800)
+  else if(travel)notify(layout.session.resumeError|| (layout.session.restored?'已恢复上次停放位置 · M 地图':'B2 · 026　向右出库 · M 选大巴或货车'),3600)
   else if(warnings[index])notify('当前场景仅供手动练习 · '+warnings[index],4600)
   else if(exam)notify('此配置未找到已验算的随机路线，已恢复标准起点。')
   resumeClock()
@@ -869,6 +877,8 @@ function changeGear(g,time){
   driveUntil(time)
   if(occupant&&!occupant.canShift(g))return notify('请先按出行提示完成准备，再换挡')
   if(g!=='P'&&doorLock(layout.session?.bus))return notify('车门联锁 · 两扇门完全关闭才可挂挡')
+  const locked=(g==='D'||g==='R')&&driveLock(layout.session?.bus)
+  if(locked)return notify(locked)
   const reason=shiftGear(s,g,actions.has('gas'),brakes.size>0)
   if(reason)return notify(reason)
   occupant?.shifted(g)
@@ -1228,22 +1238,31 @@ function walkContext(){
   const blockedExit=layout.freeDrive&&exitRestriction(layout.session.info?.road,site)
   if(blockedExit)return notify(blockedExit)
   const alarm=site?.refuge&&!s.hazards
-  return {car,layout,state:s,site,
+  const heavy=layout.session?.bus?.heavy&&layout.session.bus
+  if(heavy?.operation)return notify('请等装卸、乘降或维修完成后再下车')
+  return {car:currentCar(),layout,state:s,site,heavy,
     toggleSound:layout.freeDrive?()=>journey.changeCabin('sound'):null,
-    coach:p=>layout.freeDrive&&availableCoach(layout.session,p),coachChange,
+    coach:p=>layout.freeDrive&&(parkedHeavy(layout.session,p)||availableCoach(layout.session,p)),coachChange,
+    lock:()=>heavyCommand(layout,'lock'),
     park(){
       menu.close();head.close()
       equipment.close();cockpit.closeMedia()
+      if(heavy)heavy.walking=true
       if(alarm)operateSignal(s,BOTH,performance.now())
       halt()
       changeGear('P',performance.now())
       impactHUD.reset()
     },
     observe(dt,q){
+      if(heavy){
+        heavy.walkDoor=q.out.side===(heavy.heavy==='coach'?1:-1)?'front':'middle'
+        heavy.walkOpening=['out','in'].includes(q.phase)?Math.max(0,Math.min(1,q.progress*5,(1-q.progress)*5)):0
+      }
       if(layout.freeDrive)layout.advance(s,dt,q.person)
       if(selectedSignals(s))advanceSignals(s,performance.now())
     },
     resume(){
+      if(heavy){heavy.walking=heavy.locked=false;heavy.walkOpening=0;layout.persist()}
       if(alarm&&s.hazards)operateSignal(s,BOTH,performance.now())
       resumeClock()
       if(selectedSignals(s))record()
@@ -1259,6 +1278,15 @@ function fullTrip(start=true){
 }
 function coachButton(cmd){
   if(!layout.session?.bus)return
+  if(cmd==='park'){changeGear('P',performance.now());return}
+  if(layout.session.bus.heavy&&['engine','belt','manual','retarder','up','down','work','rest','navigate','repair','tyre','engineFault','air','via','6','12','24','45','cases','steel','produce'].includes(cmd)){
+    driveUntil(performance.now())
+    const text=heavyCommand(layout,cmd)
+    if(text)notify(text,3200)
+    layout.persist()
+    refresh()
+    return
+  }
   if(cmd==='horn'){
     carSound.press('coach')
     setTimeout(()=>carSound.release('coach'),370)
@@ -1273,14 +1301,16 @@ function coachDoor(which){
   const d=layout.session?.bus
   if(!d)return
   driveUntil(performance.now())
-  const message=toggleDoor(d,which)
+  const message=d.heavy?heavyDoor(d,which):toggleDoor(d,which)
   if(message)notify(message)
   refresh()
 }
 function coachChange(candidate){
   if(!layout.freeDrive||panel||actions.has('gas'))return
   const q=layout.session
-  const next=q.bus?returnCoach(q):takeCoach(layout,s,candidate)
+  const id=typeof candidate==='string'?candidate:candidate?.heavy
+  const wasHeavy=q.bus?.heavy
+  const next=wasHeavy?leaveHeavy(layout):q.bus?returnCoach(q):id?takeHeavy(layout,s,id):takeCoach(layout,s,candidate)
   if(typeof next==='string')return notify(next)
   halt()
   occupant?.close();roadAudio.quiet()
@@ -1294,10 +1324,13 @@ function coachChange(candidate){
   parkAlerts.reset()
   view(0)
   refresh()
+  layout.persist()
+  if(q.bus?.heavy)return notify(currentCar().name+' · 5 启动 · 踩刹车 + F 挂 D · U 调度 · Y 下车',5600)
+  if(wasHeavy)return notify('已回到原车 · 大车的位置与任务已保存')
   notify(q.bus?'公交接班 · K 前门  L 中门  ·  关门后踩刹车 + F 挂 D':'已回到原车 · 公交保留在交车处',3600)
 }
 function dismount(){
-  if(layout.session?.bus)return coachChange()
+  if(layout.session?.bus&&!layout.session.bus.heavy)return coachChange()
   if(occupant?.active)occupant.leave()
   else walk.start($('#getOut'))
 }
@@ -1305,7 +1338,7 @@ function initEvents(){
   walk=bindWalk({app:$('#app'),renderer,cfg,prepare:walkContext,notify,refresh})
   $('#getOut').hidden=!!renderer.flat
   $('#getOut').onclick=dismount
-  journey=journeyPanel({roadAudio,coachChange,coachDoor,app:$('#app'),notify,exit:()=>reset(true),
+  journey=journeyPanel({roadAudio,coachChange,coachDoor,coachButton,dismount,app:$('#app'),notify,exit:()=>reset(true),
     lift:()=>walk.start($('#getOut'),null,true),
     freeze(on){
       cancelTouches?.()
@@ -1515,6 +1548,10 @@ function initEvents(){
     }
     if(layout.freeDrive&&!panel){
       if(e.target.tagName!=='INPUT'&&journey.shortcut(e))return
+      if(layout.session.bus?.heavy&&e.target.tagName!=='INPUT'){
+        const cmd={'5':'engine','6':'retarder','7':'manual','8':'belt','[':'down',']':'up',u:'panel'}[k]
+        if(cmd){e.preventDefault();if(!e.repeat)cmd==='panel'?journey.dispatchPanel():coachButton(cmd);return}
+      }
       if(k==='z'&&layout.session.bus){if(!e.repeat)carSound.press('key:Z');return}
       if((k==='b'&&e.shiftKey||layout.session.bus&&['j','k','l'].includes(k))&&e.target.tagName!=='INPUT'){
         e.preventDefault()

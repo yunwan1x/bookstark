@@ -5,6 +5,30 @@ import {roadFascia} from './road-fascia.js'
 // half-width at the roof rail and at the waist. Each is a fraction of
 // its own axis. The upper and lower skins share the shoulder vertices.
 const sections={
+  magotan:[
+    [-.5,.49,.511,.835,.936],[-.472,.523,.542,.87,.967],[-.384,.556,.572,.852,.995],
+    [-.312,.574,.598,.858,1],[-.238,.59,.62,.861,.996],[-.159,.597,.807,.827,.993],
+    [-.085,.606,.944,.791,.99],[-.033,.612,.982,.766,.989],[.061,.62,1,.766,.989],
+    [.159,.627,.989,.766,.992],[.223,.637,.943,.779,.997],[.287,.646,.859,.792,1],
+    [.349,.654,.762,.807,.998],[.389,.663,.703,.838,.995],[.455,.659,.682,.865,.976],
+    [.489,.647,.674,.85,.948],[.5,.633,.651,.842,.905]
+  ],
+  g28:[
+    [-.5,.48,.514,.811,.887],[-.479,.525,.55,.836,.956],[-.417,.553,.582,.852,.99],
+    [-.334,.566,.61,.851,1],[-.234,.582,.626,.837,.984],[-.177,.59,.648,.846,.981],
+    [-.104,.601,.817,.804,.977],[-.036,.614,.946,.761,.975],[.022,.628,.982,.752,.979],
+    [.104,.639,1,.738,.983],[.184,.65,.985,.734,.99],[.25,.658,.93,.756,1],
+    [.308,.662,.853,.772,.999],[.354,.66,.77,.801,.994],[.394,.659,.702,.835,.984],
+    [.46,.656,.684,.849,.969],[.487,.65,.687,.85,.925],[.5,.626,.655,.809,.868]
+  ],
+  xtrail:[
+    [-.5,.492,.511,.811,.888],[-.462,.52,.55,.855,.957],[-.411,.543,.569,.875,.989],
+    [-.298,.57,.598,.853,1],[-.227,.588,.637,.861,.994],[-.154,.597,.807,.832,.989],
+    [-.083,.607,.941,.793,.988],[-.02,.613,.982,.781,.986],[.08,.626,.995,.78,.985],
+    [.188,.634,.992,.777,.992],[.269,.643,.981,.771,1],[.342,.653,.967,.763,.993],
+    [.404,.661,.945,.77,.981],[.45,.655,.819,.801,.965],[.486,.639,.7,.82,.931],
+    [.5,.624,.66,.815,.898]
+  ],
   qinplus:[
     [-.5,.487,.502,.821,.908],[-.459,.511,.539,.831,.954],[-.363,.542,.565,.846,.997],
     [-.29,.562,.582,.847,1],[-.228,.578,.607,.848,.996],[-.172,.589,.736,.826,.994],
@@ -61,20 +85,23 @@ function spline(table){
 
 export function roadShell(mesh,{id,w,h,l,wb,rear,r,noHousing}){
   const {strip,quad,box}=mesh
-  const song=id==='songplus',gull=id==='seagull',suv=id==='yuanplus'||song,saloon=id==='qinplus'
+  const vw=id==='magotan',bmw=id==='g28',trail=id==='xtrail',petrol=vw||bmw||trail
+  const song=id==='songplus',gull=id==='seagull',suv=id==='yuanplus'||song||trail,saloon=id==='qinplus'||vw||bmw
   const cross=spline(sections[id]),ax=w/2
-  const axles=[.5-(rear+wb)/l,.5-rear/l],base=song?.172:suv?.186:gull?.159:.148
-  const hubGap=song?.064:suv?.058:gull?.043:.039
-  const arch=r+hubGap,lip=song?.048:suv?.062:gull?.041:.014
-  const rounding=song?.126:gull?.094:suv?.143:.172
-  const [cowl,header,back,deck]=song?[-.214,-.041,.368,.484]:gull?[-.273,-.026,.409,.5]:suv?[-.223,-.055,.382,.492]:[-.228,-.049,.171,.371]
-  const [windowStart,pillar,rearPost,windowEnd]=song?[-.17,.044,.219,.351]:gull?[-.227,.064,.266,.312]:suv?[-.181,.047,.236,.355]:[-.192,.044,.213,.275]
+  const axles=[.5-(rear+wb)/l,.5-rear/l],base=trail?.209:bmw?.13:song?.172:suv?.186:gull?.159:.148
+  const hubGap=trail?.082:bmw?.029:song?.064:suv?.058:gull?.043:.039
+  const arch=r+hubGap,lip=trail?.039:song?.048:suv?.062:gull?.041:.014
+  const rounding=vw?.118:bmw?.152:song?.126:gull?.094:suv?.143:.172
+  const [cowl,header,back,deck]=vw?[-.238,-.064,.19,.38]:bmw?[-.177,-.019,.207,.389]:
+    trail?[-.227,-.066,.401,.489]:song?[-.214,-.041,.368,.484]:gull?[-.273,-.026,.409,.5]:suv?[-.223,-.055,.382,.492]:[-.228,-.049,.171,.371]
+  const [windowStart,pillar,rearPost,windowEnd]=vw?[-.196,.031,.225,.309]:bmw?[-.14,.071,.238,.312]:
+    trail?[-.18,.042,.235,.381]:song?[-.17,.044,.219,.351]:gull?[-.227,.064,.266,.312]:suv?[-.181,.047,.236,.355]:[-.192,.044,.213,.275]
   const belt=u=>h*cross(u,1)
   const shoulder=u=>ax*(cross(u,4)-(gull?.057:.061))
   const flank=(u,y)=>{
     const t=clamp(y/belt(u)),waist=ax*cross(u,4)
     // Raised haunch and a soft hollow directly below the shoulder.
-    const line=song?.304+.057*u:.264+.28*u
+    const line=vw?.757+.042*u:bmw?.667+.186*u:trail?.359+.193*u:song?.304+.057*u:.264+.28*u
     const relief=.036*ease((t-line+.093)/.09)*(1-ease((t-line)/.237))
     return waist-.026*(1-ease((t-.13)/.32))-.014*ease((t-.473)/.14)*(1-ease((t-.62)/.18))
       -(waist-shoulder(u))*ease((t-.846)/.154)-relief*(1-ease((Math.abs(u)-.17)/.13))
@@ -137,8 +164,11 @@ export function roadShell(mesh,{id,w,h,l,wb,rear,r,noHousing}){
   const glassRows=[0,.025,.055,.34,.68,.9,.96,1]
   const sweep=[0,0,.002,-.003,-.022,-.048,-.059,0]
   function quarter(s,u){
-    const f=song&&u>rearPost&&u<back?clamp(Math.min((u-rearPost)/(windowEnd-rearPost),(back-u)/(back-windowEnd))):0
-    return glassRows.map((t,j)=>windowPoint(s,u+sweep[j]*f,t))
+    const f=vw?ease((u-rearPost)/(windowEnd-rearPost))*(1-ease((u-windowEnd)/.115)):
+      (song||trail)&&u>rearPost&&u<back?clamp(Math.min((u-rearPost)/(windowEnd-rearPost),(back-u)/(back-windowEnd))):0
+    // The rear door of the long-wheelbase saloon turns forward at its foot.
+    const kink=bmw?.024*ease((u-.252)/.057)*(1-ease((u-.312)/.058)):0
+    return glassRows.map((t,j)=>windowPoint(s,u+(vw?-t*.049:sweep[j])*f-kink*[0,.87,1,0,.08,.45,.63,0][j],t))
   }
   const heights=[0,.065,.12,.16,.19,.23,.266,.31,.355,.397,.43,.46,.49,.52,.565,.61,.667,.71,.76,.805,.86,.911,.966,1]
   for(const s of [-1,1]){
@@ -166,10 +196,10 @@ export function roadShell(mesh,{id,w,h,l,wb,rear,r,noHousing}){
         for(let i=1;i<cabin.length;i++){
           let mat=paint
           if(aperture)mat=i===1||i===7?(gull?black:metal):open&&i>2&&i<6?glass:black
-          if(song&&m>=rearPost){
+          if((song||trail)&&m>=rearPost){
             if(m>=windowEnd-.008)mat=m>=windowEnd?paint:metal
             if(i===7&&m>.292)mat=paint
-          }else if(aperture&&m>rearPost&&(m-rearPost)/(windowEnd-rearPost)>(i===7?.26:i===6?.57:i===5?.78:1))mat=saloon?paint:black
+          }else if(!bmw&&!vw&&aperture&&m>rearPost&&(m-rearPost)/(windowEnd-rearPost)>(i===7?.26:i===6?.57:i===5?.78:1))mat=saloon?paint:black
           else if(gull&&m>=windowEnd||suv&&m>windowEnd)mat=black
           quad(mat,prev.cabin[i-1],cabin[i-1],cabin[i],prev.cabin[i])
         }
@@ -178,7 +208,7 @@ export function roadShell(mesh,{id,w,h,l,wb,rear,r,noHousing}){
         for(let i=1;i<roof.length;i++){
           const trim=i===roof.length-1
           const k=(wind||screen)?trim?(screen&&!saloon?black:paint):i===7||frit?black:glass:
-            (suv&&m>.003&&m<.285&&i<=5)?black:paint
+            (suv&&m>.003&&m<.285&&i<=5||bmw&&m>.024&&m<.155&&i<=4)?black:paint
           quad(k,prev.roof[i-1],roof[i-1],roof[i],prev.roof[i])
         }
       }
@@ -217,6 +247,7 @@ export function roadShell(mesh,{id,w,h,l,wb,rear,r,noHousing}){
     skirt(near,far,()=>base+.002,u=>base+(gull?.044+.196*ease((u+.218)/.287)*(1-ease((u-.15)/.086)):suv?.092:.037),gull?rubber:black)
     if(gull)skirt(-.029,.154,()=>base+.068,u=>base+.073+.041*ease((u+.029)/.067)*(1-ease((u-.103)/.051)),paint,.038)
     else skirt(near,far,u=>base+.025+(u-near)*.071,u=>base+.039+(u-near)*.071,suv?metal:paint,.009)
+    if(vw||bmw)skirt(near,far,u=>base+.05+(u-near)*.032,u=>base+.063+(u-near)*.032,vw?metal:paint,.013)
     // Flush pulls on the hatch, stand-off handles on both longer bodies.
     for(const u of [pillar-.043,rearPost-(gull?-.006:.008)]){
       const y=belt(u)-.108
@@ -229,7 +260,7 @@ export function roadShell(mesh,{id,w,h,l,wb,rear,r,noHousing}){
       if(!gull)tabs(metal,.003,.008,.004)
     }
     if(suv){
-      if(!song){
+      if(!song&&!trail){
         const cap=(u,f)=>windowPoint(s,u,f,.008)
         strip(metal,[cap(.297,.10),cap(.324,.36),cap(.344,.59),cap(.367,.94)],
           [cap(.33,.10),cap(.351,.36),cap(.375,.59),cap(.403,.94)])
@@ -240,7 +271,7 @@ export function roadShell(mesh,{id,w,h,l,wb,rear,r,noHousing}){
       const railRow=(y,d)=>span.map((u,i)=>rail(u,y*(.21+.79*ease(Math.min(i,15-i)/2)),d))
       strip(black,railRow(.003,.01),railRow(.022,.01));strip(metal,railRow(.022,.01),railRow(.031,-.007))
     }
-    if(!noHousing)pod(mesh,s,ax,h,l)
+    if(!noHousing)pod(mesh,s,ax,h,l,petrol?windowStart+.046:-.125)
     if(!saloon){
       const lip=gull?.349:.337,tip=gull?.467:.451
       const spoiler=(u,y)=>steps(9,f=>[s*f*ax*.785,(y-.036*f*f)*h,(u-.033*f*f)*l])
@@ -270,15 +301,15 @@ export function roadShell(mesh,{id,w,h,l,wb,rear,r,noHousing}){
   // indexStockShell preserves index order. Omit fine trim below pixel size
   // when building the three distant bodies, without a second draw call.
   const detailStart=mesh.surfaces.length
-  roadDetails(mesh,{suv,song,gull,saloon,w,h,l,cowl,back,deck,skin,crown,belt,ends})
+  roadDetails(mesh,{suv,song,gull,saloon,petrol,w,h,l,cowl,back,deck,skin,crown,belt,ends})
   const body=mesh.shade(mesh.build())
   body.userData.detailStart=detailStart
   return body
 }
 
-function pod(mesh,s,ax,h,l){
+function pod(mesh,s,ax,h,l,station){
   const {strip}=mesh
-  const z=-.125*l,y=h*.674
+  const z=station*l,y=h*.674
   const loop=(dx,a,b)=>steps(12,t=>{
     const v=t*Math.PI*2,c=Math.cos(v),d=Math.sin(v)
     return [s*(ax+.033+c*a),y+d*b+.011*c,z+dx+.011*c]

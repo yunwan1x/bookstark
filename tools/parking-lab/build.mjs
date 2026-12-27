@@ -57,7 +57,7 @@ for(const [token,url] of embedded)html=html.replace('@'+token,url)
 let extraImgs='<img hidden id="skyTex" src="'+image('webp',read('assets/textures/highway-sky.webp'))+'" alt="">'
 // Keep full-resolution optical surfaces and encode fine-grained materials in
 // AVIF so the entire scene remains available inside the offline HTML file.
-for(const name of ['forest','thicket','hill','hillside','lane','driver','grille','cargo','aluminium','interior','cooler','lamps','ridge','copse','hamlet','paddy','sprays','homestead','strata','chassis','teak','limestone','marble']){
+for(const name of ['forest','thicket','hill','hillside','lane','driver','grille','cargo','aluminium','interior','cooler','lamps','ridge','copse','hamlet','paddy','sprays','homestead','strata','chassis','coachwork','stakework','teak','limestone','marble']){
   const format=existsSync('assets/textures/highway-'+name+'.avif')?'avif':'webp'
   const data=read('assets/textures/highway-'+name+'.'+format)
   extraImgs+='<img hidden data-highway="'+name+'" src="'+image(format,data)+'" alt="">'

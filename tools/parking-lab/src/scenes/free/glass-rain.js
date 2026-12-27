@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {raining} from './weather.js'
 import {windscreenPoint} from '../../vehicles/front-shell.js'
 
 // Sweep between poses in the front elevation of the pane. At 30 Hz
@@ -28,15 +29,15 @@ export function glassRain(car){
   g.setAttribute('cleared',wiped)
   const clock={value:0},day={value:1},wet={value:0},resolution={value:0}
   const material=new T.ShaderMaterial({
-    uniforms:{clock,day,wet,resolution},depthWrite:false,transparent:true,
+    uniforms:{clock,day,wet,resolution,depositTime:{value:2.75}},depthWrite:false,transparent:true,
     vertexShader:`
       attribute float seed,cleared;
-      uniform float clock,wet,resolution;
+      uniform float clock,wet,resolution,depositTime;
       varying float alpha;
       void main(){
         vec4 p=modelViewMatrix*vec4(position,1.);
         float size=fract(207.13*seed);
-        float deposit=smoothstep(.0,.34,clock-cleared-seed*2.75);
+        float deposit=smoothstep(.0,.34,clock-cleared-seed*depositTime);
         float cycle=fract(clock*(.11+.22*seed)+seed*11.7);
         float fade=smoothstep(.0,.046,cycle)*(1.-smoothstep(.78,1.,cycle));
         gl_PointSize=clamp((.00165+.0044*size*size)*resolution/max(.27,-p.z),1.25,10.);
@@ -72,13 +73,14 @@ export function glassRain(car){
   let last,lastRain=-Infinity
   function update(state,blades){
     const now=state.time
+    material.uniforms.depositTime.value=state.weather==='storm'?.88:2.75
     clock.value=now
     day.value=state.day
     if(state.rain){
       if(now-lastRain>4){cleared.fill(now-.56);wiped.needsUpdate=true}
       lastRain=now
     }
-    wet.value=state.weather==='rain'?Math.max(0,1-(now-lastRain)/3.4):0
+    wet.value=raining(state.weather)?Math.max(0,1-(now-lastRain)/3.4):0
     mesh.visible=wet.value>0
     if(!mesh.visible){last=null;lastRain=-Infinity;return}
     if(!blades)return

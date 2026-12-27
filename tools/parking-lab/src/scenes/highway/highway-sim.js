@@ -7,6 +7,7 @@ import {highwayContacts,highwayMass} from './highway-contact.js'
 import {curvature as wheelCurve} from '../../physics/physics.js'
 import {roadProfile,roadAcceleration} from '../../physics/road-drive.js'
 import {roadModel,roadPaint} from '../../vehicles/road-fleet.js'
+import {heavyFor} from '../../vehicles/heavy-spec.js'
 
 // Closed simulation on a dry, divided road. Speeds are positive m/s,
 // s is signed station in metres along our middle lane, +offset is right.
@@ -324,10 +325,9 @@ export function createHighway(car,{interchanges=false,practice,parked=false,grip
   const branch=lanes.get(2)
   function add(lane,s,kmh,truck=false,behind=false){
     const v=kmh/3.6,opposite=lane<=-2
-    const spec=trafficModel(next)
-    const obj={id:next++,travel:0,massKg:highwayMass(spec,truck),type:truck?'truck':'car',l:truck?freightSize.l:spec.l,w:truck?freightSize.w:spec.w,
-      h:truck?freightSize.h:spec.h,wb:truck?freightSize.wb:spec.wb,track:truck?freightSize.track:spec.track,
-      rear:truck?freightSize.rear:spec.rear,turnTravel:0,
+    const spec=truck?(heavyFor(next)||freightSize):trafficModel(next)
+    const obj={id:next++,travel:0,massKg:highwayMass(spec,truck),type:truck?'truck':'car',heavy:spec.heavy,
+      l:spec.l,w:spec.w,h:spec.h,wb:spec.wb,track:spec.track,rear:spec.rear,turnTravel:0,
       opposite,lane,s,v,cruise:v,nominal:v,a:0,signal:0,brake:false,restUntil:0,offset:laneOffset[lane]}
     traffic.push(obj)
     if(behind)lanes.get(lane).unshift(obj)

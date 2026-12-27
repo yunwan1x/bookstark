@@ -88,7 +88,7 @@ export function bindDriving({cfg,renderer,canDrive,canLook,target,limit,grip,aim
       const r=el.getBoundingClientRect()
       const u=p=>(p.clientX-r.left)/r.width,v=p=>(p.clientY-r.top)/r.height
       const driver=!dial&&cfg.view===0&&cfg.expand<0&&(!cfg.occupant||cfg.occupant.view==='driver'||cfg.occupant.view==='hands')
-      const bus=vehicle?.()?.id==='citybus'
+      const bus=['citybus','coach','stake'].includes(vehicle?.()?.id)
       const sight=bus?renderer.coachSight:renderer.sight
       if(driver&&bus&&canDrive()){
         const cmd=sight?.button(u(e),v(e))
@@ -173,7 +173,7 @@ export function bindDriving({cfg,renderer,canDrive,canLook,target,limit,grip,aim
     if(miniSkin!==wheelSkin(vehicle?.()))dial(mini)
     const b=cfg.view===0&&cfg.expand===-1?renderer.sight?.wheelBounds:null
     const glance=cfg.view===0&&cfg.expand<0&&(Math.abs(cfg.look)>.12||Math.abs(cfg.headPitch)>.12)
-    const small=vehicle?.()?.id==='citybus'?cfg.view!==0:(!glance||cfg.miniOnLook!==false)&&(!b||b.h*height<98||b.w*width<122||b.cx<.2||b.cx>.8)
+    const small=['citybus','coach','stake'].includes(vehicle?.()?.id)?cfg.view!==0:(!glance||cfg.miniOnLook!==false)&&(!b||b.h*height<98||b.w*width<122||b.cx<.2||b.cx>.8)
     mini.hidden=!small
     $('#app').classList.toggle('mini',small)
     mini.firstElementChild.style.transform='rotate('+st.wheel+'deg)'
