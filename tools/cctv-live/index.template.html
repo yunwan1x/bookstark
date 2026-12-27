@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="referrer" content="no-referrer">
+<title>电视直播 · 央视与卫视</title>
+<style>
+{{styles}}
+</style>
+<script>
+{{fullscreen}}
+</script>
+</head><body data-version="3.8.5">
+<svg aria-hidden="true" width="0" height="0" style="position:absolute;overflow:hidden"><defs>
+<symbol id="i-tv" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="m8 3 4 3 4-3M8 21h8"/></symbol>
+<symbol id="i-sidebar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><rect x="6.5" y="5" width="3.8" height="14" rx="1.2" fill="currentColor" stroke="none"/><rect x="13.7" y="5" width="3.8" height="14" rx="1.2" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.8 5.8 6.4.9-4.6 4.5 1.1 6.3-5.7-3-5.7 3 1.1-6.3L2.8 9.7l6.4-.9z"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></symbol>
+<symbol id="i-full" viewBox="0 0 24 24"><path d="M9 3H4v5M15 3h5v5M20 16v5h-5M4 16v5h5"/></symbol>
+<symbol id="i-volume" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9.5 9.5 0 0 1 0 13"/></symbol>
+<symbol id="i-muted" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4zM22 9l-6 6M16 9l6 6"/></symbol>
+<symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+</defs></svg>
+<main class="app" aria-label="央视与卫视直播播放器">
+  <div class="wall-toolbar">
+    <button id="sidebar-toggle" type="button" title="收起频道栏" aria-label="切换频道栏" aria-expanded="true" aria-controls="channel-sidebar"><svg aria-hidden="true"><use href="#i-sidebar"/></svg></button>
+    <div class="brand-group">
+      <span class="brand-icon" aria-hidden="true"><svg><use href="#i-tv"/></svg></span>
+      <strong class="app-title">电视直播<span class="app-title-sub"> · 央视与卫视</span></strong>
+    </div>
+    <div class="layout-controls" role="group" aria-label="画面布局">
+      <button type="button" data-layout-count="1" title="1画面" aria-label="1画面" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/></svg><span class="layout-text-full">1画面</span><span class="layout-text-short">1</span></button>
+      <button type="button" data-layout-count="2" title="2画面" aria-label="2画面" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg><span class="layout-text-full">2画面</span><span class="layout-text-short">2</span></button>
+      <button type="button" data-layout-count="4" title="4画面" aria-label="4画面" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/><path d="M3 12h18"/></svg><span class="layout-text-full">4画面</span><span class="layout-text-short">4</span></button>
+    </div>
+    <span class="spacer"></span>
+    <button id="multi-audio" class="audio-mode" type="button" aria-pressed="false" aria-label="开启多路声音，同时播放多个画面的声音"><svg aria-hidden="true"><use href="#i-volume"/></svg><span class="audio-count" aria-hidden="true">1</span></button>
+    <button id="wall-pip" type="button" aria-label="画中画" aria-pressed="false" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><rect x="12" y="12" width="6.5" height="5.5" rx="1" fill="currentColor" stroke="none"/></svg><span class="pip-label">画中画</span></button>
+    <button id="wall-fullscreen" type="button" title="全屏观看；Esc 或双击画面退出，手机可双击或使用返回手势" aria-label="全屏"><svg aria-hidden="true"><use href="#i-full"/></svg></button>
+  </div>
+<button class="sheet-backdrop" id="sheet-backdrop" aria-label="关闭频道列表" tabindex="-1"></button>
+<aside id="channel-sidebar" class="sidebar" aria-label="频道与节目单">
+  <div class="sidebar-head"><strong>频道与节目单</strong><button id="close-sidebar" type="button" aria-label="关闭频道列表"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+  <div class="tabs" role="tablist" aria-label="频道与节目单">
+    <button id="tab-channels" type="button" role="tab" aria-selected="true" aria-controls="channels-pane">频道</button>
+    <button id="tab-epg" type="button" role="tab" aria-selected="false" aria-controls="epg-pane" tabindex="-1">节目单</button>
+  </div>
+  <section id="channels-pane" role="tabpanel" aria-labelledby="tab-channels">
+    <div class="search-wrap"><svg aria-hidden="true"><use href="#i-search"/></svg><label for="search" class="sr-only">搜索频道</label><input id="search" type="search" placeholder="搜索频道" maxlength="100" autocomplete="off"></div>
+    <div class="channel-filters" role="group" aria-label="频道分类">
+      <button type="button" data-filter="all" aria-pressed="true">全部</button>
+      <button type="button" data-filter="cctv" aria-pressed="false">央视</button>
+      <button type="button" data-filter="satellite" aria-pressed="false">卫视</button>
+      <button type="button" data-filter="favorites" aria-pressed="false">收藏</button>
+    </div>
+    <div id="channel-list" class="channel-list"></div>
+  </section>
+  <section id="epg-pane" role="tabpanel" aria-labelledby="tab-epg" hidden>
+    <div class="epg-heading"><strong id="epg-channel"></strong><span id="epg-date"></span></div>
+    <div id="epg-list" class="epg-list" aria-live="polite"></div>
+  </section>
+</aside>
+<section id="player-wall" class="player-wall" data-layout="1" aria-label="直播画面">
+  <div id="player-grid" class="player-grid" data-layout="1"></div>
+  <div class="shared-controls" role="group" aria-label="当前画面的播放控制">
+    <button id="pause" type="button" aria-label="播放"><svg aria-hidden="true"><use href="#i-play"/></svg><span>播放</span></button>
+    <button id="mute" type="button" aria-label="静音" aria-pressed="false"><svg aria-hidden="true"><use href="#i-volume"/></svg></button>
+    <label for="volume" class="sr-only">当前画面音量</label>
+    <input id="volume" type="range" min="0" max="1" step="0.05" value="1">
+    <span class="live-badge">直播</span>
+    <span id="current-name" class="current-name"></span>
+    <span class="spacer"></span>
+    <button id="quick-channels" type="button" aria-controls="channel-sidebar" aria-label="换台" title="换台"><svg aria-hidden="true"><use href="#i-sidebar"/></svg><span>换台</span></button>
+    <button id="settings-toggle" type="button" aria-label="播放设置" title="播放设置" aria-expanded="false"><svg aria-hidden="true"><use href="#i-settings"/></svg></button>
+    <button id="screen-fullscreen" type="button" aria-label="全屏" title="全屏"><svg aria-hidden="true"><use href="#i-full"/></svg></button>
+  </div>
+  <div id="playback-settings" class="settings-panel" role="dialog" aria-label="播放设置" hidden>
+    <div class="settings-title">播放设置</div>
+    <div class="settings-row"><label for="line-source" class="select-label">线路</label><select id="line-source" aria-label="当前画面播放线路"></select></div>
+    <div class="settings-row"><label for="quality" class="select-label">画质</label><select id="quality" aria-label="当前画面画质"><option value="-1">自动</option></select></div>
+    <button id="settings-epg" type="button"><span>节目单</span><span>›</span></button>
+    <button id="settings-close" type="button" aria-label="关闭播放设置">关闭</button>
+  </div>
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+  <template id="tile-actions">
+    <div class="tile-actions">
+      <div class="action-status"></div>
+      <div class="action-buttons">
+        <button data-action="play" type="button"><svg aria-hidden="true"><use href="#i-play"/></svg><span>播放</span></button>
+        <button data-action="line" type="button">换线路</button>
+        <button data-action="channels" type="button">换台</button>
+        <a data-action="official" target="_blank" rel="noopener noreferrer">官网观看 ↗</a>
+      </div>
+    </div>
+  </template>
+  <div class="mobile-summary">
+    <div class="summary-channel">
+      <div class="summary-identity">
+        <span id="summary-badge" class="summary-badge"></span>
+        <strong id="summary-channel"></strong>
+      </div>
+      <button id="change-channel" type="button">⇄ 换台</button>
+    </div>
+    <section class="programme-summary">
+      <header><span class="programme-live-label">正在播出</span><button id="summary-epg" type="button">节目单 ›</button></header>
+      <p id="now-programme">正在获取节目单…</p><button id="summary-retry" type="button" hidden>重新加载</button>
+      <span id="programme-time"></span>
+      <div id="programme-progress" class="programme-progress" hidden><div id="programme-progress-bar" class="programme-progress-bar"></div></div>
+      <div id="next-programme"></div>
+    </section>
+  </div>
+</section>
+</main>
+<script id="channel-data" type="application/json">{{channels}}</script>
+<script>
+{{hls}}
+</script>
+<script>
+{{services}}
+</script>
+<script>
+{{app}}
+</script>
+</body></html>
