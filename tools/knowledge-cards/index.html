@@ -733,6 +733,8 @@
     cursor:pointer;
   }
   .card-row.active{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
+  .card-row-open{min-width:0;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left}
+  .card-row-open > span{display:block}
   .card-row-title{
     min-width:0;
     font-size:12px;
@@ -2816,11 +2818,11 @@ function defaultCardForType(type){
 
 const DEFAULT_CARD_TYPES = ["quote","concept","method","principle","case","decision","article"];
 const DEFAULT_CARDS = DEFAULT_CARD_TYPES.map(type => defaultCardForType(type));
-let state = {
+const DEFAULT_WORKBENCH = {
   theme:"dark",
   panel:"intro",
   drawerExpanded:false,
-  cards:structuredClone(DEFAULT_CARDS),
+  cards:[],
   selectedId:null,
   style:"editorial",
   ratio:"square",
@@ -2867,6 +2869,7 @@ let state = {
   freeTextSelectedId:null,
   freeTextDrag:null
 };
+let state = structuredClone({...DEFAULT_WORKBENCH, cards:DEFAULT_CARDS});
 const CARD_PRESENTATION_KEYS = [
   "style",
   "ratio",
@@ -2907,7 +2910,7 @@ let suppressNextCanvasClick = false;
 let mobileWorkspaceController = null;
 let mobileHistory = null;
 let mobileExportBusy = false;
-let mobileHistoryBackgroundGeneration = 0;
+let backgroundGeneration = 0;
 let mobileCanvasViewportLock = null;
 let mobileCanvasViewportReleaseFrame = 0;
 
@@ -3675,7 +3678,8 @@ function restoreCardPresentation(card){
   if(!card || !applyPresentationSnapshot(card.presentation)) return false;
   const background = backgroundImageSrc();
   if(background){
-    loadBackgroundImage(background).then(() => {
+    loadBackgroundImage(background).then(image => {
+      if(!image) return;
       syncControls();
       renderAll();
     }).catch(() => toast("背景图片载入失败"));
@@ -3718,6 +3722,11 @@ function init(){
 }
 
 function bindEvents(){
+  // Flush only pending changes. An idle tab must not overwrite a newer draft.
+  window.addEventListener("pagehide", flushDraft);
+  document.addEventListener("visibilitychange", () => {
+    if(document.hidden) flushDraft();
+  });
   document.querySelectorAll("[data-panel]").forEach(btn => btn.addEventListener("click", () => applyPanel(btn.dataset.panel)));
   $("collapseDrawerBtn").addEventListener("click", () => setDrawerCollapsed(true));
   $("expandDrawerBtn").addEventListener("click", () => setDrawerCollapsed(false));
@@ -3996,22 +4005,24 @@ function renderCardList(){
   }
   $("cardList").innerHTML = state.cards.map((card, index) => `
     <div class="card-row ${card.id === state.selectedId ? "active" : ""}" data-card-id="${escapeHtml(card.id)}">
-      <div>
-        <div class="card-row-title"><span class="tag">${escapeHtml(cardTypeMeta(card.type).cn || cardTypeMeta(card.type).label)}</span> ${escapeHtml(libraryItemName(card))}</div>
-        <div class="card-row-meta">${escapeHtml(libraryMetaText(card, index))}</div>
-      </div>
-      <button class="card-row-action tooltip" type="button" data-reset-card-id="${escapeHtml(card.id)}" data-tip="重置为该类型默认内容" title="重置为该类型默认内容">↺</button>
+      <button class="card-row-open" type="button" aria-current="${card.id === state.selectedId}">
+        <span class="card-row-title"><span class="tag">${escapeHtml(cardTypeMeta(card.type).cn || cardTypeMeta(card.type).label)}</span> ${escapeHtml(libraryItemName(card))}</span>
+        <span class="card-row-meta">${escapeHtml(libraryMetaText(card, index))}</span>
+      </button>
+      <button class="card-row-action tooltip" type="button" data-reset-card-id="${escapeHtml(card.id)}" aria-label="重置${escapeHtml(libraryItemName(card))}为默认内容" data-tip="重置为该类型默认内容" title="重置为该类型默认内容">↺</button>
     </div>
   `).join("");
   document.querySelectorAll("[data-card-id]").forEach(row => {
     row.addEventListener("click", () => {
       selectCardFromLibrary(row.dataset.cardId);
+      $("cardList").querySelector(".active .card-row-open")?.focus({preventScroll:true});
     });
   });
   document.querySelectorAll("[data-reset-card-id]").forEach(btn => {
     btn.addEventListener("click", event => {
       event.stopPropagation();
       resetCardContentToDefault(btn.dataset.resetCardId);
+      $("cardList").querySelector(".active .card-row-action")?.focus({preventScroll:true});
     });
   });
 }
@@ -4505,6 +4516,7 @@ function normalizeTextFontState(){
 }
 
 function normalizeBackgroundState(){
+  ++backgroundGeneration;
   if(typeof state.bgImage !== "string") state.bgImage = null;
   if(typeof state.bgImageName !== "string") state.bgImageName = "";
   if(typeof state.bgImageUrl !== "string") state.bgImageUrl = "";
@@ -5597,17 +5609,18 @@ function deleteSelectedFreeText(){
 }
 
 function handleFreeTextDocumentKeydown(event){
-  if(event.target.closest("input,textarea,select")) return;
-  if((event.key === "Delete" || event.key === "Backspace") && state.freeTextSelectedId){
-    event.preventDefault();
-    const before = state.freeTexts.length;
-    state.freeTexts = (state.freeTexts || []).filter(layer => layer.id !== state.freeTextSelectedId);
-    state.freeTextSelectedId = null;
-    closeFreeTextPopover();
-    if(state.freeTexts.length !== before){
-      renderAll();
-      scheduleSave();
-    }
+  if((event.key !== "Delete" && event.key !== "Backspace") || !state.freeTextSelectedId) return;
+  if($("flow-advanced").hidden || !state.freeTextMode || event.defaultPrevented || event.isComposing
+    || event.keyCode === 229 || event.ctrlKey || event.metaKey || event.altKey
+    || event.target.isContentEditable || event.target.closest("input,textarea,select,button,[role=dialog]")) return;
+  event.preventDefault();
+  const before = state.freeTexts.length;
+  state.freeTexts = (state.freeTexts || []).filter(layer => layer.id !== state.freeTextSelectedId);
+  state.freeTextSelectedId = null;
+  closeFreeTextPopover();
+  if(state.freeTexts.length !== before){
+    renderAll();
+    scheduleSave();
   }
 }
 
@@ -6660,13 +6673,16 @@ function supportsGrainTexture(styleId = state.style){
 function importBackgroundImage(event){
   const file = event.target.files && event.target.files[0];
   if(!file) return;
+  const generation = ++backgroundGeneration;
   const reader = new FileReader();
   reader.onload = () => {
+    if(generation !== backgroundGeneration) return;
     state.bgImage = reader.result;
     state.bgImageName = file.name || "背景图片";
     state.bgImageSource = "upload";
     state.bgImageUrl = "";
-    loadBackgroundImage(state.bgImage).then(() => {
+    loadBackgroundImage(state.bgImage).then(image => {
+      if(!image) return;
       syncControls();
       renderAll();
       scheduleSave();
@@ -6687,7 +6703,8 @@ function loadBackgroundUrlFromInput(){
     toast("背景图片 URL 需要以 http 或 https 开头");
     return;
   }
-  loadBackgroundImage(url).then(() => {
+  loadBackgroundImage(url).then(image => {
+    if(!image) return;
     state.bgImage = url;
     state.bgImageUrl = url;
     state.bgImageSource = "url";
@@ -6704,6 +6721,7 @@ function loadBackgroundUrlFromInput(){
 }
 
 function removeBackgroundImage(){
+  ++backgroundGeneration;
   state.bgImage = null;
   state.bgImageName = "";
   state.bgImageSource = "none";
@@ -6715,6 +6733,8 @@ function removeBackgroundImage(){
 }
 
 function loadBackgroundImage(src){
+  // A switch, import or undo can replace the active image while it is decoding.
+  const generation = ++backgroundGeneration;
   return new Promise((resolve, reject) => {
     if(!src){
       state.bgImageElement = null;
@@ -6724,10 +6744,11 @@ function loadBackgroundImage(src){
     const img = new Image();
     if(/^https?:\/\//i.test(src)) img.crossOrigin = "anonymous";
     img.onload = () => {
+      if(generation !== backgroundGeneration) return resolve(null);
       state.bgImageElement = img;
       resolve(img);
     };
-    img.onerror = reject;
+    img.onerror = error => generation === backgroundGeneration ? reject(error) : resolve(null);
     img.src = src;
   });
 }
@@ -9899,23 +9920,6 @@ function captureMobileHistoryState(){
   return JSON.stringify(snapshot);
 }
 
-function loadMobileHistoryBackground(src, generation){
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    if(/^https?:\/\//i.test(src)) img.crossOrigin = "anonymous";
-    img.onload = () => {
-      if(generation !== mobileHistoryBackgroundGeneration){
-        resolve(null);
-        return;
-      }
-      state.bgImageElement = img;
-      resolve(img);
-    };
-    img.onerror = reject;
-    img.src = src;
-  });
-}
-
 function restoreMobileSnapshot(snapshot){
   const previousState = state;
   try{
@@ -9944,15 +9948,14 @@ function restoreMobileSnapshot(snapshot){
     return false;
   }
 
-  const generation = ++mobileHistoryBackgroundGeneration;
   if((state.textFont || "style") === "web" || selectedFontPreset()) loadOnlineFontFromState(false);
   const background = backgroundImageSrc();
-  if(background) loadMobileHistoryBackground(background, generation).then(image => {
-    if(!image || generation !== mobileHistoryBackgroundGeneration) return;
+  if(background) loadBackgroundImage(background).then(image => {
+    if(!image) return;
     syncControls();
     renderAll();
   }).catch(() => {
-    if(generation === mobileHistoryBackgroundGeneration) toast("背景图片载入失败");
+    toast("背景图片载入失败");
   });
   scheduleSave();
   return true;
@@ -9975,11 +9978,26 @@ function readCardLibrary(payload){
   return {cards, selectedId:ids.has(selectedId) ? selectedId : cards[0]?.id || null};
 }
 
+let libraryImportGeneration = 0;
+function cancelLibraryImport(){
+  libraryImportGeneration++;
+  $("jsonFileInput").value = "";
+}
+
 function importJson(event){
   const file = event.target.files && event.target.files[0];
   if(!file) return;
+  const generation = ++libraryImportGeneration;
+  const report = message => {
+    if(generation !== libraryImportGeneration) return;
+    event.target.value = "";
+    toast(message);
+    document.dispatchEvent(new CustomEvent("card-library-import", {detail:message}));
+  };
   const reader = new FileReader();
+  reader.onerror = reader.onabort = () => report("JSON 读取失败，请重新选择文件");
   reader.onload = () => {
+    if(generation !== libraryImportGeneration) return;
     const previousState = state;
     try{
       const data = JSON.parse(reader.result);
@@ -9989,23 +10007,18 @@ function importJson(event){
       if(ratios.some(ratio => ratio !== undefined && (typeof ratio !== "string" || !Object.hasOwn(RATIOS, ratio)))){
         throw new Error("invalid card ratio");
       }
-      // Normalizers may mutate nested settings. Work on a separate copy until
-      // the new library has rendered successfully.
-      state = structuredClone({...state, ...payload, ...library, bgImageElement:null, freeTextDrag:null});
-      normalizeCardTypes();
+      // An imported library replaces the previous content. In particular,
+      // text-only files must not inherit old labels, images or free text.
+      state = structuredClone({...DEFAULT_WORKBENCH, theme:state.theme, panel:state.panel,
+        ...payload, ...library, bgImageElement:null, freeTextDrag:null});
       normalizeCardPresentationState();
+      // The first save captures the workbench into the selected card. Restore
+      // its own settings first, including backgrounds kept only in the card.
+      Object.assign(state, currentCard()?.presentation);
+      normalizeCardTypes();
+      normalizeLayoutForCurrentWork();
       normalizeCapacityState();
       normalizeTextFontState();
-      // JSON exports store uploaded backgrounds in the individual card, not twice in the draft.
-      const presentation = currentCard()?.presentation;
-      if(state.bgImageSource === "none" && !state.bgImage
-        && presentation?.bgImageSource === "upload" && typeof presentation.bgImage === "string"
-        && /^data:image\//i.test(presentation.bgImage)){
-        state.bgImage = presentation.bgImage;
-        state.bgImageName = presentation.bgImageName;
-        state.bgImageSource = "upload";
-        state.bgImageUrl = "";
-      }
       normalizeBackgroundState();
       normalizeEffectState();
       normalizeCornerState();
@@ -10016,25 +10029,23 @@ function importJson(event){
       normalizeAppearanceState();
       syncEverything();
       if((state.textFont || "style") === "web" || selectedFontPreset()) loadOnlineFontFromState(false);
-      if(backgroundImageSrc()) loadBackgroundImage(backgroundImageSrc()).then(() => {
+      if(backgroundImageSrc()) loadBackgroundImage(backgroundImageSrc()).then(image => {
+        if(!image) return;
         syncControls();
         renderAll();
       }).catch(() => toast("背景图片载入失败"));
-      toast("JSON 已导入");
       scheduleSave();
-      document.dispatchEvent(new CustomEvent("card-library-import", {detail:"JSON 已导入"}));
+      report("JSON 已导入");
     }catch(error){
       if(state !== previousState){
         state = previousState;
         try{ syncEverything(); }catch(rollbackError){ console.warn("卡片预览恢复失败", rollbackError); }
       }
-      toast("JSON 格式不正确");
-      document.dispatchEvent(new CustomEvent("card-library-import", {detail:"JSON 格式不正确"}));
-    }finally{
-      event.target.value = "";
+      report("JSON 格式不正确");
     }
   };
-  reader.readAsText(file);
+  try { reader.readAsText(file); }
+  catch { report("JSON 读取失败，请重新选择文件"); }
 }
 
 function exportMarkdown(){
@@ -10043,7 +10054,7 @@ function exportMarkdown(){
     return;
   }
   const text = state.cards.map((card, index) => [
-    `## ${index + 1}. ${card.title}`,
+    `## ${index + 1}. ${card.title?.trim() || libraryItemName(card)}`,
     "",
     `- 类型：${cardTypeMeta(card.type).label}`,
     `- ${cardTypeMeta(card.type).fields.author}：${card.author || ""}`,
@@ -10053,7 +10064,7 @@ function exportMarkdown(){
     "",
     card.body || "",
     "",
-    `> ${cardTypeMeta(card.type).fields.note}：${card.note || ""}`
+    `> ${cardTypeMeta(card.type).fields.note}：${(card.note || "").replace(/\r\n?|\n/g, "\n> ")}`
   ].join("\n")).join("\n\n");
   downloadText("quote-method-cards.md", text, "text/markdown");
   toast("Markdown 已导出");
@@ -10093,9 +10104,14 @@ function scheduleSave(){
   saveTimer = setTimeout(saveDraftNow, 220);
 }
 
+function flushDraft(){
+  if(saveTimer) saveDraftNow();
+}
+
 function saveDraftNow(){
   syncCurrentCardPresentation();
   clearTimeout(saveTimer);
+  saveTimer = 0;
   try{
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     $("draftText").textContent = `草稿已保存：${new Date().toLocaleTimeString()}`;

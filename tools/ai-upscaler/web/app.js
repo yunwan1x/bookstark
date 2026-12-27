@@ -568,12 +568,23 @@ function renderComparisonCanvases() {
   sbsB.getContext('2d').drawImage(beforeC, 0, 0);
   sbsA.getContext('2d').drawImage(afterC, 0, 0);
 
+  updateZoom();
   updateCurtainPosition();
+}
+
+function updateZoom() {
+  const viewport = $('compareViewport');
+  const zoomed = state.zoomMode !== 'fit';
+  viewport.classList.toggle('is-zoomed', zoomed);
+  if (zoomed) {
+    const width = $('afterCanvas').width * Number(state.zoomMode) / 100;
+    viewport.style.setProperty('--zoom-width', `${width}px`);
+  }
 }
 
 function updateCurtainPosition() {
   const pct = `${(state.curtainRatio * 100).toFixed(2)}%`;
-  $('beforeClip').style.width = pct;
+  $('beforeClip').style.width = state.viewMode === 'curtain' ? pct : '0%';
   $('curtainDivider').style.left = pct;
 }
 
@@ -590,6 +601,7 @@ function updateResolutionLabels() {
   $('tagAfter').textContent = `${ready ? 'AI ' + scaleTag + ' 超分' : '目标 ' + scaleTag + ' · 待处理'} · ${actualW}×${actualH}`;
   $('resSummary').textContent = `${sw}×${sh} → ${target.w}×${target.h} px`;
   $('scaleBadge').textContent = `${scaleTag} 输出`;
+  $('suffixLabel').textContent = outputSuffix(state.targetScale);
   $('btnExportPng').disabled = !ready;
   $('btnExportWebp').disabled = !ready;
   updateTopExport();
@@ -650,9 +662,11 @@ function addBatchFiles(fileList) {
     };
     const discard = () => {
       URL.revokeObjectURL(url);
+      renderBatchList();
       showToast(`无法读取图片：${file.name}`);
     };
     pendingBatchImages.set(img, url);
+    $('btnStartBatch').disabled = true;
     img.onload = () => {
       if (!finish()) return;
       const c = document.createElement('canvas');
@@ -706,6 +720,7 @@ function renderBatchList() {
 
   const plan = upscalePlan();
   const doneCount = state.batchItems.filter(item => item.output?.key === plan.batchKey).length;
+  $('btnStartBatch').disabled = state.batchRunning || pendingBatchImages.size > 0 || doneCount === count;
   $('btnDownloadBatchZip').disabled = doneCount === 0;
   updateTopExport();
   const overallPct = count ? Math.round((doneCount / count) * 100) : 0;
@@ -758,9 +773,13 @@ function renderBatchList() {
   }
 }
 
+function outputSuffix(targetScale) {
+  return targetScale === 'custom' ? '_hd' : `_${targetScale}x`;
+}
+
 function makeOutputName(origName, output, keepSuffix = state.keepSuffix) {
   const base = origName.replace(/\.[^.]+$/, '') || 'image';
-  const suffix = keepSuffix ? `_${output.targetScale === 'custom' ? 'hd' : output.targetScale + 'x'}` : '';
+  const suffix = keepSuffix ? outputSuffix(output.targetScale) : '';
   return `${base}${suffix}.${output.ext}`;
 }
 
@@ -770,12 +789,13 @@ function updateTopExport() {
 }
 
 async function runBatchQueue() {
-  if (state.batchRunning || state.batchItems.length === 0) return;
+  if (state.batchRunning || pendingBatchImages.size || !state.batchItems.length) return;
   state.batchRunning = true;
   $('btnStartBatch').disabled = true;
   $('btnClearBatch').disabled = true;
   const plan = upscalePlan();
   const mime = plan.batchFormat === 'jpeg' ? 'image/jpeg' : 'image/' + plan.batchFormat;
+  let succeeded = 0, failed = 0;
 
   for (const item of [...state.batchItems]) {
     if (item.output?.key === plan.batchKey) continue;
@@ -798,7 +818,9 @@ async function runBatchQueue() {
         targetScale: plan.targetScale, key: plan.batchKey };
       item.status = 'done';
       item.msg = `已完成 · ${res.elapsedSec}s`;
+      succeeded++;
     } catch (e) {
+      failed++;
       item.status = 'err';
       item.msg = e.message || String(e);
     }
@@ -806,9 +828,9 @@ async function runBatchQueue() {
   }
 
   state.batchRunning = false;
-  $('btnStartBatch').disabled = false;
   $('btnClearBatch').disabled = false;
-  showToast('批量超分队列处理完成');
+  renderBatchList();
+  showToast(`本次超分成功 ${succeeded} 张` + (failed ? `，失败 ${failed} 张，可重新开始重试` : ''));
 }
 
 // ---------- Pure-JS ZIP Builder ----------
@@ -868,6 +890,18 @@ function downloadBlob(blob, filename) {
 }
 
 // ---------- Model List Rendering ----------
+function activateModel(model) {
+  state.activeModelId = model.id;
+  if (state.targetScale !== 'custom') {
+    state.targetScale = model.nativeScale;
+    $('scaleGroup').querySelectorAll('.seg-btn').forEach((button) => {
+      button.classList.toggle('is-active', button.dataset.scale === String(state.targetScale));
+    });
+  }
+  renderModelLists();
+  updateResolutionLabels();
+}
+
 function renderModelLists() {
   const list = $('singleModelList');
   list.innerHTML = '';
@@ -881,17 +915,7 @@ function renderModelLists() {
       </div>
       <div class="model-desc">${m.desc}</div>
     `;
-    card.addEventListener('click', () => {
-      state.activeModelId = m.id;
-      if (state.targetScale !== 'custom') {
-        state.targetScale = m.nativeScale;
-        $('scaleGroup').querySelectorAll('.seg-btn').forEach((b) => {
-          b.classList.toggle('is-active', String(b.dataset.scale) === String(m.nativeScale));
-        });
-      }
-      renderModelLists();
-      updateResolutionLabels();
-    });
+    card.addEventListener('click', () => activateModel(m));
     list.appendChild(card);
   }
 
@@ -925,9 +949,7 @@ function renderModelLists() {
       </div>
     `;
     el.querySelector('[data-use]').addEventListener('click', () => {
-      state.activeModelId = m.id;
-      renderModelLists();
-      updateResolutionLabels();
+      activateModel(m);
       showToast(`已切换至 ${m.shortName}`);
     });
     el.querySelector('[data-warm]').addEventListener('click', async () => {
@@ -973,7 +995,7 @@ function bindEvents() {
     $('sideBySideFrame').hidden = state.viewMode !== 'side';
     $('loupeLens').hidden = true;
     $('curtainDivider').style.display = state.viewMode === 'curtain' ? '' : 'none';
-    $('beforeClip').style.width = state.viewMode === 'curtain' ? `${state.curtainRatio * 100}%` : '0%';
+    updateCurtainPosition();
   });
 
   // Zoom pills
@@ -983,8 +1005,7 @@ function bindEvents() {
     $('zoomGroup').querySelectorAll('.pill-btn').forEach((b) => b.classList.remove('is-active'));
     btn.classList.add('is-active');
     state.zoomMode = btn.dataset.zoom;
-    $('compareFrame').classList.toggle('zoom-100', state.zoomMode === '100');
-    $('compareFrame').classList.toggle('zoom-200', state.zoomMode === '200');
+    updateZoom();
   });
 
   // Curtain drag + Loupe hover
@@ -1107,9 +1128,21 @@ function bindEvents() {
     img.src = url;
   };
 
-  $('btnUploadSingle').addEventListener('click', () => $('singleFileInput').click());
+  const loadImages = (files) => {
+    if (!files?.length) return;
+    if (state.mode === 'batch' || files.length > 1) {
+      switchMode('batch');
+      addBatchFiles(files);
+    } else {
+      switchMode('single');
+      loadSingleFile(files[0]);
+    }
+  };
+  $('btnUploadSingle').addEventListener('click', () => {
+    $(state.mode === 'batch' ? 'batchFileInput' : 'singleFileInput').click();
+  });
   $('singleFileInput').addEventListener('change', (e) => {
-    if (e.target.files?.[0]) loadSingleFile(e.target.files[0]);
+    loadImages(e.target.files);
     e.target.value = '';
   });
 
@@ -1196,9 +1229,7 @@ function bindEvents() {
       loaded: false,
     };
     state.models.push(customModel);
-    state.activeModelId = id;
-    renderModelLists();
-    updateResolutionLabels();
+    activateModel(customModel);
     showToast(`已导入本地模型 ${file.name} (${mb})`);
     e.target.value = '';
   });
@@ -1216,20 +1247,13 @@ function bindEvents() {
       $('customModelInput').dispatchEvent(new Event('change'));
       return;
     }
-    if (state.mode === 'batch' || files.length > 1) {
-      switchMode('batch');
-      addBatchFiles(files);
-    } else {
-      loadSingleFile(files[0]);
-    }
+    loadImages(files);
   });
   window.addEventListener('paste', (e) => {
-    const items = e.clipboardData?.items || [];
-    for (const it of items) {
-      if (it.type.startsWith('image/')) {
-        loadSingleFile(it.getAsFile());
-        break;
-      }
+    const images = Array.from(e.clipboardData?.files || []).filter(file => file.type.startsWith('image/'));
+    if (images.length) {
+      e.preventDefault();
+      loadImages(images);
     }
   });
 }

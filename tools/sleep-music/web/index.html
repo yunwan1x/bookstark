@@ -119,6 +119,8 @@
       <div class="section-heading"><h2 id="save-title">收藏配方</h2><button type="button" data-close aria-label="取消">×</button></div>
       <label>配方名称<input id="recipe-name" required maxlength="60"></label>
       <label>备注 <span class="muted">（可选）</span><textarea id="recipe-note" rows="2" maxlength="280"></textarea></label>
+      <p class="status" id="save-error" role="status"></p>
+      <textarea id="save-fallback" aria-label="可手动复制的配方文字" rows="3" readonly hidden></textarea>
       <button class="primary" type="submit">保存到我的配方</button>
     </form>
   </dialog>

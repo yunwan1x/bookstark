@@ -769,12 +769,11 @@
     <main class="workspace">
       <div class="preview-toolbar">
         <div class="toolbar-left">
-          <button class="btn good" id="render-btn-2" type="button">生成效果</button>
+          <button class="btn good" id="render-btn" type="button">生成效果</button>
           <button class="btn secondary" id="original-btn" type="button">查看原图</button>
           <button class="btn secondary" id="particle-btn" type="button">粒子消散</button>
           <button class="btn ghost" id="stop-particle-btn" type="button">停止动画</button>
           <button class="btn secondary" id="reset-btn" type="button">重置参数</button>
-          <button class="btn good" id="render-btn" type="button">生成效果</button>
         </div>
         <div class="toolbar-right">
           <span class="status" id="status" role="status">已加载示例图</span>
@@ -1016,6 +1015,7 @@ const EFFECTS = {
   ]
 };
 
+const MAX_SAMPLE_POINTS = 8;
 const DEFAULT_SAMPLE_POINTS = [
   {x:30,y:34},
   {x:68,y:42},
@@ -1225,6 +1225,7 @@ let viewingOriginal = false;
 let renderTimer = null;
 let renderFrame = null;
 let particleFrame = null;
+let playAfterRender = false;
 let samplePoints = DEFAULT_SAMPLE_POINTS.map(point => ({...point}));
 let fitViewport = false;
 
@@ -1239,7 +1240,7 @@ function init(){
   setupPreviewTabs();
   setupStageTools();
   const saved = readSettings();
-  if(saved && EFFECTS[saved.category] && getEffect(saved.category, saved.effect)){
+  if(saved && Array.isArray(EFFECTS[saved.category]) && getEffect(saved.category, saved.effect)){
     activeCategory = saved.category;
     activeEffect = saved.effect;
     renderCategoryTabs();
@@ -1320,14 +1321,15 @@ function setupUpload(){
 }
 
 function setupControls(){
-  ['strength','detail','scale','tone','segments','quality','center-x','center-y','point-radius'].forEach(id => {
+  $('quality').addEventListener('input', updateReadouts);
+  ['strength','detail','scale','tone','segments','center-x','center-y','point-radius'].forEach(id => {
     $(id).addEventListener('input', () => {
       updateReadouts();
       updatePointOverlay();
       scheduleRender();
     });
   });
-  ['color-a','color-b','seed','format'].forEach(id => {
+  ['color-a','color-b','seed'].forEach(id => {
     $(id).addEventListener('input', scheduleRender);
     $(id).addEventListener('change', scheduleRender);
   });
@@ -1351,14 +1353,16 @@ function setupButtons(){
     renderCurrent();
   });
   $('render-btn').addEventListener('click', renderCurrent);
-  $('render-btn-2').addEventListener('click', renderCurrent);
   $('original-btn').addEventListener('click', showOriginal);
   $('download-btn').addEventListener('click', downloadResult);
   $('fit-viewport-btn').addEventListener('click', () => {
     setFitViewport(!fitViewport);
   });
   $('particle-btn').addEventListener('click', playParticleDissolve);
-  $('stop-particle-btn').addEventListener('click', stopParticles);
+  $('stop-particle-btn').addEventListener('click', () => {
+    if(particleFrame !== null || playAfterRender) setStatus('粒子动画已停止');
+    stopParticles();
+  });
   $('contact-btn').addEventListener('click', () => setPreviewPane('contact'));
   $('download-contact').addEventListener('click', async e => {
     const button = e.currentTarget;
@@ -1576,6 +1580,7 @@ function renderCurrent(switchPane = true){
     try {
       drawCanvasTo(canvasForEffect(snapshot), resultCanvas);
     } catch (error) {
+      playAfterRender = false;
       setStatus('效果生成失败，请调整参数后重试');
       return;
     }
@@ -1585,6 +1590,7 @@ function renderCurrent(switchPane = true){
     updatePointOverlay();
     persistSettings(settings);
     setStatus(getEffect(settings.category, settings.effect).name + ' 已生成');
+    if(playAfterRender) playParticleDissolve();
   });
 }
 
@@ -1738,12 +1744,12 @@ function effectParamSet(category, effectId){
 
 function sanitizePoints(points){
   if(!Array.isArray(points)) return [];
-  return points.slice(0,8)
+  return points.filter(point => Number.isFinite(point?.x) && Number.isFinite(point?.y))
+    .slice(0, MAX_SAMPLE_POINTS)
     .map(point => ({
-      x:clampNum(Number(point.x),0,100),
-      y:clampNum(Number(point.y),0,100)
-    }))
-    .filter(point => Number.isFinite(point.x) && Number.isFinite(point.y));
+      x:clampNum(point.x,0,100),
+      y:clampNum(point.y,0,100)
+    }));
 }
 
 function renderPointList(){
@@ -1785,6 +1791,10 @@ function setCenterPercent(x,y){
 }
 
 function addSamplePoint(x,y){
+  if(samplePoints.length >= MAX_SAMPLE_POINTS){
+    setStatus(`最多添加 ${MAX_SAMPLE_POINTS} 个采样点，请先删除一个`);
+    return;
+  }
   samplePoints.push({x:clampNum(x,0,100), y:clampNum(y,0,100)});
   samplePoints = sanitizePoints(samplePoints);
   renderPointList();
@@ -1908,6 +1918,7 @@ function updateSourcePreview(){
   ctx.clearRect(0,0,sourcePreview.width,sourcePreview.height);
   drawFitted(ctx, sourceCanvas, 0, 0, sourcePreview.width, sourcePreview.height, '#0b0b0a');
   const displayRect = resultCanvas.getBoundingClientRect();
+  $('compare-layer').style.height = displayRect.height ? displayRect.height + 'px' : '100%';
   sourcePreview.style.width = displayRect.width ? displayRect.width + 'px' : '100%';
   sourcePreview.style.height = displayRect.height ? displayRect.height + 'px' : '100%';
 }
@@ -1992,18 +2003,13 @@ function applyPhoto(canvas, s){
   const d = img.data;
   const strength = s.strength / 100;
   const contrast = 1 + (s.detail - 50) / 58;
-  const sat = s.effect === 'mono' ? 0 : 1 + (s.scale - 50) / 70;
+  const sat = s.effect === 'mono' ? 1 - strength : 1 + (s.scale - 50) / 70;
   const temp = (s.tone - 50) * 1.4;
   const a = hexToRgb(s.colorA);
   const b = hexToRgb(s.colorB);
   for(let i=0;i<d.length;i+=4){
     let r = d[i], g = d[i+1], bl = d[i+2];
-    if(s.effect === 'mono'){
-      const gray = luminance(r,g,bl);
-      r = lerp(r, gray, strength);
-      g = lerp(g, gray, strength);
-      bl = lerp(bl, gray, strength);
-    }else if(s.effect === 'sepia'){
+    if(s.effect === 'sepia'){
       const nr = r*.393 + g*.769 + bl*.189;
       const ng = r*.349 + g*.686 + bl*.168;
       const nb = r*.272 + g*.534 + bl*.131;
@@ -6297,7 +6303,12 @@ function makeContactSheet(snapshot){
 
 function playParticleDissolve(){
   returnToImage();
-  clearTimeout(renderTimer);
+  // A filter change may still be debouncing or waiting for the next frame.
+  if(renderTimer !== null && $('auto-render').checked) renderCurrent(false);
+  if(renderFrame !== null){
+    playAfterRender = true;
+    return;
+  }
   stopParticles();
   const ctx = particleCanvas.getContext('2d');
   particleCanvas.width = resultCanvas.width;
@@ -6339,13 +6350,18 @@ function playParticleDissolve(){
     }
     ctx.globalAlpha = 1;
     if(t < 1) particleFrame = requestAnimationFrame(tick);
+    else {
+      stopParticles();
+      if($('status').textContent === '粒子消散动画播放中') setStatus('粒子动画已结束');
+    }
   }
   particleFrame = requestAnimationFrame(tick);
   setStatus('粒子消散动画播放中');
 }
 
 function stopParticles(){
-  if(particleFrame) cancelAnimationFrame(particleFrame);
+  playAfterRender = false;
+  if(particleFrame !== null) cancelAnimationFrame(particleFrame);
   particleFrame = null;
   if(particleCanvas){
     particleCanvas.style.display = 'none';
@@ -6850,7 +6866,11 @@ function makeRng(seed){
 }
 
 function persistSettings(settings){
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+  } catch {
+    // Presets are optional. Storage can be full or blocked in an embedded tool.
+  }
 }
 
 function readSettings(){

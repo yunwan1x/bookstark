@@ -1,7 +1,7 @@
 {
   "title": "知识卡片",
   "description": "从模板画廊开始，制作名言、概念、步骤和长文卡片，实时预览并导出 PNG。",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "category": "image",
   "icon": "book-open",
   "icon_style": "solid",
@@ -18,5 +18,5 @@
     "forms": true,
     "fullscreen": true
   },
-  "notes": "修复导入编号冲突和无效备份覆盖原稿。改善小屏预览、长标题换行及 PNG 导出失败后的重试。"
+  "notes": "保留每张卡的独立尺寸，修复切换内容库时的文字残留和异步导入覆盖。改进 Markdown、空库恢复、键盘操作和导出设置。"
 }

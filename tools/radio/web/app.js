@@ -61,7 +61,7 @@
       chinese: RS.CNR_EVERGREEN.slice(),
       global: [],
       somafm: [],
-      curated: [],
+      curated: (RS.CURATED_EVERGREEN || []).slice(),
       language: RS.LANGUAGE_EVERGREEN.slice()
     },
     sourceMeta: {
@@ -139,7 +139,7 @@
   function toast(msg, type = '') {
     const root = $('toast-root');
     const item = el('div', msg, 'toast' + (type ? ' ' + type : ''));
-    root.appendChild(item);
+    root.replaceChildren(item);
     setTimeout(() => item.remove(), 3000);
   }
 
@@ -171,41 +171,76 @@
   }
 
   /* ==================== PERSISTENCE ==================== */
+  function validStation(st) {
+    return typeof st?.id === 'string' && st.id && typeof st.name === 'string' && st.name.trim()
+      && Array.isArray(st.streams) && st.streams.length
+      && st.streams.every(url => typeof url === 'string' && RS.isSafeStreamUrl(url))
+      && (st.badge == null || typeof st.badge === 'string')
+      && (st.tags == null || (Array.isArray(st.tags) && st.tags.every(tag => typeof tag === 'string')));
+  }
+
+  function validSubscription(sub) {
+    return typeof sub?.id === 'string' && sub.id && typeof sub.name === 'string'
+      && (!sub.url || (typeof sub.url === 'string' && RS.isSafeHttps(sub.url)))
+      && Array.isArray(sub.stations);
+  }
+
+  // Salvage usable local records, but reject incomplete backup files before writing.
+  function readConfig(d, importing = false) {
+    const requireValid = (condition) => {
+      if (!condition && importing) throw new Error('invalid radio backup');
+      return condition;
+    };
+    requireValid(d?.schema === 1 && Array.isArray(d.favorites) && Array.isArray(d.presets)
+      && Array.isArray(d.manualStations) && Array.isArray(d.subscriptions));
+    const stations = list => list.filter(st => requireValid(validStation(st))).map(RS.migrateStation);
+    const next = {};
+    for (const key of ['favorites', 'manualStations', 'recent']) {
+      if (Array.isArray(d[key])) next[key] = stations(d[key]);
+    }
+    if (requireValid(Array.isArray(d.presets) && d.presets.length === 6)) {
+      next.presets = d.presets.map(st => st === null || !requireValid(validStation(st)) ? null : RS.migrateStation(st));
+    }
+    if (Array.isArray(d.subscriptions)) {
+      next.subscriptions = d.subscriptions.filter(sub => requireValid(validSubscription(sub)))
+        .map(sub => ({...sub, stations: stations(sub.stations)}));
+    }
+    if (requireValid(['auto', 'de1', 'de2'].includes(d.rbMirror))) next.rbMirror = d.rbMirror;
+    for (const key of ['enabledSources', 'eq', 'prefs']) {
+      next[key] = {...state[key]};
+      for (const [field, value] of Object.entries(state[key])) {
+        const input = d[key]?.[field];
+        if (typeof value === 'boolean' && input !== undefined && requireValid(typeof input === 'boolean')) next[key][field] = input;
+      }
+    }
+    if (requireValid(Array.isArray(d.eq?.gains) && d.eq.gains.length === EQ_BANDS.length
+      && d.eq.gains.every(g => Number.isFinite(g) && Math.abs(g) <= 12))) {
+      next.eq.gains = d.eq.gains;
+      next.eq.preset = Object.hasOwn(EQ_PRESETS, d.eq.preset) ? d.eq.preset : 'custom';
+    }
+    const volume = d.prefs?.volume;
+    if (requireValid(Number.isFinite(volume) && volume >= 0 && volume <= 1)) next.prefs.volume = volume;
+    if (d.prefs?.lastStation === null) next.prefs.lastStation = null;
+    else if (requireValid(validStation(d.prefs?.lastStation))) next.prefs.lastStation = RS.migrateStation(d.prefs.lastStation);
+    return next;
+  }
+
   function loadStorage() {
     try {
       const raw = localStorage.getItem(STATE_KEY);
-      if (raw) {
-        const d = JSON.parse(raw);
-        if (d.enabledSources) state.enabledSources = { ...state.enabledSources, ...d.enabledSources };
-        if (d.rbMirror) state.rbMirror = d.rbMirror;
-        if (Array.isArray(d.favorites)) state.favorites = d.favorites.map(RS.migrateStation);
-        if (Array.isArray(d.recent)) state.recent = d.recent.map(RS.migrateStation);
-        if (Array.isArray(d.presets) && d.presets.length === 6) state.presets = d.presets.map(p => p ? RS.migrateStation(p) : null);
-        if (Array.isArray(d.subscriptions)) {
-          state.subscriptions = d.subscriptions.map(sub => Array.isArray(sub?.stations) ? { ...sub, stations: sub.stations.map(RS.migrateStation) } : sub);
-        }
-        if (Array.isArray(d.manualStations)) state.manualStations = d.manualStations.map(RS.migrateStation);
-        if (d.eq) state.eq = { ...state.eq, ...d.eq };
-        if (d.prefs) {
-          state.prefs = { ...state.prefs, ...d.prefs };
-          if (state.prefs.lastStation) state.prefs.lastStation = RS.migrateStation(state.prefs.lastStation);
-        }
-      }
+      if (raw) Object.assign(state, readConfig(JSON.parse(raw)));
     } catch {}
 
     try {
       const craw = localStorage.getItem(CACHE_KEY);
       if (craw) {
         const c = JSON.parse(craw);
-        if (Array.isArray(c.chinese) && c.chinese.length) {
-          state.catalogs.chinese = c.chinese
-            .map(RS.migrateStation)
-            .filter(st => !(st?.streams?.[0] && RS.isKnownBlockedHlsUrl(st.streams[0])));
-          if (!state.catalogs.chinese.length) state.catalogs.chinese = RS.CNR_EVERGREEN.slice();
+        for (const src of ['chinese', 'somafm', 'curated', 'language']) {
+          if (!Array.isArray(c[src])) continue;
+          const usable = c[src].filter(validStation).map(RS.migrateStation)
+            .filter(st => src !== 'chinese' || !RS.isKnownBlockedHlsUrl(st.streams[0]));
+          if (usable.length) state.catalogs[src] = usable;
         }
-        if (Array.isArray(c.somafm) && c.somafm.length) state.catalogs.somafm = c.somafm;
-        if (Array.isArray(c.curated) && c.curated.length) state.catalogs.curated = c.curated;
-        if (Array.isArray(c.language) && c.language.length) state.catalogs.language = c.language;
         if (Array.isArray(c.countries) && c.countries.length) {
           state.countries = c.countries
             .filter(item => item && typeof item.code === 'string' && /^[A-Z]{2}$/.test(item.code))
@@ -224,21 +259,24 @@
     }
   }
 
-  function saveStorage() {
+  function saveStorage(settings = state) {
     radioChanged();
     try {
       localStorage.setItem(STATE_KEY, JSON.stringify({
-        enabledSources: state.enabledSources,
-        rbMirror: state.rbMirror,
-        favorites: state.favorites,
-        recent: state.recent.slice(0, 30),
-        presets: state.presets,
-        subscriptions: state.subscriptions,
-        manualStations: state.manualStations,
-        eq: state.eq,
-        prefs: state.prefs
+        enabledSources: settings.enabledSources,
+        rbMirror: settings.rbMirror,
+        favorites: settings.favorites,
+        recent: settings.recent.slice(0, 30),
+        presets: settings.presets,
+        subscriptions: settings.subscriptions,
+        manualStations: settings.manualStations,
+        eq: settings.eq,
+        prefs: settings.prefs
       }));
-    } catch {}
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   function saveCache() {
@@ -778,7 +816,7 @@
     const previous = state.globalSearchRequest;
     state.globalSearchRequest = null;
     previous?.abort();
-    state.catalogs.global = [];
+    if (!offline()) state.catalogs.global = [];
     Object.assign(state.sourceMeta.global, {
       loaded: false, loading: false, latencyMs: 0, mirror: '', hasMore: false, offset: 0, error: ''
     });
@@ -788,6 +826,10 @@
     const meta = state.sourceMeta.global;
     if (!restart && (meta.loading || !meta.loaded || !meta.hasMore)) return;
     if (restart) resetGlobalSearch();
+    if (offline()) {
+      finishSourceLoad('global');
+      return;
+    }
 
     // Invalidate the old request on input, not at the end of the debounce.
     const request = new AbortController();
@@ -840,48 +882,52 @@
     else resetGlobalSearch();
   }
 
-  async function loadSource(srcId, force = false) {
+  function offline() {
+    return globalThis.navigator?.onLine === false;
+  }
+
+  // A re-opened tab and "refresh all" may share the same in-flight request.
+  function loadSource(srcId, force = false) {
     if (srcId === 'global') return loadGlobalSource(force);
     const meta = state.sourceMeta[srcId];
-    if (!meta || meta.loading) return;
-    if (meta.loaded && !force) return;
-
+    if (!meta || (meta.loaded && !force)) return;
+    if (meta.pending) return meta.pending;
+    if (offline()) {
+      finishSourceLoad(srcId);
+      return;
+    }
     meta.loading = true;
     meta.error = '';
+    updateManageSourcePills();
     if (state.activeView === srcId) renderStationGrid();
-
-    try {
-      if (srcId === 'chinese') {
-        const t0 = performance.now();
-        const stations = await RS.fetchChineseLive(state.rbMirror);
-        state.catalogs.chinese = stations;
-        meta.latencyMs = Math.round(performance.now() - t0);
-        meta.loaded = true;
-        saveCache();
-      } else if (srcId === 'somafm') {
-        const res = await RS.fetchSomaFM();
-        state.catalogs.somafm = res.stations;
-        meta.latencyMs = res.latencyMs;
-        meta.loaded = true;
-        saveCache();
-      } else if (srcId === 'curated') {
-        const res = await RS.fetchCurated();
-        state.catalogs.curated = res.stations;
-        meta.latencyMs = res.latencyMs;
-        meta.loaded = true;
-        saveCache();
-      } else if (srcId === 'language') {
-        const res = await RS.fetchLanguageLearning(state.rbMirror);
-        state.catalogs.language = res.stations;
-        meta.latencyMs = res.latencyMs;
-        meta.loaded = true;
-        saveCache();
-      }
-    } catch (e) {
-      meta.error = e?.message || '拉取失败';
-    } finally {
+    meta.pending = fetchDirectory(srcId).finally(() => {
+      meta.pending = null;
       meta.loading = false;
       finishSourceLoad(srcId);
+    });
+    return meta.pending;
+  }
+
+  async function fetchDirectory(srcId) {
+    const meta = state.sourceMeta[srcId];
+    try {
+      const start = performance.now();
+      let result;
+      if (srcId === 'chinese') result = {stations: await RS.fetchChineseLive(state.rbMirror)};
+      if (srcId === 'somafm') result = await RS.fetchSomaFM();
+      if (srcId === 'curated') result = await RS.fetchCurated();
+      if (srcId === 'language') result = await RS.fetchLanguageLearning(state.rbMirror);
+      if (!result.stations.length || result.fallback) {
+        if (!state.catalogs[srcId].length) state.catalogs[srcId] = result.stations;
+        meta.error = '暂未更新';
+        return;
+      }
+      state.catalogs[srcId] = result.stations;
+      meta.latencyMs = result.latencyMs ?? Math.round(performance.now() - start);
+      meta.loaded = true;
+      saveCache();
+    } catch {
+      meta.error = '暂未更新';
     }
   }
 
@@ -897,11 +943,15 @@
     const base = stationList(state.activeView);
 
     // Global source already filters server-side via Radio Browser API
-    if (state.activeView === 'global') return base;
+    if (state.activeView === 'global' && !offline()) return base;
 
     const q = state.searchQuery.trim().toLowerCase();
     const gObj = GENRE_FILTERS.find(g => g.id === state.genreFilter);
     return base.filter(st => {
+      if (state.activeView === 'global') {
+        if (state.countryFilter && state.countryFilter !== st.countryCode) return false;
+        if (state.langFilter && !String(st.language || '').toLowerCase().includes(state.langFilter)) return false;
+      }
       if (state.activeView === 'language' && state.langTabFilter && st.langKey !== state.langTabFilter) {
         return false;
       }
@@ -994,7 +1044,7 @@
 
   /* ==================== GLOBAL COUNTRY SEARCHABLE PICKER ==================== */
   function loadGlobalCountries(force = false) {
-    if (state.countriesLoading || (state.countriesLoaded && !force)) return state.countriesLoading;
+    if (offline() || state.countriesLoading || (state.countriesLoaded && !force)) return state.countriesLoading;
     state.countriesLoading = RS.fetchGlobalCountries(state.rbMirror).then(res => {
       if (!res.countries?.length) return;
       state.countries = res.countries;
@@ -1286,11 +1336,15 @@
       if (state.activeView === 'favorites' && !state.favorites.length) msg = '还没有收藏电台，点击播放器爱心即可收藏';
       else if (state.activeView === 'recent' && !state.recent.length) msg = '暂无收听记录';
       else if (state.activeView === 'custom' && !customStationsAll().length) msg = '还没有自定义电台，请在管理电台源中添加订阅或单台';
-      else if (meta?.error) msg = `加载失败：${meta.error}，可点击右上角「刷新源」重试`;
+      else if (meta && !stationList(state.activeView).length && offline()) msg = '当前离线，本地暂无该目录。联网后可刷新';
+      else if (meta?.error && !stationList(state.activeView).length) {
+        const detail = isGlobal && !/failed to fetch|networkerror|load failed/i.test(meta.error) ? '（' + meta.error + '）' : '';
+        msg = '目录暂时不可用' + detail + '，可点击「刷新源」重试';
+      }
       host.appendChild(el('div', msg, 'empty-state'));
     }
 
-    $('load-more-wrap').hidden = !(isGlobal && state.sourceMeta.global.hasMore && list.length > 0);
+    $('load-more-wrap').hidden = !(isGlobal && !offline() && state.sourceMeta.global.hasMore && list.length > 0);
   }
 
   function updateRailBadges() {
@@ -1400,20 +1454,30 @@
   }
 
   /* ==================== BUILT-IN MANAGEMENT STUDIO ==================== */
-  function openManage(tab = 'sources') {
+  let manageTrigger;
+  function openManage(tab = 'sources', target = null) {
+    if (!state.manageOpen) manageTrigger = document.activeElement;
     state.manageOpen = true;
     radioChanged();
+    $('view-main').inert = $('view-focus').inert = true;
     $('view-manage').hidden = false;
     switchManageTab(tab);
+    const destination = target && document.querySelector(target);
+    (destination || $('btn-manage-back')).focus({preventScroll: true});
+    if (destination) destination.closest('.eq-card').scrollIntoView({block: 'center'});
+    else $('mpanel-' + tab).scrollTop = 0;
   }
 
   function closeManage() {
     state.manageOpen = false;
     radioChanged();
     $('view-manage').hidden = true;
+    $('view-main').inert = $('view-focus').inert = false;
     updateRailBadges();
     if (state.enabledSources[state.activeView] === false) setView(state.activeView);
     else renderStationGrid();
+    manageTrigger?.focus({preventScroll: true});
+    manageTrigger = null;
   }
 
   function switchManageTab(tab) {
@@ -1443,8 +1507,11 @@
       if (!pill) continue;
       const m = state.sourceMeta[src];
       const count = state.catalogs[src].length;
-      if (m.loading) pill.textContent = '● 刷新中…';
-      else if (m.error) pill.textContent = `● ${m.error}`;
+      const stale = offline() || Boolean(m.error);
+      pill.classList.toggle('ok', !stale && !m.loading && (m.loaded || src === 'global'));
+      if (offline()) pill.textContent = count ? `离线 · 本地 ${count} 台` : '离线';
+      else if (m.loading) pill.textContent = '刷新中…';
+      else if (m.error) pill.textContent = count ? `未更新 · 本地 ${count} 台` : '未能刷新';
       else if (src === 'global') pill.textContent = `● 40,000+ 电台${m.mirror ? ` · ${m.mirror} ${m.latencyMs}ms` : ''}`;
       else pill.textContent = `● ${count || '—'} 个频道${m.latencyMs ? ` · ${m.latencyMs}ms` : ''}`;
     }
@@ -1497,6 +1564,27 @@
     });
   }
 
+  const refreshing = new Set();
+
+  function saveCustom(key, items) {
+    if (!saveStorage({...state, [key]: items})) {
+      toast('保存失败，请检查存储空间后重试。已保留原配置', 'error');
+      return false;
+    }
+    state[key] = items;
+    updateRailBadges();
+    renderCustomLists();
+    return true;
+  }
+
+  function addSubscription(sub) {
+    if (sub.url && state.subscriptions.some(s => s.url === sub.url)) {
+      toast('已订阅该地址，可直接刷新', 'error');
+      return false;
+    }
+    return saveCustom('subscriptions', [sub, ...state.subscriptions]);
+  }
+
   function renderCustomLists() {
     const subHost = $('sub-list');
     subHost.replaceChildren();
@@ -1511,16 +1599,15 @@
       if (sub.url) {
         const refBtn = el('button', '刷新', 'ghost-btn');
         refBtn.type = 'button';
+        refBtn.disabled = refreshing.has(sub);
+        if (refBtn.disabled) refBtn.textContent = '刷新中…';
         refBtn.onclick = () => refreshSubscription(sub.id);
         acts.appendChild(refBtn);
       }
       const delBtn = el('button', '删除', 'danger-btn');
       delBtn.type = 'button';
       delBtn.onclick = () => {
-        state.subscriptions = state.subscriptions.filter(s => s.id !== sub.id);
-        saveStorage();
-        updateRailBadges();
-        renderCustomLists();
+        saveCustom('subscriptions', state.subscriptions.filter(s => s.id !== sub.id));
       };
       acts.appendChild(delBtn);
       row.append(info, acts);
@@ -1543,10 +1630,7 @@
       const delB = el('button', '删除', 'danger-btn');
       delB.type = 'button';
       delB.onclick = () => {
-        state.manualStations = state.manualStations.filter(x => x.id !== st.id);
-        saveStorage();
-        updateRailBadges();
-        renderCustomLists();
+        saveCustom('manualStations', state.manualStations.filter(x => x.id !== st.id));
       };
       acts.append(playB, delB);
       row.append(info, acts);
@@ -1559,18 +1643,24 @@
 
   async function refreshSubscription(subId) {
     const sub = state.subscriptions.find(s => s.id === subId);
-    if (!sub || !sub.url) return;
+    if (!sub?.url || refreshing.has(sub)) return;
+    if (navigator.onLine === false) return toast('当前离线，继续使用上次的电台列表');
+    refreshing.add(sub);
+    renderCustomLists();
     try {
       const r = await fetch(sub.url, { mode: 'cors', credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(15000) });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      sub.stations = RS.parsePlaylist(await r.text(), sub.name);
-      sub.updatedAt = new Date().toISOString();
-      saveStorage();
-      updateRailBadges();
-      renderCustomLists();
-      toast(`已刷新「${sub.name}」：共 ${sub.stations.length} 个电台`, 'ok');
+      const stations = RS.parsePlaylist(await r.text(), sub.name);
+      if (!state.subscriptions.includes(sub)) return;
+      const updated = {...sub, stations, updatedAt: new Date().toISOString()};
+      if (saveCustom('subscriptions', state.subscriptions.map(s => s === sub ? updated : s))) {
+        toast(`已刷新「${sub.name}」：共 ${stations.length} 个电台`, 'ok');
+      }
     } catch (e) {
-      toast('刷新失败：' + (e?.message || '无法拉取该订阅'), 'error');
+      if (state.subscriptions.includes(sub)) toast('刷新失败，已保留原列表，请检查订阅地址或网络', 'error');
+    } finally {
+      refreshing.delete(sub);
+      if (state.subscriptions.includes(sub)) renderCustomLists();
     }
   }
 
@@ -1660,6 +1750,7 @@
       renderStationGrid();
     };
     $('btn-refresh-source').onclick = () => {
+      if (offline()) return toast('当前离线，继续使用本地目录');
       if (['chinese', 'global', 'somafm', 'curated', 'language'].includes(state.activeView)) {
         if (state.activeView === 'global') loadGlobalCountries(true);
         loadSource(state.activeView, true);
@@ -1718,8 +1809,7 @@
     // Manage studio triggers
     $('btn-open-manage').onclick = () => openManage('sources');
     $('btn-m-manage').onclick = () => openManage('sources');
-    $('btn-eq-pill').onclick = () => openManage('sources');
-    $('btn-eq-mobile').onclick = () => openManage('sources');
+    $('btn-eq-pill').onclick = $('btn-eq-mobile').onclick = () => openManage('sources', '#eq-sliders input');
     $('btn-manage-back').onclick = closeManage;
     document.querySelectorAll('#manage-tabs .manage-tab').forEach(btn => {
       btn.onclick = () => switchManageTab(btn.dataset.tab);
@@ -1740,11 +1830,32 @@
       saveStorage();
       toast('已切换 Radio Browser 节点策略', 'ok');
     };
-    $('btn-refresh-all-sources').onclick = async () => {
-      toast('正在刷新全部已启用电台源…', '');
-      await Promise.allSettled(['chinese', 'somafm', 'curated', 'language'].filter(s => state.enabledSources[s]).map(s => loadSource(s, true)));
-      toast('全部在线源刷新完成', 'ok');
+    const refresh = $('btn-refresh-all-sources');
+    refresh.onclick = async () => {
+      if (offline()) return toast('当前离线，继续使用本地目录');
+      const enabled = ['chinese', 'somafm', 'curated', 'language'].filter(s => state.enabledSources[s]);
+      if (!enabled.length) return toast('请先启用一个电台目录');
+      refresh.disabled = true;
+      try {
+        await Promise.all(enabled.map(s => loadSource(s, true)));
+        const failed = enabled.filter(s => state.sourceMeta[s].error).length;
+        if (failed) toast(`${failed} 个目录未更新，保留本地列表`);
+        else toast('已刷新启用的电台目录', 'ok');
+      } finally {
+        refresh.disabled = false;
+      }
     };
+    const networkChanged = () => {
+      if (offline() && state.globalSearchRequest) resetGlobalSearch();
+      if (!offline() && state.activeView === 'global' && !state.sourceMeta.global.loaded) {
+        loadGlobalCountries();
+        loadGlobalSource(true);
+      }
+      updateManageSourcePills();
+      if (state.sourceMeta[state.activeView]) renderStationGrid();
+    };
+    window.addEventListener?.('offline', networkChanged);
+    window.addEventListener?.('online', networkChanged);
 
     // EQ & Prefs toggles
     $('eq-enable-toggle').onchange = e => {
@@ -1766,22 +1877,23 @@
       const name = $('sub-name-input').value.trim();
       const url = $('sub-url-input').value.trim();
       if (!RS.isSafeHttps(url)) return toast('请输入有效的公网 HTTPS M3U / PLS 地址', 'error');
+      if (!name) return toast('请输入订阅名称', 'error');
+      if ($('btn-add-sub').disabled) return;
+      if (state.subscriptions.some(s => s.url === url)) return toast('已订阅该地址，可直接刷新', 'error');
+      if (navigator.onLine === false) return toast('当前离线，可先导入本地播放列表');
       $('btn-add-sub').disabled = true;
       try {
         const r = await fetch(url, { mode: 'cors', credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(15000) });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const stations = RS.parsePlaylist(await r.text(), name);
-        state.subscriptions.unshift({
+        if (!addSubscription({
           id: RS.hashId('sublist', url + Date.now()),
           name,
           url,
           updatedAt: new Date().toISOString(),
           stations
-        });
-        saveStorage();
-        updateRailBadges();
-        renderCustomLists();
-        $('sub-form').reset();
+        })) return;
+        if ($('sub-name-input').value.trim() === name && $('sub-url-input').value.trim() === url) $('sub-form').reset();
         toast(`订阅「${name}」已添加，解析 ${stations.length} 个电台`, 'ok');
       } catch (err) {
         toast('拉取失败：' + (err?.message || '请确认地址支持 HTTPS 与 CORS'), 'error');
@@ -1796,16 +1908,13 @@
       if (!file) return;
       try {
         const stations = RS.parsePlaylist(await file.text(), file.name);
-        state.subscriptions.unshift({
+        if (!addSubscription({
           id: RS.hashId('local', file.name + Date.now()),
           name: file.name,
           url: '',
           updatedAt: new Date().toISOString(),
           stations
-        });
-        saveStorage();
-        updateRailBadges();
-        renderCustomLists();
+        })) return;
         toast(`已从本地导入 ${stations.length} 个电台`, 'ok');
       } catch (err) {
         toast('导入失败：' + (err?.message || '格式无效'), 'error');
@@ -1842,10 +1951,7 @@
       if (state.manualStations.some(x => x.streams[0] === st.streams[0])) {
         return toast('该电台地址已存在', 'error');
       }
-      state.manualStations.unshift(st);
-      saveStorage();
-      updateRailBadges();
-      renderCustomLists();
+      if (!saveCustom('manualStations', [st, ...state.manualStations])) return;
       $('manual-form').reset();
       toast(`已添加电台「${st.name}」`, 'ok');
     };
@@ -1879,35 +1985,36 @@
     $('btn-export-json').onclick = exportJson;
     $('btn-export-json-2').onclick = exportJson;
 
+    let importRequest = 0;
     $('input-import-json').onchange = async e => {
       const file = e.target.files?.[0];
       e.target.value = '';
       if (!file) return;
+      const request = ++importRequest;
+      let settings;
       try {
-        const d = JSON.parse(await file.text());
-        if (d.enabledSources) state.enabledSources = { ...state.enabledSources, ...d.enabledSources };
-        if (d.rbMirror && d.rbMirror !== state.rbMirror) {
-          state.rbMirror = d.rbMirror;
-          refreshGlobalFilters();
-        }
-        if (Array.isArray(d.favorites)) state.favorites = d.favorites;
-        if (Array.isArray(d.presets) && d.presets.length === 6) state.presets = d.presets;
-        if (Array.isArray(d.subscriptions)) state.subscriptions = d.subscriptions;
-        if (Array.isArray(d.manualStations)) state.manualStations = d.manualStations;
-        if (d.eq) state.eq = { ...state.eq, ...d.eq };
-        if (d.prefs) state.prefs = { ...state.prefs, ...d.prefs };
-        saveStorage();
-        applyEqGains();
-        syncAudioVolume();
-        updateRailBadges();
-        renderPresetBanks();
-        updateManageSourcePills();
-        renderEqControls();
-        renderCustomLists();
-        toast('配置已导入并生效', 'ok');
+        const text = await file.text();
+        if (request !== importRequest) return;
+        settings = readConfig(JSON.parse(text), true);
       } catch {
-        toast('备份 JSON 格式无效', 'error');
+        if (request === importRequest) toast('备份 JSON 格式无效，已保留原配置', 'error');
+        return;
       }
+      if (!saveStorage({...state, ...settings})) {
+        toast('保存失败，请检查存储空间后重试。已保留原配置', 'error');
+        return;
+      }
+      const changedMirror = settings.rbMirror !== state.rbMirror;
+      Object.assign(state, settings);
+      if (changedMirror) refreshGlobalFilters();
+      applyEqGains();
+      syncAudioVolume();
+      updateRailBadges();
+      updateTunerIdentity(state.currentStation);
+      updateManageSourcePills();
+      renderEqControls();
+      renderCustomLists();
+      toast('配置已导入并生效', 'ok');
     };
 
     $('btn-reset-all').onclick = () => {
@@ -1920,15 +2027,21 @@
     // Keyboard shortcuts
     document.addEventListener('keydown', e => {
       if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.altKey || e.metaKey) return;
+      if (state.manageOpen && e.key === 'Escape' && !document.querySelector('dialog[open]')) {
+        closeManage();
+        return;
+      }
       if (e.target?.isContentEditable || e.target?.closest?.('input, textarea, select, dialog, [role="dialog"]')) return;
       if (document.querySelector('dialog[open]')) return;
 
       if (e.key === 'Escape') {
-        if (state.manageOpen) closeManage();
-        else if (state.focusOpen) setFocusMode(false);
+        if (state.focusOpen) setFocusMode(false);
         return;
       }
-      if (state.manageOpen) return;
+      if (state.manageOpen) {
+        if (e.key.toLowerCase() === 's' && !e.repeat) closeManage();
+        return;
+      }
       if (e.key === ' ' && e.target?.closest?.('button, [role="button"]')) return;
       // Room-specific arrows and focus shortcuts belong to the visible controls.
       if (document.documentElement.hasAttribute('data-voxel') && ['ArrowUp', 'ArrowDown', 'd', 'D'].includes(e.key)) return;
@@ -1938,7 +2051,7 @@
       else if (e.key === 'ArrowDown') { e.preventDefault(); stepStation(1); }
       else if (e.key.toLowerCase() === 'm') { $('btn-mute').click(); }
       else if (e.key.toLowerCase() === 'd') { setFocusMode(!state.focusOpen); }
-      else if (e.key.toLowerCase() === 's') { e.preventDefault(); openManage('sources'); }
+      else if (e.key.toLowerCase() === 's' && !e.repeat) { e.preventDefault(); openManage('sources'); }
       else if (/^[1-6]$/.test(e.key)) {
         const st = state.presets[Number(e.key) - 1];
         if (st) playStation(st, 0);
@@ -1996,7 +2109,7 @@
       return countryList();
     },
     async global(code, query = '', signal) {
-      if (!state.enabledSources.global) return [];
+      if (!state.enabledSources.global || offline()) return [];
       const result = await RS.searchGlobalRadio({ countryCode: code, query, mirror: state.rbMirror }, signal);
       return result.stations;
     }

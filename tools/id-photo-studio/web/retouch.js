@@ -49,11 +49,22 @@ export function initRetouch(state, getBase, renderPhoto, apply) {
     row.innerHTML = '<span>' + label + '</span><input type="range"><input type="number"><small>' + unit + '</small>';
     const fields = row.querySelectorAll('input');
     for (const f of fields) {
+      // A continuous range drag is one edit of the current path.
+      let editingPath = null;
+      if (key === 'feather' && f.type === 'range') {
+        f.addEventListener('change', () => { editingPath = null; });
+        f.addEventListener('blur', () => { editingPath = null; });
+      }
       f.min = min;
       f.max = max;
       f.setAttribute('aria-label', label + (f.type === 'range' ? '滑块' : '数值'));
       f.addEventListener(f.type === 'number' ? 'change' : 'input', () => {
         const value = clamp(Math.round(Number(f.value)), min, max);
+        if (key === 'feather' && value !== path.feather && editingPath !== path) {
+          remember();
+          if (f.type === 'range') editingPath = path;
+          syncHistory();
+        }
         (key === 'feather' ? path : brushes[tool])[key] = value;
         settings[key](value);
         if (key === 'size') previewSize();
@@ -95,6 +106,10 @@ export function initRetouch(state, getBase, renderPhoto, apply) {
     previewDirty = true;
     draw();
   };
+  function syncHistory() {
+    $('rtUndo').disabled = !undo.length;
+    $('rtRedo').disabled = !redo.length;
+  }
   function sync() {
     previewDirty = true;
     tools.forEach((b) => b.setAttribute('aria-pressed', b.dataset.tool === tool));
@@ -102,8 +117,7 @@ export function initRetouch(state, getBase, renderPhoto, apply) {
     $('rtHint').textContent = hints[tool];
     $('rtPen').hidden = tool !== 'pen';
     $('rtBrush').hidden = !brushes[tool];
-    $('rtUndo').disabled = !undo.length;
-    $('rtRedo').disabled = !redo.length;
+    syncHistory();
     $('rtCompare').setAttribute('aria-pressed', compare);
     canvas.style.cursor = space || tool === 'move' ? 'grab' : 'crosshair';
     if (brushes[tool]) for (const [key, v] of Object.entries(brushes[tool])) settings[key](v);

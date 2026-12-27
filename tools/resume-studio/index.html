@@ -905,7 +905,10 @@
     font:700 11px/1 var(--font);
   }
   .toast{
-    position:absolute;
+    position:fixed;
+    transform:translateX(-50%);
+    pointer-events:none;
+    width:max-content;
     z-index:60;
     left:50%;
     bottom:14px;
@@ -932,6 +935,9 @@
     background:rgba(0,0,0,.46);
   }
   .modal-backdrop.show{display:grid}
+  #exportPreflightModal{padding:0;margin:auto}
+  #exportPreflightModal:not([open]){display:none}
+  #exportPreflightModal::backdrop{background:rgba(0,0,0,.46)}
   .dialog{
     width:min(520px,calc(100vw - 36px));
     max-height:min(680px,calc(100vh - 36px));
@@ -1136,7 +1142,6 @@
     .photo-actionbar .primary-btn,
     .photo-actionbar .ghost-btn,
     .photo-actionbar .warn-btn{min-height:44px}
-    .crop-preview{bottom:72px}
     .template-grid{gap:6px}
     .template-card{
       grid-template-columns:minmax(0,1fr) auto;
@@ -1623,7 +1628,6 @@ AWS Certified Developer｜Amazon Web Services｜2024</textarea>
         <div class="resume-edit-highlight" id="resumeEditHighlight" aria-hidden="true"></div>
       </div>
     </div>
-    <div class="toast" id="toast"><span id="toastText">OK</span></div>
   </main>
 
   <footer class="statusbar">
@@ -1638,6 +1642,7 @@ AWS Certified Developer｜Amazon Web Services｜2024</textarea>
     </div>
   </footer>
 </div>
+<div class="toast" id="toast" role="status"><span id="toastText">OK</span></div>
 <input id="photoFileInput" type="file" accept="image/*" hidden>
 <input id="jsonFileInput" type="file" accept="application/json,.json" hidden>
 <div class="modal-backdrop" id="resumeEditModal" role="dialog" aria-modal="true" aria-labelledby="resumeEditTitle">
@@ -1658,8 +1663,7 @@ AWS Certified Developer｜Amazon Web Services｜2024</textarea>
     </div>
   </div>
 </div>
-<div class="modal-backdrop" id="exportPreflightModal" role="dialog" aria-modal="true" aria-labelledby="exportPreflightTitle">
-  <div class="dialog">
+<dialog class="dialog" id="exportPreflightModal" aria-labelledby="exportPreflightTitle">
     <div class="dialog-head">
       <div class="dialog-title" id="exportPreflightTitle">导出前检查</div>
       <button class="icon-btn tooltip" id="closeExportPreflightBtn" type="button" data-tip="关闭" title="关闭">×</button>
@@ -1671,8 +1675,7 @@ AWS Certified Developer｜Amazon Web Services｜2024</textarea>
       <button class="ghost-btn" id="cancelExportPreflightBtn" type="button">取消</button>
       <button class="primary-btn" id="continueExportPreflightBtn" type="button">继续导出</button>
     </div>
-  </div>
-</div>
+</dialog>
 <dialog class="workspace-modal" id="workspaceExport" aria-labelledby="workspaceExportTitle">
   <header><h2 id="workspaceExportTitle">导出简历</h2><button type="button" class="ghost-btn" id="workspaceCloseExport" aria-label="关闭">×</button></header>
   <fieldset class="workspace-format-list">
@@ -1879,6 +1882,7 @@ const state = {
 };
 let toastTimer = 0;
 let draftTimer = 0;
+let resumeReadRevision = 0;
 let pendingExportType = "";
 let renderedResumeEditRegions = [];
 let activeResumeEditRegion = null;
@@ -1988,6 +1992,7 @@ function bindEvents(){
   $("printPanelBtn").addEventListener("click", () => openExportPreflight("pdf"));
   $("exportAtsBtn").addEventListener("click", () => openExportPreflight("ats"));
   $("closeExportPreflightBtn").addEventListener("click", closeExportPreflight);
+  $("exportPreflightModal").addEventListener("cancel", () => {pendingExportType = "";});
   $("cancelExportPreflightBtn").addEventListener("click", closeExportPreflight);
   $("continueExportPreflightBtn").addEventListener("click", continuePendingExport);
   $("closeResumeEditBtn").addEventListener("click", closeResumeEditModal);
@@ -2007,14 +2012,14 @@ function bindEvents(){
   document.addEventListener("keydown", event => {
     const modifier = event.metaKey || event.ctrlKey;
     const editingText = event.target.matches?.("input, textarea, select, [contenteditable='true']");
-    if(modifier && event.key.toLowerCase() === "z" && !editingText){
+    const inDialog = $("workspaceExport").open || $("exportPreflightModal").open || $("resumeEditModal").classList.contains("show");
+    if(modifier && event.key.toLowerCase() === "z" && !editingText && !inDialog){
       event.preventDefault();
       if(event.shiftKey) redoHistory();
       else undoHistory();
       return;
     }
     if(event.key === "Escape" && $("resumeEditModal").classList.contains("show")) closeResumeEditModal();
-    if(event.key === "Escape" && $("exportPreflightModal").classList.contains("show")) closeExportPreflight();
   });
   window.addEventListener("resize", () => {
     if(state.canvasView === "fit") requestAnimationFrame(fitCanvasToWindow);
@@ -2749,7 +2754,7 @@ function saveResumeEditTitleFields(){
 function applyTheme(theme){
   state.theme = theme;
   document.body.dataset.theme = theme;
-  $("themeBtn").textContent = theme === "dark" ? "☾" : "☀";
+  $("themeBtn").innerHTML = resumeIcon(theme === "dark" ? "dark" : "light");
   $("darkThemeBtn").classList.toggle("active", theme === "dark");
   $("lightThemeBtn").classList.toggle("active", theme === "light");
 }
@@ -3737,13 +3742,28 @@ function parseAddonText(text){
   return sections;
 }
 
+// A project replaces the photo too. Whichever file the user selects last
+// owns the next update, even if an earlier image is still decoding.
+function beginResumeRead(){
+  $("jsonFileInput").value = "";
+  return ++resumeReadRevision;
+}
+
 async function importPhoto(event){
   const file = event.target.files?.[0];
   if(!file) return;
-  const dataUrl = await fileToDataUrl(file);
-  await setPhoto(dataUrl);
   event.target.value = "";
-  toast("照片已导入");
+  const revision = beginResumeRead();
+  try{
+    const source = await fileToDataUrl(file);
+    if(revision !== resumeReadRevision) return;
+    const img = await decodePhoto(source);
+    if(revision !== resumeReadRevision) return;
+    setPhoto(img);
+    toast("照片已导入");
+  }catch(error){
+    if(revision === resumeReadRevision) toast("照片无法读取，请重新选择图片");
+  }
 }
 
 function fileToDataUrl(file){
@@ -3755,22 +3775,29 @@ function fileToDataUrl(file){
   });
 }
 
-async function setPhoto(dataUrl, options = {}){
+async function decodePhoto(dataUrl){
+  if(typeof dataUrl !== "string" || !/^data:image\//i.test(dataUrl)) throw new Error("照片格式无效");
   const img = new Image();
   await new Promise((resolve, reject) => {
     img.onload = resolve;
     img.onerror = reject;
     img.src = dataUrl;
   });
-  state.photo = dataUrl;
+  return img;
+}
+
+function setPhoto(img, options = {}){
+  state.photo = img.src;
   state.photoImage = img;
-  $("photoPreviewImg").src = dataUrl;
+  $("photoPreviewImg").src = img.src;
   $("photoPreviewImg").classList.remove("hidden");
   $("cameraVideo").classList.add("hidden");
   $("photoPreview").classList.remove("camera-active");
   $("photoTag").textContent = "已使用";
-  renderAll();
-  if(!options.silent) scheduleDraftSave();
+  if(!options.silent){
+    renderAll();
+    scheduleDraftSave();
+  }
 }
 
 async function toggleCamera(){
@@ -3826,12 +3853,16 @@ async function capturePhoto(){
   ctx.translate(canvas.width,0);
   ctx.scale(-1,1);
   ctx.drawImage(video,0,0,canvas.width,canvas.height);
-  await setPhoto(canvas.toDataURL("image/jpeg", .92));
+  const revision = beginResumeRead();
+  const img = await decodePhoto(canvas.toDataURL("image/jpeg", .92));
+  if(revision !== resumeReadRevision) return;
+  setPhoto(img);
   stopCamera();
   toast("已拍照");
 }
 
 function removePhoto(){
+  beginResumeRead();
   state.photo = null;
   state.photoImage = null;
   $("photoPreviewImg").removeAttribute("src");
@@ -4481,9 +4512,7 @@ function photoPreviewRect(){
 }
 
 function normalizePhotoShape(value){
-  if(value === "square") return "square";
-  if(value === "circle") return "rounded";
-  return "rounded";
+  return value === "square" || value === "circle" ? value : "rounded";
 }
 
 function makeMetrics(){
@@ -5234,13 +5263,13 @@ function openExportPreflight(type){
   </div>`).join("");
   $("continueExportPreflightBtn").textContent = `继续${exportTypeLabel(type)}`;
   $("continueExportPreflightBtn").disabled = checks.some(item => item.state === "fail");
-  $("exportPreflightModal").classList.add("show");
+  $("exportPreflightModal").showModal();
   $("continueExportPreflightBtn").focus();
 }
 
 function closeExportPreflight(){
   pendingExportType = "";
-  $("exportPreflightModal").classList.remove("show");
+  $("exportPreflightModal").close();
 }
 
 function continuePendingExport(){
@@ -5734,10 +5763,7 @@ function restoreEditorFields(editor, fields){
     && educationCardsToText(schools) === fields.education) state.editor.educations = schools;
 }
 
-async function applyPayload(payload){
-  state.highlights = normalizeResumeHighlights(payload.highlights);
-  const fields = payload.fields || {};
-  Object.entries({
+const RESUME_TEXT_FIELDS = {
     nameInput:"name",
     titleInput:"title",
     contactInput:"contact",
@@ -5750,7 +5776,25 @@ async function applyPayload(payload){
     publicationsInput:"publications",
     languagesInput:"languages",
     skillsInput:"skills"
-  }).forEach(([id,key]) => {
+};
+
+async function applyPayload(payload, {revision = beginResumeRead(), localDraft = false} = {}){
+  const fields = payload?.fields;
+  const values = Object.values(RESUME_TEXT_FIELDS).map(key => fields?.[key]).filter(value => value !== undefined);
+  if(!values.length || !values.every(value => typeof value === "string")) throw new Error("缺少有效的简历字段");
+  // Decode first so a broken embedded photo cannot leave a partially applied document.
+  let img = null;
+  if(payload.photo){
+    try{
+      img = await decodePhoto(payload.photo);
+    }catch(error){
+      // An imported file can be retried. A local draft may be the only copy.
+      if(!localDraft) throw error;
+    }
+  }
+  if(revision !== resumeReadRevision) return false;
+  state.highlights = normalizeResumeHighlights(payload.highlights);
+  Object.entries(RESUME_TEXT_FIELDS).forEach(([id,key]) => {
     if(fields[key] !== undefined) $(id).value = fields[key];
   });
   if(fields.addonsEnabled){
@@ -5792,7 +5836,7 @@ async function applyPayload(payload){
   $("photoShapeSelect").value = state.photoShape;
   $("photoPreviewImg").classList.add("hidden");
   $("photoPreviewImg").removeAttribute("src");
-  if(payload.photo) await setPhoto(payload.photo, {silent:true});
+  if(img) setPhoto(img, {silent:true});
   else $("photoTag").textContent = "可选";
   renderContentEditor();
   syncEditorToHidden();
@@ -5802,6 +5846,8 @@ async function applyPayload(payload){
   applyEditorWide();
   syncDrawerButtons();
   renderAll();
+  if(payload.photo && !img) toast("已恢复草稿，头像无法读取，请重新上传");
+  return true;
 }
 
 function historySnapshot(payload = buildPayload()){
@@ -5857,7 +5903,7 @@ async function redoHistory(){
 async function applyHistorySnapshot(snapshot, message){
   historyApplying = true;
   try{
-    await applyPayload(JSON.parse(snapshot));
+    if(!await applyPayload(JSON.parse(snapshot))) return;
     lastHistorySnapshot = snapshot;
     saveDraft({skipHistory:true});
     toast(message);
@@ -5877,6 +5923,11 @@ function updateHistoryControls(){
 
 function scheduleDraftSave(immediateHistory = false){
   if(immediateHistory) commitHistorySnapshot();
+  // A new edit forks history immediately, even while autosave is debounced.
+  else if(redoStack.length && historySnapshot() !== lastHistorySnapshot){
+    redoStack = [];
+    updateHistoryControls();
+  }
   updateDraftStatus("正在保存草稿");
   clearTimeout(draftTimer);
   draftTimer = setTimeout(saveDraft, 450);
@@ -5904,8 +5955,7 @@ async function restoreDraft(){
     const raw = localStorage.getItem(STORAGE_KEY);
     if(!raw) return false;
     const payload = JSON.parse(raw);
-    await applyPayload(payload);
-    return true;
+    return await applyPayload(payload, {localDraft:true});
   }catch(error){
     return false;
   }
@@ -5952,15 +6002,18 @@ function saveJson(){
 async function loadJson(event){
   const file = event.target.files?.[0];
   if(!file) return;
+  const revision = ++resumeReadRevision;
   try{
-    const payload = JSON.parse(await file.text());
-    await applyPayload(payload);
+    const text = await file.text();
+    if(revision !== resumeReadRevision) return;
+    const applied = await applyPayload(JSON.parse(text), {revision});
+    if(!applied || revision !== resumeReadRevision) return;
     saveDraft();
     toast("JSON 已读取");
   }catch(error){
-    toast("JSON 文件无法读取");
+    if(revision === resumeReadRevision) toast("JSON 文件无法读取，请选择简历工程文件");
   }finally{
-    event.target.value = "";
+    if(revision === resumeReadRevision) event.target.value = "";
   }
 }
 

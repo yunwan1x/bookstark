@@ -3,8 +3,11 @@
   "use strict";
 
   const $ = (id) => document.getElementById(id);
+  const cardWidth = 1400, cardHeight = 1820, exportSize = 2048;
 
   function toast(msg, kind = "info") {
+    // Stacking stale notices obscures the decoded text on narrow screens.
+    $("toastRoot").textContent = "";
     const el = document.createElement("div");
     el.className = "toast " + (kind === "ok" ? "ok" : kind === "err" ? "err" : "");
     el.textContent = msg;
@@ -26,6 +29,16 @@
 
   function escapeWifiField(s) {
     return String(s || "").replace(/([\\;,:"])/g, "\\$1");
+  }
+
+  function wifiFields(rawText) {
+    const fields = {};
+    // Only unescaped semicolons end fields. "shop:guest" is a single SSID.
+    for (const field of rawText.slice(5).match(/(?:\\.|[^;\\])+/g) || []) {
+      const key = field[0].toUpperCase();
+      if (field[1] === ":" && "STP".includes(key)) fields[key] = field.slice(2).replace(/\\(.)/g, "$1");
+    }
+    return fields;
   }
 
   // RFC 2426 TEXT escaping applies to individual values, not structural separators.
@@ -69,6 +82,7 @@
       this.eccLevel = "H";
       this.logoMode = "wifi"; // none | wifi | star | link | custom
       this.customLogoDataUrl = "";
+      this.logoRequest = 0;
       this.decodeHistory = [];
       this.camStream = null;
       this.camRaf = 0;
@@ -106,25 +120,35 @@
       });
       document.querySelectorAll(".logo-opt").forEach((btn) => {
         btn.onclick = () => {
-          document.querySelectorAll(".logo-opt").forEach((b) => b.classList.toggle("active", b === btn));
-          this.logoMode = btn.dataset.logo;
+          this.selectLogo(btn.dataset.logo);
           this.render();
         };
       });
       $("btnUploadLogo").onclick = () => $("inLogoFile").click();
-      $("inLogoFile").onchange = (e) => {
+      $("inLogoFile").onchange = async (e) => {
         const f = e.target.files && e.target.files[0];
         if (!f) return;
-        const r = new FileReader();
-        r.onload = () => {
-          this.customLogoDataUrl = String(r.result || "");
-          this.logoMode = "custom";
-          document.querySelectorAll(".logo-opt").forEach((b) => b.classList.remove("active"));
+        e.target.value = "";
+        const request = ++this.logoRequest;
+        try {
+          const data = await new Promise((resolve, reject) => {
+            const r = new FileReader();
+            r.onload = () => resolve(r.result);
+            r.onerror = r.onabort = reject;
+            r.readAsDataURL(f);
+          });
+          if (request !== this.logoRequest) return;
+          const image = new Image();
+          image.src = data;
+          await image.decode();
+          if (request !== this.logoRequest) return;
+          this.customLogoDataUrl = data;
+          this.selectLogo("custom");
           this.render();
           toast("已嵌入自定义 Logo：" + f.name, "ok");
-        };
-        r.readAsDataURL(f);
-        e.target.value = "";
+        } catch (_) {
+          if (request === this.logoRequest) toast("无法读取 Logo，请选择有效的图片", "err");
+        }
       };
 
       // Wi-Fi password eye
@@ -133,11 +157,31 @@
         inp.type = inp.type === "password" ? "text" : "password";
       };
 
+      // Mail and SMS share controls but have independent, in-memory drafts.
+      const drafts = new Map();
+      let kind = $("inMsgKind").value || "mailto";
+      const switchMessage = () => {
+        const next = $("inMsgKind").value;
+        if (next === kind) return;
+        drafts.set(kind, {to: $("inMsgTo").value, body: $("inMsgBody").value});
+        kind = next;
+        const draft = drafts.get(kind);
+        $("inMsgTo").value = draft?.to || "";
+        $("inMsgBody").value = draft?.body || "";
+        const sms = kind === "smsto";
+        $("inMsgTo").inputMode = sms ? "tel" : "email";
+        $("msgRecipientLabel").textContent = $("inMsgTo").placeholder = sms ? "手机号" : "收件邮箱";
+        $("msgBodyLabel").textContent = sms ? "短信内容" : "邮件主题";
+        this.render();
+      };
+      $("inMsgKind").addEventListener("input", switchMessage);
+      $("inMsgKind").addEventListener("change", switchMessage);
+
       // Live re-render on any input change
       const liveIds = [
         "inUrl", "inUrlTitle", "inWifiSsid", "inWifiAuth", "inWifiPass", "inWifiTitle", "inWifiHidden",
         "inVcName", "inVcTitle", "inVcOrg", "inVcPhone", "inVcEmail", "inVcUrl",
-        "inText", "inMsgKind", "inMsgTo", "inMsgBody",
+        "inText", "inMsgTo", "inMsgBody",
         "inFgColor", "inBgColor", "inUseGrad", "inGradColor", "inShowCard",
       ];
       for (const id of liveIds) {
@@ -174,6 +218,13 @@
       };
       wireDrop($("quickDropZone"), $("quickDecodeFile"));
       wireDrop($("decodeDropArea"), $("decodeFileInput"));
+      $("btnClearHistory").onclick = () => {
+        this.stopCamera();
+        this.decodeHistory = [];
+        this.renderDecodeHistory();
+        $("decodeResultBox").innerHTML = '<div class="decode-empty">已清空本次识别记录</div>';
+        $("decodeDropArea").focus();
+      };
 
       // Global Ctrl+V image paste decode
       document.addEventListener("paste", (e) => {
@@ -192,10 +243,25 @@
       });
 
       // Batch controls
-      $("btnBatchRender").onclick = () => this.renderBatch();
-      $("btnBatchZip").onclick = () => this.downloadBatchZip().catch((err) => {
-        toast("批量打包失败：" + err.message, "err");
+      $("batchInput").addEventListener("input", () => {
+        $("batchGrid").innerHTML = '<div class="pop-tip">内容已更新，请重新预览。</div>';
       });
+      $("btnBatchRender").onclick = () => this.renderBatch();
+      $("btnBatchZip").onclick = async () => {
+        const button = $("btnBatchZip");
+        if (button.disabled) return;
+        button.disabled = true;
+        const label = button.innerHTML;
+        button.textContent = "正在打包…";
+        try {
+          await this.downloadBatchZip();
+        } catch (err) {
+          toast("批量打包失败：" + err.message, "err");
+        } finally {
+          button.innerHTML = label;
+          button.disabled = false;
+        }
+      };
 
       // Camera scan controls
       if (window.BookStarkTakePhoto) $("camLabel").textContent = "拍照识别二维码";
@@ -216,12 +282,18 @@
       $("batchView").hidden = mode !== "batch";
       $("decodeView").hidden = mode !== "decode";
       if (mode === "wifi-card") {
-        this.setContentType("wifi");
         $("inShowCard").checked = true;
-        this.render();
+        this.setContentType("wifi");
       } else if (mode === "batch") {
         this.renderBatch();
       }
+    }
+
+    selectLogo(mode) {
+      ++this.logoRequest;
+      this.logoMode = mode;
+      document.querySelectorAll(".logo-opt").forEach((b) => b.classList.toggle("active", b.dataset.logo === mode));
+      $("btnUploadLogo").classList.toggle("active", mode === "custom");
     }
 
     setContentType(type) {
@@ -229,8 +301,7 @@
       document.querySelectorAll(".type-pill").forEach((b) => b.classList.toggle("active", b.dataset.type === type));
       document.querySelectorAll(".type-pane").forEach((el) => (el.hidden = el.dataset.tpane !== type));
       if (this.logoMode !== "custom") {
-        this.logoMode = type === "wifi" ? "wifi" : "none";
-        document.querySelectorAll(".logo-opt").forEach((b) => b.classList.toggle("active", b.dataset.logo === this.logoMode));
+        this.selectLogo(type === "wifi" ? "wifi" : "none");
       }
       this.render();
     }
@@ -238,7 +309,7 @@
     buildPayload() {
       switch (this.contentType) {
         case "url": {
-          const url = $("inUrl").value.trim() || "https://example.com";
+          const url = $("inUrl").value.trim();
           return {
             text: url,
             cardTitle: $("inUrlTitle").value.trim() || "扫码访问链接",
@@ -247,7 +318,7 @@
           };
         }
         case "wifi": {
-          const ssid = $("inWifiSsid").value.trim() || "My_WiFi";
+          const ssid = $("inWifiSsid").value;
           const auth = $("inWifiAuth").value;
           const pass = auth === "nopass" ? "" : $("inWifiPass").value;
           const hidden = $("inWifiHidden").checked;
@@ -289,8 +360,7 @@
           const kind = $("inMsgKind").value;
           const to = $("inMsgTo").value.trim();
           const body = $("inMsgBody").value.trim();
-          const text =
-            kind === "mailto"
+          const text = !to ? "" : kind === "mailto"
               ? "mailto:" + to + (body ? "?subject=" + encodeURIComponent(body) : "")
               : "SMSTO:" + to + ":" + body;
           return {
@@ -301,7 +371,7 @@
           };
         }
         default: {
-          const t = $("inText").value || "Hello BookStark";
+          const t = $("inText").value;
           return {
             text: t,
             cardTitle: "扫码查看文本内容",
@@ -324,9 +394,11 @@
       const style = opts.style || this.dotStyle;
       const logoMode = opts.logoMode !== undefined ? opts.logoMode : this.logoMode;
 
-      const fillRef = useGrad ? "url(#qrGrad)" : fg;
+      // Fragment IDs are shared by all inline SVGs, even in hidden modes.
+      const gradient = Number.isInteger(opts.row) ? "batchGrad-" + opts.row : "qrGrad";
+      const fillRef = useGrad ? "url(#" + gradient + ")" : fg;
       const defs = useGrad
-        ? `<defs><linearGradient id="qrGrad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="${escapeXml(fg)}"/><stop offset="100%" stop-color="${escapeXml(grad2)}"/></linearGradient></defs>`
+        ? `<defs><linearGradient id="${gradient}" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="${escapeXml(fg)}"/><stop offset="100%" stop-color="${escapeXml(grad2)}"/></linearGradient></defs>`
         : "";
 
       // Clear center region if logo is enabled (~18% width -> ~3.2% area, well within ECC-H 30%)
@@ -383,6 +455,9 @@
         const payload = this.buildPayload();
         this.currentPayload = payload;
         const showCard = $("inShowCard").checked;
+        if (this.mode === "wifi-card" && (!showCard || this.contentType !== "wifi")) this.setMode("single");
+        $("pngSize").textContent = showCard ? cardWidth + " × " + cardHeight : exportSize + " × " + exportSize;
+        $("printLabel").textContent = showCard ? "打印桌牌" : "打印二维码";
         const frame = $("printCardWrap");
         frame.classList.toggle("plain-qr", !showCard);
         $("cardHeader").hidden = !showCard;
@@ -391,18 +466,24 @@
         $("cardMainLabel").textContent = payload.mainLabel;
         $("cardSubLabel").textContent = payload.subLabel;
 
-        const svg = this.buildQrSvg(payload.text);
-        this.currentSvg = svg;
-        $("qrSvgHost").innerHTML = svg;
+        if (!payload.text || (this.contentType === "wifi" && !payload.mainLabel)) {
+          const label = {wifi: "网络名称", url: "目标网址", text: "文本内容",
+            mail: $("inMsgKind").value === "smsto" ? "手机号" : "收件邮箱"}[this.contentType];
+          $("qrSvgHost").textContent = "请输入" + label;
+        } else {
+          this.currentSvg = this.buildQrSvg(payload.text);
+          $("qrSvgHost").innerHTML = this.currentSvg;
+        }
       } catch (err) {
         $("qrSvgHost").innerHTML = '<div style="color:#ef4444;font-size:12px;padding:24px;">内容过长或无法编码</div>';
       }
       for (const id of ["btnDownloadPng", "btnDownloadSvg", "btnCopyPng", "btnPrintCard"]) {
         $(id).disabled = !this.currentSvg;
       }
+      $("msgError").textContent = this.contentType === "mail" && !this.currentSvg ? $("qrSvgHost").textContent : "";
     }
 
-    async renderToCanvas(size = 2048) {
+    async renderToCanvas(size = exportSize) {
       const svg = this.currentSvg;
       if (!svg) throw new Error("请先生成有效的二维码");
       const payload = this.currentPayload;
@@ -419,8 +500,8 @@
       }
 
       // Render high-res print-ready Wi-Fi / Info Card
-      const w = 1400;
-      const h = 1820;
+      const w = cardWidth;
+      const h = cardHeight;
       canvas.width = w;
       canvas.height = h;
       const ctx = canvas.getContext("2d");
@@ -459,10 +540,10 @@
       });
     }
 
-    async exportPng(message = "已导出高清 PNG") {
+    async exportPng(message = "已导出高清 PNG", payload = this.currentPayload, png = this.renderPng(exportSize)) {
       try {
-        const name = (this.currentPayload.mainLabel || "qrcode").replace(/[^a-zA-Z0-9\u4e00-\u9fa5_-]/g, "_").slice(0, 32);
-        triggerDownload(await this.renderPng(2048), "qr-" + name + ".png");
+        const name = (payload.mainLabel || "qrcode").replace(/[^a-zA-Z0-9\u4e00-\u9fa5_-]/g, "_").slice(0, 32);
+        triggerDownload(await png, "qr-" + name + ".png");
         toast(message, "ok");
       } catch (err) {
         toast("PNG 导出失败：" + err.message, "err");
@@ -490,13 +571,16 @@
       if (typeof navigator.clipboard?.write !== "function" || typeof ClipboardItem === "undefined") {
         return this.exportPng("当前浏览器不支持写入图片剪贴板，已改为下载 PNG");
       }
+      const payload = this.currentPayload;
+      const png = this.renderPng(1024);
+      // Permission can be denied before ClipboardItem consumes its promise.
+      png.catch(() => {});
       try {
-        const png = this.renderPng(1024);
         await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
         toast("已复制二维码图片到剪贴板", "ok");
       } catch (err) {
         const reason = err?.name === "NotAllowedError" ? "浏览器未允许写入图片剪贴板" : "图片复制失败";
-        return this.exportPng(reason + "，已改为下载 PNG");
+        return this.exportPng(reason + "，已改为下载 PNG", payload, png);
       }
     }
 
@@ -510,17 +594,19 @@
         .filter(({line}) => line)
         .map(({line, row}, i) => {
           const comma = line.indexOf(",");
-          if (comma > 0 && comma < 32 && !line.slice(0, comma).includes("://")) {
+          // A comma inside a URI or an escaped Wi-Fi SSID is part of the payload.
+          const structured = /^[a-z][a-z0-9+.-]*:/i.test(line);
+          if (comma > 0 && comma < 32 && !structured) {
             return { row, name: line.slice(0, comma).trim(), content: line.slice(comma + 1).trim() };
           }
           return { row, name: "qr_" + String(i + 1).padStart(2, "0"), content: line };
         });
     }
 
-    batchSvg(item) {
+    batchSvg(item, appearance) {
       if (!item.content) throw new Error("第 " + item.row + " 行内容为空，请填写后重试");
       try {
-        return this.buildQrSvg(item.content, { logoMode: "none" });
+        return this.buildQrSvg(item.content, { ...appearance, logoMode: "none", row: item.row });
       } catch (_) {
         throw new Error("第 " + item.row + " 行内容过长或无法编码，请修改后重试");
       }
@@ -552,6 +638,13 @@
         toast("请先输入至少一行内容", "err");
         return;
       }
+      // Keep the whole batch on the settings selected at click time. The
+      // user can edit the next batch while the browser encodes these PNGs.
+      const appearance = {
+        ecc: this.eccLevel, style: this.dotStyle,
+        fg: $("inFgColor").value, bg: $("inBgColor").value,
+        useGrad: $("inUseGrad").checked, grad2: $("inGradColor").value,
+      };
       const stems = items.map((item, i) =>
         item.name.replace(/[^a-zA-Z0-9\u4e00-\u9fa5_-]/g, "_") || ("qr_" + (i + 1))
       );
@@ -562,7 +655,7 @@
       const files = {};
       for (let i = 0; i < items.length; i++) {
         const item = items[i];
-        const svg = this.batchSvg(item);
+        const svg = this.batchSvg(item, appearance);
         const img = await loadSvgImage(svg);
         const c = document.createElement("canvas");
         c.width = 1024;
@@ -664,13 +757,7 @@
         extraBtn = '<a class="btn btn-pri btn-xs" href="' + escapeXml(rawText) + '" target="_blank" rel="noopener"><i class="fa fa-external-link"></i> 打开链接</a>';
       } else if (/^WIFI:/i.test(rawText)) {
         kindLabel = "Wi-Fi 配置";
-        const getField = (k) => {
-          const m = new RegExp(k + ":((?:\\\\.|[^;])*)", "i").exec(rawText);
-          return m ? m[1].replace(/\\(.)/g, "$1") : "";
-        };
-        const ssid = getField("S");
-        const pass = getField("P");
-        const sec = getField("T") || "WPA";
+        const {S: ssid, P: pass, T: sec = "WPA"} = wifiFields(rawText);
         structuredHtml =
           '<div class="dec-kv">' +
           "<div><span>网络名称 (SSID)</span><strong>" + escapeXml(ssid) + "</strong></div>" +
@@ -684,21 +771,23 @@
       box.innerHTML =
         '<span class="dec-badge"><i class="fa fa-check-circle"></i> ' + kindLabel + "</span>" +
         structuredHtml +
-        '<div class="dec-raw">' + escapeXml(rawText) + "</div>" +
+        '<div class="dec-raw"></div>' +
         '<div class="dec-actions">' +
         '<button type="button" class="btn btn-sec btn-xs js-copy-dec"><i class="fa fa-copy"></i> 复制内容</button>' +
         extraBtn +
         "</div>";
 
+      const raw = box.querySelector(".dec-raw");
+      raw.textContent = rawText;
       box.querySelector(".js-copy-dec").onclick = async () => {
         try {
           if (typeof navigator.clipboard?.writeText === "function") {
             await navigator.clipboard.writeText(rawText);
-            toast("已复制识别结果", "ok");
+            if (raw.isConnected) toast("已复制识别结果", "ok");
             return;
           }
         } catch (_) {}
-        const raw = box.querySelector(".dec-raw");
+        if (!raw.isConnected) return;
         const range = document.createRange();
         range.selectNodeContents(raw);
         const selection = window.getSelection();
@@ -720,13 +809,17 @@
     renderDecodeHistory() {
       const host = $("decodeHistory");
       host.innerHTML = "";
+      $("btnClearHistory").hidden = !this.decodeHistory.length;
       for (const item of this.decodeHistory) {
-        const el = document.createElement("div");
+        const el = document.createElement("button");
+        el.type = "button";
         el.className = "hist-item";
-        el.innerHTML = "<span>" + escapeXml(item) + '</span><i class="fa fa-chevron-right"></i>';
+        const label = /^WIFI:/i.test(item) ? "Wi-Fi · " + (wifiFields(item).S || "网络配置") : item;
+        el.innerHTML = "<span>" + escapeXml(label) + '</span><i class="fa fa-chevron-right"></i>';
         el.onclick = () => {
           this.stopCamera();
           this.showDecodedResult(item);
+          host.children[this.decodeHistory.indexOf(item)]?.focus({preventScroll: true});
         };
         host.appendChild(el);
       }

@@ -925,6 +925,15 @@ input[type="range"] {
   gap: 6px;
 }
 
+.compress-status[data-state="pending"] {
+  background: var(--surface-soft);
+  color: var(--text-muted);
+}
+.compress-status[data-state="warning"] {
+  background: #fff7ed;
+  color: #9a3412;
+}
+
 /* Camera Modal */
 .modal-backdrop {
   position: fixed;
@@ -1003,6 +1012,7 @@ input[type="range"] {
 /* Toast */
 .toast {
   position: fixed;
+  pointer-events: none;
   bottom: 22px;
   left: 50%;
   transform: translateX(-50%);
@@ -1018,6 +1028,12 @@ input[type="range"] {
 
 /* Responsive Mobile Layout */
 @media (max-width: 980px) {
+  .toast {
+    top: max(12px, env(safe-area-inset-top));
+    bottom: auto;
+    width: max-content;
+    max-width: calc(100vw - 24px);
+  }
   .app-shell { height: auto; min-height: 100vh; overflow: auto; }
   .topbar { flex-wrap: wrap; height: auto; padding: 10px 12px; }
   .privacy-badge, .hide-sm { display: none; }

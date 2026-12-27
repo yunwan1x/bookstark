@@ -619,6 +619,8 @@
 
     _abortPeerTransfers(peerId) {
       for (const tr of this.transfers.values()) {
+        // All incoming bytes and the sender's digest are already local at this point.
+        if (tr.direction === 'in' && tr.status === 'verifying') continue;
         if (tr.peerId === peerId &&
             (tr.status === 'pending' || tr.status === 'awaiting_accept' ||
              tr.status === 'transferring' || tr.status === 'verifying')) {
@@ -724,16 +726,16 @@
       if (!files.length) return [];
 
       let targets;
-      if (Array.isArray(targetPeerIds) && targetPeerIds.length) {
+      if (Array.isArray(targetPeerIds)) {
         targets = targetPeerIds
           .map((id) => this.peers.get(id))
-          .filter((p) => p && p.dc && p.dc.readyState === 'open');
+          .filter((p) => p && p.state === 'connected' && p.dc?.readyState === 'open');
       } else {
         const connected = Array.from(this.peers.values()).filter(
-          (p) => p.dc && p.dc.readyState === 'open'
+          (p) => p.state === 'connected' && p.dc?.readyState === 'open'
         );
-        const selected = connected.filter((p) => p.selected);
-        targets = selected.length ? selected : connected;
+        targets = connected.filter((p) => p.selected);
+        if (connected.length && !targets.length) throw new Error('no_selected_peers');
       }
 
       if (!targets.length) {
@@ -803,7 +805,7 @@
       try {
         await accepted;
       } catch (err) {
-        if (tr.status !== 'rejected' && tr.status !== 'cancelled') {
+        if (tr.status === 'pending') {
           tr.status = 'failed';
           tr.error = err.message || 'rejected';
           this._emitTransfer(tr);
@@ -811,7 +813,7 @@
         return tr;
       }
 
-      if (tr.cancelled) return tr;
+      if (tr.status !== 'pending') return tr;
 
       tr.status = 'transferring';
       this.activeSends.add(id);
@@ -822,16 +824,12 @@
       let lastBytes = 0;
 
       try {
-        // Compute SHA-256 of the source file (fast native WebCrypto)
-        const shaPromise = P.sha256Hex(file);
+        // Observe read failures immediately even if a cancellation skips verification.
+        let hashError;
+        const shaPromise = P.sha256Hex(file).catch(err => { hashError = err; });
 
         for (let seq = 0; seq < totalChunks; seq += 1) {
-          if (tr.cancelled) {
-            this._sendControl(peer, { type: 'file-cancel', id });
-            tr.status = 'cancelled';
-            this._emitTransfer(tr);
-            return tr;
-          }
+          if (tr.status !== 'transferring') return tr;
           if (!peer.dc || peer.dc.readyState !== 'open') {
             throw new Error('channel_closed');
           }
@@ -839,17 +837,13 @@
           const start = seq * chunkSize;
           const end = Math.min(file.size, start + chunkSize);
           const sliceBuf = await file.slice(start, end).arrayBuffer();
+          if (tr.status !== 'transferring') return tr;
           const frame = P.encodeChunkFrame(id, seq, new Uint8Array(sliceBuf));
 
           // Backpressure flow control
           if (peer.dc.bufferedAmount > HIGH_WATER_MARK) {
-            await this._waitBufferLow(peer.dc, () => tr.cancelled);
-          }
-          if (tr.cancelled) {
-            this._sendControl(peer, { type: 'file-cancel', id });
-            tr.status = 'cancelled';
-            this._emitTransfer(tr);
-            return tr;
+            await this._waitBufferLow(peer.dc, () => tr.status !== 'transferring');
+            if (tr.status !== 'transferring') return tr;
           }
 
           peer.dc.send(frame);
@@ -873,10 +867,13 @@
         this._emitTransfer(tr);
 
         const sha256 = await shaPromise;
+        if (tr.status !== 'verifying') return tr;
+        if (hashError) throw hashError;
         tr.sha256 = sha256;
         this._sendControl(peer, { type: 'file-complete', id, sha256 });
         this._emitTransfer(tr);
       } catch (err) {
+        if (tr.status !== 'transferring' && tr.status !== 'verifying') return tr;
         tr.status = 'failed';
         tr.error = err.message || 'send_failed';
         this._emitTransfer(tr);
@@ -941,10 +938,6 @@
       const tr = this.transfers.get(transferId);
       if (!tr) return;
       tr.cancelled = true;
-      const peer = this.peers.get(tr.peerId);
-      if (peer) {
-        this._sendControl(peer, { type: 'file-cancel', id: tr.id });
-      }
       const waiter = this.outgoingResolvers.get(transferId);
       if (waiter) {
         this.outgoingResolvers.delete(transferId);
@@ -953,6 +946,12 @@
       tr.status = 'cancelled';
       tr.chunks = [];
       this._emitTransfer(tr);
+      // A full or closing channel may also reject the cancellation notice.
+      try {
+        this._sendControl(this.peers.get(tr.peerId), { type: 'file-cancel', id: tr.id });
+      } catch (err) {
+        this.options.onError(err);
+      }
     }
 
     removeTransfer(transferId) {
@@ -1064,7 +1063,7 @@
 
         case 'file-complete': {
           const tr = this.transfers.get(msg.id);
-          if (!tr || tr.direction !== 'in' || tr.cancelled) return;
+          if (!tr || tr.direction !== 'in' || tr.status !== 'transferring') return;
           tr.status = 'verifying';
           this._emitTransfer(tr);
 
@@ -1078,6 +1077,7 @@
             }
             const blob = new Blob(ordered, { type: tr.mime || 'application/octet-stream' });
             const computed = await P.sha256Hex(blob);
+            if (tr.status !== 'verifying') return;
             const expected = String(msg.sha256 || '').toLowerCase();
             const ok = !expected || computed === expected;
 
@@ -1094,30 +1094,26 @@
               tr.status = 'failed';
               tr.error = 'sha256_mismatch';
             }
-            this._sendControl(peer, {
-              type: 'file-verified',
-              id: tr.id,
-              ok,
-              sha256: computed,
-            });
-            this._emitTransfer(tr);
           } catch (err) {
+            if (tr.status !== 'verifying') return;
             tr.status = 'failed';
+            tr.verified = false;
             tr.error = err.message || 'verify_failed';
-            this._sendControl(peer, {
-              type: 'file-verified',
-              id: tr.id,
-              ok: false,
-              sha256: '',
-            });
-            this._emitTransfer(tr);
+            tr.chunks = [];
           }
+          this._emitTransfer(tr);
+          this._sendControl(peer, {
+            type: 'file-verified',
+            id: tr.id,
+            ok: tr.verified,
+            sha256: tr.sha256,
+          });
           break;
         }
 
         case 'file-verified': {
           const tr = this.transfers.get(msg.id);
-          if (!tr || tr.direction !== 'out') return;
+          if (!tr || tr.direction !== 'out' || tr.status !== 'verifying') return;
           if (msg.ok) {
             tr.verified = true;
             tr.status = 'done';

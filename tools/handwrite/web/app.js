@@ -41,6 +41,7 @@ const state = {
   missing: [],
   elapsedMs: 0,
   rendering: false,
+  previewDirty: false,
   jobId: 0,
   sheetTab: 'common',
   showAllPapers: false,
@@ -56,17 +57,22 @@ let pendingRenderMsg = null;
 let syncedFontVersion = -1;
 let renderTimer = null;
 let toastTimer = null;
+let documentRevision = 0;
 
 function createWorker() {
-  if (worker) worker.terminate();
   workerReady = false;
   syncedFontVersion = -1;
-  worker = new Worker(new URL('./render-worker.js', import.meta.url), { type: 'module' });
-  worker.addEventListener('message', onWorkerMessage);
-  worker.addEventListener('error', (err) => {
-    state.rendering = false;
-    setSpinner(false);
-    showToast(t(state.lang, 'toastRenderError', { err: err.message || 'Worker error' }));
+  const active = new Worker(new URL('./render-worker.js', import.meta.url), { type: 'module' });
+  worker = active;
+  active.addEventListener('message', event => {
+    if (worker === active) onWorkerMessage(event);
+  });
+  active.addEventListener('error', err => {
+    if (worker !== active) return;
+    active.terminate();
+    worker = null;
+    workerReady = false;
+    renderFailed(err.message || 'Worker error');
   });
 }
 
@@ -91,6 +97,7 @@ function pushCustomFontToWorker() {
 }
 
 function loadSavedState() {
+  let hasDraft = false;
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
@@ -99,14 +106,17 @@ function loadSavedState() {
         if (saved.options) state.options = { ...DEFAULT_OPTIONS, ...saved.options };
         if (saved.code) state.code = cleanCode(saved.code);
         if (typeof saved.seed === 'number' && saved.seed > 0) state.seed = saved.seed;
-        if (typeof saved.text === 'string') state.text = saved.text;
+        if (typeof saved.text === 'string') {
+          hasDraft = true;
+          state.text = saved.text;
+        }
         if (typeof saved.fileName === 'string') state.fileName = saved.fileName;
       }
     }
   } catch { /* ignore storage errors */ }
 
   if (!state.code) state.code = newCode();
-  if (!state.text) {
+  if (!hasDraft) {
     state.text = state.lang === 'en' ? SAMPLE_TEXT_EN : SAMPLE_TEXT_ZH;
     state.fileName = state.lang === 'en' ? 'Problem_Set_3' : '第三单元概率论作业';
   }
@@ -119,11 +129,14 @@ function persistState() {
       options: state.options,
       code: state.code,
       seed: state.seed,
-      text: state.text.slice(0, 60000),
+      text: state.text,
       fileName: state.fileName,
     }));
-    localStorage.setItem('handwrite.lang', state.lang);
-  } catch { /* ignore quota */ }
+    $('draftWarning').classList.add('hidden');
+  } catch {
+    $('draftWarning').classList.remove('hidden');
+  }
+  try { localStorage.setItem('handwrite.lang', state.lang); } catch { /* optional preference */ }
 }
 
 function showToast(msg, ms = 3000) {
@@ -157,6 +170,7 @@ function clearPages() {
 function setExportEnabled(enabled) {
   $('btnExportMain').disabled = !enabled;
   $('btnExportMenu').disabled = !enabled;
+  if (!enabled && !$('exportMenu').classList.contains('hidden')) closeMenus();
 }
 
 function showPage(index) {
@@ -172,8 +186,8 @@ function updatePager() {
   const cur = total ? state.pageIndex + 1 : 0;
   const isMobile = window.matchMedia('(max-width: 768px)').matches;
   $('pageLabel').textContent = isMobile
-    ? t(state.lang, 'pageMobileLabel', { cur: cur || 1, total: total || 1 })
-    : `${cur || 1} / ${total || 1}`;
+    ? t(state.lang, 'pageMobileLabel', { cur, total })
+    : `${cur} / ${total}`;
   $('btnPrev').disabled = state.pageIndex <= 0;
   $('btnNext').disabled = state.pageIndex >= total - 1;
 }
@@ -258,35 +272,57 @@ function updateMissingBanners() {
   $('missingEditorBanner').classList.toggle('hidden', !has);
 }
 
-function scheduleRender(delayMs = 260) {
+// A queued worker response can arrive before the next debounced render, or after a clear.
+function invalidatePreview() {
   clearTimeout(renderTimer);
+  $('renderError').classList.add('hidden');
+  state.jobId++;
+  pendingRenderMsg = null;
+  if (state.rendering && workerReady) worker.postMessage({ type: 'cancel' });
+  state.rendering = false;
+  setSpinner(false);
+  setExportEnabled(false);
+  clearPages();
+  state.pageIndex = 0;
+  updatePager();
+  state.missing = [];
+  updateMissingBanners();
   const hasContent = state.text.trim().length > 0;
   $('emptyState').classList.toggle('hidden', hasContent);
   $('viewer').classList.toggle('hidden', !hasContent);
+  if (!hasContent) $('pageImg').removeAttribute('src');
   updateDocStats();
-  if (!hasContent) {
-    clearPages();
-    setExportEnabled(false);
-    state.missing = [];
-    updateMissingBanners();
-    return;
-  }
-  renderTimer = setTimeout(startRender, delayMs);
+  return hasContent;
+}
+
+function renderFailed(err) {
+  state.previewDirty = invalidatePreview();
+  $('pageImg').removeAttribute('src');
+  const message = t(state.lang, 'toastRenderError', { err });
+  $('renderStatusPill').textContent = message;
+  $('renderErrorText').textContent = message;
+  $('renderError').classList.remove('hidden');
+}
+
+function scheduleRender(delayMs = 260) {
+  state.previewDirty = false;
+  if (invalidatePreview()) renderTimer = setTimeout(startRender, delayMs);
 }
 
 function startRender() {
-  if (!worker) createWorker();
-  const jobId = ++state.jobId;
+  try {
+    if (!worker) createWorker();
+  } catch (err) {
+    renderFailed(err.message);
+    return;
+  }
   state.rendering = true;
-  state.missing = [];
-  clearPages();
-  setExportEnabled(false);
   setSpinner(true, workerReady ? t(state.lang, 'writingProgress', { n: 1 }) : t(state.lang, 'writingInit'));
   $('renderStatusPill').textContent = workerReady ? t(state.lang, 'writingProgress', { n: 1 }) : t(state.lang, 'writingInit');
 
   const msg = {
     type: 'render',
-    jobId,
+    jobId: state.jobId,
     text: state.text,
     options: state.options,
     seed: state.seed,
@@ -343,9 +379,7 @@ function onWorkerMessage(e) {
     updateDocStats();
     updateMissingBanners();
   } else if (msg.type === 'error') {
-    state.rendering = false;
-    setSpinner(false);
-    showToast(t(state.lang, 'toastRenderError', { err: msg.message }));
+    renderFailed(msg.message);
   }
 }
 
@@ -584,8 +618,20 @@ function syncControls() {
   updateMyHandCard();
 }
 
+function editDocument() {
+  documentRevision++;
+  state.text = $('textInput').value;
+  persistState();
+  // Wait until the user requests a preview before typesetting the new text.
+  if (state.previewDirty && state.text.trim()) updateDocStats();
+  else {
+    state.previewDirty = invalidatePreview();
+    $('pageImg').removeAttribute('src');
+  }
+}
+
 function setView(view) {
-  const prevView = state.view;
+  if (state.view === 'editor' && state.text !== $('textInput').value) editDocument();
   state.view = view;
 
   const isStudio = view === 'studio';
@@ -610,12 +656,7 @@ function setView(view) {
     btn.setAttribute('aria-selected', String(active));
   });
 
-  if (prevView === 'editor' && state.text !== $('textInput').value) {
-    state.text = $('textInput').value;
-    persistState();
-    if (view === 'preview') scheduleRender(60);
-    else if (view === 'studio' && fontStudio) fontStudio.refresh();
-  }
+  if (isPreview && state.previewDirty) scheduleRender(60);
 }
 
 function setZoom(mode) {
@@ -667,9 +708,7 @@ function insertFormulaSnippet(kind) {
   }
   ta.setRangeText(insert, start, end, 'end');
   ta.focus();
-  state.text = ta.value;
-  updateDocStats();
-  persistState();
+  editDocument();
 }
 
 function locateMissingChar() {
@@ -689,9 +728,11 @@ async function importFile(file) {
     await importExternalTtfFile(file);
     return;
   }
+  const revision = ++documentRevision;
   try {
     showToast(t(state.lang, 'writingInit'), 2000);
     const { text, empty } = await parseDocumentFile(file);
+    if (revision !== documentRevision) return;
     if (empty) {
       showToast(t(state.lang, 'toastEmptyDoc'), 3800);
       return;
@@ -701,10 +742,11 @@ async function importFile(file) {
     $('textInput').value = text;
     state.pageIndex = 0;
     persistState();
-    setView('preview');
     scheduleRender(40);
+    setView('preview');
     showToast(t(state.lang, 'toastImported', { name: file.name }));
   } catch (err) {
+    if (revision !== documentRevision) return;
     showToast(t(state.lang, 'toastParseError', { err: err?.message || String(err) }), 4200);
   }
 }
@@ -742,16 +784,16 @@ async function jpegToPngBlob(jpegBytes, width, height) {
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d');
-  ctx.drawImage(bmp, 0, 0);
-  bmp.close();
+  try {
+    ctx.drawImage(bmp, 0, 0);
+  } finally {
+    bmp.close();
+  }
   return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
 }
 
 async function handleExport(kind) {
-  $('exportMenu').classList.add('hidden');
-  $('btnExportMenu').setAttribute('aria-expanded', 'false');
-
-  if (!state.pages.length) {
+  if (!state.pages.length || $('btnExportMain').disabled) {
     showToast(t(state.lang, 'toastNoPages'));
     return;
   }
@@ -764,11 +806,18 @@ async function handleExport(kind) {
     triggerDownload(new Blob([pdfBytes], { type: 'application/pdf' }), baseName + t(state.lang, 'pdfSuffix'));
     showToast(t(state.lang, 'toastExportedPdf', { pages: state.pages.length }));
   } else if (kind === 'png') {
+    // The user can turn the page while the selected image is being encoded.
+    const page = state.pageIndex + 1;
     const cur = state.pages[state.pageIndex];
-    const pngBlob = await jpegToPngBlob(cur.jpegBytes, cur.width, cur.height);
-    const filename = baseName + t(state.lang, 'pngSuffix', { page: state.pageIndex + 1 });
-    triggerDownload(pngBlob, filename);
-    showToast(t(state.lang, 'toastExportedPng', { page: state.pageIndex + 1 }));
+    const filename = baseName + t(state.lang, 'pngSuffix', { page });
+    try {
+      const pngBlob = await jpegToPngBlob(cur.jpegBytes, cur.width, cur.height);
+      if (!pngBlob?.size) throw new Error('Empty PNG');
+      triggerDownload(pngBlob, filename);
+      showToast(t(state.lang, 'toastExportedPng', { page }));
+    } catch {
+      showToast(t(state.lang, 'toastPngFailed'));
+    }
   } else if (kind === 'zip') {
     const entries = state.pages.map((p, i) => ({
       name: `${baseName}_page_${String(i + 1).padStart(2, '0')}.jpg`,
@@ -807,6 +856,21 @@ function stepOption(key, dir) {
   syncControls();
   persistState();
   scheduleRender(160);
+}
+
+const menus = [
+  ['btnExportMenu', 'exportMenu'],
+  ['btnFormulaMenu', 'formulaMenu'],
+  ['btnStudioMoreMenu', 'studioMoreMenu'],
+];
+
+function closeMenus(restoreFocus = false) {
+  for (const [button, menu] of menus) {
+    if ($(menu).classList.contains('hidden')) continue;
+    $(menu).classList.add('hidden');
+    $(button).setAttribute('aria-expanded', 'false');
+    if (restoreFocus) $(button).focus();
+  }
 }
 
 function bindEvents() {
@@ -887,73 +951,52 @@ function bindEvents() {
 
   // Sample & clear
   const loadSample = () => {
+    documentRevision++;
     state.text = state.lang === 'en' ? SAMPLE_TEXT_EN : SAMPLE_TEXT_ZH;
     state.fileName = state.lang === 'en' ? 'Problem_Set_3' : '第三单元概率论作业';
     $('textInput').value = state.text;
     persistState();
-    setView('preview');
     scheduleRender(40);
+    setView('preview');
   };
   $('btnEmptySample').addEventListener('click', loadSample);
   $('btnLoadSampleEditor').addEventListener('click', loadSample);
   $('btnClearEditor').addEventListener('click', () => {
-    state.text = '';
     $('textInput').value = '';
-    updateDocStats();
-    persistState();
-    scheduleRender(40);
+    editDocument();
   });
 
-  $('textInput').addEventListener('input', () => {
-    state.text = $('textInput').value;
-    updateDocStats();
-    persistState();
-  });
+  $('textInput').addEventListener('input', editDocument);
+  const renderNow = () => {
+    scheduleRender(20);
+    setView('preview');
+  };
   $('textInput').addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+    if (!e.isComposing && (e.ctrlKey || e.metaKey) && e.key === 'Enter') {
       e.preventDefault();
-      state.text = $('textInput').value;
-      persistState();
-      setView('preview');
-      scheduleRender(20);
+      renderNow();
     }
   });
-  $('btnRenderNow').addEventListener('click', () => {
-    state.text = $('textInput').value;
-    persistState();
-    setView('preview');
-    scheduleRender(20);
-  });
+  $('btnRenderNow').addEventListener('click', renderNow);
+  $('btnRetryRender').addEventListener('click', renderNow);
+  $('btnRetrySave').addEventListener('click', persistState);
 
-  $('btnFormulaMenu')?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const menu = $('formulaMenu');
-    const willOpen = menu.classList.contains('hidden');
-    menu.classList.toggle('hidden', !willOpen);
-    $('btnFormulaMenu').setAttribute('aria-expanded', String(willOpen));
-  });
+  for (const [button, menu] of menus) {
+    $(button).addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = $(menu).classList.contains('hidden');
+      closeMenus();
+      if (willOpen) {
+        $(menu).classList.remove('hidden');
+        $(button).setAttribute('aria-expanded', 'true');
+      }
+    });
+  }
+  document.addEventListener('click', () => closeMenus());
 
   $('fmtGroup').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-ins]');
-    if (btn) {
-      insertFormulaSnippet(btn.dataset.ins);
-      $('formulaMenu')?.classList.add('hidden');
-      $('btnFormulaMenu')?.setAttribute('aria-expanded', 'false');
-    }
-  });
-
-  $('btnStudioMoreMenu')?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const menu = $('studioMoreMenu');
-    const willOpen = menu.classList.contains('hidden');
-    menu.classList.toggle('hidden', !willOpen);
-    $('btnStudioMoreMenu').setAttribute('aria-expanded', String(willOpen));
-  });
-  $('studioMoreMenu')?.addEventListener('click', (e) => {
-    if (e.target.closest('button.menu-item')) {
-      $('studioMoreMenu').classList.add('hidden');
-      $('btnStudioMoreMenu')?.setAttribute('aria-expanded', 'false');
-    }
+    if (btn) insertFormulaSnippet(btn.dataset.ins);
   });
 
   $('btnLocateMissingPreview').addEventListener('click', locateMissingChar);
@@ -1032,30 +1075,9 @@ function bindEvents() {
   });
 
   $('btnExportMain').addEventListener('click', () => handleExport('pdf'));
-  $('btnExportMenu').addEventListener('click', (e) => {
-    e.stopPropagation();
-    const menu = $('exportMenu');
-    const willOpen = menu.classList.contains('hidden');
-    menu.classList.toggle('hidden', !willOpen);
-    $('btnExportMenu').setAttribute('aria-expanded', String(willOpen));
-  });
   $('exportMenu').addEventListener('click', (e) => {
     const item = e.target.closest('[data-export]');
     if (item) handleExport(item.dataset.export);
-  });
-  document.addEventListener('click', () => {
-    if (!$('exportMenu').classList.contains('hidden')) {
-      $('exportMenu').classList.add('hidden');
-      $('btnExportMenu').setAttribute('aria-expanded', 'false');
-    }
-    if ($('formulaMenu') && !$('formulaMenu').classList.contains('hidden')) {
-      $('formulaMenu').classList.add('hidden');
-      $('btnFormulaMenu')?.setAttribute('aria-expanded', 'false');
-    }
-    if ($('studioMoreMenu') && !$('studioMoreMenu').classList.contains('hidden')) {
-      $('studioMoreMenu').classList.add('hidden');
-      $('btnStudioMoreMenu')?.setAttribute('aria-expanded', 'false');
-    }
   });
 
   $('btnOpenSheet').addEventListener('click', () => openMobileSheet(true));
@@ -1070,10 +1092,9 @@ function bindEvents() {
   });
 
   window.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented || e.isComposing) return;
     if (e.key === 'Escape') {
-      $('exportMenu').classList.add('hidden');
-      $('formulaMenu')?.classList.add('hidden');
-      $('studioMoreMenu')?.classList.add('hidden');
+      closeMenus(true);
       openMobileSheet(false);
     } else if (state.view === 'preview' && document.activeElement?.tagName !== 'INPUT') {
       if (e.key === 'ArrowLeft' && state.pageIndex > 0) showPage(state.pageIndex - 1);
@@ -1082,7 +1103,7 @@ function bindEvents() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         $('btnPadUndo').click();
-      } else if (e.key === 'Enter') {
+      } else if (e.key === 'Enter' && !document.activeElement?.closest('button, a, textarea, select, [contenteditable]')) {
         e.preventDefault();
         fontStudio.saveCurrentPadGlyph(true);
       }
@@ -1111,7 +1132,6 @@ bindEvents();
 $('textInput').value = state.text;
 applyTranslations();
 setSheetTab('common');
-createWorker();
 scheduleRender(40);
 
 // Optional background sync from BookStark WebDAV if user already saved a font previously

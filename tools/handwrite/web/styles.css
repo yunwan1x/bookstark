@@ -332,6 +332,8 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   transition: opacity 0.2s ease;
 }
 #pageImg.is-dim { opacity: 0.42; }
+#renderError { padding: 16px; text-align: center; background: var(--color-surface); }
+#renderErrorText { overflow-wrap: anywhere; max-height: 60%; overflow: auto; }
 
 .spinner {
   position: absolute; inset: 0;
@@ -432,6 +434,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   padding: 8px 14px; font-size: 12.5px; width: 100%;
 }
 .warn-banner.compact { max-width: 720px; padding: 6px 12px; font-size: 12px; }
+#btnRetrySave { flex: none; min-height: 32px; }
 .warn-link {
   color: var(--color-warning-text); font-weight: 700; text-decoration: underline; white-space: nowrap;
 }
@@ -1178,7 +1181,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   .panel[data-sheet-tab="advanced"] .adv-summary { display: none; }
   .panel[data-sheet-tab="advanced"] .adv-body { border-top: none; padding-top: 10px; }
 
-  .toast { top: 56px; right: 12px; bottom: auto; left: auto; transform: none; }
+  .toast { top: 100px; right: 12px; bottom: auto; left: auto; transform: none; }
 
   /* Mobile v2.1 Font Studio Layout */
   .studio-pad-mode { flex-direction: column; overflow-y: auto; }

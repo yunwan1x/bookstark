@@ -1,14 +1,14 @@
 {
   "title": "二维码工坊",
   "description": "100% 本地离线二维码与 Wi-Fi 桌牌卡片工坊：支持网址、Wi-Fi 扫码连网、vCard 电子名片、邮箱/短信与纯文本；提供经典方块/圆润液态/精致圆点码点、前景色与渐变色、四级容错与中心 Logo 嵌入；一键导出 2048px 高清 PNG、矢量 SVG、复制到剪贴板与打印桌牌；内置批量生成打包 ZIP 与拖拽/粘贴/摄像头离线解码识别。",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "category": "productivity",
   "icon": "qrcode",
   "icon_style": "solid",
   "icon_color": "#2563eb",
   "entry": "index.html",
   "access": "inherit",
-  "notes": "选择开放 Wi-Fi 时隐藏密码栏。批量生成时标明异常行，保留有效预览。改善小屏排版、相机关闭和识别失败提示。",
+  "notes": "修复批量二维码空白、坐标和网络内容截断、打包中改色影响同批图片等问题。邮件与短信分开保留草稿，改进小屏和扫码历史操作。",
   "permissions": {
     "read_files": false,
     "save_files": false,

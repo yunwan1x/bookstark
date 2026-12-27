@@ -75,17 +75,6 @@
               <span class="loupe-lbl-r">AI</span>
             </div>
 
-            <!-- Inference Progress Overlay -->
-            <div class="infer-overlay" id="inferOverlay" hidden>
-              <div class="infer-card">
-                <div class="spinner"></div>
-                <div class="infer-title" id="inferTitle">本地 AI 超分推理中...</div>
-                <div class="progress-track">
-                  <div class="progress-fill" id="inferProgressFill" style="width: 0%"></div>
-                </div>
-                <div class="infer-sub" id="inferSub">正在初始化 ONNX 模型...</div>
-              </div>
-            </div>
           </div>
 
           <!-- Side-by-Side Mode -->
@@ -98,6 +87,18 @@
               <span class="corner-tag tag-right">AI 超分结果</span>
               <canvas id="sbsAfterCanvas"></canvas>
             </div>
+          </div>
+        </div>
+
+        <!-- Keep progress visible over both comparison modes, independent of image size and zoom. -->
+        <div class="infer-overlay" id="inferOverlay" role="status" hidden>
+          <div class="infer-card">
+            <div class="spinner"></div>
+            <div class="infer-title" id="inferTitle">本地 AI 超分推理中...</div>
+            <div class="progress-track">
+              <div class="progress-fill" id="inferProgressFill" style="width: 0%"></div>
+            </div>
+            <div class="infer-sub" id="inferSub">正在初始化 ONNX 模型...</div>
           </div>
         </div>
 
@@ -239,11 +240,11 @@
             <button class="seg-btn" data-fmt="jpeg">JPG</button>
           </div>
           <label class="toggle-row">
-            <span>保留原文件名 + _4x 后缀</span>
+            <span>保留原文件名 + <span id="suffixLabel">_4x</span> 后缀</span>
             <input type="checkbox" id="chkKeepSuffix" checked>
             <span class="switch"></span>
           </label>
-          <button class="btn btn-primary btn-block" id="btnStartBatch">
+          <button class="btn btn-primary btn-block" id="btnStartBatch" disabled>
             <i class="fa-solid fa-play"></i> 开始批量超分
           </button>
         </section>

@@ -36,13 +36,14 @@
       peersEmptyDesc: '支持同一局域网满速直连，也支持跨网 NAT 穿透传输，最多 16 台设备同时在线。',
       transferTitle: '点对点文件传输',
       noTargetPeers: '配对设备后即可发送文件',
+      selectTargetPeers: '请勾选至少一台接收文件的设备',
       targetPeersReady: '将发送至 {n} 台已选设备',
       clearDone: '清理已完成',
       dropzoneTitle: '拖拽任意文件到此处，或点击选择发送',
       dropzoneSub: '原文件无损直传 · 64 KB 流控分片 · 自动 SHA-256 校验 · 不限制文件类型',
       pickFiles: '选择文件',
       clipboardTitle: '实时共享剪贴板',
-      clipboardHint: '发送文字、链接或代码片段，对方秒级同步',
+      clipboardHint: '文字、链接或代码片段会同步至所有已连接设备',
       clipboardPlaceholder: '输入或粘贴文本、URL、命令，按 Ctrl+Enter 发送给已配对设备...',
       pasteBtn: '从剪贴板读取',
       sendTextBtn: '发送文本',
@@ -135,13 +136,14 @@
       peersEmptyDesc: 'Direct LAN speed when on the same network, or STUN NAT traversal across networks (up to 16 peers).',
       transferTitle: 'P2P File Transfer',
       noTargetPeers: 'Pair a device to send files',
+      selectTargetPeers: 'Select at least one device to receive files',
       targetPeersReady: 'Sending to {n} selected device(s)',
       clearDone: 'Clear Done',
       dropzoneTitle: 'Drag & drop files here, or click to select',
       dropzoneSub: 'Lossless direct transfer · 64 KB flow-controlled chunks · SHA-256 verified',
       pickFiles: 'Choose Files',
       clipboardTitle: 'Live Shared Clipboard',
-      clipboardHint: 'Send text, URLs, or snippets across paired devices instantly',
+      clipboardHint: 'Text, URLs, and snippets are shared with all connected devices',
       clipboardPlaceholder: 'Type or paste text, URL, or snippet (Ctrl+Enter to send)...',
       pasteBtn: 'Paste',
       sendTextBtn: 'Send Text',
@@ -240,6 +242,7 @@
   let toastTimer = null;
   let scanStream = null;
   let scanRaf = null;
+  let scanVersion = 0;
 
   const $ = (id) => document.getElementById(id);
 
@@ -338,6 +341,7 @@
     signalingBase: prefs.signalingBase,
     onSignalingState: () => {
       updateSignalingPill();
+      updateRoomDisplay();
     },
     onPeersChanged: (nextPeers) => {
       peers = nextPeers;
@@ -417,7 +421,10 @@
   }
 
   function updateRoomDisplay() {
-    const code = engine.roomCode;
+    const code = engine.role === 'host' && engine.signalingState === 'ready' ? engine.roomCode : '';
+    for (const id of ['copyCodeBtn', 'copyUriBtn', 'openQrModalBtn', 'miniQrTrigger', 'qrModalCopyCodeBtn', 'qrModalCopyUriBtn']) {
+      $(id).disabled = !code;
+    }
     const formatted = code ? P.formatRoomCode(code) : '--- ---';
     $('roomCodeValue').textContent = formatted;
     $('qrModalCode').textContent = formatted;
@@ -452,13 +459,12 @@
     $('joinedBanner').hidden = true;
     $('joinError').hidden = true;
 
+    engine.setSignalingBase(prefs.signalingBase);
     try {
       const res = await engine.createRoom();
       maxPeers = res.maxPeers || 16;
-      updateRoomDisplay();
       renderPeers();
     } catch (err) {
-      updateRoomDisplay();
       showToast(mapSignalingError(err), 'error');
     }
   }
@@ -489,9 +495,8 @@
     }
     $('joinError').hidden = true;
 
-    if (parsed.signalingBase && parsed.signalingBase !== prefs.signalingBase) {
-      engine.setSignalingBase(parsed.signalingBase);
-    }
+    // The address in an invitation applies only to this join.
+    engine.setSignalingBase(parsed.signalingBase || prefs.signalingBase);
 
     $('joinSubmitBtn').disabled = true;
     try {
@@ -514,11 +519,11 @@
   function renderPeers() {
     const connected = peers.filter((p) => p.state === 'connected');
     const selectedConnected = connected.filter((p) => p.selected);
-    const targetCount = selectedConnected.length || connected.length;
+    const targetCount = selectedConnected.length;
 
     $('peerCountBadge').textContent = connected.length + ' / ' + maxPeers;
     $('targetPeersHint').textContent =
-      targetCount > 0 ? t('targetPeersReady', { n: targetCount }) : t('noTargetPeers');
+      targetCount > 0 ? t('targetPeersReady', { n: targetCount }) : t(connected.length ? 'selectTargetPeers' : 'noTargetPeers');
 
     if (!peers.length) {
       $('peersEmpty').hidden = false;
@@ -838,7 +843,9 @@
     try {
       await engine.sendFiles(fileList);
     } catch (err) {
-      if (err && err.message === 'no_connected_peers') {
+      if (err && err.message === 'no_selected_peers') {
+        showToast(t('selectTargetPeers'), 'error');
+      } else if (err && err.message === 'no_connected_peers') {
         showToast(t('toastNoPeers'), 'error');
       } else {
         showToast(String(err && err.message ? err.message : err), 'error');
@@ -848,6 +855,8 @@
 
   // ---- QR Scanner ----
   function stopCameraScan() {
+    scanVersion++;
+    $('startCameraBtn').disabled = false;
     if (scanRaf) {
       cancelAnimationFrame(scanRaf);
       scanRaf = null;
@@ -873,14 +882,24 @@
       $('scanStatus').hidden = false;
       return;
     }
+    const version = ++scanVersion;
+    $('startCameraBtn').disabled = true;
+    $('scanStatus').hidden = true;
     try {
-      scanStream = await navigator.mediaDevices.getUserMedia({
+      const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'environment' },
         audio: false,
       });
+      if (version !== scanVersion) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
+      scanStream = stream;
       const video = $('scanVideo');
       video.srcObject = scanStream;
       await video.play();
+      if (version !== scanVersion) return;
+      $('startCameraBtn').disabled = false;
       video.hidden = false;
       $('scanPlaceholder').hidden = true;
       $('scanStatus').hidden = true;
@@ -890,7 +909,7 @@
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
 
       const tick = () => {
-        if (!scanStream) return;
+        if (version !== scanVersion) return;
         if (video.readyState >= 2 && video.videoWidth > 0 && typeof window.jsQR === 'function') {
           canvas.width = video.videoWidth;
           canvas.height = video.videoHeight;
@@ -900,7 +919,6 @@
           if (hit && hit.data) {
             const parsed = P.parsePairingPayload(hit.data);
             if (parsed.code) {
-              stopCameraScan();
               closeModal('scanModal');
               showToast(t('toastQrDetected', { code: P.formatRoomCode(parsed.code) }), 'success');
               performJoin(hit.data);
@@ -912,40 +930,45 @@
       };
       scanRaf = requestAnimationFrame(tick);
     } catch (_) {
+      if (version !== scanVersion) return;
+      stopCameraScan();
       $('scanStatus').textContent = t('errCameraDenied');
       $('scanStatus').hidden = false;
     }
   }
 
-  function decodeQrImageFile(file) {
-    if (!file || typeof window.jsQR !== 'function') return;
-    const reader = new FileReader();
-    reader.onload = () => {
+  async function decodeQrImageFile(file) {
+    stopCameraScan();
+    const version = scanVersion;
+    $('scanStatus').hidden = true;
+    const url = URL.createObjectURL(file);
+    try {
       const img = new Image();
-      img.onload = () => {
-        const canvas = $('scanCanvas');
-        canvas.width = img.naturalWidth || img.width;
-        canvas.height = img.naturalHeight || img.height;
-        const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        ctx.drawImage(img, 0, 0);
-        const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        const hit = window.jsQR(data.data, data.width, data.height);
-        if (hit && hit.data) {
-          const parsed = P.parsePairingPayload(hit.data);
-          if (parsed.code) {
-            stopCameraScan();
-            closeModal('scanModal');
-            showToast(t('toastQrDetected', { code: P.formatRoomCode(parsed.code) }), 'success');
-            performJoin(hit.data);
-            return;
-          }
-        }
-        $('scanStatus').textContent = t('toastQrNotFound');
-        $('scanStatus').hidden = false;
-      };
-      img.src = reader.result;
-    };
-    reader.readAsDataURL(file);
+      img.src = url;
+      await img.decode();
+      if (version !== scanVersion) return;
+      const canvas = $('scanCanvas');
+      canvas.width = img.naturalWidth;
+      canvas.height = img.naturalHeight;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0);
+      const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const hit = window.jsQR(data.data, data.width, data.height);
+      const parsed = hit && P.parsePairingPayload(hit.data);
+      if (parsed && parsed.code) {
+        closeModal('scanModal');
+        showToast(t('toastQrDetected', { code: P.formatRoomCode(parsed.code) }), 'success');
+        performJoin(hit.data);
+        return;
+      }
+    } catch (_) {
+      // Corrupt images and failed decodes share the same retry path.
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+    if (version !== scanVersion) return;
+    $('scanStatus').textContent = t('toastQrNotFound');
+    $('scanStatus').hidden = false;
   }
 
   function openModal(id) {
@@ -989,7 +1012,7 @@
 
     $('refreshRoomBtn').addEventListener('click', async () => {
       await startCreateRoom();
-      if (engine.roomCode) showToast(t('toastRoomRefreshed'));
+      if (engine.role === 'host' && engine.signalingState === 'ready') showToast(t('toastRoomRefreshed'));
     });
 
     $('openQrModalBtn').addEventListener('click', () => openModal('qrModal'));
@@ -1210,6 +1233,7 @@
 
     // Clean close on page unload
     window.addEventListener('beforeunload', () => {
+      stopCameraScan();
       engine.disconnect(engine.role === 'host');
     });
   }

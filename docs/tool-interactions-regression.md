@@ -1,4 +1,4 @@
-# BookStark 工具交互回归记录
+# BookStark 工具交互回归记录，第 1–50 轮
 
 本次覆盖 10 款工具，每款 5 轮。每轮选择一条独立操作路径，在修复前复现，再用相同的浏览器断言检查修复结果。部分轮次包含多种输入或同一操作的多个入口。明珠散步不在本次范围内。
 
@@ -11,10 +11,12 @@
 - 收音机市场 #303 为 1.1.2，仓库内置版为 1.2.0。极简导航 #244 的搜索脚本与仓库同版本源码有小幅差异。另用公开发行文件在本地复现了这两款工具对应的 10 个场景。旧收音机在测试副本中暴露了已有播放函数，便于控制切台时序。修复落在仓库维护的版本。
 - 通过 Playwright 在 Chromium 中模拟窄屏、横屏和桌面操作。测试使用隔离存储、合成摄像头和受控媒体请求。未使用真实摄像头、外部电台或电视流，不代表真机兼容性或在线源质量。
 
-安装 Node.js 和 Playwright Chromium 之后，在仓库根目录运行以下命令。依赖可通过 `NODE_PATH` 指向，使用已安装的 Chromium 时可设置 `CHROMIUM_PATH`。不需要启动服务或登录。
+安装 Node.js 和 Playwright Chromium 之后，在仓库根目录运行以下命令复测前 50 轮。省略分组参数会一并执行[第 51–100 轮](tool-interactions-rounds-51-100.md)。依赖可通过 `NODE_PATH` 指向，使用已安装的 Chromium 时可设置 `CHROMIUM_PATH`。不需要启动服务或登录。
 
 ```sh
-node tests/browser/tools_interactions_test.cjs
+node tests/browser/tools_interactions_test.cjs \
+  tools_media_rounds tools_work_rounds tools_creator_rounds \
+  tools_personal_rounds tools_visual_rounds
 ```
 
 可在命令后指定一组或多组，例如 `tools_media_rounds`。设置 `BOOKSTARK_TOOLS_FIXTURES` 为旧版仓库根目录，能用同一套断言复查旧版。测试只读取该目录里的工具文件和共用样式、字体。检查按顺序执行。

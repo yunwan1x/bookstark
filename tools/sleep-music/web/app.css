@@ -132,7 +132,8 @@ main { max-width: 1360px; margin: auto; padding: clamp(1rem, 3vw, 2.3rem); }
 .saved { max-width: 920px; }
 #saved-list { margin-top: 1.4rem; }
 .saved-item { border-bottom: 1px solid var(--edge); padding: 1rem 0; }
-.saved-item p { margin: .6rem 0; overflow-wrap: anywhere; }
+.saved-item h2, #scene-name { overflow-wrap: anywhere; }
+.saved-item p { margin: .6rem 0; white-space: pre-line; overflow-wrap: anywhere; }
 .saved-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .status { color: var(--accent); font-size: .9rem; margin-top: 1rem; overflow-wrap: anywhere; }
 .status:empty { display: none; }

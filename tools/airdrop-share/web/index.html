@@ -2284,6 +2284,7 @@ const state = {
   sending:false,
   lastReceivedText:"",
   cameraStream:null,
+  cameraRequest:null,
   cameraSharing:false,
   mediaDockOpen:false,
   mediaTargetPeerIds:new Set(),
@@ -2355,15 +2356,27 @@ function loadSettings(){
     if(saved.settings) state.settings = {...state.settings,...saved.settings};
   }catch{}
   if(!state.deviceName) state.deviceName = defaultDeviceName();
+  state.settings.maxFileMB = fileLimitMB(state.settings.maxFileMB);
 }
 
+let warnedAboutStorage = false;
 function saveSettings(){
-  localStorage.setItem(STORAGE_KEY, JSON.stringify({
-    theme:state.theme,
-    role:state.role,
-    deviceName:$("deviceNameInput").value.trim() || state.deviceName,
-    settings:state.settings
-  }));
+  try{
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      theme:state.theme,
+      role:state.role,
+      deviceName:$("deviceNameInput").value.trim() || state.deviceName,
+      settings:state.settings
+    }));
+  }catch{
+    if(!warnedAboutStorage) toast("无法保存设置，本次打开期间仍可使用");
+    warnedAboutStorage = true;
+  }
+}
+
+function fileLimitMB(value){
+  if(value == null || value === "" || !Number.isFinite(Number(value))) return 200;
+  return Math.min(1024, Math.max(1, Math.round(Number(value))));
 }
 
 function initFields(){
@@ -2414,7 +2427,10 @@ function bindEvents(){
       openConnectionPanel();
       return;
     }
-    sendText($("quickText").value);
+    if(sendText($("quickText").value)){
+      $("quickText").value = "";
+      updateTextCounts();
+    }
   });
   $("transferList").addEventListener("click", event => {
     const action = event.target.closest("[data-empty-action]")?.dataset.emptyAction;
@@ -2427,7 +2443,13 @@ function bindEvents(){
   $("useStunInput").addEventListener("change", () => {state.settings.useStun = $("useStunInput").checked; saveSettings();});
   $("stunUrlsInput").addEventListener("input", () => {state.settings.stunUrls = $("stunUrlsInput").value; saveSettings();});
   $("chunkSizeSelect").addEventListener("change", () => {state.settings.chunkSize = Number($("chunkSizeSelect").value); saveSettings();});
-  $("maxFileMBInput").addEventListener("input", () => {state.settings.maxFileMB = Math.max(1, Number($("maxFileMBInput").value) || 200); saveSettings();});
+  for(const input of [$("maxFileMBInput"), $("flowMaxFile")]){
+    input.addEventListener("change", () => {
+      state.settings.maxFileMB = fileLimitMB(input.value);
+      $("maxFileMBInput").value = $("flowMaxFile").value = String(state.settings.maxFileMB);
+      saveSettings();
+    });
+  }
   $("resetSettingsBtn").addEventListener("click", resetAdvancedSettings);
   $("quickText").addEventListener("input", updateTextCounts);
   $("quickText").addEventListener("focus", () => document.body.classList.add("composer-focused"));
@@ -3062,15 +3084,24 @@ async function sendFiles(files){
     toast("请选择接收设备");
     return;
   }
-  const maxBytes = Math.max(1, Number(state.settings.maxFileMB) || 200) * 1024 * 1024;
+  const maxBytes = state.settings.maxFileMB * 1024 * 1024;
   // Snapshot the selection and enqueue the whole drop before yielding to another input.
   const tasks = [];
+  const oversized = [];
   for(const file of files){
     if(file.size > maxBytes){
-      addActivity("error", "文件超过上限", `${file.name} · ${formatBytes(file.size)}`);
+      oversized.push(file);
     }else{
       tasks.push(sendFile(file, targets));
     }
+  }
+  if(oversized.length){
+    const name = oversized.length === 1 ? oversized[0].name : `${oversized[0].name} 等 ${oversized.length} 个文件`;
+    const size = oversized.reduce((sum, file) => sum + file.size, 0);
+    addActivity("error", "文件超过上限", `${name} · ${formatBytes(size)}`);
+    addTransfer({id:createId("file"), direction:"out", kind:"file", name, size, progress:0,
+      status:`已跳过，超过 ${state.settings.maxFileMB} MB 上限`});
+    toast(`已跳过 ${oversized.length} 个超过 ${state.settings.maxFileMB} MB 上限的文件`);
   }
   await Promise.all(tasks);
 }
@@ -3267,8 +3298,8 @@ function finishIncomingFile(message, peerId){
 }
 
 function sendText(text){
-  const value = (text || "").trim();
-  if(!value){
+  const value = text || "";
+  if(!value.trim()){
     toast("请输入要发送的文字");
     return;
   }
@@ -3286,8 +3317,9 @@ function sendText(text){
   const failedCount = results.length - successCount;
   setLiveTransfer(failedCount ? `文字已送达 ${successCount} 台，${failedCount} 台失败` : `文字已送达 ${successCount} 台设备`, 100, failedCount ? "failed" : "sent");
   addActivity(failedCount ? "error" : "text", failedCount ? "文字部分发送失败" : "已发送文字片段", `成功 ${successCount} / ${targets.length}`);
-  $("quickText").value = "";
+  if(failedCount) toast(`${failedCount} 台设备发送失败，已保留文字，请只选择失败的设备重试`);
   updateAll();
+  return !failedCount;
 }
 
 function sendTextToPeer(peer, value){
@@ -4065,9 +4097,19 @@ async function copyText(text, message){
     area.style.position = "fixed";
     area.style.left = "-9999px";
     document.body.appendChild(area);
-    area.select();
-    document.execCommand("copy");
-    area.remove();
+    let copied = false;
+    const focused = document.activeElement;
+    try{
+      area.select();
+      copied = document.execCommand("copy");
+    }catch{}finally{
+      area.remove();
+      focused?.focus({preventScroll:true});
+    }
+    if(!copied){
+      toast("复制失败，请手动选择并复制");
+      return;
+    }
   }
   toast(message || "已复制");
 }
@@ -4123,6 +4165,7 @@ function bindFlowEvents(){
     renderFlowUI();
   };
   $("flowDeviceName").addEventListener("input", syncDeviceName);
+  $("flowDeviceName").addEventListener("blur", () => { $("flowDeviceName").value = localDeviceName(); });
   $("flowCreateBtn").addEventListener("click", () => {
     syncDeviceName();
     $("roomIdInput").value = "";
@@ -4201,11 +4244,13 @@ function bindFlowEvents(){
     const value = $("flowText").value;
     if(!value.trim()){ toast("先写点要发送的内容"); return; }
     if(!selectedTargetPeers().length){ toast("请选择接收设备"); return; }
-    sendText(value);
-    $("flowText").value = "";
+    if(sendText(value)) $("flowText").value = "";
   });
   $("flowText").addEventListener("keydown", event => {
-    if((event.metaKey || event.ctrlKey) && event.key === "Enter") $("flowSendBtn").click();
+    if((event.metaKey || event.ctrlKey) && event.key === "Enter" && !event.isComposing){
+      event.preventDefault();
+      $("flowSendBtn").click();
+    }
   });
   $("flowDiagnosticsBtn").addEventListener("click", toggleDiagnosticsPanel);
   $("flowDiagnosticsCloseBtn").addEventListener("click", () => {state.diagnosticsOpen = false; renderDiagnosticsPanel();});
@@ -4239,11 +4284,6 @@ function bindFlowEvents(){
   $("flowChunkSize").addEventListener("change", () => {
     state.settings.chunkSize = Number($("flowChunkSize").value) || 65536;
     $("chunkSizeSelect").value = String(state.settings.chunkSize);
-    saveSettings();
-  });
-  $("flowMaxFile").addEventListener("input", () => {
-    state.settings.maxFileMB = Math.max(1, Number($("flowMaxFile").value) || 200);
-    $("maxFileMBInput").value = String(state.settings.maxFileMB);
     saveSettings();
   });
   $("flowResetSettings").addEventListener("click", () => {
@@ -4284,6 +4324,7 @@ function closeFlowSheet(id){
 }
 
 async function startCameraShare(){
+  if(state.cameraRequest) return;
   const targets = selectedTargetPeers();
   if(!targets.length){ toast("请先选择接收设备"); return; }
   if(!navigator.mediaDevices?.getUserMedia){ toast("当前浏览器不支持摄像头和麦克风"); return; }
@@ -4293,32 +4334,40 @@ async function startCameraShare(){
     return;
   }
   state.mediaDockOpen = true;
-  $("flowStartCameraBtn").disabled = true;
-  $("flowStartCameraBtn").textContent = "正在请求权限…";
+  const request = {};
+  state.cameraRequest = request;
+  renderMediaUI();
   try{
     const stream = await navigator.mediaDevices.getUserMedia({
       video:{facingMode:"user",width:{ideal:1280},height:{ideal:720}},
       audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}
     });
+    // Permission prompts may outlive the room, or the original selection.
+    const current = selectedTargetPeers();
+    if(state.cameraRequest !== request || targets.length !== current.length || !targets.every(peer => current.includes(peer))){
+      stream.getTracks().forEach(track => track.stop());
+      if(state.cameraRequest === request) toast("接收设备有变化，请重新确认后开启音视频");
+      return;
+    }
     state.cameraStream = stream;
     state.cameraSharing = true;
     const localVideo = $("flowLocalVideo");
     localVideo.srcObject = stream;
     renderMediaUI();
-    await localVideo.play().catch(() => {});
+    localVideo.play().catch(() => {});
     await Promise.allSettled(targets.map(peer => addMediaTarget(peer.id)));
+    if(state.cameraRequest !== request) return;
     addActivity("channel", "开始分享摄像头和麦克风", targets.map(peer => peer.name || peer.id).join("、"));
     const failedCount = targets.filter(peer => state.mediaPeerStates.get(peer.id) === "failed").length;
     toast(failedCount ? `已开始分享，${failedCount} 台设备协商失败` : `正在向 ${targets.length} 台设备分享`);
   }catch(error){
+    if(state.cameraRequest !== request) return;
     releaseLocalMedia();
     const message = error?.name === "NotAllowedError" ? "未获得摄像头或麦克风权限" : "无法打开摄像头或麦克风";
     toast(message);
     addActivity("error", message, error?.message || error?.name || "");
   }finally{
-    $("flowStartCameraBtn").disabled = false;
-    $("flowStartCameraBtn").textContent = "开启摄像头和麦克风";
-    renderMediaUI();
+    if(state.cameraRequest === request) state.cameraRequest = null;
     renderFlowUI();
   }
 }
@@ -4450,6 +4499,7 @@ async function stopCameraShare(options = {}){
 }
 
 function releaseLocalMedia(){
+  state.cameraRequest = null;
   state.cameraStream?.getTracks().forEach(track => {
     try{track.stop();}catch{}
   });
@@ -4775,8 +4825,8 @@ function renderMediaUI(){
     ? (audioEnabled ? "摄像头已关闭，声音仍在分享" : "摄像头和麦克风均已关闭，连接仍保持")
     : "点击开启后，浏览器会请求媒体权限";
   $("flowStartCameraBtn").hidden = sharing;
-  $("flowStartCameraBtn").disabled = !selected.length;
-  $("flowStartCameraBtn").textContent = selected.length ? `向 ${selected.length} 台设备开启音视频` : "请先选择接收设备";
+  $("flowStartCameraBtn").disabled = Boolean(state.cameraRequest) || !selected.length;
+  $("flowStartCameraBtn").textContent = state.cameraRequest ? "正在请求权限…" : selected.length ? `向 ${selected.length} 台设备开启音视频` : "请先选择接收设备";
   $("flowToggleCameraBtn").hidden = !sharing;
   $("flowToggleMicBtn").hidden = !sharing;
   $("flowStopAllMediaBtn").hidden = !sharing;
@@ -5314,7 +5364,7 @@ function renderFlowUI(){
   $("flowLiveTab").classList.toggle("active", liveTabActive);
   $("flowDevicesTab").setAttribute("aria-selected", String(!liveTabActive));
   $("flowLiveTab").setAttribute("aria-selected", String(liveTabActive));
-  $("flowDeviceName").value = localDeviceName();
+  if(document.activeElement !== $("flowDeviceName")) $("flowDeviceName").value = localDeviceName();
   $("flowRoomCode").textContent = state.roomId || "正在生成";
   const readyNow = ready.length > 0;
   $("flowRoomLive").classList.toggle("ready", readyNow);

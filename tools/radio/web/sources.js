@@ -670,6 +670,7 @@
     const seenUrls = new Set(out.map(x => x.streams[0]));
     const seenNames = new Set(out.map(x => x.name.toLowerCase()));
 
+    let fetched = false;
     try {
       const [cn, hk, tw] = await Promise.allSettled([
         rbFetch('/json/stations/search?countrycode=CN&hidebroken=true&is_https=true&order=clickcount&reverse=true&limit=60', preferredMirror, signal),
@@ -677,6 +678,7 @@
         rbFetch('/json/stations/search?countrycode=TW&hidebroken=true&is_https=true&order=clickcount&reverse=true&limit=25', preferredMirror, signal)
       ]);
 
+      fetched = [cn, hk, tw].some(result => result.status === 'fulfilled' && Array.isArray(result.value.data));
       for (const res of [cn, hk, tw]) {
         if (res.status !== 'fulfilled' || !Array.isArray(res.value.data)) continue;
         for (const item of res.value.data) {
@@ -691,6 +693,7 @@
         }
       }
     } catch {}
+    if (!fetched) throw new Error('电台目录暂时不可用');
 
     return out;
   }
@@ -826,28 +829,8 @@
   }
 
   /* ---- CURATED QUALITY: NTS LIVE + MIXTAPES + RADIO FRANCE FIP ---- */
-  async function fetchCurated(signal) {
-    const t0 = performance.now();
+  function curatedDefaults(ntsNow1 = '伦敦独立音乐直播', ntsNow2 = '先锋电子与实验电台') {
     const stations = [];
-
-    // 1. NTS Live 1 & 2 (fetch real-time show titles)
-    let ntsNow1 = '伦敦独立音乐直播';
-    let ntsNow2 = '先锋电子与实验电台';
-    try {
-      const r = await fetch('https://www.nts.live/api/v2/live', {
-        mode: 'cors',
-        credentials: 'omit',
-        cache: 'no-store',
-        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10000)]) : AbortSignal.timeout(10000)
-      });
-      if (r.ok) {
-        const d = await r.json();
-        const res = Array.isArray(d?.results) ? d.results : [];
-        if (res[0]?.now?.broadcast_title) ntsNow1 = res[0].now.broadcast_title;
-        if (res[1]?.now?.broadcast_title) ntsNow2 = res[1].now.broadcast_title;
-      }
-    } catch {}
-
     stations.push(
       {
         id: 'nts:live1',
@@ -909,7 +892,31 @@
         ]
       });
     }
+    return stations;
+  }
 
+  async function fetchCurated(signal) {
+    const t0 = performance.now();
+    let fallback = true;
+
+    // 1. NTS Live 1 & 2 (fetch real-time show titles)
+    let ntsNow1, ntsNow2;
+    try {
+      const r = await fetch('https://www.nts.live/api/v2/live', {
+        mode: 'cors',
+        credentials: 'omit',
+        cache: 'no-store',
+        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10000)]) : AbortSignal.timeout(10000)
+      });
+      if (r.ok) {
+        const d = await r.json();
+        const res = Array.isArray(d?.results) ? d.results : [];
+        if (res[0]?.now?.broadcast_title) ntsNow1 = res[0].now.broadcast_title;
+        if (res[1]?.now?.broadcast_title) ntsNow2 = res[1].now.broadcast_title;
+      }
+    } catch {}
+
+    const stations = curatedDefaults(ntsNow1, ntsNow2);
     // 3. NTS Infinite Mixtapes (dynamic live fetch!)
     try {
       const r = await fetch('https://www.nts.live/api/v2/mixtapes', {
@@ -920,6 +927,7 @@
       });
       if (r.ok) {
         const d = await r.json();
+        fallback = !Array.isArray(d?.results);
         const mixes = Array.isArray(d?.results) ? d.results : [];
         for (const m of mixes) {
           const stream = String(m.audio_stream_endpoint || '').trim();
@@ -945,7 +953,7 @@
       }
     } catch {}
 
-    return { stations, latencyMs: Math.round(performance.now() - t0) };
+    return { stations, fallback, latencyMs: Math.round(performance.now() - t0) };
   }
 
   async function fetchLanguageLearning(preferredMirror = 'auto', signal) {
@@ -965,8 +973,10 @@
     ];
 
     const langNames = { en: '英语', ja: '日语', ko: '韩语', fr: '法语', de: '德语', es: '西班牙语', yue: '粤语' };
+    let fetched = false;
     try {
       const results = await Promise.allSettled(queries.map(([, q]) => rbFetch(q, preferredMirror, signal)));
+      fetched = results.some(result => result.status === 'fulfilled' && Array.isArray(result.value.data));
       results.forEach((res, idx) => {
         if (res.status !== 'fulfilled' || !Array.isArray(res.value.data)) return;
         const langKey = queries[idx][0];
@@ -985,6 +995,7 @@
         }
       });
     } catch {}
+    if (!fetched) throw new Error('电台目录暂时不可用');
 
     return { stations: out, latencyMs: Math.round(performance.now() - t0) };
   }
@@ -1111,6 +1122,7 @@
     RB_MIRRORS,
     CNR_EVERGREEN,
     LANGUAGE_EVERGREEN,
+    CURATED_EVERGREEN: curatedDefaults(),
     countryLabel,
     isSafeHttps,
     isSafeStreamUrl,

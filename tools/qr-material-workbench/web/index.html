@@ -165,6 +165,8 @@ QRCode.prototype.makeImage=function(){"function"==typeof this._oDrawing.makeImag
     border-color:#b8b0a1;
   }
   .btn:disabled{opacity:.38;cursor:not-allowed;}
+  .notice{color:var(--danger);font-size:12px;line-height:1.5;overflow-wrap:anywhere;}
+  .notice:empty{display:none;}
   .btn:active:not(:disabled),.tab:active,.type-btn:active,.seg-btn:active{transform:translateY(1px);}
   .panel{display:none;}
   .panel.active{display:block;}
@@ -220,6 +222,15 @@ QRCode.prototype.makeImage=function(){"function"==typeof this._oDrawing.makeImag
     resize:vertical;
     line-height:1.5;
   }
+  .field .logo-picker{
+    display:inline-flex;
+    position:relative;
+    font-size:12px;
+    color:var(--ink);
+  }
+  .logo-picker input{position:absolute;inset:0;height:100%;opacity:0;cursor:pointer;}
+  .logo-picker:focus-within{outline:2px solid var(--accent);}
+  #logo-status{overflow-wrap:anywhere;margin:5px 0;}
   .field input:focus,.field select:focus,.field textarea:focus{
     outline:none;
     border-color:var(--accent);
@@ -385,8 +396,8 @@ QRCode.prototype.makeImage=function(){"function"==typeof this._oDrawing.makeImag
     gap:12px;
     flex-wrap:wrap;
   }
-  @media (max-width:1060px){
-    .layout,.right{grid-template-columns:1fr;}
+  @media (max-width:1200px){
+    .layout,.right{grid-template-columns:minmax(0,1fr);}
     .left{border-right:none;border-bottom:1.5px solid var(--line);}
     .qr-stage{min-height:300px;}
   }
@@ -429,11 +440,13 @@ QRCode.prototype.makeImage=function(){"function"==typeof this._oDrawing.makeImag
           <button class="type-btn" data-type="whatsapp">WhatsApp</button>
         </div>
         <div id="form-area"></div>
+        <div id="form-error" class="notice" role="status"></div>
         <div class="action-row">
           <button class="btn secondary" id="copy-raw-btn">复制内容</button>
           <button class="btn secondary" id="save-history-btn">存入历史</button>
           <button class="btn secondary" id="save-template-btn">保存模板</button>
         </div>
+        <div id="save-feedback" class="hint" role="status"></div>
         <div class="raw-box">
           <strong>RAW STRING</strong><br>
           <span id="spec-preview">—</span>
@@ -442,7 +455,7 @@ QRCode.prototype.makeImage=function(){"function"==typeof this._oDrawing.makeImag
 
       <section class="panel" id="panel-batch">
         <div class="box">
-          <h2>批量输入 <span class="hint">一行一个二维码</span></h2>
+          <h2><label for="batch-input">批量输入</label> <span class="hint">每行一个，最多 60 个</span></h2>
           <textarea class="batch-input" id="batch-input">https://example.com/a
 https://example.com/b
 WIFI:T:WPA;S:Office;P:12345678;;</textarea>
@@ -451,10 +464,11 @@ WIFI:T:WPA;S:Office;P:12345678;;</textarea>
             <button class="btn secondary" id="batch-pdf-btn" disabled>下载批量 PDF</button>
           </div>
         </div>
-        <div class="batch-grid" id="batch-grid"></div>
+        <div class="batch-grid" id="batch-grid" role="status"></div>
       </section>
 
       <section class="panel" id="panel-history">
+        <div id="history-error" class="notice" role="status"></div>
         <div class="box">
           <h2>历史记录 <span class="hint">localStorage</span></h2>
           <div class="history-grid" id="history-grid"></div>
@@ -469,7 +483,7 @@ WIFI:T:WPA;S:Office;P:12345678;;</textarea>
     <div class="right">
       <div class="preview-card">
         <div class="preview-head">
-          <h2>二维码预览</h2>
+          <h2>单个二维码预览</h2>
           <span class="hint" id="qr-meta">—</span>
         </div>
         <div class="qr-stage">
@@ -534,8 +548,10 @@ WIFI:T:WPA;S:Office;P:12345678;;</textarea>
               </select>
             </div>
             <div class="field">
-              <label>Logo 图片</label>
-              <input type="file" id="logo-input" accept="image/*">
+              <label class="btn logo-picker">选择 Logo 图片<input type="file" id="logo-input" accept="image/*"></label>
+              <button class="btn ghost" id="remove-logo-btn" hidden>移除 Logo</button>
+              <div class="hint" id="logo-status" role="status"></div>
+              <div class="hint">Logo 仅用于单个 PNG 和 SVG，PDF 采用标准方块。</div>
             </div>
             <div class="field">
               <label>Logo 尺寸 <span id="logo-out">18%</span></label>
@@ -556,7 +572,7 @@ WIFI:T:WPA;S:Office;P:12345678;;</textarea>
 
   <div class="footer">
     <span>二维码库已内嵌；页面离线打开也能生成。</span>
-    <span id="footer-status">等待生成</span>
+    <span id="footer-status" role="status">等待生成</span>
   </div>
 </div>
 
@@ -627,7 +643,7 @@ const FORMS = {
       {key:'lat', label:'纬度', placeholder:'31.2304', default:'31.2304'},
       {key:'lng', label:'经度', placeholder:'121.4737', default:'121.4737'}
     ],
-    build: v => `geo:${v.lat || '0'},${v.lng || '0'}`
+    build: v => `geo:${v.lat.trim()},${v.lng.trim()}`
   },
   event: {
     fields: [
@@ -661,8 +677,11 @@ const $ = id => document.getElementById(id);
 
 let currentType = 'text';
 let currentValues = initValues(currentType);
+const drafts = new Map();
 let logoImage = null;
 let logoDataUrl = '';
+let logoRequest = 0;
+let logoLoading = false;
 let lastMatrix = null;
 let lastRaw = '';
 let lastScan = null;
@@ -711,8 +730,17 @@ function setOptions(opt){
   if(opt.logoSize !== undefined) $('logo-size').value = opt.logoSize;
   updateControlLabels();
 }
-function buildRawString(){
-  return FORMS[currentType].build(currentValues);
+function formError(){
+  const v = currentValues;
+  if(currentType === 'geo'){
+    const within = (value, limit) => /^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(value.trim()) && Math.abs(Number(value)) <= limit;
+    if(!within(v.lat, 90)) return '请输入 -90 到 90 之间的纬度';
+    if(!within(v.lng, 180)) return '请输入 -180 到 180 之间的经度';
+  }
+  const first = FORMS[currentType].fields[0];
+  if(!v[first.key].trim()) return '请输入' + first.label;
+  if(currentType === 'event' && (!v.start.trim() || !v.end.trim())) return '请填写开始和结束时间';
+  return '';
 }
 function resetPreviewCanvas(){
   const oldCanvas = $('qr-canvas');
@@ -731,6 +759,7 @@ function renderForm(){
     wrap.className = 'field';
     const label = document.createElement('label');
     label.textContent = f.label;
+    label.htmlFor = 'field-' + f.key;
     let control;
     if(f.type === 'select'){
       control = document.createElement('select');
@@ -745,6 +774,7 @@ function renderForm(){
       wrap.className = 'checkbox';
       control = document.createElement('input');
       control.type = 'checkbox';
+      control.id = label.htmlFor;
       control.checked = !!currentValues[f.key];
       control.addEventListener('input', () => {
         currentValues[f.key] = control.checked;
@@ -761,6 +791,8 @@ function renderForm(){
       control = document.createElement('input');
       control.type = 'text';
     }
+    control.id = label.htmlFor;
+    if(f.key === 'password') wrap.id = 'wifi-password';
     control.placeholder = f.placeholder || '';
     control.value = currentValues[f.key] || '';
     control.addEventListener('input', () => {
@@ -898,22 +930,38 @@ function drawQrToCanvas(canvas, raw, opt, includeLogo=true){
   return matrix;
 }
 function update(){
-  const raw = buildRawString();
+  if(currentType === 'wifi') $('wifi-password').hidden = currentValues.enc === 'nopass';
+  let error = formError();
+  const raw = error ? '' : FORMS[currentType].build(currentValues);
   const opt = getOptions();
-  lastRaw = raw;
   $('spec-preview').textContent = raw || '(空)';
   updateControlLabels();
   try{
-    lastMatrix = drawQrToCanvas($('qr-canvas'), raw || ' ', opt, true);
-    $('qr-meta').textContent = `${lastMatrix.count} x ${lastMatrix.count}`;
-    $('footer-status').textContent = '已生成';
-    lastScan = runScanCheck(raw, opt, lastMatrix);
-    renderScan(lastScan);
-  }catch(err){
-    $('qr-meta').textContent = '生成失败';
-    $('footer-status').textContent = '内容过长或格式错误';
-    renderScan({score:0,label:'失败',items:[{level:'bad',text:'内容过长或格式错误，当前纠错等级和数据量无法生成二维码。'}]});
+    if(!error){
+      lastMatrix = drawQrToCanvas($('qr-canvas'), raw, opt, true);
+      $('qr-meta').textContent = `${lastMatrix.count} x ${lastMatrix.count}`;
+      lastScan = runScanCheck(raw, logoImage ? opt : {...opt,logoSize:0}, lastMatrix);
+      renderScan(lastScan);
+    }
+  }catch{
+    error = '内容过长或格式错误，请缩短内容或调整纠错等级';
   }
+  if(error){
+    lastMatrix = lastScan = null;
+    const canvas = $('qr-canvas');
+    canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+    $('qr-meta').textContent = '生成失败';
+    renderScan({score:0,label:'失败',items:[{level:'bad',text:error}]});
+  }
+  lastRaw = error ? '' : raw;
+  $('form-error').textContent = error;
+  $('save-feedback').textContent = '';
+  setStatus(error || '已生成');
+  updateActions();
+}
+function updateActions(){
+  document.querySelectorAll('.preview-card .action-row button, #panel-single .action-row button')
+    .forEach(button => button.disabled = !lastRaw || logoLoading);
 }
 function updateControlLabels(){
   $('err-out').textContent = $('error-level').value;
@@ -1073,8 +1121,9 @@ async function copyText(text, success){
       document.body.appendChild(area);
       area.focus();
       area.select();
-      document.execCommand('copy');
-      area.remove();
+      try{
+        if(!document.execCommand('copy')) throw new Error('复制失败');
+      }finally{ area.remove(); }
     }
     setStatus(success);
   }catch{
@@ -1104,13 +1153,18 @@ function dataUrlToBlob(dataUrl){
 }
 async function copyCanvasImage(){
   const canvas = $('qr-canvas');
-  if(!navigator.clipboard || !window.ClipboardItem){
-    setStatus('当前浏览器不支持复制图片');
+  if(!navigator.clipboard?.write || !window.ClipboardItem){
+    setStatus('当前浏览器不支持复制图片，请下载 PNG');
     return;
   }
-  const blob = await canvasToBlob(canvas);
-  await navigator.clipboard.write([new ClipboardItem({'image/png': blob})]);
-  setStatus('图片已复制');
+  try{
+    const blob = await canvasToBlob(canvas);
+    if(!blob) throw new Error('图片生成失败');
+    await navigator.clipboard.write([new ClipboardItem({'image/png': blob})]);
+    setStatus('图片已复制');
+  }catch{
+    setStatus('复制图片失败，请下载 PNG');
+  }
 }
 function makeQrPdf(items, filename){
   const opt = getOptions();
@@ -1182,23 +1236,37 @@ function buildPdf(contentOps, pageW, pageH){
 }
 function saveHistory(kind='history'){
   const key = kind === 'template' ? STORAGE_TEMPLATES : STORAGE_HISTORY;
-  const list = readJson(key, []);
   const entry = {
     id:Date.now().toString(36),
     type:currentType,
-    values:structuredClone(currentValues),
+    values:currentType === 'wifi' && currentValues.enc === 'nopass' ? {...currentValues,password:''} : {...currentValues},
     options:getOptions(),
     raw:lastRaw,
     time:new Date().toLocaleString()
   };
-  list.unshift(entry);
-  localStorage.setItem(key, JSON.stringify(list.slice(0, kind === 'template' ? 30 : 24)));
-  renderHistory();
-  setStatus(kind === 'template' ? '模板已保存' : '历史已保存');
+  let message;
+  try{
+    const list = [entry, ...readEntries(key)];
+    localStorage.setItem(key, JSON.stringify(list.slice(0, kind === 'template' ? 30 : 24)));
+    message = kind === 'template' ? '模板已保存' : '历史已保存';
+  }catch{
+    message = '未保存，请检查本地存储权限或可用空间。仍可下载二维码。';
+  }
+  $('save-feedback').textContent = message;
+  setStatus(message);
 }
 function renderHistory(){
-  renderEntryGrid('history-grid', readJson(STORAGE_HISTORY, []), STORAGE_HISTORY);
-  renderEntryGrid('template-grid', readJson(STORAGE_TEMPLATES, []), STORAGE_TEMPLATES);
+  $('history-error').textContent = '';
+  for(const [id, key] of [['history-grid', STORAGE_HISTORY], ['template-grid', STORAGE_TEMPLATES]]){
+    let list;
+    try{
+      list = readEntries(key);
+    }catch{
+      list = [];
+      $('history-error').textContent = '部分本地记录无法读取，请检查存储权限和数据。';
+    }
+    renderEntryGrid(id, list, key);
+  }
 }
 function renderEntryGrid(id, list, storageKey){
   const grid = $(id);
@@ -1211,44 +1279,67 @@ function renderEntryGrid(id, list, storageKey){
     const card = document.createElement('div');
     card.className = 'item-card';
     const typeLabel = TYPE_LABELS[item.type] || TYPE_LABELS.text;
-    card.innerHTML = `<h3>${escapeHtml(typeLabel)}</h3><p>${escapeHtml(item.raw || '')}</p><div class="small-actions"><button class="btn secondary" data-action="load">载入</button><button class="btn ghost" data-action="delete">删除</button></div>`;
+    const summary = item.type === 'wifi' ? item.values.ssid : item.raw;
+    card.innerHTML = `<h3>${escapeHtml(typeLabel)}</h3><p>${escapeHtml(summary || '')}</p><div class="small-actions"><button class="btn secondary" data-action="load">载入</button><button class="btn ghost" data-action="delete">删除</button></div>`;
     card.querySelector('[data-action="load"]').addEventListener('click', () => loadEntry(item));
     card.querySelector('[data-action="delete"]').addEventListener('click', () => {
-      const next = readJson(storageKey, []).filter(x => x.id !== item.id);
-      localStorage.setItem(storageKey, JSON.stringify(next));
+      try{
+        const next = readEntries(storageKey).filter(x => x.id !== item.id);
+        localStorage.setItem(storageKey, JSON.stringify(next));
+      }catch{
+        $('history-error').textContent = '删除失败，请检查本地存储后重试。';
+        return;
+      }
       renderHistory();
     });
     grid.appendChild(card);
   });
 }
 function loadEntry(item){
+  drafts.set(currentType, currentValues);
   currentType = item.type;
-  currentValues = structuredClone(item.values);
+  currentValues = {...item.values};
   document.querySelectorAll('.type-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.type === currentType));
   setOptions(item.options);
+  invalidateBatch();
   renderForm();
   update();
   switchPanel('single');
 }
-function readJson(key, fallback){
-  try{return JSON.parse(localStorage.getItem(key)) || fallback;}catch{return fallback;}
+function readEntries(key){
+  const json = localStorage.getItem(key);
+  if(json === null) return key === STORAGE_TEMPLATES ? defaultTemplates : [];
+  const list = JSON.parse(json);
+  if(!Array.isArray(list)) throw new Error('本地记录格式错误');
+  return list.filter(item => item && typeof item.id === 'string' && typeof item.raw === 'string'
+    && Object.hasOwn(FORMS, item.type) && item.values && FORMS[item.type].fields.every(f =>
+      typeof item.values[f.key] === (f.type === 'checkbox' ? 'boolean' : 'string')));
+}
+function invalidateBatch(message = '内容或参数已变更，请重新生成批量预览'){
+  batchItems = [];
+  $('batch-pdf-btn').disabled = true;
+  $('batch-grid').innerHTML = `<div class="notice">${escapeHtml(message)}</div>`;
 }
 function renderBatch(){
-  const lines = $('batch-input').value.split(/\n+/).map(s => s.trim()).filter(Boolean);
-  batchItems = lines.slice(0, 60);
+  const lines = $('batch-input').value.split('\n').map((s,i) => ({raw:s.trim(),row:i+1})).filter(line => line.raw);
+  if(!lines.length) return invalidateBatch('请至少输入一行内容');
+  if(lines.length > 60) return invalidateBatch(`共 ${lines.length} 行，每批最多 60 行，请拆分后生成`);
   const grid = $('batch-grid');
   grid.innerHTML = '';
-  batchItems.forEach((raw, idx) => {
+  const opt = {...getOptions(), size:160, logoSize:0};
+  for(const {raw,row} of lines){
     const card = document.createElement('div');
     card.className = 'item-card';
     const canvas = document.createElement('canvas');
-    const opt = {...getOptions(), size:160, logoSize:0};
-    try{ drawQrToCanvas(canvas, raw, opt, false); }catch{}
+    try{ drawQrToCanvas(canvas, raw, opt, false); }catch{
+      return invalidateBatch(`第 ${row} 行过长或无法生成，请修改后重试`);
+    }
     card.appendChild(canvas);
-    card.insertAdjacentHTML('beforeend', `<h3>#${idx+1}</h3><p>${escapeHtml(raw)}</p>`);
+    card.insertAdjacentHTML('beforeend', `<h3>第 ${row} 行</h3><p>${escapeHtml(raw)}</p>`);
     grid.appendChild(card);
-  });
-  $('batch-pdf-btn').disabled = batchItems.length === 0;
+  }
+  batchItems = lines.map(line => line.raw);
+  $('batch-pdf-btn').disabled = false;
   setStatus(`已生成 ${batchItems.length} 个批量预览`);
 }
 function switchPanel(panel){
@@ -1259,37 +1350,74 @@ function switchPanel(panel){
 function setStatus(text){
   $('footer-status').textContent = text;
 }
+async function uploadLogo(event){
+  const file = event.target.files[0];
+  if(!file) return;
+  event.target.value = '';
+  const request = ++logoRequest;
+  logoLoading = true;
+  updateActions();
+  $('remove-logo-btn').hidden = false;
+  $('logo-status').textContent = '正在读取图片…';
+  try{
+    const data = await new Promise((resolve,reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = reader.onabort = reject;
+      reader.readAsDataURL(file);
+    });
+    if(request !== logoRequest) return;
+    const image = new Image();
+    image.src = data;
+    await image.decode();
+    if(request !== logoRequest) return;
+    image.alt = file.name;
+    logoDataUrl = data;
+    logoImage = image;
+    $('logo-status').textContent = '当前图片 ' + file.name;
+    update();
+  }catch{
+    if(request === logoRequest){
+      $('logo-status').textContent = '无法读取图片。' + (logoImage ? '仍使用 ' + logoImage.alt : '请重选。');
+    }
+  }finally{
+    if(request === logoRequest){
+      logoLoading = false;
+      $('remove-logo-btn').hidden = !logoImage;
+      updateActions();
+    }
+  }
+}
 function bindEvents(){
   document.querySelectorAll('.tab').forEach(tab => tab.addEventListener('click', () => switchPanel(tab.dataset.panel)));
   $('type-grid').addEventListener('click', e => {
     const btn = e.target.closest('.type-btn');
-    if(!btn) return;
+    if(!btn || btn.dataset.type === currentType) return;
+    drafts.set(currentType, currentValues);
     currentType = btn.dataset.type;
-    currentValues = initValues(currentType);
+    currentValues = drafts.get(currentType) || initValues(currentType);
     document.querySelectorAll('.type-btn').forEach(b => b.classList.toggle('active', b === btn));
     renderForm();
     update();
   });
   ['error-level','size-slider','margin-slider','dark-color','light-color','transparent-bg','module-style','finder-style','logo-size'].forEach(id => {
-    $(id).addEventListener('input', update);
-    $(id).addEventListener('change', update);
-  });
-  $('logo-input').addEventListener('change', e => {
-    const file = e.target.files[0];
-    if(!file){
-      logoImage = null;
-      logoDataUrl = '';
+    const refresh = () => {
+      if(batchItems.length && !['logo-size','size-slider'].includes(id)) invalidateBatch();
       update();
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      logoDataUrl = reader.result;
-      logoImage = new Image();
-      logoImage.onload = update;
-      logoImage.src = logoDataUrl;
     };
-    reader.readAsDataURL(file);
+    $(id).addEventListener('input', refresh);
+    $(id).addEventListener('change', refresh);
+  });
+  $('logo-input').addEventListener('change', uploadLogo);
+  $('remove-logo-btn').addEventListener('click', () => {
+    ++logoRequest;
+    logoLoading = false;
+    logoImage = null;
+    logoDataUrl = '';
+    $('logo-status').textContent = '已移除 Logo';
+    $('remove-logo-btn').hidden = true;
+    $('logo-input').focus();
+    update();
   });
   $('download-png-btn').addEventListener('click', () => downloadCanvasPng($('qr-canvas'), `qrcode-${currentType}.png`, false));
   $('download-transparent-btn').addEventListener('click', () => downloadCanvasPng($('qr-canvas'), `qrcode-${currentType}-transparent.png`, true));
@@ -1300,17 +1428,14 @@ function bindEvents(){
   $('copy-raw-btn').addEventListener('click', () => copyText(lastRaw, '内容已复制'));
   $('save-history-btn').addEventListener('click', () => saveHistory('history'));
   $('save-template-btn').addEventListener('click', () => saveHistory('template'));
+  $('batch-input').addEventListener('input', () => invalidateBatch());
   $('batch-generate-btn').addEventListener('click', renderBatch);
   $('batch-pdf-btn').addEventListener('click', () => makeQrPdf(batchItems, 'qrcode-batch.pdf'));
 }
-function seedTemplates(){
-  if(readJson(STORAGE_TEMPLATES, []).length) return;
-  const templates = [
+const defaultTemplates = [
     {id:'wifi', type:'wifi', values:{ssid:'Office WiFi', password:'12345678', enc:'WPA2', hidden:false}, options:getOptions(), raw:'WIFI:T:WPA2;S:Office WiFi;P:12345678;H:false;;', time:'内置模板'},
     {id:'vcard', type:'vcard', values:{name:'张三', phone:'+8613800000000', email:'a@example.com', org:'公司', title:'产品经理', url:'https://example.com'}, options:getOptions(), raw:'vCard 模板', time:'内置模板'}
-  ];
-  localStorage.setItem(STORAGE_TEMPLATES, JSON.stringify(templates));
-}
+];
 function initialRender(){
   resetPreviewCanvas();
   update();
@@ -1318,7 +1443,6 @@ function initialRender(){
 
 resetPreviewCanvas();
 bindEvents();
-seedTemplates();
 renderForm();
 renderHistory();
 if(document.readyState === 'complete'){

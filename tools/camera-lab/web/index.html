@@ -340,8 +340,8 @@ function stopCamera(message = '摄像头未开启'){
     ctx?.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);
   }
   mLevelEl.textContent = tLevelEl.textContent = '0%';
-  clearTimeout(flashTimer);
-  motionFlash.classList.remove('on');
+  clearAnalyzerStats();
+  clearMotionIndicator();
   resetShadowFrames();
   camStatus.textContent = message;
   camStart.disabled = false;
@@ -394,11 +394,18 @@ window.addEventListener('pagehide', () => stopCamera());
 
 shotDownload.addEventListener('click', () => {
   const canvas = getCurrentCanvas();
-  if(!canvas) return;
-  const a = document.createElement('a');
-  a.href = canvas.toDataURL('image/png');
-  a.download = `webcam-lab-${currentMode}-${Date.now()}.png`;
-  a.click();
+  if(!canvas || shotDownload.disabled) return;
+  try {
+    const png = canvas.toDataURL('image/png');
+    if(!png.startsWith('data:image/png;')) throw new Error('Empty PNG');
+    const a = document.createElement('a');
+    a.href = png;
+    a.download = `webcam-lab-${currentMode}-${Date.now()}.png`;
+    a.click();
+    camStatus.textContent = '摄像头运行中';
+  } catch {
+    camStatus.textContent = '截图失败，请重试。';
+  }
 });
 
 function getCurrentCanvas(){
@@ -413,22 +420,44 @@ function getCurrentCanvas(){
 function startLoop(){
   function tick(){
     if(video.readyState >= 2){
-      if(currentMode==='filter') renderFilter();
-      else if(currentMode==='chroma') renderChroma();
-      else if(currentMode==='motion') renderMotion();
-      else if(currentMode==='trace') renderTrace();
-      else if(currentMode==='analyzer') renderAnalyzer();
+      try {
+        if(currentMode==='filter') renderFilter();
+        else if(currentMode==='chroma') renderChroma();
+        else if(currentMode==='motion') renderMotion();
+        else if(currentMode==='trace') renderTrace();
+        else if(currentMode==='analyzer') renderAnalyzer();
+      } catch {
+        // A later frame runs outside the start button's try/catch.
+        stopCamera('画面处理失败，请重新开启摄像头。');
+        // Reset any unfinished save/restore pair before the next session.
+        const canvas = getCurrentCanvas();
+        if(canvas) canvas.width = canvas.width;
+        return;
+      }
       if(shotDownload.disabled) shotDownload.disabled = false;
+    } else {
+      invalidateFrame();
     }
     rafId = requestAnimationFrame(tick);
   }
   tick();
 }
 
+// Only frames rendered with the visible controls are eligible for download.
+function invalidateFrame(){
+  shotDownload.disabled = true;
+}
+document.querySelectorAll('.panel .controls').forEach(controls => {
+  controls.addEventListener('input', invalidateFrame);
+  controls.addEventListener('change', invalidateFrame);
+});
+
 /* ---------- Tab切换 ---------- */
 document.querySelectorAll('.mode-tab').forEach(tab=>{
   tab.addEventListener('click', ()=>{
     if(currentMode === tab.dataset.mode) return;
+    if(currentMode === 'analyzer') clearAnalyzerStats();
+    if(currentMode === 'motion') clearMotionIndicator();
     document.querySelectorAll('.mode-tab').forEach(t => {
       t.classList.toggle('active', t === tab);
       t.setAttribute('aria-pressed', String(t === tab));
@@ -1121,6 +1150,7 @@ chromaCanvas.addEventListener('click', (e)=>{
   const hex = rgbToHex(px[0],px[1],px[2]);
   cColor.value = hex;
   cPreview.style.background = hex;
+  invalidateFrame();
 });
 
 function hexToRgb(hex){
@@ -1179,8 +1209,17 @@ const sctx2 = sampleCanvas.getContext('2d', {willReadFrequently:true});
 let prevGray = null;
 let motionCount = 0;
 let flashTimer = null;
+let nextMotionAt = 0;
+
+function clearMotionIndicator(){
+  clearTimeout(flashTimer);
+  motionFlash.classList.remove('on');
+  mLevelEl.textContent = '0%';
+  nextMotionAt = 0;
+}
 
 document.getElementById('m-reset').addEventListener('click', ()=>{
+  clearMotionIndicator();
   motionCount = 0;
   mCountEl.textContent = '0';
 });
@@ -1235,11 +1274,11 @@ function triggerFlash(){
   motionFlash.classList.add('on');
   clearTimeout(flashTimer);
   flashTimer = setTimeout(()=> motionFlash.classList.remove('on'), 180);
-  if(!triggerFlash._cooldown){
+  const now = performance.now();
+  if(now >= nextMotionAt){
     motionCount++;
     mCountEl.textContent = motionCount;
-    triggerFlash._cooldown = true;
-    setTimeout(()=> triggerFlash._cooldown = false, 400);
+    nextMotionAt = now + 400;
   }
 }
 
@@ -1271,6 +1310,7 @@ tFade.addEventListener('input', ()=> document.getElementById('t-fade-out').textC
 document.getElementById('t-clear').addEventListener('click', clearTrace);
 
 function clearTrace(){
+  invalidateFrame();
   traceLayerCtx.clearRect(0,0,traceLayer.width,traceLayer.height);
   prevTraceGray = null;
   lastTracePoint = null;
@@ -1379,7 +1419,18 @@ const analyzerCanvas = document.getElementById('analyzer-canvas');
 const actx = analyzerCanvas.getContext('2d', {willReadFrequently:true});
 const aScope = document.getElementById('a-scope');
 const aGrid = document.getElementById('a-grid');
-let lastAnalyzerDomUpdate = 0;
+let lastAnalyzerDomUpdate = -Infinity;
+
+function clearAnalyzerStats(){
+  for(const id of ['a-avg-hex','a-center-hex','a-bright','a-contrast','a-bias']){
+    document.getElementById(id).textContent = '—';
+  }
+  for(const id of ['a-bright-note','a-contrast-note']) document.getElementById(id).textContent = '';
+  for(const id of ['a-avg-chip','a-center-chip']) document.getElementById(id).style.background = 'transparent';
+  lastAnalyzerDomUpdate = -Infinity;
+}
+clearAnalyzerStats();
+aScope.addEventListener('change', clearAnalyzerStats);
 
 function renderAnalyzer(){
   actx.drawImage(video,0,0,analyzerCanvas.width,analyzerCanvas.height);

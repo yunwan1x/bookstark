@@ -1,6 +1,12 @@
 "use strict";
 
 const RESUME_SECTION_ICONS = {
+  undo:'<path d="m8 4-5 5 5 5M3 9h11a6 6 0 0 1 0 12h-3"/>',
+  redo:'<path d="m16 4 5 5-5 5M21 9H10a6 6 0 0 0 0 12h3"/>',
+  fullscreen:'<path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/>',
+  refresh:'<path d="M20 9a8 8 0 1 0 0 6M20 4v5h-5"/>',
+  light:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
+  dark:'<path d="M20 15A9 9 0 0 1 9 4a8.5 8.5 0 1 0 11 11Z"/>',
   profile:'<circle cx="12" cy="8" r="3"/><path d="M5 20v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2"/>',
   summary:'<rect x="5" y="4" width="14" height="16" rx="2"/><path d="M9 9h6m-6 4h6"/>',
   work:'<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V4h8v3M3 12h18m-10 0v2h2v-2"/>',
@@ -11,6 +17,10 @@ const RESUME_SECTION_ICONS = {
   import:'<path d="M12 4v11m-4-4 4 4 4-4M5 16v4h14v-4"/>'
 };
 let currentWorkspaceSection = "contentExperienceSection";
+
+function resumeIcon(name) {
+  return `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${RESUME_SECTION_ICONS[name]}</svg>`;
+}
 
 function normalizeResumeHighlights(highlights) {
   return [0,1].map(index => ({
@@ -63,10 +73,12 @@ function syncPreviewButton() {
 }
 
 function wireResumeWorkspace() {
+  for (const [id, icon] of Object.entries({undoBtn:"undo", redoBtn:"redo", fullscreenBtn:"fullscreen", toolbarRefreshBtn:"refresh"})) {
+    $(id).innerHTML = resumeIcon(icon);
+  }
   const sections = [...document.querySelectorAll("[data-resume-section]")];
   for (const button of sections) {
-    const paths = RESUME_SECTION_ICONS[button.dataset.sectionIcon];
-    button.insertAdjacentHTML("afterbegin",`<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`);
+    button.insertAdjacentHTML("afterbegin",resumeIcon(button.dataset.sectionIcon));
     button.addEventListener("click",() => {
       currentWorkspaceSection = button.dataset.resumeSection;
       applyPanel("content");

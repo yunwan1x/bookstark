@@ -34,6 +34,7 @@ let libraryCategory = "全部";
 let savePending;
 const pendingMixFields = new Set();
 let syncSequence = 0;
+let copyRequest = 0;
 const audio = new SleepAudio(() => stop("定时结束，播放已停止。"), renderTransport);
 
 function sound(id) {
@@ -263,6 +264,9 @@ function renderTransport() {
   } else {
     $("remaining").textContent = mix.minutes ? mix.minutes + " 分钟" : "持续播放";
   }
+  // Let people pause as soon as a layer is audible, even if another file
+  // (or a previous mix) is still waiting on the workspace.
+  if (starting && audio.isPlaying) starting = false;
   const playing = audio.isPlaying || (engaged && audio.context?.state === "running");
   play.textContent = starting ? "正在加载…" : playing ? "Ⅱ　暂停" : engaged ? "▶　继续" : "▶　播放";
   play.disabled = starting || !mix.tracks.length;
@@ -537,6 +541,7 @@ async function importAudio(file) {
     status.textContent = "本地声音库已达到 30 个文件。";
     return;
   }
+  const targetMix = mix;
   $("local-file").disabled = true;
   status.textContent = "正在读取音频…";
   try {
@@ -582,11 +587,14 @@ async function importAudio(file) {
     sessionImports.set(id, bytes);
     libraryCategory = "我的音频";
     renderLibrary();
-    addSound(id);
+    if (targetMix === mix) addSound(id);
     status.textContent = embedded ? "已导入，可离线重播。"
       : persisted ? "已导入并保存到工作区。断网时可重新选择文件播放。"
       : "已导入本次会话。下次打开时可重新选择这个文件。";
-    if (!mix.tracks.some(track => track.id === id)) {
+    if (targetMix !== mix) {
+      status.textContent += "配方已切换，可从「我的音频」手动添加。";
+      notice(status.textContent);
+    } else if (!mix.tracks.some(track => track.id === id)) {
       status.textContent += "当前已满 " + maxTracks + " 轨，未加入混音。移除一轨后可从「我的音频」添加。";
     }
   } catch (error) {
@@ -617,13 +625,26 @@ function renderSaved() {
       const action = event.currentTarget;
       if (!removeArmed) {
         removeArmed = true;
+        action.focus();
         action.textContent = "确认移除";
         return;
       }
       if (!deleteFavorite(item)) return;
+      const index = saved.indexOf(item);
       saved = saved.filter(entry => entry.id !== item.id);
       renderSaved();
+      const remaining = list.querySelectorAll(".saved-actions button:last-child");
+      (remaining[index] || remaining[index - 1] || $("paste-recipe")).focus();
     }));
+    const remove = actions.lastChild;
+    const cancelRemove = () => {
+      removeArmed = false;
+      remove.textContent = "移除收藏";
+    };
+    remove.addEventListener("blur", cancelRemove);
+    remove.addEventListener("keydown", event => {
+      if (event.key === "Escape") cancelRemove();
+    });
     actions.firstChild.disabled = !recipe.tracks.length;
     actions.children[1].disabled = !recipe.tracks.length;
     row.append(actions);
@@ -632,6 +653,7 @@ function renderSaved() {
 }
 
 function showView(name) {
+  copyRequest++;
   const player = name === "player";
   if (player && $("player").hidden) showSceneCaption();
   $("player").hidden = !player;
@@ -643,6 +665,7 @@ function showView(name) {
 }
 
 function openText(copy, value = "") {
+  copyRequest++;
   $("text-title").textContent = copy ? "复制配方" : "粘贴配方";
   $("recipe-text").readOnly = copy;
   $("recipe-text").value = value;
@@ -654,12 +677,14 @@ function openText(copy, value = "") {
 }
 
 async function copyRecipe(value) {
+  // Clipboard permission may resolve after another view or dialog has opened.
+  const request = ++copyRequest;
   const text = formatRecipe(value, true);
   try {
     await navigator.clipboard.writeText(text);
-    notice("已复制一行配方。");
+    if (request === copyRequest) notice("已复制一行配方。");
   } catch (_) {
-    openText(true, text);
+    if (request === copyRequest) openText(true, text);
   }
 }
 
@@ -701,6 +726,7 @@ $("play").addEventListener("click", playToggle);
 $("stop").addEventListener("click", () => stop());
 reducedMotion.addEventListener("change", renderMotion);
 $("add-sound").addEventListener("click", () => {
+  copyRequest++;
   $("import-status").textContent = "";
   renderLibrary();
   $("library").showModal();
@@ -730,14 +756,28 @@ $("fade").addEventListener("change", event => {
   persistMix(["fade"], true);
 });
 $("favorite").addEventListener("click", () => {
+  copyRequest++;
   $("recipe-name").value = mix.name;
   $("recipe-note").value = "";
+  $("save-error").textContent = "";
+  $("save-fallback").hidden = true;
   $("save-dialog").showModal();
+});
+function favoriteName() {
+  return $("recipe-name").value.replace(/[|｜]/g, " ").trim();
+}
+$("recipe-name").addEventListener("input", () => {
+  if (!$("save-fallback").hidden) {
+    $("save-fallback").value = formatRecipe({ ...mix, name: favoriteName() || mix.name }, true);
+  } else {
+    $("save-error").textContent = "";
+  }
 });
 $("save-form").addEventListener("submit", event => {
   event.preventDefault();
-  const name = $("recipe-name").value.replace(/[|｜]/g, " ").trim();
+  const name = favoriteName();
   if (!name) {
+    $("save-error").textContent = "请填写有效的配方名称。";
     $("recipe-name").focus();
     return;
   }
@@ -747,9 +787,12 @@ $("save-form").addEventListener("submit", event => {
     note: $("recipe-note").value.trim()
   };
   if (!writeValue(favoritePrefix + entry.id, entry)) {
-    $("save-dialog").close();
-    openText(true, formatRecipe(entry.mix, true));
-    $("recipe-error").textContent = "配方未收藏。可以复制配方文字留存。";
+    $("save-error").textContent = "配方未收藏。请检查存储空间后重试，或复制下方配方（不含备注）。";
+    const fallback = $("save-fallback");
+    fallback.value = formatRecipe(entry.mix, true);
+    fallback.hidden = false;
+    fallback.focus();
+    fallback.select();
     return;
   }
   saved.unshift(entry);

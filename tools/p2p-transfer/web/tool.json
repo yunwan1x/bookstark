@@ -1,7 +1,7 @@
 {
   "title": "极速快传",
   "description": "基于 WebRTC DataChannel 的点对点文件与剪贴板快传工具，文件不经服务器存储，支持 6 位取件码与二维码扫码配对、多设备同时收发、流控分片传输、SHA-256 完整性校验与实时共享剪贴板。",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "category": "productivity",
   "icon": "paper-plane",
   "icon_style": "solid",
@@ -14,5 +14,5 @@
     "socket_tcp": false,
     "schema": 1
   },
-  "notes": "修复发送设备断开后，待手动接收的文件仍显示等待确认的问题。"
+  "notes": "修复未选择接收方时仍可能发送、配对地址残留和取消传输时记录重新出现的问题。扫码失败后可继续重试。"
 }

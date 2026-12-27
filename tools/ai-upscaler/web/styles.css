@@ -410,10 +410,14 @@ input[type="range"] {
   flex: 1;
   width: 100%;
   display: flex;
-  align-items: center;
-  justify-content: center;
   overflow: auto;
   min-height: 0;
+}
+
+/* Auto margins center small images without making the top-left of a large image unreachable. */
+.compare-frame, .side-by-side {
+  flex: none;
+  margin: auto;
 }
 
 .compare-frame {
@@ -435,8 +439,17 @@ input[type="range"] {
   height: auto;
 }
 
-.compare-frame.zoom-100 .compare-canvas { max-width: none; max-height: none; }
-.compare-frame.zoom-200 .compare-canvas { max-width: none; max-height: none; transform: scale(2); transform-origin: top left; }
+.compare-viewport.is-zoomed .side-by-side,
+.compare-viewport.is-zoomed .compare-canvas,
+.compare-viewport.is-zoomed .sbs-pane canvas {
+  max-width: none;
+  max-height: none;
+}
+.compare-viewport.is-zoomed .compare-canvas,
+.compare-viewport.is-zoomed .sbs-pane canvas {
+  width: var(--zoom-width);
+  height: auto;
+}
 
 .before-clip {
   position: absolute;
@@ -611,6 +624,7 @@ input[type="range"] {
 
 /* Floating Bottom Bar */
 .floating-bar {
+  z-index: 16;
   margin-top: 14px;
   display: inline-flex;
   align-items: center;
@@ -823,5 +837,7 @@ input[type="range"] {
   .mode-tabs { order: 3; width: 100%; justify-content: space-between; }
   .mode-view.is-active { flex-direction: column; }
   .panel { width: 100%; border-left: 0; border-top: 1px solid var(--border); }
-  .compare-canvas { max-width: 92vw; max-height: 55vh; }
+  .compare-viewport { max-height: 55vh; }
+  .compare-canvas { max-width: calc(100vw - 40px); max-height: 55vh; }
+  .sbs-pane canvas { max-width: calc((100vw - 60px) / 2); max-height: 55vh; }
 }

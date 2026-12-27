@@ -120,8 +120,15 @@
               <option value="smsto">发送短信 (SMSTO:)</option>
             </select>
           </div>
-          <div class="field"><label for="inMsgTo">收件人 / 手机号</label><input id="inMsgTo" type="text" value="hello@example.com" placeholder="邮箱或手机号"></div>
-          <div class="field"><label for="inMsgBody">主题 / 内容</label><input id="inMsgBody" type="text" value="你好，来自二维码工坊" placeholder="内容"></div>
+          <div class="field">
+            <label for="inMsgTo"><span id="msgRecipientLabel">收件邮箱</span></label>
+            <input id="inMsgTo" type="text" inputmode="email" value="hello@example.com" placeholder="收件邮箱" aria-describedby="msgError">
+            <span id="msgError" class="pop-tip" role="status"></span>
+          </div>
+          <div class="field">
+            <label for="inMsgBody"><span id="msgBodyLabel">邮件主题</span></label>
+            <input id="inMsgBody" type="text" value="你好，来自二维码工坊" placeholder="选填">
+          </div>
         </div>
 
         <hr class="cfg-divider">
@@ -202,18 +209,18 @@
           </div>
 
           <div class="export-bar">
-            <button id="btnDownloadPng" class="btn btn-pri" type="button"><i class="fa fa-download"></i> 下载高清 PNG (2048px)</button>
+            <button id="btnDownloadPng" class="btn btn-pri" type="button"><i class="fa fa-download"></i> 下载 PNG <span id="pngSize"></span></button>
             <button id="btnDownloadSvg" class="btn btn-sec" type="button"><i class="fa fa-code"></i> 导出矢量 SVG</button>
             <button id="btnCopyPng" class="btn btn-sec" type="button"><i class="fa fa-copy"></i> 复制图片</button>
-            <button id="btnPrintCard" class="btn btn-sec" type="button"><i class="fa fa-print"></i> 打印桌牌</button>
+            <button id="btnPrintCard" class="btn btn-sec" type="button"><i class="fa fa-print"></i> <span id="printLabel">打印桌牌</span></button>
           </div>
         </div>
 
-        <div id="quickDropZone" class="quick-drop" title="点击或拖入二维码图片离线解码">
+        <button type="button" id="quickDropZone" class="quick-drop" title="点击或拖入二维码图片离线解码">
           <i class="fa fa-upload"></i>
           <span>拖入二维码图片或 Ctrl+V 立即离线解码</span>
-          <input id="quickDecodeFile" type="file" accept="image/*" hidden>
-        </div>
+        </button>
+        <input id="quickDecodeFile" type="file" accept="image/*" hidden>
       </section>
     </main>
 
@@ -240,12 +247,12 @@
     <main id="decodeView" class="sub-view" hidden>
       <div class="decode-layout">
         <div class="decode-left">
-          <div id="decodeDropArea" class="decode-drop">
+          <button type="button" id="decodeDropArea" class="decode-drop">
             <i class="fa fa-qrcode"></i>
             <strong>拖入 / 点击选择二维码图片，或直接按 Ctrl+V 粘贴截图</strong>
             <span>支持 PNG / JPG / WebP / BMP · 100% 浏览器本地识别</span>
-            <input id="decodeFileInput" type="file" accept="image/*" hidden>
-          </div>
+          </button>
+          <input id="decodeFileInput" type="file" accept="image/*" hidden>
           <div class="cam-controls">
             <button id="btnStartCam" class="btn btn-pri" type="button"><i class="fa fa-camera"></i> <span id="camLabel">开启摄像头实时扫码</span></button>
             <button id="btnStopCam" class="btn btn-danger" type="button" hidden><i class="fa fa-stop"></i> 关闭摄像头</button>
@@ -260,7 +267,9 @@
           <div id="decodeResultBox" class="decode-result">
             <div class="decode-empty">等待上传图片、粘贴截图或开启摄像头识别…</div>
           </div>
-          <div class="cfg-label" style="margin-top:8px;">本次识别记录</div>
+          <div class="cfg-label history-heading">本次识别记录
+            <button type="button" class="btn btn-sec btn-xs" id="btnClearHistory" hidden>清空记录</button>
+          </div>
           <div id="decodeHistory" class="decode-history"></div>
         </div>
       </div>

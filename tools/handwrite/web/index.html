@@ -75,6 +75,11 @@
       </div>
     </div>
 
+    <div class="warn-banner hidden" id="draftWarning" role="status">
+      <span data-i18n="draftUnsaved">本次修改未保存，请检查浏览器存储空间或复制文稿另存。</span>
+      <button class="warn-link" type="button" id="btnRetrySave" data-i18n="btnRetrySave">重试保存</button>
+    </div>
+
     <!-- Main Workspace -->
     <main class="workspace" role="main">
       <!-- Left Main Stage (Preview & Editor) -->
@@ -112,6 +117,10 @@
                 <div class="spinner hidden" id="spinner" role="status" aria-live="polite">
                   <div class="ring" aria-hidden="true"></div>
                   <span id="spinnerText">正在书写…</span>
+                </div>
+                <div class="spinner hidden" id="renderError">
+                  <span id="renderErrorText" role="status"></span>
+                  <button type="button" class="btn btn-primary" id="btnRetryRender" data-i18n="btnRetryRender">重新生成预览</button>
                 </div>
               </div>
             </div>

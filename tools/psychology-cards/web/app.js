@@ -22,12 +22,13 @@ const {books, cards, coverage, scenes, verification, records} = JSON.parse(docum
 const byId = id => document.getElementById(id);
 const storageKey = 'living-scenes:saved';
 const savedCardPrefix = storageKey + ':card:';
+const cardById = new Map(cards.map(card => [card.id, card]));
 function readSaved(){
  const raw = localStorage.getItem(storageKey);
  let stored;
  try { stored = JSON.parse(raw || '[]'); }
  catch (error) { console.warn('Could not read saved cards', error); }
- const favorites = new Set(Array.isArray(stored) ? stored : []);
+ const favorites = new Set(Array.isArray(stored) ? stored.filter(id => cardById.has(id)) : []);
  for (const {id} of cards) {
    const choice = localStorage.getItem(savedCardPrefix + id);
    if (choice === '1') favorites.add(id);
@@ -45,7 +46,6 @@ let view = 'scenes';
 let selectedBook = books[0]?.id;
 let bookFilter = '';
 const bookById = new Map(books.map(book => [book.id, book]));
-const cardById = new Map(cards.map(card => [card.id, card]));
 const primaryByBook = new Map(books.map(book => [book.id, []]));
 for (const card of cards) if (card.book) primaryByBook.get(card.book).push(card);
 const coverageByBook = new Map(coverage.map(entry => [entry.book, entry]));
@@ -105,6 +105,9 @@ function visibleBooks(){
    .map(book => ({book, rank:score(query,[book.title,book.original,book.author,...(book.aliases ?? [])],book.topics)}))
    .filter(item=>item.rank>0).sort((a,b)=>b.rank-a.rank).map(item=>item.book);
 }
+function drawKitCount(){
+ byId('kit').textContent = saved.size ? `我的急救箱 · ${saved.size}` : '我的急救箱';
+}
 function drawControls(){
  const booksView = view === 'books';
  byId('domains').innerHTML = Object.entries(domains).map(([key,domain]) =>
@@ -116,7 +119,7 @@ function drawControls(){
   '<span class="label">按困扰筛选</span>'+['',...availableTags].map(tag =>
    `<button class="chip" data-tag="${tag}" aria-pressed="${activeTag===tag}">${tag||'全部'}</button>`).join('');
  for (const id of ['scenes','books','kit']) byId(id).setAttribute('aria-pressed',view===id);
- byId('kit').textContent = saved.size ? `我的急救箱 · ${saved.size}` : '我的急救箱';
+ drawKitCount();
  byId('heading').textContent = booksView ? '书目索引' : view==='kit' ? '我的急救箱' : '心理学场景卡';
  byId('subheading').textContent = booksView ? '按书名或主题查找来源，也可以查看每本书对应的行动卡。'
    : view==='kit' ? '收藏的行动卡可以随时回来翻看。' : '从正在发生的事出发，找到一句能说的话，或一个能做的动作。';
@@ -146,6 +149,13 @@ function drawList(list, isBook){
  }).join('') : `<p class="empty">这里还没有匹配的${isBook?'书目':'卡片'}。</p>`;
  results.scrollTop = previousScroll;
  results.scrollLeft = previousLeft;
+ // Keep the selection in the scrollable list without moving the outer page.
+ const current = results.querySelector('[aria-current="true"]');
+ if (current && results.clientHeight) {
+   const row = current.getBoundingClientRect(), box = results.getBoundingClientRect();
+   if (row.top < box.top) results.scrollTop += row.top - box.top;
+   else if (row.bottom > box.bottom) results.scrollTop += row.bottom - box.bottom;
+ }
 }
 function cardReadingLinks(card){
  const entries = fulltextByCard.get(card.id);
@@ -274,7 +284,11 @@ function markupDiagram(card){
 }
 function drawCard(card){
  if(!card){
-   byId('detail').innerHTML = `<div class="empty-card"> ${view==='kit' ? '可以先回到卡片库，收藏一张常用卡。':'试试简短的场景词，比如「加活」或「散步」。'}</div>`;
+   let message = '试试简短的场景词，比如「加活」或「散步」。';
+   if (view==='kit') message = saved.size
+     ? '收藏中没有匹配的卡片。 <button type="button" class="chip" data-clear-filters>清除筛选</button>'
+     : '可以先回到卡片库，收藏一张常用卡。';
+   byId('detail').innerHTML = `<div class="empty-card">${message}</div>`;
    return;
  }
  const isSaved = saved.has(card.id);
@@ -322,7 +336,16 @@ function refreshSaved(){
    const latest = readSaved();
    if (latest.size !== saved.size || [...latest].some(id => !saved.has(id))) {
      saved = latest;
-     render();
+     if (view==='kit') render();
+     else {
+       // An unrelated bookmark change must not collapse open book sections.
+       drawKitCount();
+       const button = byId('detail').querySelector('[data-action="save"]');
+       if (button) {
+         button.setAttribute('aria-pressed',saved.has(selected));
+         button.setAttribute('aria-label',saved.has(selected)?'取消收藏':'收藏卡片');
+       }
+     }
    }
  } catch (error) { console.warn('Could not refresh saved cards', error); }
 }
@@ -339,11 +362,15 @@ async function copyText(text){
    input.value = text;
    input.style.position = 'fixed';
    input.style.opacity = 0;
+   const focused = document.activeElement;
    document.body.append(input);
-   input.select();
-   const completed = document.execCommand('copy');
-   input.remove();
-   if(!completed) throw new Error('copy unavailable');
+   try {
+     input.select();
+     if (!document.execCommand('copy')) throw new Error('copy unavailable');
+   } finally {
+     input.remove();
+     focused?.focus({preventScroll:true});
+   }
  }
 }
 byId('brand').insertAdjacentHTML('afterbegin',icon('brand'));
@@ -413,6 +440,11 @@ byId('results').addEventListener('click',event=>{
  byId('results').querySelector(`[data-card="${selected}"]`).focus();
 });
 byId('detail').addEventListener('click',async event=>{
+ if (event.target.closest('[data-clear-filters]')) {
+   switchView(view);
+   byId('search').focus();
+   return;
+ }
  const openBook=event.target.closest('[data-open-book]');
  if (openBook) {
    selectedBook=openBook.dataset.openBook; switchView('books'); byId('books').focus();
@@ -444,6 +476,12 @@ byId('detail').addEventListener('click',async event=>{
      // Write just this explicit choice. A cancellation also overrides the old array.
      try { localStorage.setItem(savedCardPrefix + card.id, add ? '1' : '0'); }
      catch { notify('保存失败，请重试'); break; }
+     if (!add && view==='kit') {
+       const list = visibleCards();
+       const index = list.findIndex(item => item.id===card.id);
+       selected = (list[index+1] || list[index-1])?.id;
+       revealEvidence = false;
+     }
      if (add) saved.add(card.id); else saved.delete(card.id);
      render();
      (byId('detail').querySelector('[data-action="save"]') || byId('kit')).focus();
@@ -454,9 +492,8 @@ byId('detail').addEventListener('click',async event=>{
      catch { notify('图片生成失败，请重试'); }
      break;
    case 'copy':
-     try { await copyText(card.action); notify('已复制'); }
-     catch { notify('可以手动选中这段文字复制'); }
-     button.focus();
+     try { await copyText(card.action); if (button.isConnected) notify('已复制'); }
+     catch { if (button.isConnected) notify('可以手动选中这段文字复制'); }
      break;
  }
 });

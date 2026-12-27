@@ -85,6 +85,20 @@ function setProcessing(visible, text = '本地 AI 正在精细抠图...') {
   models?.setPhotoBusy(visible);
   $('processingMask').hidden = !visible;
   $('btnRetouch').disabled = visible;
+  syncExportButtons();
+}
+
+function syncExportButtons(layout = computePrintLayout()) {
+  const reading = $('processingMask').hidden === false;
+  const cannotPrint = reading || !layout.count;
+  const cannotCompress = reading || !state.compressedBlob;
+  $('btnDownloadSingle').disabled = $('btnDownloadPng').disabled = reading;
+  for (const id of ['btnDownloadSheetQuick', 'btnExportPrintJpg', 'btnExportPrintPdf', 'btnExportZipAll']) {
+    $(id).disabled = cannotPrint;
+  }
+  $('btnDownloadCompressed').disabled = cannotCompress;
+  $('btnQuickExport').disabled = state.mode === 'print' ? cannotPrint :
+    state.mode === 'compress' ? cannotCompress : reading;
 }
 
 // ---------- MediaPipe Local AI Initialization ----------
@@ -855,8 +869,8 @@ function invalidateCompression(message) {
   $('compOutSize').textContent = '-- KB';
   $('compOutQuality').textContent = '--';
   $('compOutDim').textContent = '--';
-  $('btnDownloadCompressed').disabled = true;
-  if (state.mode === 'compress') $('btnQuickExport').disabled = true;
+  syncExportButtons();
+  $('compressStatus').dataset.state = 'pending';
   $('compressStatus').textContent = message;
 }
 
@@ -878,13 +892,18 @@ async function runKbCompression() {
 
   const maxBytes = targetKb * 1024;
   const toBlob = quality => encodeJpeg(c, dpi, quality);
+  const fail = () => {
+    $('compressStatus').dataset.state = 'warning';
+    $('compressStatus').textContent = '浏览器无法编码此 JPG，请缩小规格或降低 DPI 后重试。';
+  };
 
   let lo = 0, hi = 0.98, bestBlob = null, bestQ = 0;
   for (let i = 0; i < 9; i++) {
     const mid = (lo + hi) / 2;
     const b = await toBlob(mid);
     if (request !== compressionRequest) return;
-    if (b && b.size <= maxBytes) {
+    if (!b) return fail();
+    if (b.size <= maxBytes) {
       bestBlob = b;
       bestQ = mid;
       lo = mid;
@@ -897,14 +916,10 @@ async function runKbCompression() {
   }
 
   if (request !== compressionRequest) return;
-  if (!bestBlob) {
-    $('compressStatus').textContent = '浏览器无法编码该尺寸，请缩小规格或降低 DPI 后重试。';
-    return;
-  }
-  $('btnDownloadCompressed').disabled = false;
-  if (state.mode === 'compress') $('btnQuickExport').disabled = false;
+  if (!bestBlob) return fail();
   state.compressedBlob = bestBlob;
   state.compressedUrl = URL.createObjectURL(bestBlob);
+  syncExportButtons();
 
   $('compressPreviewImg').src = state.compressedUrl;
   $('compOutSize').textContent = `${(bestBlob.size / 1024).toFixed(1)} KB`;
@@ -912,6 +927,7 @@ async function runKbCompression() {
   $('compOutDim').textContent = `${w}×${h}px`;
 
   const ok = bestBlob.size <= maxBytes;
+  $('compressStatus').dataset.state = ok ? 'success' : 'warning';
   $('compressStatus').innerHTML = ok
     ? `<i class="fa-solid fa-circle-check"></i> 已匹配最高画质（${(bestBlob.size / 1024).toFixed(1)} KB ≤ ${targetKb} KB）`
     : `<i class="fa-solid fa-triangle-exclamation"></i> 已压至最低画质（${(bestBlob.size / 1024).toFixed(1)} KB），建议适当调大上限`;
@@ -922,8 +938,8 @@ function exportCompressedJpg() {
   if (!blob) return showToast('请等压缩计算完成后再导出');
   const meetsLimit = blob.size <= state.targetKb * 1024;
   const suffix = meetsLimit ? `${state.targetKb}kb` : `${blob.size}bytes`;
-  downloadBlob(blob, `id-photo-${state.spec.id}-${suffix}.jpg`);
-  showToast(meetsLimit ? '已下载压缩电子照' : '已下载最低画质版本，文件仍超过目标上限');
+  downloadBlob(blob, `id-photo-${state.spec.id}-${suffix}.jpg`,
+    meetsLimit ? '已下载压缩电子照' : '已下载最低画质版本，文件仍超过目标上限');
 }
 
 // ---------- Exact-MM PDF Generator (PDF 1.4, zero dependencies) ----------
@@ -1044,15 +1060,22 @@ function buildZip(entries) {
   return new Blob([...localParts, ...centralParts, new Uint8Array(eocd)], { type: 'application/zip' });
 }
 
-function downloadBlob(blob, filename) {
-  const url = URL.createObjectURL(blob);
+function downloadBlob(blob, filename, success) {
+  let url;
   const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  try {
+    url = URL.createObjectURL(blob);
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+  } catch {
+    return showToast('下载失败，请检查浏览器下载权限后重试。');
+  } finally {
+    a.remove();
+    if (url) setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  showToast(success);
 }
 
 // ---------- Render All Views ----------
@@ -1075,10 +1098,7 @@ function renderAll() {
   const fitMessage = layout.count ? '' : printFitMessage(layout);
   const miniMeta = fitMessage || `${layout.paper.short} · ${layout.pw}×${layout.ph}mm · ${layout.count} 张${state.spec.name}照`;
   if ($('miniPrintMeta').textContent !== miniMeta) $('miniPrintMeta').textContent = miniMeta;
-  for (const id of ['btnDownloadSheetQuick', 'btnExportPrintJpg', 'btnExportPrintPdf', 'btnExportZipAll']) {
-    $(id).disabled = !layout.count;
-  }
-  $('btnQuickExport').disabled = state.mode === 'print' && !layout.count;
+  syncExportButtons(layout);
 
   if (state.mode === 'print') {
     renderPrintSheet($('fullPrintCanvas'), 150, layout);
@@ -1095,10 +1115,20 @@ function renderAll() {
   }
 }
 
+async function encodedBytes(canvas, type, quality) {
+  try {
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, type, quality));
+    // Unsupported encoders may silently return a PNG. Never patch its bytes as JFIF.
+    if (!blob?.size || blob.type !== type) return null;
+    return new Uint8Array(await blob.arrayBuffer());
+  } catch {
+    return null;
+  }
+}
+
 async function encodeJpeg(canvas, dpi, quality) {
-  const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
-  if (!blob) return null;
-  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const bytes = await encodedBytes(canvas, 'image/jpeg', quality);
+  if (!bytes || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
   const jfif = [0x4a, 0x46, 0x49, 0x46, 0];
   for (let offset = 2; offset + 4 < bytes.length && bytes[offset] === 0xff;) {
     const marker = bytes[offset + 1];
@@ -1119,9 +1149,8 @@ async function encodeJpeg(canvas, dpi, quality) {
 }
 
 async function encodePng(canvas, dpi) {
-  const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-  if (!blob) return null;
-  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const bytes = await encodedBytes(canvas, 'image/png');
+  if (!bytes || bytes.length < 33 || bytes[0] !== 0x89 || bytes[1] !== 0x50) return null;
   const input = new DataView(bytes.buffer);
   const chunk = new Uint8Array(21);
   const view = new DataView(chunk.buffer);
@@ -1151,8 +1180,7 @@ async function exportSingleJpg() {
   renderIdPhotoToCanvas(c);
   const blob = await encodeJpeg(c, dpi, 0.96);
   if (!blob) return showToast('浏览器无法编码该尺寸的 JPG');
-  downloadBlob(blob, `id-photo-${spec.id}-${dpi}dpi.jpg`);
-  showToast('已导出高清电子照 JPG');
+  downloadBlob(blob, `id-photo-${spec.id}-${dpi}dpi.jpg`, '已导出高清电子照 JPG');
 }
 
 async function exportSinglePng() {
@@ -1163,8 +1191,7 @@ async function exportSinglePng() {
   renderIdPhotoToCanvas(c, null, true);
   const blob = await encodePng(c, dpi);
   if (!blob) return showToast('浏览器无法编码该尺寸的 PNG');
-  downloadBlob(blob, `id-photo-${spec.id}-transparent.png`);
-  showToast('已导出无损透明背景 PNG');
+  downloadBlob(blob, `id-photo-${spec.id}-transparent.png`, '已导出无损透明背景 PNG');
 }
 
 async function exportPrintJpg() {
@@ -1175,8 +1202,7 @@ async function exportPrintJpg() {
   renderPrintSheet(c, dpi, layout);
   const blob = await encodeJpeg(c, dpi, 0.96);
   if (!blob) return showToast('浏览器无法编码该尺寸的 JPG');
-  downloadBlob(blob, `id-print-${paper}-${spec.id}-${dpi}dpi.jpg`);
-  showToast(`已导出 ${dpi} DPI 冲印排版图 JPG`);
+  downloadBlob(blob, `id-print-${paper}-${spec.id}-${dpi}dpi.jpg`, `已导出 ${dpi} DPI 冲印排版图 JPG`);
 }
 
 async function exportPrintPdf() {
@@ -1189,8 +1215,7 @@ async function exportPrintPdf() {
   if (!jpgBlob) return showToast('浏览器无法编码该尺寸的冲印图');
   const jpgBytes = new Uint8Array(await jpgBlob.arrayBuffer());
   const pdfBlob = buildPdfFromJpeg(jpgBytes, c.width, c.height, layout.pw, layout.ph);
-  downloadBlob(pdfBlob, `id-print-${paper}-${layout.pw}x${layout.ph}mm.pdf`);
-  showToast('已导出精确毫米印刷 PDF');
+  downloadBlob(pdfBlob, `id-print-${paper}-${layout.pw}x${layout.ph}mm.pdf`, '已导出精确毫米印刷 PDF');
 }
 
 async function exportZipBundle() {
@@ -1218,8 +1243,7 @@ async function exportZipBundle() {
     { name: `print-sheet-${paper}-${dpi}dpi.jpg`, data: sheetJpg },
     { name: `print-sheet-${paper}-${layout.pw}x${layout.ph}mm.pdf`, data: sheetPdf },
   ]);
-  downloadBlob(zipBlob, `id-photo-pack-${spec.id}.zip`);
-  showToast('已打包下载电子照 + 冲印排版图 + 印刷 PDF (ZIP)');
+  downloadBlob(zipBlob, `id-photo-pack-${spec.id}.zip`, '已打包下载电子照 + 冲印排版图 + 印刷 PDF (ZIP)');
 }
 
 // ---------- UI Binding ----------
@@ -1513,12 +1537,15 @@ function bindEvents() {
   const video = $('cameraVideo');
   const snap = $('btnSnapPhoto');
   const cameraInput = $('cameraInput');
+  let cameraRequest = 0;
   const stopCamera = () => {
+    ++cameraRequest;
     cameraStream?.getTracks().forEach(track => track.stop());
     cameraStream = null;
     video.srcObject = null;
     $('cameraModal').hidden = true;
     snap.disabled = true;
+    $('btnCamera').disabled = !$('processingMask').hidden || models.busy();
   };
   const cameraErrors = {
     InsecureContext: '拍照需要 HTTPS 安全连接，也可以直接上传照片',
@@ -1532,6 +1559,7 @@ function bindEvents() {
       cameraInput.click();
       return;
     }
+    const request = ++cameraRequest;
     $('btnCamera').disabled = true;
     try {
       if (window.BookStarkTakePhoto) {
@@ -1542,19 +1570,26 @@ function bindEvents() {
       if (window.origin === 'null' || !navigator.mediaDevices?.getUserMedia) {
         return showToast(cameraErrors.NotSupportedError);
       }
-      cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } } });
-      if (document.hidden) return stopCamera();
-      cameraStream.getVideoTracks()[0].onended = stopCamera;
+      const media = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } } });
+      if (request !== cameraRequest || document.hidden) {
+        media.getTracks().forEach(track => track.stop());
+        return;
+      }
+      cameraStream = media;
+      media.getVideoTracks()[0].onended = () => {
+        if (cameraStream === media) stopCamera();
+      };
       snap.disabled = true;
       video.srcObject = cameraStream;
       $('cameraModal').hidden = false;
       await video.play();
-      snap.disabled = false;
+      if (request === cameraRequest) snap.disabled = false;
     } catch (err) {
+      if (request !== cameraRequest) return;
       stopCamera();
       if (err.name !== 'AbortError') showToast(cameraErrors[err.name] || cameraErrors.NotSupportedError);
     } finally {
-      $('btnCamera').disabled = false;
+      if (request === cameraRequest && !cameraStream) $('btnCamera').disabled = false;
     }
   });
   window.addEventListener('pagehide', stopCamera);

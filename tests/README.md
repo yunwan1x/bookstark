@@ -27,7 +27,24 @@ go test -run '^$' ./...
 
 先准备 Node.js、Playwright 及 Chromium。脚本对浏览器路径、测试服务、HTML 快照或媒体样本的要求各不相同，运行前查看对应文件。旧测试中的 `/tmp/*.html` 快照不是仓库提供的固定夹具。
 
-用 `node tests/browser/tools_interactions_test.cjs` 可以串行验证 10 款工具的 50 个交互场景。测试在浏览器中拦截请求并读取仓库文件，无需账号或服务端。分组运行方式和各轮预期见[工具交互回归记录](../docs/tool-interactions-regression.md)。
+用 `node tests/browser/tools_interactions_test.cjs` 可以串行验证 16 款工具的 100 个交互场景。测试在浏览器中拦截请求并读取仓库文件，无需账号或服务端。分组运行方式和各轮预期见[第 1–50 轮](../docs/tool-interactions-regression.md)和[第 51–100 轮](../docs/tool-interactions-rounds-51-100.md)。
+
+另有 50 轮深入检查，覆盖 10 款工具。每轮包含正常操作、断网和恢复后的验证，每个尺寸都从新的浏览器上下文开始。运行前让 Node 能解析 `playwright` 和 `pngjs`，安装 Playwright Chromium 或通过 `CHROMIUM_PATH` 指向本机 Chromium。需要中文字体。运行时无需登录，浏览器拦截请求，从仓库读取已安装工具的资源。此方式不覆盖线上 Service Worker 安装、升级或缓存淘汰。不要和镜像构建或其他测试并行。
+
+```bash
+# 可选参数是轮次或区间，例如 1-5 12 41-50。无参数跑全部 150 次。
+node tests/browser/deep/run.cjs
+# 每个尺寸保存一张截图，并按运行顺序追加逐步记录。
+mkdir -p ./evidence
+BOOKSTARK_EVIDENCE=./evidence BOOKSTARK_RUN_LOG=./evidence/runs.jsonl node tests/browser/deep/run.cjs 41-45
+```
+
+| 轮次 | 场景和处理记录 |
+| --- | --- |
+| 1–10 | [二维码物料工作台、二维码工坊](../docs/deep-qr.md) |
+| 11–25 | [简历、知识卡片、手写工坊](../docs/deep-documents.md) |
+| 26–40 | [图片效果、摄像头、证件照](../docs/deep-visual.md) |
+| 41–50 | [收音机和眠声](../docs/deep-audio.md) |
 
 ```bash
 # 无浏览器的客户端逻辑测试

@@ -226,10 +226,11 @@
     renderScaled($(canvasId), currentCard(), state.ratio, 900);
   }
 
-  function syncExport() {
+  function syncExport(typing = false) {
     $("flowExportScale").value = exportScaleMode();
     $("flowCustomScaleField").hidden = exportScaleMode() !== "custom";
-    $("flowCustomScale").value = state.exportScale;
+    if (!typing) $("flowCustomScale").value = state.exportScale;
+    $("flowExportStatus").textContent = "";
     const {w, h} = exportSize();
     $("flowOutputSize").textContent = `输出尺寸 ${w} × ${h} 像素`;
   }
@@ -253,34 +254,39 @@
     $("flowLibraryEmpty").hidden = cards.length > 0;
   }
 
+  function syncSteps() {
+    const activeStep = page === "advanced" ? "edit" : page;
+    for (const control of stepButtons) {
+      if (control.dataset.flowStep === activeStep) control.setAttribute("aria-current", "step");
+      else control.removeAttribute("aria-current");
+      control.disabled = control.dataset.flowStep !== "gallery" && (!ready || !working || !currentCard());
+    }
+  }
+
   function show(next, focus = true) {
     if (next !== "gallery" && !ready) return;
     if (["edit", "export", "advanced"].includes(next) && !currentCard()) next = "library";
+    if ((page === "library" || page === "advanced") && next !== page) {
+      cancelLibraryImport();
+      $("flowImportStatus").textContent = "";
+    }
     if (page === "edit") saveDraftNow();
     closeMobilePreview();
     page = next;
     for (const panel of pages) panel.hidden = panel.id !== "flow-" + next;
-    for (const control of stepButtons) {
-      if (control.dataset.flowStep === (next === "advanced" ? "edit" : next)) {
-        control.setAttribute("aria-current", "step");
-      } else {
-        control.removeAttribute("aria-current");
-      }
-      control.disabled = control.dataset.flowStep !== "gallery" && (!ready || !working || !currentCard());
-    }
+    syncSteps();
     $("flowLibrary").setAttribute("aria-pressed", String(next === "library"));
     const surface = $("flow-" + next);
     surface.scrollTop = 0;
     if (next === "gallery") renderTemplates();
     if (next === "library") renderLibrary();
     if (next === "edit") syncEditor();
-    if (next === "export") {
-      $("flowExportStatus").textContent = "";
-      syncExport();
-    }
+    if (next === "export") syncExport();
     if (next === "edit" || next === "export") renderWorkingPreview();
     if (next === "advanced") {
       applyPanel("library");
+      renderCardList();
+      syncForm();
       renderAll();
     }
     if (focus) surface.querySelector("h1")?.focus({preventScroll: true});
@@ -362,9 +368,6 @@
     card.name = title;
     scheduleSave();
   });
-  window.addEventListener("pagehide", () => {
-    if (ready && page === "edit") saveDraftNow();
-  });
   new MutationObserver(() => {
     $("flowSaveStatus").textContent = $("draftText").textContent;
   }).observe($("draftText"), {childList: true});
@@ -373,9 +376,16 @@
     setExportScale(event.target.value);
     syncExport();
   });
-  $("flowCustomScale").addEventListener("change", event => {
-    setExportScale(event.target.value, true);
-    syncExport();
+  function applyCustomScale(typing = false) {
+    setExportScale($("flowCustomScale").value, true);
+    syncExport(typing);
+  }
+  $("flowCustomScale").addEventListener("input", () => applyCustomScale(true));
+  $("flowCustomScale").addEventListener("change", () => applyCustomScale());
+  $("flowCustomScale").addEventListener("keydown", event => {
+    if (event.key !== "Enter" || event.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    applyCustomScale();
   });
   $("flowExportPng").addEventListener("click", () => {
     if (!exportPng()) {
@@ -394,8 +404,18 @@
     $("flowExportStatus").textContent = "Markdown 已导出";
   });
   $("flowImportJson").addEventListener("click", () => $("importJsonBtn").click());
+  // The advanced editor can create, remove or restore the current card in place.
+  new MutationObserver(() => {
+    if (page !== "advanced") return;
+    const hasCard = Boolean(currentCard());
+    if (working === hasCard) return;
+    working = hasCard;
+    syncSteps();
+  }).observe($("cardList"), {childList: true});
   document.addEventListener("card-library-import", event => {
     if (page !== "library") return;
+    if (!currentCard()) working = false;
+    syncSteps();
     renderLibrary();
     $("flowImportStatus").textContent = event.detail;
   });
