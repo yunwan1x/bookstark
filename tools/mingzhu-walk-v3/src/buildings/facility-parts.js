@@ -3,6 +3,14 @@ import {prop} from '../world/city-props.js';
 
 const ink='#293944',shell='#ebe8dd',silver='#8c9ba1',amber='#e4af55',leaf='#68b6aa';
 const hues=[leaf,'#bd6151','#345579','#d8ac67','#f1e5cd'];
+export function fashionRack(k,u,Z,paint){
+ const {box:B,cyl:C,rod:R}=k;
+ for(const h of [-1,1])C(u+h*1.14,.87,Z,.052,1.74,.052,silver);
+ R(u-1.18,1.68,Z,u+1.18,1.68,Z,.057,silver);
+ for(let i=-2;i<=2;i++){
+  const X=u+i*.415;B(X,1.076,Z,.34,.81,.51,paint(i+2));B(X,1.4,Z,.37,.24,.71,paint(i+2));
+ }
+}
 // A module owns its collision, prompt and moving pieces. Keep the side of
 // the aisle free, even on the narrowest footprint and on mirrored floors.
 export function facilityPart(ctx,a,info){
@@ -277,11 +285,7 @@ export function facilityPart(ctx,a,info){
    for(const j of [-1,1]){
     const Z=z+j*1.34;
     if(type==='fashion'){
-     for(const h of [-1,1])C(u+h*1.14,.87,Z,.052,1.74,.052,silver);
-     R(u-1.18,1.68,Z,u+1.18,1.68,Z,.057,silver);
-     for(let i=-2;i<=2;i++){
-      const X=u+i*.415;B(X,1.076,Z,.34,.81,.51,paint(i+2));B(X,1.4,Z,.37,.24,.71,paint(i+2));
-     }
+     fashionRack(k,u,Z,paint);
      foot(u,Z,2.38,.71);
     }else{
      table(u,Z,2.45,.93);

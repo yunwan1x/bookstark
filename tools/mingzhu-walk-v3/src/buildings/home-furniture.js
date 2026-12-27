@@ -1,5 +1,10 @@
 // The living room looks south to the enclosed laundry balcony. The hall and TV sit on the east side.
 import {landmarkKit} from '../landmarks/landmark-kit.js';
+export function stockHanger(rod,x,z,top,neck,shoulder,half){
+ rod(x,top,z,x,neck,z,.013,'#b4b7b1');
+ rod(x,neck,z,x-half,shoulder,z,.013,'#c1c2b8');
+ rod(x+half,shoulder,z,x,neck,z,.013,'#c1c2b8');
+}
 export function furnish201({T,m,root,k,b,solid,owned,rounded,random}){
  const white='#eeeae2',honey='#bd986f',edge='#92734f',metal='#465051',charcoal='#222a2d';
  function local(name,x,z,yaw,build,material){
@@ -120,7 +125,7 @@ export function furnish201({T,m,root,k,b,solid,owned,rounded,random}){
  local('晾衣杆和衣架',5.69,10.04,0,p=>{
    p.rod(0,2.54,-.65,0,2.54,.70,.025,'#dfdfd3');
    for(let i=0;i<4;i++){const z=-.45+i*.29;
-     p.rod(0,2.53,z,0,2.45,z,.013,'#b4b7b1');p.rod(0,2.45,z,-.16,2.35,z,.013,'#c1c2b8');p.rod(.16,2.35,z,0,2.45,z,.013,'#c1c2b8');
+     stockHanger(p.rod,0,z,2.53,2.45,2.35,.16);
      p.box(0,2.10,z,.32,.49,.057,['#465d68','#e1d7c2','#57657a','#bfae98'][i],.13*i);
    }
  });

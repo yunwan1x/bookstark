@@ -1,4 +1,5 @@
-import {facilityPart,facilityFinish} from './facility-parts.js';
+import {facilityPart,facilityFinish,fashionRack} from './facility-parts.js';
+import {stockHanger} from './home-furniture.js';
 import {interiorParts} from './interior-parts.js';
 import {prop} from '../world/city-props.js';
 
@@ -7,6 +8,26 @@ const jobs=['住户','店员','职员','老师','库管员','客房服务员','�
 const names=['方','沈','徐','梁','林','郑','周','陶','章','何','许','朱','马','顾','吴','陈'];
 import {climate,heldPlot,household,householdAt} from '../world/district-mods.js';
 const covers=['#6a888c','#c08067','#647a9d','#a99978','#9c837e'];
+
+// The catalogue has already excluded surveyed and protected bays. Only one
+// existing apparel SKU gets hanging display; the stock and checkout stay put.
+function genericShirtRack(entry,info,index){
+ const t=info.tenant;
+ return entry.bay===true&&entry.generated===true&&!entry.facility&&!entry.spec&&Number.isFinite(entry.x)&&Number.isFinite(entry.z)&&!heldPlot(entry.x,entry.z)&&
+  t===entry.tenant&&t?.category==='fashion'&&Number.isInteger(t.brand)&&t.id==='chain/'+t.brand&&
+  Number.isInteger(t.front)&&t.front>=0&&t.front<=5&&t.items?.[index]?.id==='fashion-2';
+}
+function shirtRack(k,x,z,paint){
+ // Reuse the existing rack in the old shelf's axes, inside its blocked rectangle.
+ const box=(u,y,v,w,h,d,c)=>k.box(x+.92*v,y,z+.59*u,.92*d,h,.59*w,c);
+ const cyl=(u,y,v,w,h,d,c)=>k.cyl(x+.92*v,y,z+.59*u,.92*d,h,.59*w,c);
+ const rod=(u,y,v,U,Y,V,w,c)=>k.rod(x+.92*v,y,z+.59*u,x+.92*V,Y,z+.59*U,w,c);
+ fashionRack({box,cyl,rod},0,0,paint);
+ for(let i=-2;i<=2;i++){
+  const u=i*.415;
+  stockHanger((a,y,b,A,Y,B,w,c)=>rod(u+b,y,a,u+B,Y,A,w,c),0,0,1.656,1.605,1.515,.31);
+ }
+}
 
 // Furniture is placed in the coordinates of its room. The inner edge at
 // x = ±0.92 stays free so a doorway always opens onto walkable floor.
@@ -208,8 +229,10 @@ export function furnishSuite(ctx,plan,info){
   }else if(type==='shop'||type==='stock'){
    for(let i=0;i<3;i++){
     const az=z+(i-1)*1.65,ax=x+s*.36;
+    const hanging=type==='shop'&&genericShirtRack(entry,info,i);
     for(const sign of [-1,1])box(ax,.94,az+sign*.73,.78,1.88,.046,'#5a686b');
     for(let j=0;j<4;j++){
+     if(hanging&&j)continue; // Keep the original bottom shelf and its five packages.
      box(ax,.10+j*.54,az,.78,.059,1.49,wood);
      if(type==='stock')P('cardboard_box_01',ax,.14+j*.54,az,.70,.44,1.23);
      else if(info.tenant){
@@ -226,6 +249,7 @@ export function furnishSuite(ctx,plan,info){
       }
      }else for(let l=-2;l<=2;l++)box(ax,.32+j*.54,az+l*.269,.57,.36,.23,covers[(i+j+l+variant+5)%5]);
     }
+    if(hanging)shirtRack(k,ax,az,n=>{const l=n-2;return l%2?info.tenant.tone:covers[(i+l+variant+5)%5];});
     block(ax,az,.78,1.49);
     if(type==='shop'&&info.tenant){
      const product=info.tenant.items[i];
