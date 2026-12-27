@@ -74,7 +74,7 @@ html, body {
 .type-pill.active { background: var(--pri); border-color: var(--pri-hi); color: #fff; }
 
 .field { display: flex; flex-direction: column; gap: 5px; flex: 1; }
-.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+.field-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
 .field label { font-size: 11.5px; font-weight: 700; color: var(--muted); }
 .field input[type="text"],
 .field input[type="password"],
@@ -85,7 +85,7 @@ html, body {
 }
 .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--pri-hi); }
 .pw-wrap { position: relative; display: flex; align-items: center; }
-.pw-wrap input { padding-right: 34px; }
+.field .pw-wrap input { padding-right: 34px; }
 .pw-eye {
   position: absolute; right: 6px; border: none; background: transparent; color: var(--muted);
   cursor: pointer; padding: 4px 6px; font-size: 12.5px;
@@ -137,6 +137,7 @@ html, body {
   background: transparent; box-shadow: none; width: auto; border-radius: 16px;
 }
 .qr-card-head {
+  overflow-wrap: anywhere;
   width: 100%; text-align: center; padding: 16px 18px 13px;
   background: linear-gradient(180deg, #eff6ff 0%, #ffffff 100%);
   font-size: 15px; font-weight: 800; color: #1e293b;
@@ -151,7 +152,7 @@ html, body {
   width: 100%; text-align: center; padding: 4px 18px 20px; display: flex; flex-direction: column; gap: 4px;
 }
 .qr-card-foot strong { font-size: 17px; font-weight: 800; color: #0f172a; word-break: break-all; }
-.qr-card-foot span { font-size: 12px; color: #64748b; }
+.qr-card-foot span { font-size: 12px; color: #64748b; overflow-wrap: anywhere; }
 
 .export-bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 
@@ -185,6 +186,8 @@ html, body {
 .batch-card svg { width: 140px; height: 140px; border-radius: 8px; background: #fff; }
 .batch-card strong { font-size: 12.5px; color: var(--text-hi); word-break: break-all; }
 .batch-card small { font-size: 10.5px; color: var(--muted); word-break: break-all; }
+.batch-card.invalid { border-color: var(--danger); justify-content: center; }
+.batch-card.invalid strong { color: #fecaca; }
 
 .decode-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; max-width: 1120px; margin: 0 auto; }
 .decode-left, .decode-right {
@@ -258,8 +261,14 @@ html, body {
   .offline-pill { display: none; }
   .studio-view { flex-direction: column; }
   .config-panel { width: 100%; border-right: none; border-bottom: 1px solid var(--border); }
-  .preview-stage { min-height: 460px; padding-bottom: 80px; }
+  .preview-stage { flex: none; min-height: 460px; padding: 24px 12px 80px; }
+  .qr-card-frame { max-width: 100%; }
+  .qr-svg-box { max-width: 100%; padding-inline: 10px; }
+  .qr-svg-box svg { max-width: 100%; height: auto; }
   .batch-layout, .decode-layout { grid-template-columns: 1fr; }
+}
+@media (max-width: 400px) {
+  .field-row { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* Print Wi-Fi Card cleanly */

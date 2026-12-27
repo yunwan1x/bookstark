@@ -27,6 +27,8 @@ go test -run '^$' ./...
 
 先准备 Node.js、Playwright 及 Chromium。脚本对浏览器路径、测试服务、HTML 快照或媒体样本的要求各不相同，运行前查看对应文件。旧测试中的 `/tmp/*.html` 快照不是仓库提供的固定夹具。
 
+用 `node tests/browser/tools_interactions_test.cjs` 可以串行验证 10 款工具的 50 个交互场景。测试在浏览器中拦截请求并读取仓库文件，无需账号或服务端。分组运行方式和各轮预期见[工具交互回归记录](../docs/tool-interactions-regression.md)。
+
 ```bash
 # 无浏览器的客户端逻辑测试
 node --test tests/browser/csrf_client_test.cjs tests/browser/editor_error_test.cjs

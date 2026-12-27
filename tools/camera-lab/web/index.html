@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>摄像头实验室</title>
 <style>
   :root{
@@ -43,6 +44,7 @@
 
   .mode-tabs{display:flex;border-bottom:1px solid var(--line);flex-wrap:wrap;}
   .mode-tab{
+    background:none;border:0;font-family:inherit;min-height:44px;
     flex:1;min-width:140px;padding:13px 8px;text-align:center;font-size:12px;
     letter-spacing:0.5px;cursor:pointer;color:var(--muted);border-right:1px solid var(--line);
   }
@@ -91,6 +93,16 @@
   .stat-row{display:flex;gap:24px;margin-top:14px;flex-wrap:wrap;}
   .stat{font-size:12px;color:var(--ink);}
   .stat .n{font-size:20px;font-weight:700;color:var(--accent);display:block;}
+  @media(max-width:560px){
+    body{padding:8px;}
+    .header,.cam-bar,.panel{padding:14px;}
+    .cam-bar,.controls{gap:10px;}
+    .btn{min-height:44px;padding:8px 12px;}
+    .cam-status{flex-basis:100%;line-height:1.5;}
+    .mode-tab{min-width:33.33%;}
+    .ctrl,.ctrl select{max-width:100%;}
+    .radio-row,.swatch-row{flex-wrap:wrap;}
+  }
 </style>
 </head>
 <body>
@@ -105,15 +117,15 @@
     <button class="btn" id="cam-start">开启摄像头</button>
     <button class="btn secondary" id="cam-stop" disabled>关闭摄像头</button>
     <button class="btn secondary" id="shot-download" disabled>下载当前画面</button>
-    <span class="cam-status" id="cam-status">摄像头未开启</span>
+    <span class="cam-status" id="cam-status" role="status">摄像头未开启</span>
   </div>
 
   <div class="mode-tabs">
-    <div class="mode-tab active" data-mode="filter">实时滤镜</div>
-    <div class="mode-tab" data-mode="chroma">绿幕抠图</div>
-    <div class="mode-tab" data-mode="motion">动作触发</div>
-    <div class="mode-tab" data-mode="trace">轨迹绘画</div>
-    <div class="mode-tab" data-mode="analyzer">光色分析</div>
+    <button type="button" class="mode-tab active" data-mode="filter" aria-pressed="true" aria-controls="panel-filter">实时滤镜</button>
+    <button type="button" class="mode-tab" data-mode="chroma" aria-pressed="false" aria-controls="panel-chroma">绿幕抠图</button>
+    <button type="button" class="mode-tab" data-mode="motion" aria-pressed="false" aria-controls="panel-motion">动作触发</button>
+    <button type="button" class="mode-tab" data-mode="trace" aria-pressed="false" aria-controls="panel-trace">轨迹绘画</button>
+    <button type="button" class="mode-tab" data-mode="analyzer" aria-pressed="false" aria-controls="panel-analyzer">光色分析</button>
   </div>
 
   <!-- 实时滤镜 -->
@@ -311,30 +323,74 @@ const camStop = document.getElementById('cam-stop');
 const shotDownload = document.getElementById('shot-download');
 const camStatus = document.getElementById('cam-status');
 
+// Permission prompts may outlive both the cancel action and the next request.
+let cameraRequest = 0;
+function stopCamera(message = '摄像头未开启'){
+  cameraRequest++;
+  if(rafId !== null) cancelAnimationFrame(rafId);
+  rafId = null;
+  if(stream) stream.getTracks().forEach(track => track.stop());
+  stream = null;
+  video.srcObject = null;
+  hasChromaSourceFrame = false;
+  prevGray = prevTraceGray = lastTracePoint = null;
+  // Closing the camera also clears the last frame in inactive panels.
+  // Keep the user's separate trace drawing and stroke count.
+  for(const ctx of [fctx, mctx, tctx, actx, cctx, chromaSourceCtx, trailCtx, sctx2, traceSampleCtx]){
+    ctx?.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);
+  }
+  mLevelEl.textContent = tLevelEl.textContent = '0%';
+  clearTimeout(flashTimer);
+  motionFlash.classList.remove('on');
+  resetShadowFrames();
+  camStatus.textContent = message;
+  camStart.disabled = false;
+  camStop.disabled = true;
+  camStop.textContent = '关闭摄像头';
+  shotDownload.disabled = true;
+}
+
 camStart.addEventListener('click', async () => {
+  if(camStart.disabled) return;
+  if(!navigator.mediaDevices?.getUserMedia){
+    camStatus.textContent = '当前环境不支持摄像头，请使用 HTTPS 或本地服务器打开。';
+    return;
+  }
+  const request = ++cameraRequest;
+  camStart.disabled = true;
+  camStop.disabled = false;
+  camStop.textContent = '取消开启';
+  camStatus.textContent = '等待摄像头授权…';
   try{
-    stream = await navigator.mediaDevices.getUserMedia({ video: { width:640, height:480 }, audio:false });
-    video.srcObject = stream;
+    const media = await navigator.mediaDevices.getUserMedia({video:{width:640, height:480}, audio:false});
+    if(request !== cameraRequest){
+      media.getTracks().forEach(track => track.stop());
+      return;
+    }
+    stream = media;
+    const interrupted = () => {
+      if(stream === media) stopCamera('摄像头已断开，请重新开启。');
+    };
+    media.getVideoTracks().forEach(track => track.addEventListener('ended', interrupted, {once:true}));
+    video.srcObject = media;
     await video.play();
+    if(request !== cameraRequest) return;
     camStatus.textContent = '摄像头运行中';
-    camStart.disabled = true;
-    camStop.disabled = false;
-    shotDownload.disabled = false;
+    camStop.textContent = '关闭摄像头';
     startLoop();
-  }catch(e){
-    camStatus.textContent = '无法访问摄像头: ' + e.message + '(如果是本地file://打开,部分浏览器会拦截摄像头权限,建议用本地服务器或HTTPS打开)';
+  }catch(error){
+    if(request !== cameraRequest) return;
+    const reasons = {
+      NotAllowedError:'未获得摄像头权限，请允许访问后重试。',
+      NotFoundError:'未找到摄像头，请连接设备后重试。',
+      NotReadableError:'摄像头可能被占用，请关闭其他使用它的应用后重试。'
+    };
+    stopCamera(reasons[error.name] || '无法开启摄像头，请检查设备后重试。');
   }
 });
 
-camStop.addEventListener('click', () => {
-  if(stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; }
-  if(rafId) cancelAnimationFrame(rafId);
-  hasChromaSourceFrame = false;
-  camStatus.textContent = '摄像头未开启';
-  camStart.disabled = false;
-  camStop.disabled = true;
-  shotDownload.disabled = true;
-});
+camStop.addEventListener('click', () => stopCamera());
+window.addEventListener('pagehide', () => stopCamera());
 
 shotDownload.addEventListener('click', () => {
   const canvas = getCurrentCanvas();
@@ -362,6 +418,7 @@ function startLoop(){
       else if(currentMode==='motion') renderMotion();
       else if(currentMode==='trace') renderTrace();
       else if(currentMode==='analyzer') renderAnalyzer();
+      if(shotDownload.disabled) shotDownload.disabled = false;
     }
     rafId = requestAnimationFrame(tick);
   }
@@ -371,11 +428,16 @@ function startLoop(){
 /* ---------- Tab切换 ---------- */
 document.querySelectorAll('.mode-tab').forEach(tab=>{
   tab.addEventListener('click', ()=>{
-    document.querySelectorAll('.mode-tab').forEach(t=>t.classList.remove('active'));
-    tab.classList.add('active');
+    if(currentMode === tab.dataset.mode) return;
+    document.querySelectorAll('.mode-tab').forEach(t => {
+      t.classList.toggle('active', t === tab);
+      t.setAttribute('aria-pressed', String(t === tab));
+    });
     document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
     document.getElementById('panel-'+tab.dataset.mode).classList.add('active');
-    if(currentMode !== tab.dataset.mode) hasChromaSourceFrame = false;
+    hasChromaSourceFrame = false;
+    shotDownload.disabled = true;
+    prevGray = prevTraceGray = lastTracePoint = null;
     currentMode = tab.dataset.mode;
   });
 });

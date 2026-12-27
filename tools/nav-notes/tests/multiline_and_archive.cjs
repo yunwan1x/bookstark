@@ -13,7 +13,7 @@ async function fixture() {
   function node() {
     const children = new Map();
     return {children:[], dataset:{}, value:'', innerHTML:'', style:{},
-      classList:{toggle(){}, add(){}}, setAttribute(){}, select(){}, showModal(){}, close(){}, addEventListener(){},
+      classList:{toggle(){}, add(){}}, setAttribute(){}, select(){}, focus(){}, showModal(){}, close(){}, addEventListener(){},
       append(e){this.children.push(e);}, querySelectorAll(){return [];},
       querySelector(k){if(!children.has(k))children.set(k,node());return children.get(k);}
     };

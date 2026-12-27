@@ -25,6 +25,9 @@ export function copyText(text, btn) {
 }
 
 function fallbackCopy(text, cb) {
+  const active = document.activeElement;
+  const selection = typeof active?.selectionStart === 'number'
+    ? [active.selectionStart, active.selectionEnd, active.selectionDirection] : null;
   const ta = document.createElement('textarea');
   ta.value = text;
   ta.style.position = 'fixed';
@@ -36,6 +39,10 @@ function fallbackCopy(text, cb) {
     copied = document.execCommand('copy');
   } catch (_) {}
   ta.remove();
+  if (active?.isConnected) {
+    active.focus({ preventScroll: true });
+    if (selection) active.setSelectionRange(...selection);
+  }
   if (copied) cb();
   else showToast('复制失败，请手动复制');
 }

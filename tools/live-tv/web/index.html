@@ -14,7 +14,7 @@
     <div id="view-watch" class="view-watch">
       <header class="topbar">
         <div class="topbar-left">
-          <button type="button" class="icon-btn mobile-only" id="btn-mobile-search" aria-label="搜索频道" title="搜索频道">
+          <button type="button" class="icon-btn mobile-only" id="btn-mobile-search" aria-label="搜索频道" title="搜索频道" aria-controls="mobile-search-bar" aria-expanded="false">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
           </button>
           <div class="brand">
@@ -195,7 +195,7 @@
                 <p class="next-epg desktop-only" id="stage-next-program"></p>
               </div>
               <div class="stage-actions">
-                <button type="button" class="ghost-btn mobile-only" id="btn-mobile-line">线路</button>
+                <button type="button" class="ghost-btn mobile-only" id="btn-mobile-line" aria-haspopup="menu" aria-controls="line-menu" aria-expanded="false">线路</button>
                 <button type="button" class="ghost-btn" id="btn-prev-channel" title="上一台 (↑)">上一台</button>
                 <button type="button" class="ghost-btn" id="btn-next-channel" title="下一台 (↓)">下一台</button>
               </div>

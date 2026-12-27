@@ -71,7 +71,7 @@
                 <option value="nopass">无密码（开放）</option>
               </select>
             </div>
-            <div class="field">
+            <div class="field" id="wifiPasswordField">
               <label for="inWifiPass">Wi-Fi 密码</label>
               <div class="pw-wrap">
                 <input id="inWifiPass" type="password" value="BookStark2026" placeholder="输入 Wi-Fi 密码">
@@ -247,7 +247,7 @@
             <input id="decodeFileInput" type="file" accept="image/*" hidden>
           </div>
           <div class="cam-controls">
-            <button id="btnStartCam" class="btn btn-pri" type="button"><i class="fa fa-camera"></i> 开启摄像头实时扫码</button>
+            <button id="btnStartCam" class="btn btn-pri" type="button"><i class="fa fa-camera"></i> <span id="camLabel">开启摄像头实时扫码</span></button>
             <button id="btnStopCam" class="btn btn-danger" type="button" hidden><i class="fa fa-stop"></i> 关闭摄像头</button>
           </div>
           <div id="camWrap" class="cam-wrap" hidden>

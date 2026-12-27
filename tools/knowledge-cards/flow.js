@@ -324,6 +324,13 @@
   $("flowLibrary").addEventListener("click", () => show("library"));
   $("flowNewCard").addEventListener("click", startNew);
   $("flowPreviewBack").addEventListener("click", () => closeMobilePreview(true));
+  document.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || event.isComposing || event.keyCode === 229) return;
+    if (page === "gallery" && $("flow-gallery").classList.contains("flow-show-preview")) {
+      event.preventDefault();
+      closeMobilePreview(true);
+    }
+  });
   mobile.addEventListener("change", () => closeMobilePreview());
   $("flowOpenAdvanced").addEventListener("click", () => show("advanced"));
   $("flowContinue").addEventListener("click", () => show("export"));
@@ -371,7 +378,10 @@
     syncExport();
   });
   $("flowExportPng").addEventListener("click", () => {
-    exportPng();
+    if (!exportPng()) {
+      $("flowExportStatus").textContent = "PNG 导出失败，请降低倍率后重试";
+      return;
+    }
     const size = exportSize();
     $("flowExportStatus").textContent = `PNG 已导出，${size.w} × ${size.h} 像素`;
   });

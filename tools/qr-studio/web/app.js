@@ -72,6 +72,7 @@
       this.decodeHistory = [];
       this.camStream = null;
       this.camRaf = 0;
+      this.scanRequest = 0;
 
       this.initUI();
       this.render();
@@ -197,8 +198,13 @@
       });
 
       // Camera scan controls
+      if (window.BookStarkTakePhoto) $("camLabel").textContent = "拍照识别二维码";
       $("btnStartCam").onclick = () => this.startCamera();
       $("btnStopCam").onclick = () => this.stopCamera();
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden && (this.camStream || $("btnStartCam").disabled)) this.stopCamera();
+      });
+      window.addEventListener?.("pagehide", () => this.stopCamera());
     }
 
     setMode(mode) {
@@ -369,6 +375,9 @@
     }
 
     render() {
+      const openWifi = $("inWifiAuth").value === "nopass";
+      $("wifiPasswordField").hidden = openWifi;
+      if (openWifi) $("inWifiPass").type = "password";
       this.currentSvg = "";
       try {
         const payload = this.buildPayload();
@@ -497,16 +506,24 @@
     parseBatchLines() {
       return $("batchInput")
         .value.split("\n")
-        .map((l) => l.trim())
-        .filter(Boolean)
-        .map((line, i) => {
+        .map((l, i) => ({line: l.trim(), row: i + 1}))
+        .filter(({line}) => line)
+        .map(({line, row}, i) => {
           const comma = line.indexOf(",");
           if (comma > 0 && comma < 32 && !line.slice(0, comma).includes("://")) {
-            return { name: line.slice(0, comma).trim(), content: line.slice(comma + 1).trim() };
+            return { row, name: line.slice(0, comma).trim(), content: line.slice(comma + 1).trim() };
           }
-          return { name: "qr_" + String(i + 1).padStart(2, "0"), content: line };
-        })
-        .filter((x) => x.content);
+          return { row, name: "qr_" + String(i + 1).padStart(2, "0"), content: line };
+        });
+    }
+
+    batchSvg(item) {
+      if (!item.content) throw new Error("第 " + item.row + " 行内容为空，请填写后重试");
+      try {
+        return this.buildQrSvg(item.content, { logoMode: "none" });
+      } catch (_) {
+        throw new Error("第 " + item.row + " 行内容过长或无法编码，请修改后重试");
+      }
     }
 
     renderBatch() {
@@ -516,11 +533,15 @@
       for (const item of items) {
         const card = document.createElement("div");
         card.className = "batch-card";
-        const svg = this.buildQrSvg(item.content, { logoMode: "none" });
-        card.innerHTML =
-          svg +
-          "<strong>" + escapeXml(item.name) + "</strong>" +
-          "<small>" + escapeXml(item.content.slice(0, 48)) + "</small>";
+        try {
+          card.innerHTML =
+            this.batchSvg(item) +
+            "<strong>" + escapeXml(item.name) + "</strong>" +
+            "<small>" + escapeXml(item.content.slice(0, 48)) + "</small>";
+        } catch (err) {
+          card.classList.add("invalid");
+          card.innerHTML = "<strong>" + escapeXml(err.message) + "</strong><small>" + escapeXml(item.name) + "</small>";
+        }
         grid.appendChild(card);
       }
     }
@@ -541,7 +562,7 @@
       const files = {};
       for (let i = 0; i < items.length; i++) {
         const item = items[i];
-        const svg = this.buildQrSvg(item.content, { logoMode: "none" });
+        const svg = this.batchSvg(item);
         const img = await loadSvgImage(svg);
         const c = document.createElement("canvas");
         c.width = 1024;
@@ -574,14 +595,20 @@
     // =========================================================================
     async decodeImageFile(file) {
       this.setMode("decode");
+      this.stopCamera();
+      const request = this.scanRequest;
+      const box = $("decodeResultBox");
+      box.innerHTML = '<div class="decode-empty">正在识别图片…</div>';
+      const pending = box.firstElementChild;
       const url = URL.createObjectURL(file);
       try {
         const img = await new Promise((res, rej) => {
           const im = new Image();
           im.onload = () => res(im);
-          im.onerror = rej;
+          im.onerror = () => rej(new Error("无法读取图片"));
           im.src = url;
         });
+        if (request !== this.scanRequest) return;
         const maxSide = 1600;
         const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
         const w = Math.max(1, Math.round(img.width * scale));
@@ -611,8 +638,11 @@
         }
         this.showDecodedResult(decoded.data);
       } catch (err) {
-        toast("解码失败：" + ((err && err.message) || err), "err");
+        if (request !== this.scanRequest) return;
+        box.innerHTML = '<div class="decode-empty">无法读取图片，请选择有效的二维码图片</div>';
+        toast("解码失败：" + err.message, "err");
       } finally {
+        if (request !== this.scanRequest && pending.isConnected) pending.textContent = "已取消识别";
         URL.revokeObjectURL(url);
       }
     }
@@ -694,29 +724,50 @@
         const el = document.createElement("div");
         el.className = "hist-item";
         el.innerHTML = "<span>" + escapeXml(item) + '</span><i class="fa fa-chevron-right"></i>';
-        el.onclick = () => this.showDecodedResult(item);
+        el.onclick = () => {
+          this.stopCamera();
+          this.showDecodedResult(item);
+        };
         host.appendChild(el);
       }
     }
 
     async startCamera() {
+      if ($("btnStartCam").disabled || this.camStream) return;
       const suggestImage = (reason) => toast(reason + "。可以选择二维码图片或粘贴截图识别。", "err");
       if (window.isSecureContext === false) {
         suggestImage("摄像头要求安全上下文，请通过 HTTPS 打开工作区");
         return;
       }
-      if (typeof navigator.mediaDevices?.getUserMedia !== "function") {
+      const takePhoto = window.BookStarkTakePhoto;
+      if (!takePhoto && typeof navigator.mediaDevices?.getUserMedia !== "function") {
         suggestImage("当前浏览器未提供摄像头 API");
         return;
       }
-      if ((document.permissionsPolicy || document.featurePolicy)?.allowsFeature("camera") === false) {
+      if (!takePhoto && (document.permissionsPolicy || document.featurePolicy)?.allowsFeature("camera") === false) {
         suggestImage("当前工具框架的权限策略禁用了摄像头");
         return;
       }
+      const request = ++this.scanRequest;
+      $("btnStartCam").disabled = true;
       try {
-        this.camStream = await navigator.mediaDevices.getUserMedia({
+        // The installed tool runs in an opaque frame. Only its host can open a camera there.
+        if (takePhoto) {
+          const photo = await takePhoto();
+          if (request === this.scanRequest) await this.decodeImageFile(photo);
+          return;
+        }
+        const stream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: "environment" },
         });
+        if (request !== this.scanRequest || document.hidden) {
+          stream.getTracks().forEach(track => track.stop());
+          return;
+        }
+        this.camStream = stream;
+        stream.getVideoTracks()[0].onended = () => {
+          if (request === this.scanRequest) this.stopCamera();
+        };
         const video = $("camVideo");
         video.srcObject = this.camStream;
         $("camWrap").hidden = false;
@@ -726,7 +777,7 @@
         const c = document.createElement("canvas");
         const ctx = c.getContext("2d", { willReadFrequently: true });
         const scan = () => {
-          if (!this.camStream) return;
+          if (request !== this.scanRequest) return;
           if (video.readyState === video.HAVE_ENOUGH_DATA && video.videoWidth > 0) {
             c.width = video.videoWidth;
             c.height = video.videoHeight;
@@ -743,16 +794,22 @@
         };
         this.camRaf = requestAnimationFrame(scan);
       } catch (err) {
+        if (request !== this.scanRequest) return;
+        this.stopCamera();
+        if (err?.name === "AbortError") return;
         const reasons = {
           NotAllowedError: "浏览器或系统未授权访问摄像头",
           NotFoundError: "没有检测到可用的摄像头",
           NotReadableError: "摄像头可能被占用或无法读取",
         };
         suggestImage(reasons[err?.name] || "摄像头启动失败");
+      } finally {
+        if (request === this.scanRequest) $("btnStartCam").disabled = false;
       }
     }
 
     stopCamera() {
+      ++this.scanRequest;
       if (this.camRaf) cancelAnimationFrame(this.camRaf);
       this.camRaf = 0;
       if (this.camStream) {
@@ -760,6 +817,8 @@
         this.camStream = null;
       }
       $("camWrap").hidden = true;
+      $("camVideo").srcObject = null;
+      $("btnStartCam").disabled = false;
       $("btnStartCam").hidden = false;
       $("btnStopCam").hidden = true;
     }

@@ -636,7 +636,7 @@
       </div>
     </div>
     <div class="top-controls">
-      <div class="drop-zone" id="drop-zone">点击选择图片，或拖入</div>
+      <button type="button" class="drop-zone" id="drop-zone">点击选择图片，或拖入</button>
       <button class="btn secondary" id="demo-btn" type="button">示例图</button>
       <div class="top-export">
         <label for="format">格式</label>
@@ -777,7 +777,7 @@
           <button class="btn good" id="render-btn" type="button">生成效果</button>
         </div>
         <div class="toolbar-right">
-          <span class="status" id="status">已加载示例图</span>
+          <span class="status" id="status" role="status">已加载示例图</span>
         </div>
       </div>
 
@@ -1215,7 +1215,9 @@ let resultCanvas = $('result-canvas');
 let sourcePreview = $('source-preview');
 let particleCanvas = $('particle-canvas');
 let pointOverlay = $('point-overlay');
-let contactCanvas = $('contact-canvas');
+const contactCanvas = $('contact-canvas');
+let contactKey = null;
+let imageRequest = 0;
 let sourceName = 'demo-image';
 let sourceRevision = 0;
 let renderedEffect = null;
@@ -1247,6 +1249,7 @@ function init(){
     applyEffectDefaults(getEffect(activeCategory, activeEffect));
   }
   requestAnimationFrame(() => {
+    if(sourceRevision || imageRequest) return;
     createDemoSource();
     renderCurrent();
   });
@@ -1310,7 +1313,9 @@ function setupUpload(){
     if(e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);
   });
   input.addEventListener('change', e => {
-    if(e.target.files[0]) loadFile(e.target.files[0]);
+    const file = input.files[0];
+    input.value = '';
+    if(file) loadFile(file);
   });
 }
 
@@ -1337,6 +1342,7 @@ function setupControls(){
 
 function setupButtons(){
   $('demo-btn').addEventListener('click', () => {
+    imageRequest++;
     createDemoSource();
     renderCurrent();
   });
@@ -1353,8 +1359,20 @@ function setupButtons(){
   });
   $('particle-btn').addEventListener('click', playParticleDissolve);
   $('stop-particle-btn').addEventListener('click', stopParticles);
-  $('contact-btn').addEventListener('click', makeContactSheet);
-  $('download-contact').addEventListener('click', () => downloadCanvas(contactCanvas, 'effect-contact-sheet', 'image/png', 1));
+  $('contact-btn').addEventListener('click', () => setPreviewPane('contact'));
+  $('download-contact').addEventListener('click', async e => {
+    const button = e.currentTarget;
+    const revision = sourceRevision;
+    if(button.disabled || !ensureContactSheet()) return;
+    button.disabled = true;
+    try {
+      const current = () => revision === sourceRevision;
+      const ok = await downloadCanvas(contactCanvas, 'effect-contact-sheet.png', 'image/png', 1, current);
+      if(ok && current()) setStatus('已下载九宫格');
+    } finally {
+      button.disabled = false;
+    }
+  });
   $('center-reset').addEventListener('click', () => {
     setCenterPercent(50, 50);
     setStatus('中心点已居中');
@@ -1376,7 +1394,6 @@ function setupPreviewTabs(){
   document.querySelectorAll('.preview-tab').forEach(tab => {
     tab.addEventListener('click', () => {
       const target = tab.dataset.preview;
-      if(target === 'contact' && !contactCanvas.width) makeContactSheet(false);
       setPreviewPane(target);
     });
   });
@@ -1417,14 +1434,21 @@ function setupStageTools(){
 }
 
 function loadFile(file){
+  const request = ++imageRequest;
   const img = new Image();
+  const url = URL.createObjectURL(file);
+  setStatus('正在读取图片…');
   img.onload = () => {
+    URL.revokeObjectURL(url);
+    if(request !== imageRequest) return;
     setSourceFromImage(img, file.name.replace(/\.[^.]+$/,'') || 'source');
-    URL.revokeObjectURL(img.src);
     renderCurrent();
   };
-  img.onerror = () => setStatus('图片读取失败');
-  img.src = URL.createObjectURL(file);
+  img.onerror = () => {
+    URL.revokeObjectURL(url);
+    if(request === imageRequest) setStatus('图片读取失败，请重新选择图片');
+  };
+  img.src = url;
 }
 
 function createDemoSource(){
@@ -1534,8 +1558,13 @@ function cancelPreviewRender(){
   renderFrame = null;
 }
 
-function renderCurrent(){
+function returnToImage(){
+  if($('preview-contact').classList.contains('active')) setPreviewPane('image');
+}
+
+function renderCurrent(switchPane = true){
   if(!sourceRevision) return;
+  if(switchPane) returnToImage();
   stopParticles();
   cancelPreviewRender();
   viewingOriginal = false;
@@ -1560,6 +1589,7 @@ function renderCurrent(){
 }
 
 function scheduleRender(){
+  if(contactKey !== effectSnapshot().key) returnToImage();
   updateReadouts();
   updateControlVisibility();
   persistSettings(getSettings());
@@ -1568,7 +1598,7 @@ function scheduleRender(){
   if(!$('auto-render').checked) return;
   renderTimer = setTimeout(() => {
     renderTimer = null;
-    if($('auto-render').checked) renderCurrent();
+    if($('auto-render').checked) renderCurrent(false);
   }, 90);
 }
 
@@ -1587,6 +1617,7 @@ function applySelectedEffect(inputCanvas, settings){
 
 function showOriginal(){
   if(!sourceRevision) return;
+  returnToImage();
   stopParticles();
   cancelPreviewRender();
   viewingOriginal = true;
@@ -1922,6 +1953,7 @@ function setStatus(text){
 }
 
 function setPreviewPane(name){
+  if(name === 'contact' && !ensureContactSheet()) return;
   document.querySelectorAll('.preview-tab').forEach(tab => {
     tab.classList.toggle('active', tab.dataset.preview === name);
   });
@@ -6204,8 +6236,26 @@ function drawLightningBolt(ctx,a,b,rng,strength,detail){
   }
 }
 
-function makeContactSheet(switchPane = true){
+// A new canvas already has a default size. Reuse a sheet only for the same
+// source and effect, even if the user has toggled the original-image preview.
+function ensureContactSheet(){
+  if(!sourceRevision) return false;
+  const snapshot = effectSnapshot();
   stopParticles();
+  if(contactKey === snapshot.key) return true;
+  contactKey = null;
+  try {
+    makeContactSheet(snapshot);
+    contactKey = snapshot.key;
+    setStatus('九宫格已生成');
+    return true;
+  } catch (error) {
+    setStatus('九宫格生成失败，请调整参数后重试');
+    return false;
+  }
+}
+
+function makeContactSheet(snapshot){
   const samples = [
     ['原图', null, null],
     ['当前', activeCategory, activeEffect],
@@ -6232,22 +6282,21 @@ function makeContactSheet(switchPane = true){
     let c;
     if(item[1] === null){
       c = sourceCanvas;
-    }else if(item[1] === activeCategory && item[2] === activeEffect){
-      c = resultCanvas;
+    }else if(i === 1){
+      c = canvasForEffect(snapshot);
     }else{
       const effect = getEffect(item[1], item[2]);
-      const settings = {...getSettings(), category:item[1], effect:item[2], ...(effect.defaults || {})};
+      const settings = {...snapshot.settings, category:item[1], effect:item[2], ...(effect.defaults || {})};
       c = applySelectedEffect(sourceCanvas, settings);
     }
     drawFitted(ctx,c,x,y,cellW,cellH,'#0c0b0a');
     ctx.fillStyle = '#e8dfd2';
     ctx.fillText(item[0], x, y + cellH + 20);
   });
-  if(switchPane) setPreviewPane('contact');
-  setStatus('九宫格已生成');
 }
 
 function playParticleDissolve(){
+  returnToImage();
   clearTimeout(renderTimer);
   stopParticles();
   const ctx = particleCanvas.getContext('2d');

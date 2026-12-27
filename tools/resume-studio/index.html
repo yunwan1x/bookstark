@@ -1960,7 +1960,7 @@ function bindEvents(){
   $("layoutView").addEventListener("drop", handleModuleDrop);
   $("layoutView").addEventListener("dragend", clearModuleDragState);
   $("skillAddInput").addEventListener("keydown", event => {
-    if(event.key === "Enter"){
+    if(event.key === "Enter" && !event.isComposing && event.keyCode !== 229){
       event.preventDefault();
       addSkillFromInput();
     }
@@ -2020,6 +2020,10 @@ function bindEvents(){
     if(state.canvasView === "fit") requestAnimationFrame(fitCanvasToWindow);
   });
   window.addEventListener("beforeunload", stopCamera);
+  window.addEventListener("pagehide", flushPendingDraft);
+  document.addEventListener("visibilitychange", () => {
+    if(document.hidden) flushPendingDraft();
+  });
 }
 
 function renderMarkdown(){
@@ -2679,6 +2683,9 @@ function resetResumeEditModal(){
 function persistResumeEditModal({close = true, toastMessage = true} = {}){
   if(!activeResumeEditRegion) return;
   const key = activeResumeEditRegion.key;
+  // The plain-text preview omits empty fields. Only reparse intentional edits.
+  const body = $("resumeEditBody").querySelector("textarea");
+  const changed = body && body.value !== body.defaultValue;
   saveResumeEditTitleFields();
   if(key === "identity"){
     $("nameInput").value = $("resumeEditName").value;
@@ -2691,14 +2698,14 @@ function persistResumeEditModal({close = true, toastMessage = true} = {}){
     $("summaryInput").value = $("resumeEditSummary").value;
   }else if(key === "skills"){
     state.editor.skills = splitSkillText($("resumeEditSkills").value);
-  }else if(key === "experience"){
-    state.editor.experiences = parseSections($("resumeEditExperience").value).map(sectionToCard);
+  }else if(key === "experience" && changed){
+    state.editor.experiences = parseSections(body.value).map(sectionToCard);
     state.editor.expanded.experiences = state.editor.experiences.length ? 0 : -1;
-  }else if(key === "projects"){
-    state.editor.projects = parseSections($("resumeEditProjects").value).map(sectionToCard);
+  }else if(key === "projects" && changed){
+    state.editor.projects = parseSections(body.value).map(sectionToCard);
     state.editor.expanded.projects = state.editor.projects.length ? 0 : -1;
-  }else if(key === "education"){
-    state.editor.educations = parseEducationCards($("resumeEditEducation").value);
+  }else if(key === "education" && changed){
+    state.editor.educations = parseEducationCards(body.value);
     if(!state.editor.educations.length) state.editor.educations = [{school:"", major:"", degree:"", period:"", detail:""}];
     state.editor.expanded.educations = 0;
   }else if(String(key || "").startsWith("addon:") || key === "addons"){
@@ -3399,8 +3406,10 @@ function handleContentInput(event){
     if(!card) return;
     if(target.dataset.periodEdge){
       const fields = target.closest(".workspace-period");
-      card.period = [fields.querySelector('[data-period-edge="start"]').value.trim(),
-        fields.querySelector('[data-period-edge="end"]').value.trim()].filter(Boolean).join(" – ");
+      const start = fields.querySelector('[data-period-edge="start"]').value.trim();
+      const end = fields.querySelector('[data-period-edge="end"]').value.trim();
+      // Keep the separator for an end-only range when the editor is rebuilt.
+      card.period = end ? `${start} – ${end}`.trimStart() : start;
     }
     if(target.dataset.field){
       card[target.dataset.field] = target.value;
@@ -3634,8 +3643,16 @@ function focusAfterRender(selector){
   requestAnimationFrame(focus);
 }
 
+function contactFields(){
+  return ["phone", "email", "city", "link"].map(name => $(name + "Input").value);
+}
+
+function contactText([phone, email, city, link]){
+  return [phone, email, city].filter(Boolean).join(" · ") + (link.trim() ? `\n${link.trim()}` : "");
+}
+
 function syncEditorToHidden(){
-  $("contactInput").value = [$("phoneInput").value, $("emailInput").value, $("cityInput").value].filter(Boolean).join(" · ") + ($("linkInput").value.trim() ? `\n${$("linkInput").value.trim()}` : "");
+  $("contactInput").value = contactText(contactFields());
   $("educationInput").value = educationCardsToText(state.editor.educations);
   $("experienceInput").value = cardsToText(state.editor.experiences);
   $("projectInput").value = cardsToText(state.editor.projects);
@@ -5674,6 +5691,14 @@ function buildPayload(){
     photoX:state.photoX,
     photoY:state.photoY,
     photoShape:state.photoShape,
+    // The display text omits empty fields. Retain the original slots for
+    // drafts, undo/redo and JSON round trips, alongside the v1 text format.
+    editorFields:{
+      contact:contactFields(),
+      experiences:state.editor.experiences,
+      projects:state.editor.projects,
+      educations:state.editor.educations
+    },
     fields:{
       name:$("nameInput").value,
       title:$("titleInput").value,
@@ -5690,6 +5715,23 @@ function buildPayload(){
       skills:$("skillsInput").value
     }
   };
+}
+
+function restoreEditorFields(editor, fields){
+  if(!editor) return;
+  const strings = values => Array.isArray(values) && values.every(value => typeof value === "string");
+  if(strings(editor.contact) && editor.contact.length === 4 && contactText(editor.contact) === fields.contact){
+    ["phone", "email", "city", "link"].forEach((name, i) => $(name + "Input").value = editor.contact[i]);
+  }
+  // Prefer edited v1 text when a JSON file no longer matches the snapshot.
+  for(const [list, field] of [["experiences", "experience"], ["projects", "project"]]){
+    const cards = editor[list];
+    if(Array.isArray(cards) && cards.every(c => c && strings([c.primary, c.secondary, c.period]) && strings(c.bullets))
+      && cardsToText(cards) === fields[field]) state.editor[list] = cards;
+  }
+  const schools = editor.educations;
+  if(Array.isArray(schools) && schools.length && schools.every(c => c && strings([c.school, c.major, c.degree, c.period, c.detail]))
+    && educationCardsToText(schools) === fields.education) state.editor.educations = schools;
 }
 
 async function applyPayload(payload){
@@ -5719,6 +5761,7 @@ async function applyPayload(payload){
   ensureAddonDefaultValues();
   hydrateProfileFromContact();
   hydrateEditorFromHidden();
+  restoreEditorFields(payload.editorFields, fields);
   state.template = normalizeTemplateId(payload.template || state.template);
   state.accent = normalizeHexColor(payload.accent || state.accent);
   state.colorScheme = COLOR_SCHEMES[payload.colorScheme]
@@ -5834,11 +5877,18 @@ function updateHistoryControls(){
 
 function scheduleDraftSave(immediateHistory = false){
   if(immediateHistory) commitHistorySnapshot();
+  updateDraftStatus("正在保存草稿");
   clearTimeout(draftTimer);
   draftTimer = setTimeout(saveDraft, 450);
 }
 
+function flushPendingDraft(){
+  if(draftTimer) saveDraft();
+}
+
 function saveDraft(options = {}){
+  clearTimeout(draftTimer);
+  draftTimer = 0;
   try{
     const payload = buildPayload();
     if(!options.skipHistory) commitHistorySnapshot(payload);
@@ -5862,7 +5912,14 @@ async function restoreDraft(){
 }
 
 function clearDraft(){
-  localStorage.removeItem(STORAGE_KEY);
+  try{
+    localStorage.removeItem(STORAGE_KEY);
+  }catch(error){
+    toast("草稿清空失败，请检查浏览器存储权限");
+    return;
+  }
+  clearTimeout(draftTimer);
+  draftTimer = 0;
   updateDraftStatus("本地草稿已清空");
   toast("本地草稿已清空");
 }

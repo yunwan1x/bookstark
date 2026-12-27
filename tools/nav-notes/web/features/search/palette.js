@@ -11,7 +11,12 @@ import { copyText } from '../../platform/clipboard.js';
 
 const historyKey = 'nav-notes-searches';
 function recent() {
-  try { return JSON.parse(sessionStorage.getItem(historyKey)) || []; }
+  try {
+    const history = JSON.parse(sessionStorage.getItem(historyKey));
+    return Array.isArray(history)
+      ? history.filter(value => typeof value === 'string' && value.trim()).slice(0, 6)
+      : [];
+  }
   catch { return []; }
 }
 function remember(value) {
@@ -116,7 +121,8 @@ export function bindPalette() {
     if (!append) limits = { links: 8, notes: 8, snippets: 8 };
     const q = input.value.trim().toLowerCase();
     const lists = results(q, scope);
-    const history = !q && recent().length ? `<div class="recent-search">${recent().map(
+    const searches = q ? [] : recent();
+    const history = searches.length ? `<div class="recent-search">${searches.map(
       (s) => `<button data-recent="${esc(s)}">${esc(s)}</button>`).join('')}<button id="forget">清除历史</button></div>` : '';
     const body = ['links', 'notes', 'snippets'].map((type) => {
       const list = lists[type];
@@ -138,18 +144,26 @@ export function bindPalette() {
     rows[0]?.classList.add('highlight');
     if (!append) $('matches').scrollTop = 0;
   }
+  function showMore(button) {
+    const next = rows.indexOf(button.previousElementSibling) + 1;
+    limits[button.dataset.more] += 32;
+    render(true);
+    input.focus({ preventScroll: true });
+    select(next);
+  }
   dialog.querySelector('.query button').onclick = () => dialog.close();
   dialog.onclick = (e) => {
     if (e.target === dialog) return dialog.close();
     const btn = e.target.closest('button,a');
     if (!btn) return;
     const { copy, noteJump, scope: tab, recent: query, more } = btn.dataset;
-    if (tab) { scope = tab; render(); }
-    else if (more) { limits[more] += 32; render(true); }
-    else if (query) { input.value = query; render(); }
+    if (tab) { scope = tab; render(); input.focus(); }
+    else if (more) showMore(btn);
+    else if (query) { input.value = query; render(); input.focus(); }
     else if (btn.id === 'forget') {
       try { sessionStorage.removeItem(historyKey); } catch {}
       render();
+      input.focus();
     } else if (copy || noteJump || btn.matches('a')) {
       remember(input.value.trim());
       if (copy) copyText(copy, btn);
@@ -170,7 +184,10 @@ export function bindPalette() {
     if (!rows.length) return;
     if (['ArrowDown', 'ArrowUp'].includes(e.key)) {
       e.preventDefault();
-      select(index + (e.key === 'ArrowDown' ? 1 : -1));
+      const next = rows[index].nextElementSibling;
+      if (e.key === 'ArrowDown' && next?.dataset.more) showMore(next);
+      else select(index + (e.key === 'ArrowDown' ? 1 : -1));
+      return;
     }
     const action = rows[index].querySelector('.primary');
     if (e.altKey && ['1','2'].includes(e.key)) {

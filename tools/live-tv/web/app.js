@@ -683,6 +683,12 @@
   function toggleSlotAudio(slotIndex) {
     const slot = state.slots[slotIndex];
     if (!slot) return;
+    // Older settings could persist a zero volume that no mute button could undo.
+    if (state.prefs.volume === 0) {
+      state.prefs.volume = 0.5;
+      state.prefs.muted = true;
+      state.slots.forEach(s => { s.userMuted = true; });
+    }
     if (state.layout > 1 && state.multiSound) {
       slot.userMuted = !slot.userMuted;
       applyAudioRouting();
@@ -1354,6 +1360,7 @@
     const video = slot?.video;
     const muted = !video || video.muted || video.volume === 0;
     $('volume-slider').value = muted ? '0' : String(video.volume);
+    $('btn-mute').setAttribute('aria-pressed', String(muted));
     $('room-mute').textContent = muted ? '已静音' : Math.round(video.volume * 100) + '%';
     $('room-mute').setAttribute('aria-pressed', String(muted));
     const svg = $('icon-volume');
@@ -1849,7 +1856,7 @@
       if (state.scope === 'satellite' && ch.kind !== 'satellite') return false;
       if (state.scope === 'world' && ch.kind !== 'world') return false;
       if (state.scope === 'fav' && !state.favorites.has(ch.id)) return false;
-      if ((state.scope === 'world' || state.scope === 'all') && state.worldCountry && ch.kind === 'world') {
+      if (state.scope === 'world' && state.worldCountry) {
         if (ch.countryLabel !== state.worldCountry) return false;
       }
       if (q) {
@@ -1937,7 +1944,7 @@
 
     if (!items.length) {
       let msg = '没有匹配的频道';
-      if (state.scope === 'fav') msg = '还没有收藏频道，点击播放器星标即可收藏';
+      if (state.scope === 'fav' && !state.favorites.size) msg = '还没有收藏频道，点击播放器星标即可收藏';
       else if (state.scope === 'world' && !state.worldCache.channels.length) {
         msg = state.worldPulling ? '正在拉取全球电视订阅源…' : '尚未拉取全球电视列表';
       }
@@ -1958,6 +1965,16 @@
     if (isRoom()) cueChannel(0);
   }
 
+  function setMobileTab(tab) {
+    state.mobileTab = tab;
+    $('workspace').classList.toggle('mobile-epg-active', tab === 'epg');
+    document.querySelectorAll('#mobile-tabs .mobile-tab').forEach(b => {
+      const selected = b.dataset.mtab === tab;
+      b.classList.toggle('active', selected);
+      b.setAttribute('aria-selected', String(selected));
+    });
+  }
+
   function setScope(scope) {
     state.scope = scope;
     if (isRoom()) {
@@ -1969,13 +1986,7 @@
       b.classList.toggle('active', on);
       b.setAttribute('aria-selected', String(on));
     });
-    if (scope !== 'all') {
-      state.mobileTab = scope;
-      $('workspace').classList.remove('mobile-epg-active');
-      document.querySelectorAll('#mobile-tabs .mobile-tab').forEach(b => {
-        b.classList.toggle('active', b.dataset.mtab === scope);
-      });
-    }
+    if (scope !== 'all') setMobileTab(scope);
     if (scope === 'world' && !state.worldCache.channels.length && !state.worldPulling) {
       hydrateWorldChannels();
     }
@@ -2884,37 +2895,36 @@
       btn.onclick = () => setScope(btn.dataset.scope);
     });
 
+    const searchChannels = value => {
+      state.searchQuery = value;
+      $('channel-search').value = value;
+      $('mobile-channel-search').value = value;
+      renderChannelList();
+    };
+    const showMobileSearch = open => {
+      $('mobile-search-bar').hidden = !open;
+      $('btn-mobile-search').setAttribute('aria-expanded', String(open));
+      if (open) {
+        // The guide and the results occupy the same space on phones.
+        if (state.mobileTab === 'epg') setScope(state.scope === 'all' ? 'cctv' : state.scope);
+        $('mobile-channel-search').focus();
+      } else if (state.searchQuery) searchChannels('');
+    };
+
     // Mobile segmented tabs
     document.querySelectorAll('#mobile-tabs .mobile-tab').forEach(btn => {
       btn.onclick = () => {
         const t = btn.dataset.mtab;
-        state.mobileTab = t;
-        document.querySelectorAll('#mobile-tabs .mobile-tab').forEach(b => b.classList.toggle('active', b === btn));
         if (t === 'epg') {
-          $('workspace').classList.add('mobile-epg-active');
-        } else {
-          $('workspace').classList.remove('mobile-epg-active');
-          setScope(t);
-        }
+          showMobileSearch(false);
+          setMobileTab(t);
+        } else setScope(t);
       };
     });
 
     // Mobile search toggle
-    $('btn-mobile-search').onclick = () => {
-      const bar = $('mobile-search-bar');
-      bar.hidden = !bar.hidden;
-      if (!bar.hidden) $('mobile-channel-search').focus();
-    };
-    $('mobile-channel-search').oninput = e => {
-      state.searchQuery = e.target.value;
-      $('channel-search').value = state.searchQuery;
-      renderChannelList();
-    };
-    $('channel-search').oninput = e => {
-      state.searchQuery = e.target.value;
-      $('mobile-channel-search').value = state.searchQuery;
-      renderChannelList();
-    };
+    $('btn-mobile-search').onclick = () => showMobileSearch($('mobile-search-bar').hidden);
+    $('mobile-channel-search').oninput = $('channel-search').oninput = e => searchChannels(e.target.value);
 
     $('watch-country-filter').onchange = e => {
       state.worldCountry = e.target.value;
@@ -2977,26 +2987,16 @@
       if (slot) playSlotLine(slot, 0);
     };
 
-    $('btn-mute').onclick = () => {
-      const slot = activeSlotObj();
-      if (!slot) return;
-      if (state.layout > 1 && state.multiSound) {
-        slot.userMuted = !slot.userMuted;
-        applyAudioRouting();
-        return;
-      }
-      state.prefs.muted = !state.prefs.muted;
-      applyAudioRouting();
-      saveStorage();
-    };
+    $('btn-mute').onclick = () => toggleSlotAudio(state.activeSlot);
     $('volume-slider').oninput = e => {
       const val = Number(e.target.value);
-      state.prefs.volume = val;
+      // Zero mutes all outputs. Keep the last usable level for the next unmute.
+      if (val > 0) state.prefs.volume = val;
+      state.prefs.muted = val === 0;
       if (state.layout > 1 && state.multiSound) {
         const slot = activeSlotObj();
-        if (slot) slot.userMuted = val === 0;
-      } else {
-        state.prefs.muted = val === 0;
+        if (val === 0) state.slots.forEach(s => { s.userMuted = true; });
+        else if (slot) slot.userMuted = false;
       }
       applyAudioRouting();
       saveStorage();
@@ -3043,22 +3043,24 @@
     });
 
     // Popover menus (Line & Quality)
-    const toggleMenu = (btnId, menuId, otherMenuId) => {
-      const btn = $(btnId);
-      const menu = $(menuId);
-      $(otherMenuId).hidden = true;
-      menu.hidden = !menu.hidden;
-      btn.setAttribute('aria-expanded', String(!menu.hidden));
+    let menuTrigger = null;
+    const setMenu = (menuId, trigger) => {
+      $('line-menu').hidden = menuId !== 'line-menu';
+      $('quality-menu').hidden = menuId !== 'quality-menu';
+      $('btn-line-picker').setAttribute('aria-expanded', String(!$('line-menu').hidden));
+      $('btn-mobile-line').setAttribute('aria-expanded', String(!$('line-menu').hidden));
+      $('btn-quality-picker').setAttribute('aria-expanded', String(!$('quality-menu').hidden));
+      menuTrigger = trigger;
+      resetHudHideTimer();
     };
-    $('btn-line-picker').onclick = e => { e.stopPropagation(); toggleMenu('btn-line-picker', 'line-menu', 'quality-menu'); };
-    $('btn-mobile-line').onclick = e => { e.stopPropagation(); toggleMenu('btn-line-picker', 'line-menu', 'quality-menu'); };
-    $('btn-quality-picker').onclick = e => { e.stopPropagation(); toggleMenu('btn-quality-picker', 'quality-menu', 'line-menu'); };
-    document.addEventListener('click', () => {
-      $('line-menu').hidden = true;
-      $('quality-menu').hidden = true;
-      $('btn-line-picker').setAttribute('aria-expanded', 'false');
-      $('btn-quality-picker').setAttribute('aria-expanded', 'false');
-    });
+    const toggleMenu = id => e => {
+      e.stopPropagation();
+      if ($(id).hidden) setMenu(id, e.currentTarget);
+      else setMenu();
+    };
+    $('btn-line-picker').onclick = $('btn-mobile-line').onclick = toggleMenu('line-menu');
+    $('btn-quality-picker').onclick = toggleMenu('quality-menu');
+    document.addEventListener('click', () => { if (menuTrigger) setMenu(); });
 
     $('btn-prev-channel').onclick = () => stepChannel(-1);
     $('btn-next-channel').onclick = () => stepChannel(1);
@@ -3306,7 +3308,15 @@
 
     // Keyboard shortcuts
     document.addEventListener('keydown', e => {
+      if (e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.target?.isContentEditable) return;
       const tag = (e.target?.tagName || '').toLowerCase();
+      if (e.key === 'Escape' && menuTrigger) {
+        e.preventDefault();
+        menuTrigger.focus({preventScroll: true});
+        setMenu();
+        return;
+      }
+      if (e.key === ' ' && tag === 'button') return;
       if (isRoom() && !state.manageOpen && !document.querySelector('dialog[open]')) {
         const panel = $('view-watch').dataset.panel;
         if (e.key === 'Escape' && panel) {
@@ -3314,11 +3324,10 @@
           $(panel === 'guide' ? 'room-guide' : 'room-remote').focus();
           return;
         }
-        if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey || ['input','textarea','select'].includes(tag)) return;
+        if (['input','textarea','select'].includes(tag)) return;
         if (e.key.toLowerCase() === 'e') return $('room-guide').click();
         if (e.key.toLowerCase() === 'r') return $('room-remote').click();
         if (e.key.toLowerCase() === 't') return $('btn-fullscreen').click();
-        if (e.key === ' ' && tag === 'button') return;
         if (panel === 'channels' && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
           e.preventDefault();
           cueChannel(e.key === 'ArrowUp' ? -1 : 1);

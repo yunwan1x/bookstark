@@ -10,10 +10,42 @@ module.exports = async function desk({ browser, url, shots, errors }) {
   await page.route('**/*', (r) => (r.request().url().startsWith(url) ? r.continue() : r.abort()));
   await page.addInitScript(() => {
     const storage = new Map();
+    // Notes, drafts and both history indexes have separate versioned storage.
+    // Keep the test records through page.reload(), just like the workspace host.
+    function open(name) {
+      const key = 'desk-test:' + name;
+      const rows = () => JSON.parse(sessionStorage.getItem(key) || '[]');
+      return {
+        async snapshot(bucket) {
+          return {offline: false, rows: rows().filter(row => !bucket || row.bucket === bucket)};
+        },
+        async get(bucket, id) { return rows().find(row => row.bucket === bucket && row.id === id) || null; },
+        async batch(changes) {
+          const records = rows();
+          const written = changes.map(change => {
+            const index = records.findIndex(row => row.bucket === change.bucket && row.id === change.id);
+            if ((records[index]?.version || 0) !== change.version) throw Error('record_conflict');
+            const next = {...change, version: change.version + 1};
+            if (index < 0) records.push(next);
+            else records[index] = next;
+            return next;
+          });
+          sessionStorage.setItem(key, JSON.stringify(records));
+          return {rows: written};
+        },
+      };
+    }
     window.BookStark = {
+      db: {open},
       files: {
         write: async (file, data) => storage.set(file, data),
-        read: async (file) => storage.get(file),
+        read: async (file) => {
+          if (!storage.has(file)) throw Error('file_not_found');
+          return storage.get(file);
+        },
+        list: async dir => [...storage.keys()].filter(file => file.startsWith(dir + '/'))
+          .map(path => ({path, is_directory: false})),
+        remove: async file => { storage.delete(file); },
       },
     };
     Object.defineProperty(navigator, 'clipboard', {
@@ -118,18 +150,23 @@ module.exports = async function desk({ browser, url, shots, errors }) {
     await page.click('#settingsMenuBtn');
     await page.click('#settingsTabs button:nth-child(2)');
     await page.click('#' + id);
+    if (id === 'saveSnapshotBtn') await page.waitForFunction(() =>
+      document.querySelector('#toast').textContent === '工作区快照已保存');
   };
   await backup('saveSnapshotBtn');
   await backup('clearSamplesBtn');
+  await page.waitForFunction(() => !document.querySelector('.url-tile'));
   assert.equal(await page.locator('.url-tile').count(), 0);
   await backup('saveSnapshotBtn');
   await backup('loadSnapshotBtn');
   await page.click('#replaceData');
   await page.click('#confirmReplace');
+  await page.locator('#restoreDialog').waitFor({state:'hidden'});
   assert.equal(await page.locator('.url-tile').count(), 0);
   await backup('loadPreviousBtn');
   await page.click('#replaceData');
   await page.click('#confirmReplace');
+  await page.locator('#restoreDialog').waitFor({state:'hidden'});
   await page.waitForSelector('.url-tile');
   assert.equal(await page.locator('.url-tile').count(), 12);
   await page.click('#settingsMenuBtn');
@@ -153,6 +190,9 @@ module.exports = async function desk({ browser, url, shots, errors }) {
   await page.click('.env-pill[data-env-id=public]');
   await page.reload({ waitUntil: 'networkidle' });
   assert.equal(await page.locator('canvas').count(), 0);
+  // Connected workspaces defer fetching notes until the first visit.
+  await page.click('[data-view-tab=notes]');
+  await page.locator('.memo-card').first().waitFor();
   assert.equal(await page.locator('.memo-card').count(), 3);
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });

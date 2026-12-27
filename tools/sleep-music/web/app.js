@@ -29,6 +29,7 @@ let captionTimer;
 let saved = readFavorites();
 let starting = false;
 let engaged = false;
+let playbackRequest = 0;
 let libraryCategory = "全部";
 let savePending;
 const pendingMixFields = new Set();
@@ -204,18 +205,21 @@ function formatRecipe(value, forCopy = false) {
 }
 
 function parseRecipe(text) {
-  const parts = text.trim().split(/[|｜]/).map(item => item.trim());
+  // Keep user-supplied names intact. Only fold full-width numbers in settings.
+  const digits = value => value.replace(/[０-９]/g, digit => String(digit.charCodeAt(0) - 0xff10));
+  const parts = text.trim().split(/[|｜]/).map((item, i) => i < 2 ? item.trim() : digits(item.trim()));
   if (parts.length < 3 || !parts[0] || parts[0].length > 60) {
     throw Error("格式示例：窗边小雨｜雨声 60% + 棕噪声 15%｜30 分钟");
   }
-  const items = parts[1].split("+");
+  // Older imports may contain a full-width plus in the track name.
+  const items = parts[1].replace(/([%％)）])\s*＋/g, "$1+").split("+");
   if (items.length > maxTracks) throw Error("最多可同时使用 8 个声音。");
   const tracks = items.map(item => {
-    const match = item.trim().match(/^(.+?)\s*(\d{1,3})\s*[%％](?:[（(](静音)[）)])?$/);
+    const match = item.trim().match(/^(.+?)\s*([0-9０-９]{1,3})\s*[%％](?:[（(](静音)[）)])?$/);
     if (!match) throw Error("每一轨需要名称和音量，例如「雨声 60%」。");
     const id = idForName(match[1].trim());
     if (!id) throw Error("找不到声音「" + match[1].trim() + "」。如为本地音频，请先导入。");
-    const volume = Number(match[2]);
+    const volume = Number(digits(match[2]));
     if (volume > 100) throw Error("音量应为 0% 到 100%。");
     return { id, volume, muted: Boolean(match[3]) };
   });
@@ -262,7 +266,7 @@ function renderTransport() {
   const playing = audio.isPlaying || (engaged && audio.context?.state === "running");
   play.textContent = starting ? "正在加载…" : playing ? "Ⅱ　暂停" : engaged ? "▶　继续" : "▶　播放";
   play.disabled = starting || !mix.tracks.length;
-  $("stop").hidden = !engaged;
+  $("stop").hidden = !engaged && !starting;
 }
 
 function renderMotion() {
@@ -371,11 +375,14 @@ function renderTracks() {
       control.append(thunder);
     }
     const remove = button("×", () => {
+      const index = mix.tracks.indexOf(track);
       mix.tracks = mix.tracks.filter(item => item !== track);
       if (!mix.tracks.length) stop();
       renderTracks();
       renderInfo();
       changeMix();
+      const remaining = $("tracks").querySelectorAll(".remove");
+      (remaining[index] || remaining[index - 1] || $("add-sound")).focus();
     }, "移除：" + info.name);
     remove.className = "remove";
     row.append(toggle, control, remove);
@@ -422,6 +429,8 @@ function changeMix(fields = ["scene"]) {
 }
 
 async function stop(message = "") {
+  playbackRequest++;
+  starting = false;
   engaged = false;
   const paused = audio.stop();
   renderTransport();
@@ -446,11 +455,17 @@ async function playToggle() {
     renderTransport();
     return;
   }
+  const request = ++playbackRequest;
   starting = true;
   renderTransport();
   notice("");
   try {
     await audio.resume();
+    if (request !== playbackRequest) {
+      // A stopped request may resolve after the user has started another mix.
+      if (!engaged && !starting) await audio.stop();
+      return;
+    }
     if (audio.context.state !== "running") throw Error("点播放继续启用声音。");
     if (!engaged) {
       engaged = true;
@@ -459,9 +474,9 @@ async function playToggle() {
       await syncAudio();
     }
   } catch (error) {
-    await stop(error.message || "播放失败。");
+    if (request === playbackRequest) await stop(error.message || "播放失败。");
   } finally {
-    starting = false;
+    if (request === playbackRequest) starting = false;
     renderTransport();
   }
 }
@@ -512,6 +527,7 @@ function renderLibrary() {
 
 async function importAudio(file) {
   if (!file) return;
+  $("local-file").value = "";
   const status = $("import-status");
   if (file.size > 12 * 1024 * 1024) {
     status.textContent = "文件超过 12 MB。";
@@ -530,7 +546,7 @@ async function importAudio(file) {
     const decoded = await decoder.decodeAudioData(bytes.slice().buffer);
     if (decoded.duration > 900) throw Error("请选取不超过 15 分钟的音频。");
     const id = makeId("local-");
-    const nameBase = file.name.replace(/\.[^.]+$/, "").replace(/[|｜+%％()（）\s]+/g, " ").trim().slice(0, 36) || "本地音频";
+    const nameBase = file.name.replace(/\.[^.]+$/, "").replace(/[|｜+＋%％()（）\s]+/g, " ").trim().slice(0, 36) || "本地音频";
     let name = nameBase;
     for (let number = 2; idForName(name); number++) name = nameBase + " " + number;
     let persisted = false;
@@ -570,11 +586,13 @@ async function importAudio(file) {
     status.textContent = embedded ? "已导入，可离线重播。"
       : persisted ? "已导入并保存到工作区。断网时可重新选择文件播放。"
       : "已导入本次会话。下次打开时可重新选择这个文件。";
+    if (!mix.tracks.some(track => track.id === id)) {
+      status.textContent += "当前已满 " + maxTracks + " 轨，未加入混音。移除一轨后可从「我的音频」添加。";
+    }
   } catch (error) {
     status.textContent = error?.message?.includes("15 分钟") ? error.message : "此文件无法解码，请试试 MP3、WAV 或 M4A。";
   } finally {
     $("local-file").disabled = false;
-    $("local-file").value = "";
   }
 }
 
@@ -751,6 +769,20 @@ $("text-form").addEventListener("submit", event => {
   } catch (error) {
     $("recipe-error").textContent = error.message;
   }
+});
+window.addEventListener("storage", event => {
+  if (event.storageArea && event.storageArea !== localStorage) return;
+  if (event.key?.startsWith(importPrefix)) {
+    const item = readValue(event.key, null);
+    if (!item?.persisted || typeof item.name !== "string") return;
+    imports[event.key.slice(importPrefix.length)] = item;
+    if ($("library").open) renderLibrary();
+  } else if (event.key === null || event.key.startsWith(favoritePrefix)) {
+    saved = readFavorites();
+  } else {
+    return;
+  }
+  if (!$("recipes").hidden) renderSaved();
 });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && savePending) flushMix();

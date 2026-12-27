@@ -839,19 +839,42 @@ function renderRulers(layout) {
 }
 
 // ---------- Exact-KB Binary Search Compressor ----------
+function boundedInput(id, fallback) {
+  const input = $(id);
+  const value = Number.isFinite(input.valueAsNumber) ? input.valueAsNumber : fallback;
+  input.value = Math.max(Number(input.min), Math.min(Number(input.max), value));
+  return input.valueAsNumber;
+}
+
+function invalidateCompression(message) {
+  ++compressionRequest;
+  state.compressedBlob = null;
+  if (state.compressedUrl) URL.revokeObjectURL(state.compressedUrl);
+  state.compressedUrl = null;
+  $('compressPreviewImg').removeAttribute('src');
+  $('compOutSize').textContent = '-- KB';
+  $('compOutQuality').textContent = '--';
+  $('compOutDim').textContent = '--';
+  $('btnDownloadCompressed').disabled = true;
+  if (state.mode === 'compress') $('btnQuickExport').disabled = true;
+  $('compressStatus').textContent = message;
+}
+
 async function runKbCompression() {
-  const request = ++compressionRequest;
+  invalidateCompression('正在计算压缩结果…');
+  const request = compressionRequest;
   const dpi = state.dpi;
-  const targetKb = state.targetKb;
+  const targetKb = boundedInput('customKbInput', state.targetKb);
+  state.targetKb = targetKb;
+  $('kbPresets').querySelectorAll('.kb-chip').forEach(el => {
+    el.classList.toggle('is-active', Number(el.dataset.kb) === targetKb);
+  });
   const w = mmToPx(state.spec.wMm, dpi);
   const h = mmToPx(state.spec.hMm, dpi);
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
   renderIdPhotoToCanvas(c);
-  state.compressedBlob = null;
-  $('btnDownloadCompressed').disabled = true;
-  $('compressStatus').textContent = '正在计算压缩结果…';
 
   const maxBytes = targetKb * 1024;
   const toBlob = quality => encodeJpeg(c, dpi, quality);
@@ -878,8 +901,8 @@ async function runKbCompression() {
     $('compressStatus').textContent = '浏览器无法编码该尺寸，请缩小规格或降低 DPI 后重试。';
     return;
   }
-  if (state.compressedUrl) URL.revokeObjectURL(state.compressedUrl);
   $('btnDownloadCompressed').disabled = false;
+  if (state.mode === 'compress') $('btnQuickExport').disabled = false;
   state.compressedBlob = bestBlob;
   state.compressedUrl = URL.createObjectURL(bestBlob);
 
@@ -1200,6 +1223,12 @@ async function exportZipBundle() {
 }
 
 // ---------- UI Binding ----------
+function customSpec() {
+  const wMm = boundedInput('customW', 35);
+  const hMm = boundedInput('customH', 45);
+  return { id: 'custom', name: '自定义', wMm, hMm, desc: `${wMm}×${hMm}mm` };
+}
+
 function buildSpecGrid() {
   const grid = $('specGrid');
   grid.innerHTML = '';
@@ -1212,17 +1241,7 @@ function buildSpecGrid() {
       grid.querySelectorAll('.spec-card').forEach((el) => el.classList.remove('is-active'));
       btn.classList.add('is-active');
       $('customSpecBox').hidden = sp.id !== 'custom';
-      if (sp.id === 'custom') {
-        state.spec = {
-          id: 'custom',
-          name: '自定义',
-          wMm: Number($('customW').value) || 35,
-          hMm: Number($('customH').value) || 45,
-          desc: `${$('customW').value}×${$('customH').value}mm`,
-        };
-      } else {
-        state.spec = { ...sp };
-      }
+      state.spec = sp.id === 'custom' ? customSpec() : { ...sp };
       applyAutoFraming();
       renderAll();
     });
@@ -1254,9 +1273,7 @@ function bindEvents() {
 
   // Custom spec
   $('btnApplyCustomSpec').addEventListener('click', () => {
-    const w = Math.max(10, Math.min(200, Number($('customW').value) || 35));
-    const h = Math.max(10, Math.min(200, Number($('customH').value) || 45));
-    state.spec = { id: 'custom', name: '自定义', wMm: w, hMm: h, desc: `${w}×${h}mm` };
+    state.spec = customSpec();
     applyAutoFraming();
     renderAll();
   });
@@ -1334,25 +1351,32 @@ function bindEvents() {
     renderAll();
   });
 
-  let dragging = false, lastX = 0, lastY = 0;
+  let dragPointer = null, lastX = 0, lastY = 0;
   $('portraitFrame').addEventListener('pointerdown', (e) => {
-    dragging = true;
+    if (dragPointer !== null || e.button !== 0 || !e.isPrimary) return;
+    dragPointer = e.pointerId;
+    if (e.isTrusted) e.currentTarget.setPointerCapture(e.pointerId);
     lastX = e.clientX;
     lastY = e.clientY;
   });
   window.addEventListener('pointermove', (e) => {
-    if (!dragging) return;
+    if (e.pointerId !== dragPointer) return;
 
     const preview = $('previewCanvas');
     const box = preview.getBoundingClientRect();
+    if (!box.width || !box.height) return;
     state.offsetX += (e.clientX - lastX) * preview.width / box.width;
     state.offsetY += (e.clientY - lastY) * preview.height / box.height;
     lastX = e.clientX;
     lastY = e.clientY;
     renderAll();
   });
-  window.addEventListener('pointerup', () => { dragging = false; });
-  window.addEventListener('pointercancel', () => { dragging = false; });
+  const endDrag = e => {
+    if (dragPointer === e.pointerId) dragPointer = null;
+  };
+  window.addEventListener('pointerup', endDrag);
+  window.addEventListener('pointercancel', endDrag);
+  $('portraitFrame').addEventListener('lostpointercapture', endDrag);
 
   $('portraitFrame').addEventListener('wheel', (e) => {
     e.preventDefault();
@@ -1371,8 +1395,15 @@ function bindEvents() {
   };
   $('chkCropMarks').addEventListener('change', (e) => syncCropMarks(e.target.checked));
   $('chkCropMarksFull').addEventListener('change', (e) => syncCropMarks(e.target.checked));
+  const syncPlan = () => {
+    const plan = state.paper + (state.mixColor ? '-mix' : state.paper === 'a4' ? '-full' : '-standard');
+    $('layoutPlanList').querySelectorAll('.plan-card').forEach(el => {
+      el.classList.toggle('is-active', el.dataset.plan === plan);
+    });
+  };
   $('chkMixColor').addEventListener('change', (e) => {
     state.mixColor = e.target.checked;
+    syncPlan();
     renderAll();
   });
 
@@ -1382,6 +1413,7 @@ function bindEvents() {
     $('miniPaperChips').querySelectorAll('.chip-btn').forEach((el) => el.classList.remove('is-active'));
     btn.classList.add('is-active');
     state.paper = btn.dataset.paper;
+    syncPlan();
     renderAll();
   });
 
@@ -1398,13 +1430,10 @@ function bindEvents() {
   $('layoutPlanList').addEventListener('click', (e) => {
     const card = e.target.closest('.plan-card[data-plan]');
     if (!card) return;
-    $('layoutPlanList').querySelectorAll('.plan-card').forEach((el) => el.classList.remove('is-active'));
-    card.classList.add('is-active');
-    const p = card.dataset.plan;
-    if (p === '6inch-standard') { state.paper = '6inch'; state.mixColor = false; }
-    else if (p === '6inch-mix') { state.paper = '6inch'; state.mixColor = true; }
-    else if (p === '5inch-standard') { state.paper = '5inch'; state.mixColor = false; }
-    else if (p === 'a4-full') { state.paper = 'a4'; state.mixColor = false; }
+    const [paper, layout] = card.dataset.plan.split('-');
+    state.paper = paper;
+    state.mixColor = layout === 'mix';
+    syncPlan();
     $('chkMixColor').checked = state.mixColor;
     $('miniPaperChips').querySelectorAll('.chip-btn').forEach((el) => el.classList.toggle('is-active', el.dataset.paper === state.paper));
     renderAll();
@@ -1414,16 +1443,17 @@ function bindEvents() {
   $('kbPresets').addEventListener('click', (e) => {
     const chip = e.target.closest('.kb-chip[data-kb]');
     if (!chip) return;
-    $('kbPresets').querySelectorAll('.kb-chip').forEach((el) => el.classList.remove('is-active'));
-    chip.classList.add('is-active');
-    state.targetKb = Number(chip.dataset.kb);
-    $('customKbInput').value = state.targetKb;
+    $('customKbInput').value = chip.dataset.kb;
     runKbCompression();
   });
-  $('btnRunCompress').addEventListener('click', () => {
-    state.targetKb = Math.max(8, Math.min(2000, Number($('customKbInput').value) || 50));
-    runKbCompression();
+  $('customKbInput').addEventListener('input', () => {
+    $('kbPresets').querySelectorAll('.kb-chip').forEach(el => el.classList.remove('is-active'));
+    invalidateCompression('体积上限已修改，按回车或点击「重新计算」更新照片。');
   });
+  $('customKbInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.isComposing) runKbCompression();
+  });
+  $('btnRunCompress').addEventListener('click', runKbCompression);
 
   models = initModels(state, showToast, mask => {
     state.alphaMask = mask;

@@ -426,6 +426,7 @@
     }
     $('volume-slider').value = state.prefs.muted ? '0' : String(state.prefs.volume);
     $('focus-volume-slider').value = state.prefs.muted ? '0' : String(state.prefs.volume);
+    $('btn-mute').setAttribute('aria-pressed', String(state.prefs.muted || state.prefs.volume === 0));
     const svg = $('icon-vol');
     if (state.prefs.muted || state.prefs.volume === 0) {
       svg.innerHTML = '<path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="m22 9-6 6m0-6 6 6"/>';
@@ -649,13 +650,18 @@
       setPlayIcons(false);
       setStatusUI('idle', '已暂停', 'ok', '已暂停');
     } else if (audio.src || state.hls) {
+      const runId = state.playRunId;
       if (state.usingCorsAudio) ensureWebAudio();
       audio.play().then(() => {
+        if (runId !== state.playRunId) return;
         state.isPlaying = true;
         setPlayIcons(true);
         setStatusUI('playing', 'ON AIR', 'ok', state.usingCorsAudio ? 'Hi-Fi · 正常' : '直通 · 正常');
         startVisualizerLoop();
-      }).catch(() => playStation(state.currentStation, state.currentStreamIdx));
+      }).catch(() => {
+        // Switching stations interrupts the old play promise. Don't restart the new stream.
+        if (runId === state.playRunId) playStation(state.currentStation, state.currentStreamIdx);
+      });
     } else {
       playStation(state.currentStation, state.currentStreamIdx);
     }
@@ -1277,9 +1283,9 @@
 
     if (!list.length) {
       let msg = '没有找到匹配的电台';
-      if (state.activeView === 'favorites') msg = '还没有收藏电台，点击播放器爱心即可收藏';
-      else if (state.activeView === 'recent') msg = '暂无收听记录';
-      else if (state.activeView === 'custom') msg = '还没有自定义订阅或手动电台，点击左侧「管理电台源」添加 M3U / PLS 或单台';
+      if (state.activeView === 'favorites' && !state.favorites.length) msg = '还没有收藏电台，点击播放器爱心即可收藏';
+      else if (state.activeView === 'recent' && !state.recent.length) msg = '暂无收听记录';
+      else if (state.activeView === 'custom' && !customStationsAll().length) msg = '还没有自定义电台，请在管理电台源中添加订阅或单台';
       else if (meta?.error) msg = `加载失败：${meta.error}，可点击右上角「刷新源」重试`;
       host.appendChild(el('div', msg, 'empty-state'));
     }
@@ -1304,6 +1310,9 @@
   }
 
   function setView(viewName) {
+    if (state.enabledSources[viewName] === false) {
+      viewName = ['chinese', 'language', 'somafm', 'curated', 'global'].find(src => state.enabledSources[src] !== false) || 'favorites';
+    }
     state.activeView = viewName;
     document.querySelectorAll('#rail-sources .rail-item, #rail-personal .rail-item').forEach(b => {
       const on = b.dataset.view === viewName;
@@ -1346,13 +1355,18 @@
 
   function setVolume(value) {
     if (!Number.isFinite(Number(value))) return;
-    state.prefs.volume = Math.max(0, Math.min(1, Number(value)));
-    state.prefs.muted = state.prefs.volume === 0;
+    // Keep the last audible level so a mute button can restore it after dragging to zero.
+    state.prefs.muted = Number(value) <= 0;
+    if (!state.prefs.muted) state.prefs.volume = Math.min(1, Number(value));
     syncAudioVolume();
     saveStorage();
   }
 
   function toggleMute() {
+    if (state.prefs.volume === 0) {
+      setVolume(0.5); // Previously saved zero-volume settings.
+      return;
+    }
     state.prefs.muted = !state.prefs.muted;
     syncAudioVolume();
     saveStorage();
@@ -1398,7 +1412,8 @@
     radioChanged();
     $('view-manage').hidden = true;
     updateRailBadges();
-    renderStationGrid();
+    if (state.enabledSources[state.activeView] === false) setView(state.activeView);
+    else renderStationGrid();
   }
 
   function switchManageTab(tab) {
@@ -1580,7 +1595,9 @@
     $('btn-m-search').onclick = () => {
       const w = $('mobile-search-wrap');
       w.hidden = !w.hidden;
+      $('btn-m-search').setAttribute('aria-expanded', String(!w.hidden));
       if (!w.hidden) $('m-search-input').focus();
+      else onSearch('');
     };
 
     $('country-picker-btn').onclick = () => {

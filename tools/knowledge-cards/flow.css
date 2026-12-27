@@ -200,6 +200,8 @@
 .flow-library { max-width: 980px; margin: 0 auto; }
 .flow-library-list { margin-top: 24px; display: grid; gap: 8px; }
 .flow-card {
+  min-width: 0;
+  overflow-wrap: anywhere;
   border: 1px solid var(--flow-line);
   background: var(--flow-paper);
   color: var(--flow-ink);

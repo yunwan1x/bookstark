@@ -3995,12 +3995,12 @@ function renderCardList(){
     return;
   }
   $("cardList").innerHTML = state.cards.map((card, index) => `
-    <div class="card-row ${card.id === state.selectedId ? "active" : ""}" data-card-id="${card.id}">
+    <div class="card-row ${card.id === state.selectedId ? "active" : ""}" data-card-id="${escapeHtml(card.id)}">
       <div>
         <div class="card-row-title"><span class="tag">${escapeHtml(cardTypeMeta(card.type).cn || cardTypeMeta(card.type).label)}</span> ${escapeHtml(libraryItemName(card))}</div>
         <div class="card-row-meta">${escapeHtml(libraryMetaText(card, index))}</div>
       </div>
-      <button class="card-row-action tooltip" type="button" data-reset-card-id="${card.id}" data-tip="重置为该类型默认内容" title="重置为该类型默认内容">↺</button>
+      <button class="card-row-action tooltip" type="button" data-reset-card-id="${escapeHtml(card.id)}" data-tip="重置为该类型默认内容" title="重置为该类型默认内容">↺</button>
     </div>
   `).join("");
   document.querySelectorAll("[data-card-id]").forEach(row => {
@@ -9838,7 +9838,7 @@ function exportPng(){
   const card = currentCard();
   if(!card){
     toast("内容库为空，无法导出 PNG");
-    return;
+    return false;
   }
   const size = exportSize();
   const exportRatio = {
@@ -9846,15 +9846,25 @@ function exportPng(){
     w:size.w,
     h:size.h
   };
-  renderCanvas(exportRatio, false);
-  const link = document.createElement("a");
-  link.download = `${safeName(card.title || "card")}-${state.ratio}-${state.style}-${formatExportScale(size.scale)}.png`;
-  link.href = $("cardCanvas").toDataURL("image/png");
-  link.click();
-  renderCanvas();
-  syncBodyEditorPreview();
-  scheduleCanvasOverlaySync();
+  try{
+    renderCanvas(exportRatio, false);
+    const url = $("cardCanvas").toDataURL("image/png");
+    // Browsers may return an empty data URL when the canvas exceeds their limits.
+    if(!url.startsWith("data:image/png")) throw new Error("PNG encoding failed");
+    const link = document.createElement("a");
+    link.download = `${safeName(card.title || "card")}-${state.ratio}-${state.style}-${formatExportScale(size.scale)}.png`;
+    link.href = url;
+    link.click();
+  }catch(error){
+    toast("PNG 导出失败，请降低倍率后重试");
+    return false;
+  }finally{
+    renderCanvas();
+    syncBodyEditorPreview();
+    scheduleCanvasOverlaySync();
+  }
   toast(`PNG 已导出：${size.w}×${size.h}`);
+  return true;
 }
 
 function exportJson(){
@@ -9948,20 +9958,40 @@ function restoreMobileSnapshot(snapshot){
   return true;
 }
 
+function readCardLibrary(payload){
+  if(!Array.isArray(payload.cards)) throw new Error("missing cards");
+  const ids = new Set();
+  const cards = payload.cards.map(card => {
+    if(!card || typeof card !== "object" || Array.isArray(card)) throw new Error("invalid card");
+    for(const field of ["title", "name", "body", "author", "label", "note"]){
+      if(card[field] != null && typeof card[field] !== "string") throw new Error("invalid card text");
+    }
+    let id = String(card.id ?? "").trim();
+    if(!id || ids.has(id)) id = uid();
+    ids.add(id);
+    return {...card, id};
+  });
+  const selectedId = String(payload.selectedId ?? "").trim();
+  return {cards, selectedId:ids.has(selectedId) ? selectedId : cards[0]?.id || null};
+}
+
 function importJson(event){
   const file = event.target.files && event.target.files[0];
   if(!file) return;
   const reader = new FileReader();
   reader.onload = () => {
+    const previousState = state;
     try{
       const data = JSON.parse(reader.result);
       const payload = data.state || data;
-      if(!Array.isArray(payload.cards)) throw new Error("missing cards");
-      Object.assign(state, {
-        ...payload,
-        cards:payload.cards.map(card => ({...card, id:card.id || uid()})),
-        selectedId:payload.cards.some(card => card.id === payload.selectedId) ? payload.selectedId : payload.cards[0]?.id || null
-      });
+      const library = readCardLibrary(payload);
+      const ratios = [payload.ratio, ...library.cards.map(card => card.presentation?.ratio)];
+      if(ratios.some(ratio => ratio !== undefined && (typeof ratio !== "string" || !Object.hasOwn(RATIOS, ratio)))){
+        throw new Error("invalid card ratio");
+      }
+      // Normalizers may mutate nested settings. Work on a separate copy until
+      // the new library has rendered successfully.
+      state = structuredClone({...state, ...payload, ...library, bgImageElement:null, freeTextDrag:null});
       normalizeCardTypes();
       normalizeCardPresentationState();
       normalizeCapacityState();
@@ -9994,6 +10024,10 @@ function importJson(event){
       scheduleSave();
       document.dispatchEvent(new CustomEvent("card-library-import", {detail:"JSON 已导入"}));
     }catch(error){
+      if(state !== previousState){
+        state = previousState;
+        try{ syncEverything(); }catch(rollbackError){ console.warn("卡片预览恢复失败", rollbackError); }
+      }
       toast("JSON 格式不正确");
       document.dispatchEvent(new CustomEvent("card-library-import", {detail:"JSON 格式不正确"}));
     }finally{
@@ -10075,9 +10109,7 @@ function restoreDraft(){
     const raw = localStorage.getItem(STORAGE_KEY);
     if(!raw) return;
     const data = JSON.parse(raw);
-    if(!Array.isArray(data.cards)) return;
-    Object.assign(state, data);
-    if(!state.cards.some(card => card.id === state.selectedId)) state.selectedId = state.cards[0]?.id || null;
+    Object.assign(state, data, readCardLibrary(data));
     normalizeCardTypes();
     normalizeCardPresentationState();
     state.drawerExpanded = !!state.drawerExpanded;

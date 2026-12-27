@@ -262,10 +262,10 @@
             <i class="fa-solid fa-image"></i> 下载高清电子照 (JPG)
           </button>
           <button class="btn btn-outline btn-block" id="btnDownloadSheetQuick">
-            <i class="fa-solid fa-table-cells"></i> 下载 6 寸冲印排版图
+            <i class="fa-solid fa-table-cells"></i> 下载当前冲印排版图
           </button>
           <button class="btn btn-ghost btn-block" id="btnOpenCompress">
-            <i class="fa-solid fa-compress"></i> 报名照限体积压缩 (≤50KB)
+            <i class="fa-solid fa-compress"></i> 报名照限体积压缩
           </button>
         </section>
       </aside>
@@ -307,9 +307,17 @@
               <div class="plan-title">5 寸标准相纸 (3R)</div>
               <div class="plan-desc">127×89mm · 适合便携冲印</div>
             </button>
+            <button class="plan-card" data-plan="5inch-mix">
+              <div class="plan-title">5 寸双底色混排</div>
+              <div class="plan-desc">127×89mm · 至少需排下两张</div>
+            </button>
             <button class="plan-card" data-plan="a4-full">
               <div class="plan-title">A4 家用打印机满版</div>
               <div class="plan-desc">210×297mm · 适合相纸自印多份</div>
+            </button>
+            <button class="plan-card" data-plan="a4-mix">
+              <div class="plan-title">A4 双底色混排</div>
+              <div class="plan-desc">210×297mm · 至少需排下两张</div>
             </button>
           </div>
         </section>
@@ -393,7 +401,7 @@
               <button class="btn btn-secondary" id="btnRunCompress">重新计算</button>
             </div>
 
-            <div class="compress-status" id="compressStatus">
+            <div class="compress-status" id="compressStatus" role="status">
               <i class="fa-solid fa-circle-check"></i> 已自动匹配最高画质，符合体积要求
             </div>
 
