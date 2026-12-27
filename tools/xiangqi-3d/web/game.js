@@ -46,9 +46,17 @@ export class Game {
 
   get savedMoves() { return this.positions.slice(1).map(position => position.move); }
 
-  historyKeys(ply) {
+  historyBefore(ply) {
     const start = Math.max(0, ply - this.positions[ply].quiet, ply - 511);
-    return this.positions.slice(start, ply).map(position => position.key);
+    return this.positions.slice(start, ply);
+  }
+
+  historyKeys(ply) {
+    return this.historyBefore(ply).map(position => position.key);
+  }
+
+  historyChecks(ply) {
+    return this.historyBefore(ply).map(position => position.check);
   }
 
   verdict() {

@@ -32,6 +32,8 @@ export function createEngine(module) {
   const wasm = new WebAssembly.Instance(module).exports;
   const board = wasm.board_ptr();
   const history = wasm.history_ptr();
+  const historyChecks = wasm.history_checks_ptr();
+  let historyLength = 0;
   const moves = wasm.moves_ptr();
   const result = wasm.result_ptr();
   const setBoard = position => new Int8Array(wasm.memory.buffer, board, 90).set(position);
@@ -49,18 +51,25 @@ export function createEngine(module) {
       setBoard(position);
       return wasm.position_key(side);
     },
-    start(position, keys) {
+    start(position, keys, checks = []) {
+      if (keys.length > 512 || (checks.length && checks.length !== keys.length)) {
+        throw Error('棋局历史无效');
+      }
       wasm.reset_search();
       setBoard(position);
+      historyLength = keys.length;
       new BigInt64Array(wasm.memory.buffer, history, keys.length).set(keys);
+      const flags = new Uint8Array(wasm.memory.buffer, historyChecks, keys.length);
+      if (checks.length) flags.set(checks);
+      else flags.fill(0);
     },
-    search(side, depth, budget, historyLength) {
+    search(side, depth, budget) {
       wasm.search_depth(side, depth, budget, historyLength);
       const [move, score, nodes, complete, hits] = new Int32Array(wasm.memory.buffer, result, 5);
       return { move, score, nodes, complete: Boolean(complete), hits };
     },
     prove(side, plies, budget) {
-      return wasm.prove_mate(side, plies, budget);
+      return wasm.prove_mate(side, plies, budget, historyLength);
     },
   };
 }
@@ -88,7 +97,13 @@ export function notation(board, move) {
   if (!red) others.reverse();
   const rank = others.indexOf(from);
   const digit = others.length <= 3 ? '前中后'[rank === 0 ? 0 : rank === others.length - 1 ? 2 : 1] : numbers[rank + 1];
-  const start = others.length === 1 ? name + column(from) : digit + name;
+  let start = others.length === 1 ? name + column(from) : digit + name;
+  if (Math.abs(piece) === 7 && others.length > 1) {
+    // Two files of stacked pawns need the file as well as the front/back rank.
+    const counts = Array(9).fill(0);
+    board.forEach((value, sq) => { if (value === piece) counts[sq % 9]++; });
+    if (counts.filter(count => count > 1).length > 1) start = digit + column(from);
+  }
   const advance = (Math.floor(from / 9) - Math.floor(to / 9)) * Math.sign(piece);
   if (!advance) return start + '平' + column(to);
   const suffix = [2, 3, 4].includes(Math.abs(piece)) ? column(to) : numbers[Math.abs(advance)];

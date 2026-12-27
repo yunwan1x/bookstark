@@ -2,6 +2,8 @@ use super::*;
 
 const MATE: i32 = 30_000;
 const MATE_BOUND: i32 = MATE - 128;
+// A win by the opponent's perpetual check is decisive, but is not a mating line.
+const LONG_CHECK: i32 = 29_000;
 const INF: i32 = 32_000;
 const VALUES: [i32; 8] = [0, 10_000, 125, 125, 420, 930, 445, 100];
 const MAX_PLY: usize = 64;
@@ -15,11 +17,16 @@ struct Entry {
     depth: u8,
     bound: u8, // 1 exact, 2 lower, 3 upper
 }
+struct History {
+    key: u64,
+    checked: bool,
+    quiet: usize,
+}
 pub(super) struct Search {
     table: Vec<Entry>,
     killers: [[Move; 2]; MAX_PLY],
     history: [[i32; 8100]; 2],
-    path: Vec<u64>,
+    path: Vec<History>,
     nodes: u32,
     budget: u32,
     hits: u32,
@@ -124,16 +131,57 @@ impl Search {
         });
     }
 
-    fn repetition(&self, p: &Position) -> bool {
-        self.path
+    fn push_position(&mut self, p: &Position, capture: i8) {
+        let quiet = if capture == 0 {
+            self.path.last().map_or(0, |last| last.quiet + 1)
+        } else {
+            0
+        };
+        self.path.push(History {
+            key: p.hash,
+            checked: p.checked(p.side),
+            quiet,
+        });
+    }
+
+    // Match Game.verdict, including the check delivered by the move that
+    // reached each position. The last move was made by the opponent.
+    fn rule_score(&self, p: &mut Position, ply: usize) -> Option<i32> {
+        let quiet = self.path.last().unwrap().quiet;
+        let recent = &self.path[self.path.len() - quiet - 1..];
+        if let Some((first, _)) = recent
             .iter()
+            .enumerate()
             .rev()
             .step_by(2)
             .skip(1)
-            .filter(|&&key| key == p.hash)
-            .take(2)
-            .count()
-            == 2
+            .filter(|(_, pos)| pos.key == p.hash)
+            .nth(1)
+        {
+            let cycle = &recent[first + 1..];
+            let perpetual = |skip| {
+                cycle
+                    .iter()
+                    .rev()
+                    .skip(skip)
+                    .step_by(2)
+                    .all(|pos| pos.checked)
+            };
+            return Some(match (perpetual(1), perpetual(0)) {
+                (true, false) => -LONG_CHECK,
+                (false, true) => LONG_CHECK,
+                _ => 0,
+            });
+        }
+        if quiet >= QUIET_LIMIT {
+            // Checkmate and stalemate take precedence on the very last ply.
+            return Some(if p.legal().is_empty() {
+                -MATE + ply as i32
+            } else {
+                0
+            });
+        }
+        None
     }
 
     fn quiet(
@@ -148,10 +196,10 @@ impl Search {
             return eval(p);
         }
         self.nodes += 1;
-        if self.repetition(p) {
-            return 0;
+        if let Some(score) = self.rule_score(p, ply) {
+            return score;
         }
-        let checked = p.checked(p.side);
+        let checked = self.path.last().unwrap().checked;
         if !checked {
             // Xiangqi counts stalemate as a loss, even at the search horizon.
             let has_move = p.pseudo(false).into_iter().any(|mv| {
@@ -182,7 +230,7 @@ impl Search {
                 continue;
             }
             found = true;
-            self.path.push(p.hash);
+            self.push_position(p, capture);
             let score = -self.quiet(p, -beta, -alpha, ply + 1, remaining.saturating_sub(1));
             self.path.pop();
             p.unmake(mv, capture);
@@ -216,8 +264,8 @@ impl Search {
             return eval(p);
         }
         self.nodes += 1;
-        if self.repetition(p) {
-            return 0;
+        if let Some(score) = self.rule_score(p, ply) {
+            return score;
         }
         let slot = p.hash as usize & (TABLE_SIZE - 1);
         let entry = self.table[slot];
@@ -247,7 +295,7 @@ impl Search {
                 p.unmake(mv, capture);
                 continue;
             }
-            self.path.push(p.hash);
+            self.push_position(p, capture);
             let mut score = if best_move == 0 {
                 -self.negamax(p, depth - 1, -beta, -alpha, ply + 1)
             } else {
@@ -305,13 +353,19 @@ impl Search {
         depth: u8,
         budget: u32,
         prior: &[u64],
+        checks: &[u8],
     ) -> [i32; 5] {
         self.nodes = 0;
         self.hits = 0;
         self.budget = budget.max(1);
         self.path.clear();
-        self.path.extend_from_slice(prior);
-        self.path.push(p.hash);
+        self.path
+            .extend(prior.iter().enumerate().map(|(quiet, &key)| History {
+                key,
+                checked: checks[quiet] != 0,
+                quiet,
+            }));
+        self.push_position(p, 0);
         let slot = p.hash as usize & (TABLE_SIZE - 1);
         let entry = self.table[slot];
         let tt_move = if entry.key == p.hash { entry.mv } else { 0 };
@@ -320,18 +374,21 @@ impl Search {
         if legal.is_empty() {
             return [-1, -MATE, 0, 1, 0];
         }
+        if let Some(score) = self.rule_score(p, 0) {
+            return [-1, score, 0, 1, 0];
+        }
         let mut best_move = legal[0];
         let mut best = -INF;
         for mv in legal {
             let capture = p.make(mv);
-            self.path.push(p.hash);
+            self.push_position(p, capture);
             let score = -self.negamax(p, depth.saturating_sub(1), -INF, -best, 1);
             self.path.pop();
             p.unmake(mv, capture);
             if self.nodes >= self.budget {
                 return [
                     i32::from(best_move),
-                    best.max(-MATE),
+                    if best == -INF { eval(p) } else { best },
                     self.nodes as i32,
                     0,
                     self.hits as i32,

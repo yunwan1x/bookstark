@@ -39,11 +39,12 @@ let replay = null;
 let job;
 let worker;
 let aiTimer;
-let aiError = '';
+let computerFailed = false;
+let hintFailed = false;
 let advice = null;
 let renderedGame;
 let renderedPly = -1;
-const unsavedKeys = new Set();
+const pendingSaves = new Map();
 let temporaryNotice = '';
 let noticeTimer;
 let checkBannerTimer;
@@ -80,9 +81,9 @@ const humanTurn = () => mode === 'local' || game.head.side === (mode === 'puzzle
 function writeValue(key, value) {
   try {
     localStorage.setItem(savePrefix + key, JSON.stringify(value));
-    unsavedKeys.delete(key);
+    pendingSaves.delete(key);
   } catch {
-    unsavedKeys.add(key);
+    pendingSaves.set(key, value);
   }
 }
 
@@ -134,13 +135,12 @@ function triggerCheckBanner(checkedSide) {
 
 function loadGame() {
   cancelSearch();
-  clearTimeout(noticeTimer);
+  clearNotice();
   hideCheckBanner();
-  temporaryNotice = '';
   selected = hint = -1;
   replay = null;
   advice = null;
-  aiError = '';
+  computerFailed = hintFailed = false;
   resultDismissed = false;
   const fen = mode === 'puzzle' ? STAGES[stageIndex].fen : INITIAL;
   game = new Game(engine, fen, movesByGame.get(gameKey()));
@@ -158,12 +158,18 @@ function switchMode(next) {
   loadGame();
 }
 
+function revealBoard() {
+  const board = $('flat-board');
+  if (board.getBoundingClientRect().top < 0) board.scrollIntoView({ block: 'nearest' });
+}
+
 function showStage(index) {
   if (index < 0 || index >= STAGES.length || index === stageIndex) return;
   stageIndex = index;
   savePreference('stage', STAGES[stageIndex].id);
   flipped = false;
   loadGame();
+  revealBoard();
 }
 
 function puzzleOutcome() {
@@ -181,7 +187,7 @@ function checkProgress() {
   if (puzzleOutcome() !== 'clear') return;
   const id = STAGES[stageIndex].id;
   const key = 'cleared.' + id;
-  if (!cleared.has(id) || unsavedKeys.has(key)) {
+  if (!cleared.has(id) || pendingSaves.has(key)) {
     cleared.add(id);
     writeValue(key, true);
   }
@@ -200,10 +206,9 @@ function commitMove(move) {
   if (!game.move(move)) return false;
   selected = hint = -1;
   replay = null;
-  aiError = '';
-  temporaryNotice = '';
+  computerFailed = hintFailed = false;
+  clearNotice();
   resultDismissed = false;
-  clearTimeout(noticeTimer);
   saveGame();
   checkProgress();
 
@@ -225,6 +230,11 @@ function commitMove(move) {
   return true;
 }
 
+function clearNotice() {
+  clearTimeout(noticeTimer);
+  temporaryNotice = '';
+}
+
 function showNotice(message) {
   temporaryNotice = message;
   clearTimeout(noticeTimer);
@@ -241,9 +251,25 @@ function selectSquare(sq) {
   const piece = game.head.board[sq];
   const own = Math.sign(piece) === game.head.side;
   if (own) {
+    if (job?.type === 'hint') {
+      cancelSearch();
+      advice = null;
+      $('hint').disabled = false;
+      updateAnalysis();
+    }
+    clearNotice();
+    hideCheckBanner();
+    hintFailed = false;
     selected = selected === sq ? -1 : sq;
-    if (fromSquare(hint) !== sq) hint = -1;
+    if (fromSquare(hint) !== sq) {
+      hint = -1;
+      if (advice?.type === 'hint' && !job) {
+        advice = null;
+        updateAnalysis();
+      }
+    }
     renderBoard();
+    updateStatus();
     return;
   }
   if (selected < 0) return;
@@ -258,10 +284,10 @@ function selectSquare(sq) {
 }
 
 function queueComputer() {
-  if (game.result || puzzleOutcome() || humanTurn() || aiError || aiTimer || job) return;
+  if (replay !== null || game.result || puzzleOutcome() || humanTurn() || computerFailed || aiTimer || job) return;
   aiTimer = setTimeout(() => {
     aiTimer = undefined;
-    if (game.result || puzzleOutcome() || humanTurn()) return;
+    if (replay !== null || game.result || puzzleOutcome() || humanTurn()) return;
     const book = mode === 'ai' && level >= 1 ? opening(game.savedMoves, game.legal) : null;
     if (book) {
       const move = book.moves[game.ply];
@@ -280,9 +306,11 @@ function search(type, ply) {
   const task = { type, ply, position, game };
   job = task;
   task.timeout = setTimeout(() => { if (job === task) searchFailed(task); }, 25_000);
-  aiError = '';
+  if (type === 'computer') computerFailed = false;
+  clearNotice();
+  hintFailed = false;
   advice = null;
-  hint = -1;
+  selected = hint = -1;
   renderState();
   const difficulty = type === 'hint' ? hintLevel : mode === 'puzzle' ? guard : levels[level];
   const proof = type === 'hint' && mode === 'puzzle' && STAGES[stageIndex].mate
@@ -314,7 +342,7 @@ function search(type, ply) {
     worker.onmessageerror = () => { if (job === task) searchFailed(task); };
     worker.postMessage({
       bytes: engineBytes, board: position.board, side: position.side,
-      keys: game.historyKeys(ply), ...difficulty, proof,
+      keys: game.historyKeys(ply), checks: game.historyChecks(ply), ...difficulty, proof,
     });
   } catch {
     searchFailed(task);
@@ -326,7 +354,8 @@ function searchFailed(task) {
   worker?.terminate();
   worker = undefined;
   job = undefined;
-  aiError = task.type === 'computer' ? '电脑走棋失败，可点“重试走棋”或悔棋。' : '局势分析失败，可再试一次。';
+  if (task.type === 'computer') computerFailed = true;
+  else hintFailed = true;
   advice = null;
   renderState();
 }
@@ -346,10 +375,11 @@ function undo() {
   if (target === game.ply) return;
   cancelSearch();
   hideCheckBanner();
+  clearNotice();
   game.rewind(target);
   selected = hint = -1;
   advice = null;
-  aiError = '';
+  computerFailed = hintFailed = false;
   resultDismissed = false;
   saveGame();
   renderState();
@@ -357,13 +387,17 @@ function undo() {
 }
 
 function viewHistory(ply) {
-  if (ply < 0 || ply > game.ply) return;
-  if (job?.type === 'hint') cancelSearch();
+  if (ply < 0 || ply > game.ply || ply === (replay ?? game.ply)) return;
+  // Replaying must freeze the live game, including a delayed opening move.
+  cancelSearch();
+  clearNotice();
   hideCheckBanner();
+  hintFailed = false;
   replay = ply === game.ply ? null : ply;
   advice = null;
   selected = hint = -1;
   renderState();
+  queueComputer();
 }
 
 function renderBoard() {
@@ -456,7 +490,13 @@ function renderMoves() {
   container.querySelector('[aria-current]')?.removeAttribute('aria-current');
   const focusedPly = replay ?? game.ply;
   const row = container.querySelector('[data-ply="' + focusedPly + '"]');
-  if (row) row.setAttribute('aria-current', 'step');
+  if (row) {
+    row.setAttribute('aria-current', 'step');
+    const bounds = container.getBoundingClientRect();
+    const current = row.getBoundingClientRect();
+    if (current.top < bounds.top) container.scrollTop += current.top - bounds.top;
+    else if (current.bottom > bounds.bottom) container.scrollTop += current.bottom - bounds.bottom;
+  } else container.scrollTop = 0;
 }
 
 function updateAnalysis() {
@@ -466,6 +506,8 @@ function updateAnalysis() {
   metrics.hidden = true;
   if (!advice) {
     text.textContent = job ? (job.type === 'computer' ? '电脑正在算棋…' : '正在分析这一步…')
+      : hintFailed ? '本次分析未完成，请再次支招。'
+      : replay === null && (game.result || puzzleOutcome()) ? '可点棋谱中的着法回看对局。'
       : mode === 'puzzle' ? '卡关时可查看破局提示。' : '点「AI 支招」查看局势评估和候选着法。';
     return;
   }
@@ -477,13 +519,15 @@ function updateAnalysis() {
   const redScore = stats.score * side;
   const mate = Math.abs(stats.score) >= 29_900;
   const magnitude = Math.abs(redScore);
-  const assessment = mate ? sideName(Math.sign(redScore)) + '有杀势'
+  const assessment = !stats.depth ? ''
+    : stats.longCheck ? sideName(-Math.sign(redScore)) + '长将，预计' + sideName(Math.sign(redScore)) + '胜'
+    : mate ? sideName(Math.sign(redScore)) + '有杀势'
     : magnitude < 12 ? '局势接近' : sideName(Math.sign(redScore)) + '优 ' + (magnitude / 100).toFixed(2);
   text.textContent = [label && (advice.type === 'computer' ? '电脑着法 ' : '参考着法 ') + label, assessment]
     .filter(Boolean).join(' · ');
   const items = stats.proven
-    ? ['已验证 ' + Math.ceil(stats.depth / 2) + ' 步连将杀', Math.round(stats.ms) + ' ms']
-    : ['深度 ' + stats.depth + ' 层', stats.nodes.toLocaleString('zh-CN') + ' 节点', Math.round(stats.ms) + ' ms'];
+    ? ['已验证 ' + Math.ceil(stats.depth / 2) + ' 步内可取胜', Math.round(stats.ms) + ' ms']
+    : [stats.depth ? '深度 ' + stats.depth + ' 层' : '搜索未完成', stats.nodes.toLocaleString('zh-CN') + ' 节点', Math.round(stats.ms) + ' ms'];
   for (const item of items) {
     const span = document.createElement('span');
     span.textContent = item;
@@ -496,11 +540,15 @@ function buildResultSummary() {
   const finish = puzzleOutcome();
   const stage = STAGES[stageIndex];
   const rounds = Math.max(1, Math.ceil(game.ply / 2));
+  const winReason = game.result?.winner
+    ? game.result.reason === '单方长将' ? sideName(-game.result.winner) + '长将判负'
+      : sideName(game.result.winner) + game.result.reason + sideName(-game.result.winner)
+    : '';
 
   if (finish === 'clear') {
     const hasNext = stageIndex < STAGES.length - 1;
     const reasonText = game.result
-      ? game.result.winner === 1 ? '红方' + game.result.reason + '黑方，破局成功' : game.result.reason + '，守和成功'
+      ? game.result.winner === 1 ? winReason + '，破局成功' : game.result.reason + '，守和成功'
       : '坚持 ' + stage.rounds + ' 回合不败，守和成功';
     return {
       seal: '胜',
@@ -514,7 +562,7 @@ function buildResultSummary() {
   }
   if (finish === 'retry') {
     const reasonText = game.result.winner === -1
-      ? '黑方' + game.result.reason + '红方，未能破局'
+      ? winReason + '，未能破局'
       : game.result.reason + '，本关需取胜';
     return {
       seal: '败',
@@ -540,10 +588,6 @@ function buildResultSummary() {
       canUndo: undoTarget() !== game.ply,
     };
   }
-  const loser = -winner;
-  const reasonDetail = (reason === '将死' || reason === '困毙')
-    ? sideName(winner) + reason + sideName(loser)
-    : reason;
   let title = sideName(winner) + '胜';
   if (mode === 'ai') {
     title = winner === humanSide
@@ -556,7 +600,7 @@ function buildResultSummary() {
     seal: reason === '将死' ? '杀' : '胜',
     sealClass: winner === -1 ? 'black-win' : '',
     title,
-    detail: reasonDetail + ' · 共 ' + rounds + ' 回合',
+    detail: winReason + ' · 共 ' + rounds + ' 回合',
     primaryLabel: '再来一局',
     primaryAction: 'restart',
     canUndo: undoTarget() !== game.ply,
@@ -567,7 +611,9 @@ function renderResultOverlay() {
   const overlay = $('result-overlay');
   const summary = replay === null ? buildResultSummary() : null;
   if (!summary || resultDismissed) {
+    const restore = overlay.contains(document.activeElement);
     overlay.hidden = true;
+    if (restore) document.querySelector('.flat-square[tabindex="0"]')?.focus({ preventScroll: true });
     return;
   }
   const seal = $('result-seal');
@@ -579,18 +625,22 @@ function renderResultOverlay() {
   primary.textContent = summary.primaryLabel;
   primary.dataset.action = summary.primaryAction;
   $('result-undo').hidden = !summary.canUndo;
-  overlay.hidden = false;
+  if (overlay.hidden) {
+    overlay.hidden = false;
+    primary.focus({ preventScroll: true });
+  }
 }
 
 function updateStatus() {
   const status = $('status');
   const position = game.positions[replay ?? game.ply];
   const finish = puzzleOutcome();
-  const end = Boolean(game.result || finish);
+  const end = replay === null && Boolean(game.result || finish);
   let message;
   let stateClass = '';
   if (replay !== null) {
-    message = '复盘第 ' + replay + ' 手 · ' + sideName(position.side) + '待走' + (position.check ? ' · 被将军' : '');
+    const step = replay === 0 ? '初始局面' : '第 ' + replay + ' 手';
+    message = '复盘' + step + ' · ' + sideName(position.side) + '待走' + (position.check ? ' · 被将军' : '');
     if (position.check) stateClass = 'is-check';
   } else if (finish === 'clear') {
     message = '已通关 · ' + STAGES[stageIndex].name + (game.result ? '（' + game.result.reason + '）' : '');
@@ -601,8 +651,8 @@ function updateStatus() {
   } else if (game.result) {
     message = (game.result.winner ? sideName(game.result.winner) + '胜' : '和棋') + ' · ' + game.result.reason;
     stateClass = 'is-result';
-  } else if (aiError) {
-    message = aiError;
+  } else if (computerFailed) {
+    message = '电脑走棋失败，可点“重试走棋”或悔棋。';
   } else if (!humanTurn()) {
     message = (position.check ? '将军！' : '') + sideName(position.side) + '电脑思考中…';
     if (position.check) stateClass = 'is-check';
@@ -612,15 +662,23 @@ function updateStatus() {
   } else {
     message = sideName(position.side) + '走棋';
   }
-  status.className = ['status', !temporaryNotice && stateClass, temporaryNotice && !end && position.check && 'is-check'].filter(Boolean).join(' ');
-  status.textContent = [temporaryNotice || message, unsavedKeys.size ? '本地进度保存失败' : ''].filter(Boolean).join(' · ');
+  if (hintFailed) message += ' · 支招失败，请重试';
+  else if (job?.type === 'hint') message += ' · 正在分析…';
+  else if (advice?.type === 'hint' && hint >= 0) message += ' · 建议' + advice.label;
+  else if (selected >= 0 && !position.check) {
+    const count = game.legal.filter(move => fromSquare(move) === selected).length;
+    message += count ? ' · 可走 ' + count + ' 处' : ' · 这枚棋子暂无合法落点';
+  }
+  status.parentElement.className = ['status', !temporaryNotice && stateClass, temporaryNotice && !end && position.check && 'is-check'].filter(Boolean).join(' ');
+  status.textContent = [temporaryNotice || message, pendingSaves.size ? '本地进度保存失败' : ''].filter(Boolean).join(' · ');
+  $('retry-save').hidden = !pendingSaves.size;
 }
 
 function renderState() {
   const puzzle = mode === 'puzzle';
   const stage = STAGES[stageIndex];
   const position = game.positions[replay ?? game.ply];
-  const end = Boolean(game.result || puzzleOutcome());
+  const end = replay === null && Boolean(game.result || puzzleOutcome());
   for (const button of modes) button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
   $('match-panel').hidden = puzzle;
   $('settings-panel').hidden = mode !== 'ai';
@@ -646,13 +704,15 @@ function renderState() {
     else state.textContent = '';
   }
   $('history-title').textContent = puzzle ? stage.name : '对局棋谱';
-  $('round').textContent = '第 ' + (Math.floor((replay ?? game.ply) / 2) + 1) + ' 回合';
+  const viewing = replay ?? game.ply;
+  const round = end ? Math.max(1, Math.ceil(viewing / 2)) : Math.floor(viewing / 2) + 1;
+  $('round').textContent = '第 ' + round + ' 回合';
   $('objective').hidden = !puzzle;
   if (puzzle) $('objective').textContent = stage.mate
     ? '《' + stage.book + '》第 ' + stage.number + ' 局 · 执红取胜，参考连将 ' + stage.mate + ' 步'
-    : '《' + stage.book + '》江湖名局 · 执红守住 ' + stage.rounds + ' 回合，或取得和棋、胜局。当前 ' + Math.floor(game.ply / 2) + ' 回合。';
+    : '《' + stage.book + '》江湖名局 · 执红守住 ' + stage.rounds + ' 回合，或取得和棋、胜局。当前 ' + Math.floor(viewing / 2) + ' 回合。';
   $('analysis-title').textContent = puzzle ? '破局锦囊' : 'WASM 局势分析';
-  const retry = Boolean(aiError && !humanTurn() && !end && replay === null);
+  const retry = Boolean(computerFailed && !humanTurn() && !end && replay === null);
   $('hint').textContent = retry ? '重试走棋' : puzzle ? '看一步锦囊' : 'AI 支招';
   $('hint').disabled = !retry && Boolean(job || (replay === null && (end || !humanTurn())));
   $('undo').disabled = undoTarget() === game.ply;
@@ -661,7 +721,7 @@ function renderState() {
   $('sound').textContent = sound ? '音效开' : '音效关';
   $('next-stage').hidden = !puzzle;
   $('next-stage').disabled = stageIndex === STAGES.length - 1 || !cleared.has(stage.id);
-  $('replay-back').disabled = (replay ?? game.ply) === 0 || job?.type === 'computer';
+  $('replay-back').disabled = (replay ?? game.ply) === 0;
   $('replay-live').disabled = replay === null;
   $('replay-forward').disabled = replay === null;
   renderMoves();
@@ -681,10 +741,26 @@ function bindControls() {
   document.addEventListener('pointerdown', () => soundFx.unlock(), { passive: true });
   document.addEventListener('keydown', event => {
     soundFx.unlock();
-    if (event.key === 'Escape' && !$('result-overlay').hidden) {
+    if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented || $('restart-dialog').open) return;
+    if (!$('result-overlay').hidden) {
+      event.preventDefault();
       resultDismissed = true;
       renderResultOverlay();
+    } else if (selected >= 0 || hint >= 0 || job?.type === 'hint') {
+      event.preventDefault();
+      cancelSearch();
+      clearNotice();
+      selected = hint = -1;
+      advice = null;
+      renderState();
+    } else if (replay !== null) {
+      event.preventDefault();
+      viewHistory(game.ply);
     }
+  });
+  $('retry-save').addEventListener('click', () => {
+    for (const [key, value] of pendingSaves) writeValue(key, value);
+    updateStatus();
   });
   for (const button of modes) button.addEventListener('click', () => switchMode(button.dataset.mode));
   $('side-select').addEventListener('change', event => {
@@ -692,11 +768,12 @@ function bindControls() {
     savePreference('humanSide', humanSide);
     flipped = humanSide === -1;
     loadGame();
+    revealBoard();
   });
   $('strength').addEventListener('change', event => {
     level = Number(event.target.value);
     cancelSearch();
-    aiError = '';
+    computerFailed = hintFailed = false;
     savePreference('level', level);
     renderState();
     queueComputer();
@@ -708,9 +785,12 @@ function bindControls() {
   $('next-stage').addEventListener('click', () => showStage(stageIndex + 1));
   $('moves').addEventListener('click', event => {
     const button = event.target.closest('[data-ply]');
-    if (button && job?.type !== 'computer' && !aiTimer) viewHistory(Number(button.dataset.ply));
+    if (button) {
+      viewHistory(Number(button.dataset.ply));
+      revealBoard();
+    }
   });
-  $('replay-back').addEventListener('click', () => { if (!aiTimer) viewHistory((replay ?? game.ply) - 1); });
+  $('replay-back').addEventListener('click', () => viewHistory((replay ?? game.ply) - 1));
   $('replay-forward').addEventListener('click', () => viewHistory(replay + 1));
   $('replay-live').addEventListener('click', () => viewHistory(game.ply));
   $('undo').addEventListener('click', undo);
@@ -723,8 +803,7 @@ function bindControls() {
     renderState();
   });
   $('hint').addEventListener('click', () => {
-    if (aiError && !humanTurn() && replay === null) {
-      aiError = '';
+    if (computerFailed && !humanTurn() && replay === null) {
       search('computer', game.ply);
     } else search('hint', replay ?? game.ply);
   });

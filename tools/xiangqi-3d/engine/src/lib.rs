@@ -9,6 +9,7 @@ const HORSE: i8 = 4;
 const ROOK: i8 = 5;
 const CANNON: i8 = 6;
 const PAWN: i8 = 7;
+const QUIET_LIMIT: usize = 120;
 const ORTHOGONAL: [(i8, i8); 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)];
 const DIAGONAL: [(i8, i8); 4] = [(1, 1), (-1, 1), (1, -1), (-1, -1)];
 const HORSE_STEPS: [(i8, i8); 8] = [
@@ -300,11 +301,12 @@ struct Io {
     moves: [Move; 256],
     result: [i32; 5],
     history: [u64; 512],
+    checks: [u8; 512],
     search: search::Search,
 }
 thread_local! {
     static IO: RefCell<Io> = RefCell::new(Io {
-        board: [0; 90], moves: [0; 256], result: [0; 5], history: [0; 512],
+        board: [0; 90], moves: [0; 256], result: [0; 5], history: [0; 512], checks: [0; 512],
         search: search::Search::new(),
     });
 }
@@ -323,6 +325,10 @@ pub extern "C" fn result_ptr() -> *const i32 {
 #[no_mangle]
 pub extern "C" fn history_ptr() -> *const u64 {
     IO.with_borrow(|io| io.history.as_ptr())
+}
+#[no_mangle]
+pub extern "C" fn history_checks_ptr() -> *const u8 {
+    IO.with_borrow(|io| io.checks.as_ptr())
 }
 #[no_mangle]
 pub extern "C" fn position_key(side: i8) -> u64 {
@@ -353,6 +359,7 @@ pub extern "C" fn search_depth(side: i8, depth: u8, budget: u32, history_len: us
             depth.min(16),
             budget,
             &io.history[..history_len.min(512)],
+            &io.checks[..history_len.min(512)],
         );
         io.result = result;
     });
@@ -447,10 +454,18 @@ fn checked_mate(
     p: &mut Position,
     attacker: i8,
     remaining: u8,
+    quiet: usize,
     path: &mut Vec<u64>,
     budget: &mut u32,
 ) -> bool {
-    if *budget == 0 || path.contains(&p.hash) {
+    if *budget == 0
+        || path
+            .iter()
+            .rev()
+            .filter(|&&key| key == p.hash)
+            .nth(1)
+            .is_some()
+    {
         return false;
     }
     *budget -= 1;
@@ -458,7 +473,7 @@ fn checked_mate(
     if legal.is_empty() {
         return p.side != attacker;
     }
-    if remaining == 0 {
+    if remaining == 0 || quiet >= QUIET_LIMIT {
         return false;
     }
     let attack = p.side == attacker;
@@ -466,15 +481,17 @@ fn checked_mate(
     let solved = if attack {
         legal.into_iter().any(|mv| {
             let capture = p.make(mv);
+            let next_quiet = if capture == 0 { quiet + 1 } else { 0 };
             let wins = (remaining == 1 || p.checked(p.side))
-                && checked_mate(p, attacker, remaining - 1, path, budget);
+                && checked_mate(p, attacker, remaining - 1, next_quiet, path, budget);
             p.unmake(mv, capture);
             wins
         })
     } else {
         legal.into_iter().all(|mv| {
             let capture = p.make(mv);
-            let loses = checked_mate(p, attacker, remaining - 1, path, budget);
+            let next_quiet = if capture == 0 { quiet + 1 } else { 0 };
+            let loses = checked_mate(p, attacker, remaining - 1, next_quiet, path, budget);
             p.unmake(mv, capture);
             loses
         })
@@ -485,10 +502,12 @@ fn checked_mate(
 
 /// Proves a forcing mate using checks (and stalemate on the last ply).
 #[no_mangle]
-pub extern "C" fn prove_mate(side: i8, plies: u8, mut budget: u32) -> i32 {
+pub extern "C" fn prove_mate(side: i8, plies: u8, mut budget: u32, history_len: usize) -> i32 {
     IO.with_borrow(|io| {
         let mut pos = Position::new(io.board, side);
-        let mut path = vec![pos.hash];
+        let quiet = history_len.min(io.history.len());
+        let mut path = io.history[..quiet].to_vec();
+        path.push(pos.hash);
         for mv in pos.legal() {
             let capture = pos.make(mv);
             let won = (plies == 1 || pos.checked(pos.side))
@@ -496,6 +515,7 @@ pub extern "C" fn prove_mate(side: i8, plies: u8, mut budget: u32) -> i32 {
                     &mut pos,
                     side,
                     plies.saturating_sub(1).min(14),
+                    if capture == 0 { quiet + 1 } else { 0 },
                     &mut path,
                     &mut budget,
                 );

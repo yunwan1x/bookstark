@@ -16,9 +16,9 @@ function runWorker(createEngine) {
   self.addEventListener('message', async ({ data }) => {
     try {
       engine ??= createEngine(await WebAssembly.compile(data.bytes));
-      const { board, side, keys, depth, budget, proof, timeLimit } = data;
+      const { board, side, keys, checks, depth, budget, proof, timeLimit } = data;
       const started = performance.now();
-      engine.start(board, keys);
+      engine.start(board, keys, checks);
       let best;
       let totalNodes = 0;
       let hits = 0;
@@ -33,12 +33,15 @@ function runWorker(createEngine) {
       for (let level = 1; level <= depth; level++) {
         const remaining = budget - totalNodes;
         if (remaining <= 0) break;
-        const result = engine.search(side, level, remaining, keys.length);
+        const result = engine.search(side, level, remaining);
         totalNodes += result.nodes;
         hits += result.hits;
         const elapsed = performance.now() - started;
         if (result.complete || !best) {
-          best = { move: result.move, score: result.score, depth: result.complete ? level : 0 };
+          best = {
+            move: result.move, score: result.score, depth: result.complete ? level : 0,
+            longCheck: Math.abs(result.score) === 29_000,
+          };
         }
         const stats = { ...best, nodes: totalNodes, hits, ms: elapsed };
         if (!result.complete || result.move < 0 || elapsed >= timeLimit || (level >= 2 && Math.abs(result.score) >= 29_900)) break;

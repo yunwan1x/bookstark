@@ -33,6 +33,7 @@
       <div id="flat-board" aria-label="2D 中国象棋棋盘">
         <canvas id="flat-grid" aria-hidden="true"></canvas>
         <div id="squares" role="group" aria-label="棋盘交叉点"></div>
+        <canvas id="hint-line" aria-hidden="true" hidden></canvas>
         <div id="check-banner" class="check-banner" role="alert" aria-live="assertive" hidden>
           <span class="check-seal" aria-hidden="true">将军</span>
           <span id="check-banner-text" class="check-banner-text"></span>
@@ -53,7 +54,10 @@
       <div class="scene-notice" id="scene-notice" role="status">正在载入棋力引擎…</div>
     </section>
 
-    <div id="status" class="status" role="status" aria-live="polite">正在加载本地 WASM 引擎…</div>
+    <div class="status">
+      <span id="status" role="status" aria-live="polite">正在加载本地 WASM 引擎…</span>
+      <button id="retry-save" type="button" hidden>重试保存</button>
+    </div>
 
     <aside class="left" aria-label="对局与关卡">
       <div id="match-panel" class="stack">
@@ -85,12 +89,13 @@
         <h2><span id="history-title">对局棋谱</span><span class="counter" id="round"></span></h2>
         <div id="objective" class="objective" hidden></div>
         <div id="moves" class="moves" aria-label="着法记录"></div>
-        <div id="replay" class="replay" role="group" aria-label="复盘控制">
-          <button id="replay-back" type="button" aria-label="复盘上一步">‹</button>
-          <button id="replay-live" type="button">回到实战</button>
-          <button id="replay-forward" type="button" aria-label="复盘下一步">›</button>
-        </div>
       </section>
+
+      <div id="replay" class="replay" role="group" aria-label="复盘控制">
+        <button id="replay-back" type="button" aria-label="复盘上一步">‹</button>
+        <button id="replay-live" type="button">回到实战</button>
+        <button id="replay-forward" type="button" aria-label="复盘下一步">›</button>
+      </div>
 
       <section class="card analysis">
         <h2 id="analysis-title">WASM 局势分析</h2>
