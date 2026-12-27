@@ -5,6 +5,19 @@ import {actor,walk} from '../../gameplay/daily-life.js';
 import {surface,prop} from '../../world/city-props.js';
 import {activities} from '../../gameplay/venue-activities.js';
 import {venueParts} from './venue-parts.js';
+import {heldPlot} from '../../world/district-mods.js';
+
+// Only the verified size of the anonymous generated gallery, never a named,
+// protected or facility/shop-backed public building.
+function generatedGalleryVisitor(entry){
+ if(entry.building!==true||entry.spec!=='museum'||entry.generated!==true||
+    entry.facility||entry.estate||entry.first||entry.commercial||entry.size!==3||
+    !Number.isSafeInteger(entry.seed)||!Number.isFinite(entry.width)||entry.width<=0||
+    !Number.isFinite(entry.x)||!Number.isFinite(entry.z))return false;
+ const radius=Math.max(2,entry.width/2);
+ return !heldPlot(entry.x-radius,entry.z-radius,entry.x+radius,entry.z+radius);
+}
+
 
 export function specialVenue(T,materials,entry,people,dispatch,audio,travel){
  const style=venueStyle(entry),{type:t,mirror:s,tone,wall,wood,metal,dark}=style;
@@ -92,6 +105,11 @@ export function specialVenue(T,materials,entry,people,dispatch,audio,travel){
  }
  const guest=actor({seated:people},v.root,entry.seed%4);
  v.finish();
+ // Create only after the complete old room and both original people. This
+ // explicit resident identity leaves the ordinary face, bag and pose serials alone.
+ const observer=generatedGalleryVisitor(entry)
+  ?actor({seated:people},v.root,{staff:2,streetSlot:true,localPose:(entry.seed>>>0)+17700},false,'adult'):null;
+
  function near(){
   const p=walker.p;
   let best,min=Infinity;
@@ -126,6 +144,7 @@ export function specialVenue(T,materials,entry,people,dispatch,audio,travel){
    walk(staff,time,x,0,z,Math.hypot(p.x-x,p.z-z)<3?Math.atan2(p.x-x,p.z-z):0,0);
    const phase=time*.46+entry.seed%9;
    walk(guest,time,-s*2.19,0,3.44+1.65*Math.sin(phase),Math.cos(phase)>0?0:pi,.55);
+   if(observer)walk(observer,time,s*1.57,0,-(D+2.75)/2,-s*pi/2,0);
    walker.look(renderer,aspect,dt);
   },
   drawMap(g){if(upstairs)upstairs.drawMap(g);else venueMap(g,walker.p,zones,[-W,-D,W,D],t.label,spots.map(a=>[a.x,a.z,'#ffcf7e']));},
