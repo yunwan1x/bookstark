@@ -92,6 +92,25 @@ export function perforatedSeatRow(k,{profile,x,y=0,z,seat,chrome,angle=0,tint,fr
   }
 }
 
+// Ordered wood bench end frames. Keep each owner's local axes, original
+// silhouette, exact width arithmetic and before/after slat placement.
+const benchFrameProfiles={
+  parkBefore:{sides:[-.37,.37],along:(side,w)=>side*w,rows:[
+    [.37,0,.115,.48,.48,'#535852'],[.62,-.22,.08,.82,.076,'#535852']]},
+  parkAfter:{sides:[-1,1],along:(side,w)=>side*w*.46,rows:[
+    [.72,0,.047,.23,.047,'#565b52'],[.82,0,.06,.045,.4,'#6e7267']]},
+  communityAfter:{sides:[-.86,.86],along:side=>side,rows:[
+    [.426,-.20,.072,.46,.066],[.426,.20,.072,.46,.066],
+    [.235,0,.12,.066,.58],[.825,0,.064,.054,.55],[.74,.22,.055,.20,.05]]}
+};
+export function benchFrame(box,profile,w,paint){
+  const {sides,along,rows}=benchFrameProfiles[profile];
+  for(const side of sides){
+    const u=along(side,w);
+    for(const [y,v,width,height,depth,color] of rows)box(u,y,v,width,height,depth,color??paint);
+  }
+}
+
 // Slats only; legs, armrests, collision, materials and batching stay with the owner.
 const parkBenchSlats={
   seat:{count:5,y:.595,z:-.20,step:.109,h:.062,d:.093},
@@ -255,12 +274,9 @@ export function landmarkKit(T, materials, root, floor, addBarrier = () => {}) {
   function bench(x,z,w=2.2,yaw=0,elevation=0) {
     const c=Math.cos(yaw),s=Math.sin(yaw);
     const piece=(u,y,v,...part)=>box(x+c*u+s*v,y+elevation,z-s*u+c*v,...part,yaw);
-    for(const dx of [-.37,.37]) {
-      piece(dx*w,.37,0,.115,.48,.48,'#535852');
-      piece(dx*w,.62,-.22,.08,.82,.076,'#535852');
-    }
+    benchFrame(piece,'parkBefore',w);
     benchSlats(piece,0,0,w,parkBenchSlats,seatTones,backTones);
-    for(const dx of [-1,1]){piece(dx*w*.46,.72,0,.047,.23,.047,'#565b52');piece(dx*w*.46,.82,0,.06,.045,.4,'#6e7267');}
+    benchFrame(piece,'parkAfter',w);
     if(yaw)addBarrier(x,z,w/2,.29,1.08,0,yaw);
     else addBarrier(x,z,w/2,.29,1.08);
   }

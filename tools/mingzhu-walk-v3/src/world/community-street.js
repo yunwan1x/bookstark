@@ -1,6 +1,7 @@
 import { walkDisplay } from '../traffic/walk-signal.js';
 import { atmosphere } from '../environment/atmosphere.js';
 import {benchSlats,binBodyAndLid} from '../landmarks/landmark-kit.js';
+import {benchFrame} from '../landmarks/landmark-kit.js';
 
 const communityBinProfile={body:{y:.62,w:.46,h:.78,d:.47},lid:{y:.994,w:.52,h:.08,d:.52}};
 const communityBenchSlats={
@@ -136,11 +137,8 @@ export function furnishStreet(T,s,m,loadModel){
   // rotating or approximating the authored panel coordinates and roll.
   benchSlats((v,y,u,w,h,d,paint,...angles)=>box(u,y,v,d,h,w,paint,...angles),
     seatZ,seatX,2.12,communityBenchSlats,wood,[wood[1],wood[2],wood[3]]);
-  for(const dz of [-.86,.86]){
-    for(const dx of [-.20,.20])box(seatX+dx,.426,seatZ+dz,.066,.46,.072,iron);
-    box(seatX,.235,seatZ+dz,.58,.066,.12,iron);box(seatX,.825,seatZ+dz,.55,.054,.064,iron);
-    box(seatX+.22,.74,seatZ+dz,.05,.20,.055,iron);
-  }
+  benchFrame((u,y,v,w,h,d,paint)=>box(v===0?seatX:seatX+v,y,seatZ+u,d,h,w,paint),
+    'communityAfter',2.12,iron);
   shadow(seatX,seatZ,1.56,2.68);
   const bx=seatX,bz=seatZ+1.76;
   binBodyAndLid(box,bx,bz,communityBinProfile,iron,'#74786b');
