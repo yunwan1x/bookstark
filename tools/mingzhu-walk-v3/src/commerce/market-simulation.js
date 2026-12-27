@@ -67,6 +67,56 @@ export function marketPrototypeClear(x,z,radius=walkingBody.walkRadius){
  return x>=bounds[0]+pad&&x<=bounds[2]-pad&&z>=bounds[1]+pad&&z<=bounds[3]-pad&&roomClear(blocks,x,z,radius);
 }
 
+// Only the two taller fictional shelving sets borrow the existing millwork finish.
+function finishMarketShelfMillwork(T,root,unit,steel,powder,panels){
+ const rows=[],batches=[];
+ const same=(array,start,expected)=>expected.every((n,j)=>Object.is(array[start+j],n));
+ for(const [material,count,selected] of [[steel,22,7],[powder,78,6]]){
+  const matches=root.children.filter(o=>o.isInstancedMesh&&o.geometry===unit&&o.material===material);
+  const old=matches[0],parts=panels.filter(p=>p[0]===material);
+  if(matches.length!==1||parts.length!==selected||old.count!==count||
+     old.instanceMatrix.count!==count||old.instanceColor?.count!==count||
+     old.instanceMatrix.itemSize!==16||old.instanceColor.itemSize!==3||
+     old.instanceMatrix.normalized||old.instanceColor.normalized||
+     !(old.instanceMatrix.array instanceof Float32Array)||!(old.instanceColor.array instanceof Float32Array)||
+     !old.boundingSphere||old.castShadow||!old.receiveShadow)return;
+  const indices=new Set(),a=old.instanceMatrix.array,c=old.instanceColor.array;
+  for(const [mat,[x,y,z,w,h,d,color]] of parts){
+   const matrix=new Float32Array([w,0,0,0,0,h,0,0,0,0,d,0,x,y,z,1]),
+         tint=new Float32Array(new T.Color(color).toArray()),found=[];
+   for(let i=0;i<count;i++)if(same(a,i*16,matrix)&&same(c,i*3,tint))found.push(i);
+   if(found.length!==1||indices.has(found[0]))return;
+   const i=found[0];indices.add(i);rows.push(a.slice(i*16,i*16+16));
+  }
+  batches.push({old,indices});
+ }
+ if(panels.length!==13||rows.length!==13)return;
+ const [first,second]=batches.map(b=>b.old);
+ const meshFlags=['visible','castShadow','receiveShadow','frustumCulled','renderOrder','customDepthMaterial','customDistanceMaterial'];
+ if(meshFlags.some(k=>first[k]!==second[k])||first.layers.mask!==second.layers.mask)return;
+ const wood=interiorFinish(T,'mallMillwork');
+ const depthFlags=['side','shadowSide','transparent','opacity','alphaTest','alphaHash','alphaToCoverage',
+  'depthTest','depthWrite','depthFunc','colorWrite','polygonOffset','polygonOffsetFactor','polygonOffsetUnits',
+  'clippingPlanes','clipIntersection','clipShadows','displacementMap','displacementScale','displacementBias',
+  'blending','stencilWrite','stencilFunc','stencilRef','stencilFuncMask','stencilWriteMask','stencilFail','stencilZFail','stencilZPass'];
+ if(depthFlags.some(k=>wood[k]!==steel[k]||wood[k]!==powder[k]))return;
+ const mesh=new T.InstancedMesh(unit,wood,rows.length),matrix=new T.Matrix4(),tint=new T.Color('#f1e4d2');
+ rows.forEach((row,i)=>{mesh.setMatrixAt(i,matrix.fromArray(row));mesh.setColorAt(i,tint);});
+ for(const k of meshFlags)mesh[k]=first[k];
+ mesh.layers.mask=first.layers.mask;mesh.computeBoundingSphere();
+ // The old batches have not been rendered yet. Keep their buffers, inactive
+ // tail, conservative bounds and all remaining rows in their original order.
+ for(const {old,indices} of batches){
+  const a=old.instanceMatrix.array,c=old.instanceColor.array;let write=0;
+  for(let i=0;i<old.count;i++)if(!indices.has(i)){
+   if(write!==i){a.copyWithin(write*16,i*16,i*16+16);c.copyWithin(write*3,i*3,i*3+3);}
+   write++;
+  }
+  old.count=write;
+ }
+ root.add(mesh); // venueScene owns the instance; the finish and unit stay shared.
+}
+
 export function createMarketPrototype(T,materials,{variant=defaultMarketVariant}={}){
  const plan=marketPrototypeLayout(variant);
  const v=venueScene(T,materials,{id:layoutId,name:'二层社区超市 · 模拟',simulated:true},'#d7d2c3');
@@ -75,6 +125,11 @@ export function createMarketPrototype(T,materials,{variant=defaultMarketVariant}
  const k=v.kit(), b=k.box;
  const powder=interiorFinish(T,'powderCoat'), steel=interiorFinish(T,'steel'),floor=interiorFinish(T,'ceramics'),
        wall=interiorFinish(T,'paintedWall'),shadow=interiorContact(T),lamp=interiorLight(T), glass=v.glass(0xb9d5d2);
+ const shelfPanels=[];
+ const shelfPanel=(material,selected,...args)=>{
+  k.finishBox(material,...args);
+  if(selected)shelfPanels.push([material,args]);
+ };
  const pb=(...args)=>k.finishBox(powder,...args),sb=(...args)=>k.finishBox(steel,...args),
        lit=(...args)=>k.finishBox(lamp,...args),wb=(...args)=>k.finishBox(wall,...args),
        contact=(x,z,w,d)=>k.plant(shadow,x,.012,z,w,d,1,'#fff',0,-Math.PI/2);
@@ -98,15 +153,15 @@ export function createMarketPrototype(T,materials,{variant=defaultMarketVariant}
   for(const sx of [-1,1])for(const sz of [-1,1])
    pb(r.x+sx*.505,r.h*.50,r.z+sz*(r.d/2-.042),.072,r.h,.066,r.tone);
   for(const [n,y] of r.levels.entries()){
-   sb(r.x,y,r.z,r.w-.062,.066,r.d-.11,r.kind===0?'#b7b9a5':'#adb1ad');
+   shelfPanel(steel,r.kind>=2,r.x,y,r.z,r.w-.062,.066,r.d-.11,r.kind===0?'#b7b9a5':'#adb1ad');
    if(r.kind>=2)pb(r.x,y+.011,r.z,r.w-.117,.046,.058,r.tone);
    if(n===r.levels.length-1||n===0)for(const sx of [-1,1])
     pb(r.x+sx*.526,y+.009,r.z,.032,.045,r.d-.094,n===0?'#d8d3c2':r.tone);
   }
   // Differing heights, rear panels and shorter, non-contiguous label carriers read as shelves rather than solid blocks.
-  if(r.kind===3||r.kind===2)pb(r.x,r.h*.60,r.z,.044,r.h*.75,r.d-.19,'#a5a8a1');
+  if(r.kind===3||r.kind===2)shelfPanel(powder,true,r.x,r.h*.60,r.z,.044,r.h*.75,r.d-.19,'#a5a8a1');
   for(const end of [-1,1]){
-   if(end===1||r.kind>=2)pb(r.x,.47,r.z+end*(r.d-.06)*.5,.66,.51,.045,r.tone);
+   if(end===1||r.kind>=2)shelfPanel(powder,r.kind>=2,r.x,.47,r.z+end*(r.d-.06)*.5,.66,.51,.045,r.tone);
    if(end===1)b(r.x,.79,r.z+end*(r.d-.035)*.5,.52,.061,.029,'#e4dfcc');
   }
  }
@@ -167,6 +222,7 @@ export function createMarketPrototype(T,materials,{variant=defaultMarketVariant}
  b(counter.x+.283,1.257,counter.z-.24,.369,.274,.052,'#393f3f',-.17);
  b(counter.x+.283,1.259,counter.z-.209,.32,.218,.012,'#7f957e',-.17);
  packs.finish();v.finish();
+ finishMarketShelfMillwork(T,v.root,materials.unit,steel,powder,shelfPanels);
  const ownPacks=new Set();
  packageRoot.traverse(o=>{if(o.isMesh){ownPacks.add(o.geometry);ownPacks.add(o.material);ownPacks.add(o.material.map);}});
  const walker=venueWalker(v,plan.spawn,(X,Z)=>marketPrototypeClear(X,Z)?0:null);
@@ -205,6 +261,19 @@ export function createMarketPrototype(T,materials,{variant=defaultMarketVariant}
  };
 }
 
+// The cached finish canvases decode asynchronously. Observe only this open
+// room's pending finish textures; the existing dirty frame owns all rendering.
+function marketPendingFinishes(root){
+ const pending=new Map();
+ root.traverseVisible(o=>{
+  if(!o.isMesh||!o.material?.userData.finish)return;
+  for(const texture of [o.material.map,o.material.roughnessMap,o.material.bumpMap]){
+   if(texture&&texture.userData.decoded!==true)pending.set(texture,texture.version);
+  }
+ });
+ return pending;
+}
+
 // Explicit menu-only simulation. The world loop owns timing and the sole canvas;
 // never enter a venue through the map or replace the player's world pose.
 export function installMarketSimulation({T,renderer,materials,anchor,before,after,notify,cameraLook}){
@@ -229,6 +298,7 @@ export function installMarketSimulation({T,renderer,materials,anchor,before,afte
  const pad=make('div','',dialog);pad.className='market-touch';pad.setAttribute('role','group');pad.setAttribute('aria-label','触屏移动');
  const keys=new Set(),held=new Map();
  let current,drag,dirty=true,width=0,height=0;
+ let pendingFinishes=new Map();
  const size=new T.Vector2();
  const movement=new Set(['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft']);
  function dirtyFrame(){dirty=true;}
@@ -241,7 +311,7 @@ export function installMarketSimulation({T,renderer,materials,anchor,before,afte
  }
  function stop(){
   if(!current)return;
-  const room=current;current=null;releaseInputs();
+  const room=current;current=null;pendingFinishes.clear();releaseInputs();
   try{room.dispose();}finally{
    document.body.classList.remove('market-simulation-open');
    if(dialog.open)dialog.close();
@@ -290,6 +360,7 @@ export function installMarketSimulation({T,renderer,materials,anchor,before,afte
   try{
    if(renderer.getRenderTarget()||renderer.getContext().isContextLost())throw Error('Renderer unavailable');
    current=createMarketPrototype(T,materials());
+   pendingFinishes=marketPendingFinishes(current.root);
    dirtyFrame();feedback.textContent='原街景已暂停。';
    use.disabled=true;dialog.showModal();document.body.classList.add('market-simulation-open');
    close.focus({preventScroll:true});
@@ -312,6 +383,9 @@ export function installMarketSimulation({T,renderer,materials,anchor,before,afte
   frame(dt){
    if(!current||document.hidden)return;
    try{
+    for(const [texture,version] of pendingFinishes)if(texture.userData.decoded===true&&texture.version!==version){
+     pendingFinishes.delete(texture);dirtyFrame();
+    }
     const input=held.size?new Set([...keys,...Array.from(held.values(),item=>item.key)]):keys;
     if(input.size){current.step(input,dt);dirtyFrame();}
     renderer.getSize(size);
