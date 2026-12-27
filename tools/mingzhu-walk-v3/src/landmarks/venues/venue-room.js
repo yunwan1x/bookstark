@@ -10,7 +10,7 @@ import {pathLine} from '../parks/feicui-lake.js';
 import {campaignForShop,adUV} from '../../rendering/ad-art.js';
 import {landmarkKit,printBoard} from '../landmark-kit.js';
 import {interiorContact,interiorFinish,interiorLight,shopFloorFinish} from '../../buildings/interior-finishes.js';
-import {entryFixtures,entryFrame,entryLayout} from '../../commerce/shop-layout.js';
+import {entryFixtures,entryFrame,entryLayout,packageDisplay} from '../../commerce/shop-layout.js';
 import {venueScene,venueWalker,venueMap} from './venue-walk.js';
 import {venueChairProfile} from './venue-parts.js';
 
@@ -391,6 +391,23 @@ function timesStreetSampleRoom(T,materials,entry){
  };
 }
 
+// Generic convenience and milk shop set dressing only; never a stock or price change.
+function genericGroceryDisplay(bay,kind){
+ return kind==='grocery'&&bay?.type==='infill'&&bay.surveyedBay===true&&!bay.district&&
+   bay.surveyedTheme==null&&!bay.publicRoom&&bay.theme?.category==='grocery'&&
+   (bay.themeId===15||bay.themeId===18||bay.themeId===35);
+}
+function groceryDisplayProfile(k,packages,accent){
+ let offset=0;
+ const emit=(u,y,z,...args)=>k.box(u,y+offset,z,...args);
+ const label=(u,y,z,w,h,paint)=>emit(u,y,z,w,h,.006,paint);
+ for(const [u,boardY,z,size,h,tone] of packages){
+  // Existing rigid profile with barely embedded base, not a floating package.
+  offset=boardY+.037-.59-.0001;
+  packageDisplay(emit,label,u,z,size,h,.127,tone,false,accent);
+ }
+}
+
 // Only the existing generated generic salon's three decorative chairs.
 function genericSalonChairs(bay,kind){
  return kind==='salon'&&bay?.type==='infill'&&bay.surveyedBay===true&&!bay.district&&
@@ -472,6 +489,7 @@ export function visitRoom(T,materials,entry,actors,media,foodAccess,streetView){
  const cafeFit=kitchen&&entry.shop?.type==='european'&&!entry.shop.publicRoom&&entry.shop.surveyedTheme==null&&(menu===10||menu===12);
  // Existing fictitious Huijin-area retail bay; never a researched door or plan.
  const bay=entry.shop;
+ const groceryPackages=genericGroceryDisplay(bay,kind)?[]:null;
  const bookcaseProfiles=genericBookDisplay(bay,kind)?[]:null;
  const grillFit=!!kitchen&&kind==='dining'&&menu===36&&bay?.type==='infill'&&bay.surveyedBay===true&&
    !bay.publicRoom&&bay.surveyedTheme==null&&bay.seed===3694228599&&
@@ -529,7 +547,11 @@ export function visitRoom(T,materials,entry,actors,media,foodAccess,streetView){
    const laminated=category==='books'||category==='flowers';
    textured(laminated?wood:steel,x,h,z,w,.074,.80,shop?(laminated?'#c3a780':'#aeb8b6'):'#a78b69');
    for(let j=0;j<n;j++){const px=x+(j+.5-n/2)*((w-.19)/n),tone=stock[(j+y*3+seed%6)%6];
-    if(category==='grocery')ball(px,h+.16,z+.08,.20,.21,.21,tone);
+    if(category==='grocery'){
+     if(groceryPackages&&rows===3&&y>0)
+      groceryPackages.push([px,h,z+.08,((w-.19)/n)*.82,.105+(j%3)*.052,tone]);
+     else ball(px,h+.16,z+.08,.20,.21,.21,tone);
+    }
     else if(category==='flowers'){cyl(px,h+.11,z+.07,.13,.16,.13,'#976b50');ball(px,h+.27,z+.07,.18,.18,.16,j%2?'#a8b77c':'#dfab9c');}
     else b(px,h+.18,z+.085,category==='books'?.13:.16,.25+(j%3)*.04,.25,tone);
    }
@@ -810,6 +832,7 @@ export function visitRoom(T,materials,entry,actors,media,foodAccess,streetView){
  const leaving=kitchen?pathLine([[1.13,-2.92],[.07,-2.26],[0,deep-.51]]):null;
  if(bookcaseProfiles?.length===6)for(const [index,[x,z,w]] of bookcaseProfiles.entries())
   bookcaseExtension(k,textured,wood,x,z,w,index);
+ if(groceryPackages)groceryDisplayProfile(k,groceryPackages,bay.theme.accent);
  k.finish();
  let x=0,z=deep-1.38,yaw=Math.PI,pitch=.015,eye=1.62,chair=null;
  const near=(p,r=2.15)=>!!p&&Math.hypot(x-p.x,z-p.z)<r;

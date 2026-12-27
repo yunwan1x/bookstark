@@ -339,6 +339,13 @@ export function entryLayout(shop) {
 
 const packages = ['#b16f51', '#aab291', '#d8c099', '#6e8b97', '#ede6d2'];
 
+// Generic packaged display stock, shared by the original storefront and private room.
+export function packageDisplay(box,label,u,z,size,h,length,tone,books,accent){
+  box(u,.59+h*.5,z,size,h,length,tone);
+  label(u,.61+h*.42,z+length*.51,size*.69,h*.56,books?'#ede0c2':'#eee8d4');
+  label(u,.585+h*.76,z+length*.55,size*.59,.013,accent);
+}
+
 // Keep the window display and threshold in the same place on either side of the transition.
 export function entryFixtures(shop, box, cylinder, sphere) {
   const { door, display } = entryLayout(shop);
@@ -395,9 +402,7 @@ export function entryFixtures(shop, box, cylinder, sphere) {
         label(u,.612+h*.45,z+diameter*.51,diameter*.69,.045,'#e3d6b9');
       }else{
         const length=books?.063:.127;
-        box(u,.59+h*.5,z,size,h,length,tone);
-        label(u,.61+h*.42,z+length*.51,size*.69,h*.56,books?'#ede0c2':'#eee8d4');
-        label(u,.585+h*.76,z+length*.55,size*.59,.013,accent);
+        packageDisplay(box,label,u,z,size,h,length,tone,books,accent);
       }
     }
   }
