@@ -10,6 +10,7 @@ function location(s,t,off,d){
 }
 // Centre of the original inboard mounting end, not a separate guessed pivot.
 export const dmiWiperPivot=s=>location(s,.486+.488,-.0005-.0058+.00003,.0105)
+export const dmiBladeEdge=(s,t)=>location(s,t,-.00069,.001)
 export function dmiWiperStrips(s,strip,point){
   const blade=(t,off,d)=>{
     const [u,v,lift]=location(s,t,off,d)

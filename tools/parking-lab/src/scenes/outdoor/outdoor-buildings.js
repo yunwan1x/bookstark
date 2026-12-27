@@ -13,6 +13,12 @@ const shops=[
   [[.009,.304],[.351,.652],[.701,.998]]
 ]
 const bands=[[.772,.831],[.745,.824],[.768,.826],[.741,.826]]
+// Isolated pharmacy cross, fruit, coffee and print-shop names from the
+// existing signs. A small projecting blade is legible along the street.
+const blades=[
+  [2,.722,.777,.776,.822],[1,.395,.752,.514,.811],
+  [0,.175,.775,.245,.824],[1,.5,.745,.622,.813]
+]
 // Bay edges and the sill and lintel of each floor measured on the source,
 // bottom floor first. Floor height and window spacing vary in the photos.
 const glazing=[
@@ -158,6 +164,19 @@ export function buildUrbanBuildings(spec,textures,ceiling){
       strip(mat,left,right,a,c,.129,u0,v0,u1,v1)
       piece(frame,u,c+.012,w+.013,.028,.189,.083)
       piece(dark,u,a-.036,w+.018,.067,.121,.056)
+      const [bay,l,top,r,bottomEdge]=blades[id]
+      if(i===bay&&Math.abs(b.x)<23){
+        const x=left+.094,y=(a+c)/2,h=Math.min(.44,(c-a)*.79)
+        const near=.257,far=near+h*(r-l)/(bottomEdge-top)
+        piece(frame,x,y,.108,h+.049,far-near+.046,(near+far)/2)
+        for(const side of [-1,1]){
+          piece(gray,x,y+side*h*.379,.056,.039,.182,.185)
+          const edge=x+side*.057
+          const [from,to]=side>0?[far,near]:[near,far]
+          geometry.face(mat,[at(edge,y-h/2,from),at(edge,y-h/2,to),
+            at(edge,y+h/2,to),at(edge,y+h/2,from)],l,top,r,bottomEdge)
+        }
+      }
       for(const x of [left+.023,right-.023]){
         piece(gray,x,(low+a)*.5,.061,high,.12,.032)
         piece(chrome,x+.026,(low+a)*.5,.012,high,.018,.093,false)

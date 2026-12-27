@@ -2,7 +2,7 @@ import * as T from 'three'
 import {photo,surfaceMap} from '../highway/highway-texture.js'
 import {travellers,buildFacility} from '../highway/stop-world.js'
 
-const interior=new Set(['shelf','cafeSet','indoor','counter','mural','tile','lit','服务区陈设'])
+const interior=new Set(['shelf','cafeSet','indoor','counter','mural','tile','lit'])
 const nearStuff=new Set(['readings','shade','sliding'])
 
 // Two extra glyphs on the existing 3-D roof lettering frame. Strokes are
@@ -45,28 +45,35 @@ function fittingDetails(group,site){
   const body=group.children.find(o=>o.name==='solid')
   if(!body)return
   const geometry=body.geometry,position=geometry.attributes.position.array
-  const indices=geometry.index.array,base=[],zones=new Map()
+  const indices=geometry.index.array,zones=new Map()
+  let count=0
   const cut=site.toll?.22:.324,vertex=new T.Vector3(),corners=[0,1,2,5]
   for(let i=0;i<indices.length;i+=6){
     const a=indices[i]*3,c=indices[i+2]*3
     const x=position[a],y=position[a+1],z=position[a+2]
     const diag=(position[c]-x)**2+(position[c+1]-y)**2+(position[c+2]-z)**2
-    let dest=base
     if(diag<cut*cut){
       const station=Math.round(-z/42)*42
       let zone=zones.get(station)
       if(!zone)zones.set(station,zone={indices:[],bounds:new T.Box3()})
-      dest=zone.indices
+      zone.indices.push(indices[i],indices[i+1],indices[i+2],indices[i+3],indices[i+4],indices[i+5])
       for(const k of corners){
         const j=indices[i+k]*3
         zone.bounds.expandByPoint(vertex.fromArray(position,j))
       }
+    }else{
+      // The solid has not reached the GPU yet. Compact it in place;
+      // the write cursor never passes the next unread face.
+      for(let j=i;j<i+6;j++)indices[count++]=indices[j]
     }
-    for(let j=i;j<i+6;j++)dest.push(indices[j])
   }
   const items=[]
   for(const {indices,bounds} of zones.values()){
-    if(indices.length<2100){base.push(...indices);continue}
+    if(indices.length<2100){
+      geometry.index.array.set(indices,count)
+      count+=indices.length
+      continue
+    }
     const g=new T.BufferGeometry()
     for(const [id,attr] of Object.entries(geometry.attributes))g.setAttribute(id,attr)
     g.setIndex(indices)
@@ -79,7 +86,7 @@ function fittingDetails(group,site){
     group.add(mesh)
     items.push({mesh,bounds})
   }
-  geometry.setIndex(base)
+  if(count<indices.length)geometry.setIndex(new T.BufferAttribute(indices.slice(0,count),1))
   const eye=new T.Vector3()
   return (l,s)=>{
     eye.set(l,1.5,-s)
@@ -98,6 +105,12 @@ export function expressCourts(root,textures,shared,sites){
     root.add(group)
     const building=buildFacility(group,{...site,levelCourt:true,plate,roofLetters},textures,shared)
     const detail=fittingDetails(building.group,site)
+    // The fixed shell keeps the same meshes for the whole trip. The
+    // shared motorway renderer resets their ranges and shadows each draw.
+    const parts=building.group.children,fixed=parts.length
+    const indoor=parts.filter(m=>interior.has(m.name))
+    const close=parts.filter(m=>nearStuff.has(m.name))
+    const casters=parts.filter(m=>m.castShadow)
     group.visible=false
     let actors,updated=-Infinity
     return {group,update(p){
@@ -106,21 +119,29 @@ export function expressCourts(root,textures,shared,sites){
       const view=distance<(site.fuelOnly?355:site.toll?490:680)
       if(!view&&!group.visible)return
       group.visible=view
+      const visitor=view?site.local(p):null
       if(view){
         building.draw(network,distance)
-        const {l,s}=site.local(p)
+        const {l,s}=visitor
         detail?.(l,s)
         // The highly detailed checkout counter, drinks and magazines
         // behind the glazing are only visible from the promenade.
         const inside=!site.toll&&!site.refuge&&l>42&&s> -24&&s<42
-        for(const mesh of building.group.children){
-          if(interior.has(mesh.name))mesh.visible=inside
-          if(nearStuff.has(mesh.name)&&distance>121)mesh.visible=false
+        // The last pump lies on the fringe of the hall's detail range.
+        // Keep its own meter and contact shadow through the exit lane.
+        const nearFuel=site.kind==='service'&&(l-57)**2+(s-92)**2<49**2
+        for(const mesh of indoor)mesh.visible=inside
+        if(distance>121)for(const mesh of close)if(!nearFuel||mesh.name==='sliding')mesh.visible=false
+        if(!inside)for(const mesh of casters)mesh.castShadow=false
+        // Interior props are attached lazily and removed at departure.
+        // Do not keep references to these in the fixed lists.
+        for(let i=fixed;i<parts.length;i++){
+          const mesh=parts[i]
+          if(mesh.name==='服务区陈设')mesh.visible=inside
           if(!inside&&mesh.castShadow)mesh.castShadow=false
         }
       }
       if(site.refuge||site.fuelOnly)return
-      const visitor=site.local(p)
       const staff=view&&site.toll&&Math.abs(visitor.s)<128
       const entering=view&&!site.toll&&visitor.l>10&&Math.abs(visitor.s)<210
       if(staff||entering){

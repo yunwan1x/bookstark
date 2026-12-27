@@ -1,10 +1,66 @@
 import {atJunction} from './districts.js'
-import {trafficFleet} from '../../vehicles/fleet.js'
-import {busStation,schoolGate} from './traffic-path.js'
+import {parkRow,refreshBay} from './kerb-parking.js'
+import {busStation,schoolGate,villageGate,throughSignals} from './traffic-path.js'
+
+// Locate warnings and enforcement cameras by distance to the actual
+// signal in that direction. Unsigned side streets have no signal heads.
+export const postedSpeeds=[10,15,20,30,40,50,60]
+export function lampType(road,s,dir){
+  if(road.kind==='highway'||road.lot||road.oneWay&&dir<0)return null
+  if(road.id==='school'){
+    const children=dir*(schoolGate-s)
+    if(children>=60&&children<100)return {notice:0}
+    if(children>=20&&children<60)return {camera:true}
+    if(dir>0&&busStation-s>=30&&busStation-s<70)return {notice:2}
+  }
+  if(road.id==='village'&&dir<0&&s-villageGate>=30&&s-villageGate<70)return {notice:1}
+  if(road.lanes>1)for(const j of road.crossings||[]){
+    if(!throughSignals.some(([key])=>key===j.id))continue
+    const approach=(j.s-s)*dir
+    if(approach>=36&&approach<76)return {camera:true}
+    if(approach>=76&&approach<116)return {notice:3}
+  }
+  const distance=dir>0?s:road.length-s
+  if(distance>=24&&distance<64||road.id==='village'&&dir>0&&s===70){
+    const speed=postedSpeeds.indexOf(road.limit)
+    if(speed>=0){
+      // A nearby guide in front of the mast hides a low roundel from a
+      // driver's eye. Give it its own high arm over the approach lane.
+      const overhead=road.guides?.some(g=>g.side===dir&&(s-g.s)*dir>=0&&(s-g.s)*dir<12)
+      return {speed,overhead}
+    }
+  }
+  return null
+}
 
 // Junction aprons continue across the entire gap between the arms. Only the
 // closed sides get a kerb. This includes the back of each T-junction.
 export const junctionSize={gate:7,jade:11,ave:11,split:11,hubEast:11,stop:8,corner:8,curb:6,endYard:5}
+// Place the boards between lamp posts, with a clear approach in the
+// direction of travel. Keep the support on the kerb side of the guide strip.
+const wayfinding={
+  mall:[[132,1,32]],quay:[[49,1,33],[570,1,38]],residence:[[27,1,34]],campus:[[50,1,37]],
+  arcade:[[47,1,35]],mews:[[47,1,39]],forecourt:[[147,1,36]],outer:[[455,1,26]],
+  depot:[[27,1,27]],
+  village:[[447,1,4],[492,1,5],[52,-1,19]],
+  school:[[97,1,23],[1065,1,10],[125,-1,9]],
+  avenue:[[1133,1,2],[1285,1,3],[84,-1,20]],
+  south:[[1287,1,17],[136,-1,22]],
+  shops:[[147,1,14],[780,1,24],[84,-1,18]],
+  hutong:[[93,-1,6]],yard:[[45,1,15]],
+  bridge:[[1090,1,21],[1147,1,8]],river:[[262,1,19]],
+  home:[[2290,1,16],[116,-1,7]],old:[[887,1,25]]
+}
+function guidePosts(net,r){
+  return (wayfinding[r.id]||[]).map(([s,side,index])=>{
+    const p=r.pose(s,side*(r.edge(s,side)+1.86))
+    if(side<0)p.yaw+=Math.PI
+    const c=Math.cos(p.yaw),t=Math.sin(p.yaw)
+    const support=net.solid({...p,x:p.x-.62*c+.15*t,z:p.z-.62*t-.15*c,
+      w:.269,l:.269,h:3.86,name:'指路牌',walkOnly:true})
+    return {s,side,index,p,support}
+  })
+}
 const shoulders={
   school:[[491,533,1,1.65,9]],
   shops:[[156.4,310,1,2.65],[386,430,-1,2.6]],
@@ -32,8 +88,6 @@ export function between(a,b,w,h,kind){
   return {x:(a.x+b.x)/2,z:(a.z+b.z)/2,y:(a.y+b.y)/2,w,l:Math.hypot(a.x-b.x,a.z-b.z)+.012,h,
     yaw:Math.atan2(b.x-a.x,a.z-b.z),kind}
 }
-const colours=[0xe1e3e4,0x263138,0x346490,0x9e3e3a,0xb9b9b2,0x314657,0xf0f4f3]
-const hash=v=>{const f=Math.sin(v*123.572)*43533;return f-Math.floor(f)}
 export function configureStreets(net,seed){
   const bays=[],ends=[]
   net.junctions={...junctionSize}
@@ -46,6 +100,7 @@ export function configureStreets(net,seed){
     r.endTrim=net.junctions[r.to]||0
     if(r.custom)continue
     r.furniture=[]
+    r.guides=guidePosts(net,r)
     if(cityRoad(r)&&r.id!=='ramp'){
       const fixture=(s,side,lamp,variant=0)=>{
         if(atJunction(r,s,5)||bridgeAt(r,s)||r.id==='forecourt'&&Math.abs(s-r.length/2)<55)return
@@ -63,6 +118,7 @@ export function configureStreets(net,seed){
           if(r.id==='school'&&(Math.abs(s-busStation)<25||Math.abs(s-schoolGate)<15)||r.id==='village'&&s<45)continue
           if(!gapAt(r,s,side))fixture(s,side,true)
         }
+        const signs=r.furniture.filter(f=>f.lamp&&f.side===side&&lampType(r,f.s,side))
         const seed=r.length*.371+r.width+side*15.63
         const roll=i=>{const f=Math.sin(seed*873.13+i*675.263)*13354.1231;return f-Math.floor(f)}
         for(let j=2;8+j*13<r.length-30;j++){
@@ -71,6 +127,8 @@ export function configureStreets(net,seed){
           if(r.id==='school'&&side>0&&(Math.abs(s-schoolGate)<42||Math.abs(s-busStation)<11))continue
           if(r.bays.some(([a,b,d])=>side===d&&s>=a-2&&s<=b+2))continue
           if(r.kind==='alley'&&roll(j)<.46)continue
+          if(r.guides.some(g=>g.side===side&&(g.s-s)*side>-3&&(g.s-s)*side<14))continue
+          if(signs.some(f=>(f.s-s)*side>-4&&(f.s-s)*side<17))continue
           fixture(s,side,false,Math.floor(roll(j+31)*8))
         }
       }
@@ -85,6 +143,7 @@ export function configureStreets(net,seed){
     for(const [start,end,side,width,taper=4] of r.bays){
       for(const s of [start,start+taper,end-taper,end])marks.add(s)
       if(width<2.5||r.id==='forecourt')continue
+      const first=bays.length
       let j=0
       for(let s=start+7.3;s<end-7.2;s+=r.pitch){
         const p=r.pose(s,side*(r.width/2+width/2))
@@ -96,28 +155,10 @@ export function configureStreets(net,seed){
         // marked arrival space and a training gap between two parked cars.
         slot.reserved=r.lot&&j===11||(r.id==='shops'&&side===1&&j===9)||(r.id==='river'&&j===5)
         slot.fixed=r.id==='shops'&&side===1&&(j===8||j===10)
-        const roll=hash(s+seed+bays.length)
-        // Occupancy is sampled separately. Using the same roll for both
-        // would restrict a 27% full car park to the first two models.
-        let model=Math.floor(hash(seed*.341+s*1.71)*trafficFleet.length)
-        const color=colours[Math.floor(hash(s+seed*.7)*colours.length)]
-        if(r.lot&&j){
-          const previous=bays.at(-1).car
-          while(trafficFleet[model].id===previous.id)model=(model+1)%trafficFleet.length
-        }
-        slot.car={...trafficFleet[model],...p,color,kind:'parked'}
-        if(r.lot){
-          // Mix front-in and back-in parking without moving the saved
-          // space centre. Rendering and collision both use slot.car.
-          const along=(hash(s+seed+52)-.5)*.23
-          slot.car.x+=Math.cos(p.yaw)*along
-          slot.car.z+=Math.sin(p.yaw)*along
-          slot.car.yaw+=(hash(s*2.13+seed)<.24?Math.PI:0)+(hash(s+seed+7.31)-.5)*.058
-        }
-        slot.busy=slot.fixed||!slot.reserved&&roll<(r.lot?.27:.59)
         bays.push(slot)
         j++
       }
+      parkRow(bays,first,seed)
     }
     const samples=[...marks].sort((x,y)=>x-y)
     r.stretches=[]
@@ -169,12 +210,17 @@ export function configureStreets(net,seed){
   net.bays=bays
   return net
 }
-export function updateBays(net,vehicle,time,seed){
-  const p=vehicle.pose,epoch=Math.floor(time/67)
+const inView=(p,b)=>p&&(p.x-b.x)**2+(p.z-b.z)**2<=340**2
+export function updateBays(net,vehicle,time,seed,walker,parked){
+  const epoch=Math.floor(time/67)
   for(const b of net.bays){
     if(b.epoch===epoch||b.reserved||b.fixed)continue
-    const d=(p.x-b.x)**2+(p.z-b.z)**2
-    if(b.epoch!=null&&d>340**2)b.busy=hash(seed+epoch*41+b.s*1.97)<.57
-    if(b.epoch==null||d>340**2)b.epoch=epoch
+    if(b.epoch!=null){
+      // A bay may be far from the current car but still under a walker
+      // or occupied by the vehicle left behind at a coach handover.
+      if(inView(vehicle.pose,b)||inView(walker,b)||inView(parked,b))continue
+      b.busy=refreshBay(b,seed,epoch)
+    }
+    b.epoch=epoch
   }
 }

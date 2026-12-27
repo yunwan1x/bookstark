@@ -24,6 +24,34 @@ export function adjacentScene(current,step){
   return order[(order.indexOf(current)+step+order.length)%order.length]
 }
 
+export function bindScenePick(button,{stepScene,selectScene}){
+  let start,swiped=false
+  button.onpointerdown=e=>{
+    if(!e.isPrimary||e.button!==0)return
+    swiped=false
+    start={id:e.pointerId,x:e.clientX,y:e.clientY}
+    button.setPointerCapture(e.pointerId)
+  }
+  function cancel(){
+    if(!start)return
+    const {id}=start
+    start=null;swiped=true
+    if(button.hasPointerCapture(id))button.releasePointerCapture(id)
+  }
+  button.onpointercancel=button.onlostpointercapture=e=>{
+    if(start?.id===e.pointerId)cancel()
+  }
+  button.onpointerup=e=>{
+    if(start?.id!==e.pointerId)return
+    const dx=e.clientX-start.x,dy=e.clientY-start.y
+    start=null
+    swiped=Math.max(Math.abs(dx),Math.abs(dy))>14
+    if(Math.abs(dx)>42&&Math.abs(dx)>1.5*Math.abs(dy))stepScene(dx<0?1:-1)
+  }
+  button.onclick=e=>{if(!swiped||!e.detail)selectScene()}
+  return cancel
+}
+
 // Keep the saved course number independent of the on-screen grouping.
 export function sceneTitle(i){
   const {kind,side,name}=scenes[i]

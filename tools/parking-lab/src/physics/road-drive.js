@@ -14,6 +14,7 @@ export function roadProfile(car,grip=.9){
   return {...model,grip:Number.isFinite(grip)?Math.max(.25,Math.min(1.2,grip)):.9}
 }
 const standard=roadProfile()
+export const liftOff=(p,v)=>p.lift*Math.min(1,v/3)
 
 // Ramp the wheel effort, not the gradient. Average the ramp analytically
 // over dt, including the plateau after reaching a pedal setpoint.
@@ -26,8 +27,10 @@ export function roadAcceleration(s,dt,grade,gas,brake,p=standard,bank=0){
   const side=normal*Math.sin(bank),total=p.grip*normal*Math.cos(bank)
   const drag=p.aero*v*v+g*Math.sin(grade)
   const drive=Math.min(p.drive,p.power/Math.max(1,v))
-  const lift=p.lift*Math.min(1,v/3)
-  const request=(brake?-p.brake*brake:gas?drive*gas:-lift)-rolling
+  const lift=liftOff(p,v)
+  // A light service-brake application retains the existing lift-off
+  // retardation. Full pedal still reaches the calibrated brake limit.
+  const request=(brake?-lift-(p.brake-lift)*brake:gas?drive*gas:-lift)-rolling
   // Project the combined demand onto the friction circle. The driver's
   // lateral request is from the previous solver tick, before saturation.
   // A residual check in the current steering step covers rapid reversals.

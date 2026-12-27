@@ -1,3 +1,4 @@
+import {guideUV} from './roadside.js'
 import {cargoYard} from './freight-yard.js'
 import {contact} from './pavement.js'
 import {cell,offset} from '../city/geom.js'
@@ -25,7 +26,7 @@ function facade(b,p,side){
     const u=d+w/2,v=d-w/2
     b.quad('blockPhoto',pt(x,y,u),pt(x,y,v),pt(x,y+h,v),pt(x,y+h,u),tint,photoUV(texture,uv))
   }
-  const sign=(index,x,y,d,w)=>b.plane('signs',frame(x,y,d),w,w/2,0xffffff,side*Math.PI/2,cell(index,4,10,.003))
+  const sign=(index,x,y,d,w)=>b.plane('signs',frame(x,y,d),w,w/2,0xffffff,side*Math.PI/2,guideUV(index))
   return {pt,frame,slab,wall,sign}
 }
 

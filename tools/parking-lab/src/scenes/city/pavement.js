@@ -183,7 +183,7 @@ function med(b,s,t){
 function roadways(b,s,t){
  const k=state(s),left=k===2?west:far
  splitStrip(b,s)
- b.strip('road',s,t,left,edge,0,0xe1e3e7,1,5.2)
+ b.strip('road',s,t,left,edge,0,0xe1e3e7,1,5.2,!bridge(s)&&!expressZone(s)&&!conflict(s,4))
  if((s<2200||s>5570)&&s%57===27&&!conflict(s,18)){
    const x=.39*(s%2?-1:1)
    b.piece('kit',s,s+.68,x-.34,x+.34,x-.34,x+.34,.003,0xc5c8cb,cell(0,3))

@@ -13,7 +13,17 @@ class Grid{
         list.push(o)
       }
   }
-  cell(x,z){return this.cells.get(key(Math.floor(x/size),Math.floor(z/size)))||[]}
+  cell(x,z,fallback){return this.cells.get(key(Math.floor(x/size),Math.floor(z/size)))||fallback||[]}
+}
+// A bay's placement and car dimensions are seeded once. Index the whole
+// contact search envelope, but keep the slot so occupancy stays live.
+export function indexBays(bays,range){
+  const grid=new Grid(),empty=[]
+  for(const slot of bays){
+    const {x,z,l,w}=slot.car,r=range+Math.max(l,w)
+    grid.put(slot,x-r,x+r,z-r,z+r)
+  }
+  return p=>grid.cell(p.x,p.z,empty)
 }
 const angle=a=>Math.atan2(Math.sin(a),Math.cos(a))
 function roadShape(id,from,to,coords,options){
@@ -43,14 +53,23 @@ function roadShape(id,from,to,coords,options){
     p.yaw=!a?p.tangent:!p.d?a.tangent:a.tangent+.5*angle(p.tangent-a.tangent)
     p.gradeAngle=Math.atan(!a?p.grade:!p.d?a.grade:(p.grade+a.grade)/2)
   }
-  function pose(s,offset=0){
+  // The horizontal survey is fixed, including any wrap through ±π.
+  // Channel crossings can still adjust the height and grade after setup.
+  for(let i=0;i<points.length-1;i++){
+    const p=points[i]
+    p.yawStep=angle(points[i+1].yaw-p.yaw)
+  }
+  function pose(s,offset=0,out){
     s=clamp(s,0,length)
     let i=0,j=points.length-1
     while(i+1<j){const m=(i+j)>>1;if(s<points[m].s)j=m;else i=m}
     const a=points[i],b=points[j],d=s-a.s,t=d/a.d
-    const yaw=a.yaw+angle(b.yaw-a.yaw)*t
-    return {x:a.x+a.dx*d+Math.cos(yaw)*offset,z:a.z+a.dz*d+Math.sin(yaw)*offset,
-      y:a.y+a.grade*d,yaw,gradeAngle:a.gradeAngle+(b.gradeAngle-a.gradeAngle)*t}
+    const yaw=a.yaw+a.yawStep*t
+    const x=a.x+a.dx*d+Math.cos(yaw)*offset,z=a.z+a.dz*d+Math.sin(yaw)*offset
+    const y=a.y+a.grade*d,gradeAngle=a.gradeAngle+(b.gradeAngle-a.gradeAngle)*t
+    if(!out)return {x,z,y,yaw,gradeAngle}
+    out.x=x;out.z=z;out.y=y;out.yaw=yaw;out.gradeAngle=gradeAngle
+    return out
   }
   return {lanes:1,limit:30,kind:'city',oneWay:false,width:8,openings:[],...options,id,from,to,points,length,pose}
 }

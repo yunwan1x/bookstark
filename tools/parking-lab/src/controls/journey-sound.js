@@ -1,0 +1,179 @@
+import {tunnelMix} from '../scenes/free/valley.js'
+import {roadWater} from '../scenes/free/road-water.js'
+import {sheltered} from '../scenes/free/weather.js'
+
+const sat=x=>Math.min(1,Math.max(0,x))
+const sq=x=>x*x
+
+// Turning the head also rotates the stereo field. Reject other decks.
+export function passBy(q,look=0){
+  const p=q.walker||q.vehicle.pose
+  const yaw=(p.yaw||0)+look,c=Math.cos(yaw),s=Math.sin(yaw)
+  let left=0,right=0
+  for(const b of q.traffic.obstacles){
+    if(b.kind!=='traffic'||!(b.v>.6)||b.w<1||Math.abs(b.y-p.y)>2.4)continue
+    const x=b.x-p.x,z=b.z-p.z,d2=x*x+z*z
+    if(d2>1024)continue
+    const pan=(x*c+z*s)/Math.sqrt(2+d2)
+    const a=(b.l>7?1.52:1)*sat(b.v*.058)*(1-d2/1024)/(1+d2*.04)
+    left+=sq(a*(1-pan));right+=sq(a*(1+pan))
+  }
+  return [sat(Math.sqrt(left)),sat(Math.sqrt(right))]
+}
+
+export function acousticFrame(net,q,exterior=false,look=0){
+  const s=q.vehicle,air=q.air,open=exterior?1:q.bus?Math.max(q.bus.front,q.bus.middle):air.opening
+  const speed=Math.abs(s.v),drive=sat((s.axleThrust||0)/3.5)
+  const info=q.walker?net.nearest(q.walker.x,q.walker.z,q.walker.y):q.info
+  const tunnel=tunnelMix(info),garage=info?.road.kind==='garage'
+  const rain=q.walker?q.weather==='rain'&&!sheltered(net,q.walker,info):q.rain>0
+  const wet=garage||tunnel>.98?0:(s.roadWet??(q.weather==='rain'?1:q.weather==='wet'?.55:0))
+  const roll=sat(speed/26)**.76,throttle=sat(drive+.11*roll)
+  const id=q.car.id,petrol=id==='golf',hybrid=id==='sealdmi'
+  const distance=q.walker?Math.hypot(q.walker.x-s.pose.x,q.walker.z-s.pose.z):0
+  const nearby=1/(1+sq(distance/4))
+  const fires=nearby*(petrol?1:hybrid?sat((drive-.55)*3+(speed-16)*.09):0)
+  const [left,right]=passBy(q,look)
+  const sweep=s.wiperActive?Math.sin(Math.PI*sat(s.wiperStroke||0)):0
+  return {open,wet,roll,speed,throttle,fires,left,right,rain:+rain,
+    space:garage?.63:tunnel,splash:wet*sat(speed/9)*roadWater(info,q.weather),
+    engineHz:petrol?28+throttle*46+Math.min(1,speed/18)*30:44+drive*40+roll*26,
+    motorHz:(q.bus?125:208)+speed*(q.bus?12:19),
+    motor:petrol?0:(.16+.84*throttle)*sat(speed*.6)*(1-.72*fires),
+    fan:exterior||q.bus?0:Math.max(air.fan,air.ac?.33+.018*Math.abs(air.temperature-23):0),
+    windowMotor:!q.bus&&Math.abs(air.target-air.opening)>.001?nearby:0,
+    sweep:exterior?0:sweep,hit:s.roadHit,kind:s.roadKind,impact:s.roadImpact||0}
+}
+
+// Live synthesis on the existing cockpit context. Build noise only on demand.
+export function roadVoices(ac,output=ac.destination){
+  const gain=(value,parent)=>{
+    const g=ac.createGain()
+    g.gain.value=value;g.connect(parent)
+    return g
+  }
+  const master=gain(0,output),cabin=gain(1,master),echo=gain(0,master)
+  // Early wall returns with a damped tail in concrete enclosures.
+  const wall=ac.createBiquadFilter(),returns=[]
+  wall.type='lowpass';wall.frequency.value=1830
+  cabin.connect(wall)
+  for(const [time,side] of [[.048,-.65],[.081,.65]]){
+    const delay=ac.createDelay(.2),pan=ac.createStereoPanner()
+    pan.pan.value=side;delay.delayTime.value=time
+    wall.connect(delay);delay.connect(pan);pan.connect(echo)
+    const feedback=gain(.27,delay)
+    delay.connect(feedback);returns.push(feedback)
+  }
+  const rate=ac.sampleRate,loops=[],params=new Map()
+  let seed=19945
+  function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
+  function noise(sec,drops=false){
+    const b=ac.createBuffer(1,Math.round(rate*sec),rate),a=b.getChannelData(0)
+    for(let i=0;i<a.length;i++)a[i]=(random()*2-1)*(drops?.035:1)
+    if(drops)for(let i=0;i<sec*290;i++){
+      const at=Math.floor(random()*a.length),freq=(470+random()*2180)*Math.PI*2/rate
+      const force=.13+random()**3*.73,decay=Math.exp(-1/(rate*(.002+random()*.004)))
+      let env=force
+      for(let j=0;j<rate*.022;j++,env*=decay)
+        a[(at+j)%a.length]+=env*(.65*Math.sin(j*freq)+random()*.7-.35)
+    }
+    return b
+  }
+  const hiss=noise(2.71),drops=noise(3.89,true)
+  function voice(hz,pan=0,source=hiss,Q=.63){
+    const f=ac.createBiquadFilter(),g=gain(0,cabin),p=ac.createStereoPanner()
+    f.type='bandpass';f.frequency.value=hz;f.Q.value=Q;p.pan.value=pan
+    const n=ac.createBufferSource()
+    n.buffer=source;n.loop=true
+    n.connect(f);f.connect(p);p.connect(g);n.start(0,random()*source.duration)
+    loops.push(n)
+    return {g:g.gain,hz:f.frequency}
+  }
+  function rotor(combustion){
+    const osc=ac.createOscillator(),g=gain(0,cabin)
+    if(combustion)osc.setPeriodicWave(ac.createPeriodicWave(new Float32Array(8),
+      Float32Array.of(0,.84,.38,.25,.1,.125,.042,.023)))
+    osc.connect(g);osc.start();loops.push(osc)
+    return {hz:osc.frequency,g:g.gain}
+  }
+  const motor=rotor(false),engine=rotor(true),turn=voice(113,0,hiss,1.3)
+  const tyre=voice(367,.08),air=voice(1040,-.37),roar=voice(146,-.62)
+  const left=voice(735,-.87),right=voice(775,.88),film=voice(2930,.14)
+  const spatter=voice(2140,.34),roof=voice(820,-.25,drops),glass=voice(1770,.42,drops)
+  const fan=voice(520,.09),regulator=voice(387,-.77,hiss,4),wipe=voice(820,-.08)
+  let previous,now,stopped=true
+  function push(node,value,delay=.058){
+    if(params.get(node)===value)return
+    params.set(node,value)
+    node.setTargetAtTime(value,now,delay)
+  }
+  function bump(kind,impact){
+    const freq=({cover:151,grate:217,joint:117,hump:72,patch:96})[kind]||120
+    const n=ac.createBufferSource(),f=ac.createBiquadFilter(),env=gain(0,cabin)
+    n.buffer=hiss;f.type='lowpass';f.Q.value=2.2
+    f.frequency.setValueAtTime(freq*3,now);f.frequency.exponentialRampToValueAtTime(freq,now+.068)
+    env.gain.setValueAtTime(.0001,now);env.gain.linearRampToValueAtTime(.69*impact,now+.006)
+    env.gain.exponentialRampToValueAtTime(.0001,now+(kind==='hump'?.19:.113))
+    n.connect(f);f.connect(env);n.start(now,random());n.stop(now+.2)
+    n.onended=()=>{n.disconnect();f.disconnect();env.disconnect()}
+  }
+  function mute(){
+    if(stopped)return
+    stopped=true;now=ac.currentTime
+    push(master.gain,0,.009)
+  }
+  return {mute,dispose(){
+    mute()
+    for(const n of loops)n.stop(ac.currentTime+.05)
+    loops[0].onended=()=>{for(const g of returns)g.disconnect();master.disconnect()}
+  },mix(a,volume){
+    now=ac.currentTime
+    const roll=a.roll,open=a.open
+    push(master.gain,.67*volume,.025)
+    push(echo.gain,a.space*.48,.136)
+    push(engine.hz,a.engineHz,.135);push(engine.g,a.fires*(.015+.047*a.throttle),.105)
+    push(turn.hz,a.engineHz*2.4);push(turn.g,a.fires*(.068+.17*a.throttle))
+    push(motor.hz,a.motorHz,.075);push(motor.g,.014*a.motor)
+    push(tyre.g,roll*(.134+.078*a.wet+.06*open));push(tyre.hz,239+roll*476)
+    push(air.g,(.061+.285*open)*roll**1.7);push(air.hz,508+roll*942)
+    push(roar.g,roll*open*(.17+.26*roll))
+    push(left.g,a.left*(.098+.26*open));push(right.g,a.right*(.098+.12*open))
+    push(left.hz,593+open*1050+a.left*690);push(right.hz,587+open*471+a.right*691)
+    push(film.g,a.wet*roll*(.065+.085*open));push(spatter.g,.35*a.splash,a.splash?.014:.108)
+    push(roof.g,a.rain*(.44+.15*roll));push(glass.g,a.rain*(.18+.29*open+.17*roll))
+    push(fan.g,.16*a.fan);push(regulator.g,a.windowMotor*.29,.023)
+    push(wipe.g,.084*a.sweep,.034);push(wipe.hz,607+a.sweep*621)
+    if(!stopped&&a.hit&&a.hit!==previous&&a.impact)bump(a.kind,a.impact)
+    previous=a.hit;stopped=false
+  }}
+}
+
+export function journeySound(carSound,notify){
+  let voices,requested=false,volume=.58,token=0,lastTime=-1,lastHit
+  function close(){
+    token++;requested=false
+    voices?.dispose();voices=null;lastTime=-1;lastHit=undefined
+  }
+  async function toggle(sync){
+    if(requested){close();sync();return}
+    requested=true;sync()
+    const epoch=++token,ready=await carSound.warm()
+    if(epoch!==token)return
+    if(ready)try{
+      voices=roadVoices(carSound.context)
+      return
+    }catch{}
+    requested=false;sync();notify('行车声未启动，请轻点重试')
+  }
+  function update(layout,exterior,look){
+    if(!voices)return
+    const q=layout?.session
+    if(!q||!carSound.ready||!volume){voices.mute();lastTime=-1;return}
+    const hit=q.vehicle?.roadHit
+    if(q.time>=lastTime&&q.time-lastTime<.039&&hit===lastHit)return
+    lastHit=hit;lastTime=q.time
+    voices.mix(acousticFrame(layout.net,q,exterior,look),volume)
+  }
+  return {get on(){return requested},get level(){return volume},
+    levelTo(n){volume=sat(n)},close,toggle,update,quiet(){voices?.mute();lastTime=-1}}
+}

@@ -11,6 +11,9 @@ export const outside=['village','school','avenue','south','bridge','river','home
 export const inside=['village','shops','hutong','old','river','home']
 export const motorway=['G3','G3park','G40','G40bay','G40north','G40south','G3south']
 
+export const throughSignals=[['schoolSide','campus',12],['mallNorth','mall',29],
+    ['upperBank','quay',39],['freightNorth','outer',5],['freightSouth','outer',21]]
+
 // A protected pedestrian interval follows the last vehicle clearance.
 // The actual stop lines and the signal faces use this same clock.
 export function buildCrossings(net){
@@ -56,8 +59,7 @@ export function buildCrossings(net){
     if(road.to==='split')add(road.id,-16,[1],'split',9,true,false)
     if(road.from==='split'&&!road.oneWay)add(road.id,16,[-1],'split',9,true,false)
   }
-  for(const [key,branch,phase] of [['schoolSide','campus',12],['mallNorth','mall',29],
-    ['upperBank','quay',39],['freightNorth','outer',5],['freightSouth','outer',21]]){
+  for(const [key,branch,phase] of throughSignals){
     const node=net.nodes.get(key)
     if(!node?.through)continue
     const {road,s}=node.through
@@ -109,21 +111,34 @@ export function circuit(net,ids,reverse,lights){
   const freeway=ids===motorway
   for(let i=0;i<legs.length;i++){
     const a=legs[i],b=legs[(i+1)%legs.length]
+    a.index=i
+    // Include stops immediately after the junction and through station
+    // zero. Keep live lamp references and the original constraint order.
+    a.stops=stops.filter(stop=>wrap(stop.s-a.start,length)<a.span+102)
     a.next=b;b.prev=a
     const pa=a.road.pose(a.origin+a.dir*a.span),pb=b.road.pose(b.origin)
     if(Math.hypot(pa.x-pb.x,pa.z-pb.z)>1)return null
     a.turn=angle(pb.yaw-pa.yaw+(a.dir===b.dir?0:Math.PI))
     a.blend=freeway?0:Math.min(a.road.district||b.road.district?9:13,a.span*.32,b.span*.32)
+    // A branch in the middle of a street can either cross opposing
+    // lanes on the way out or merge with a through lane on entry.
+    const branch=a.origin+a.dir*a.span
+    if(a.turn<-.5&&branch>12&&branch<a.road.length-12){
+      a.conflict={road:a.road,s:branch,dir:-a.dir,merge:false}
+    }else if(Math.abs(a.turn)>.5&&b.origin>12&&b.origin<b.road.length-12){
+      a.conflict={road:b.road,s:b.origin,dir:b.dir,merge:true}
+    }
     a.speed=Math.max(1,a.road.limit/3.6)
   }
-  function legAt(s){
+  function legAt(s,hint){
+    if(hint&&s>=hint.start&&s<hint.end&&legs[hint.index]===hint)return hint
     for(const leg of legs)if(s<leg.end)return leg
     return legs[0]
   }
   return {length,legs,legAt,freeway,reverse,stops,cycleRoute:ids[0]==='school'}
 }
 
-function onRoad(v,leg,d){
+function onRoad(v,leg,d,out){
   const {road,dir,span}=leg,s=leg.origin+d*dir,side=road.width/2
   let offset
   if(v.route.freeway)offset=2.4+3.75*v.lane
@@ -146,7 +161,7 @@ function onRoad(v,leg,d){
       offset+=(road.lanes>1?.56:-.29)*smooth((35-near)/20)
     }else if(v.taxi&&road.id==='river')offset+=.62*smooth((23-Math.abs(s-v.taxiAt))/17)
   }
-  const p=road.pose(s,dir*offset)
+  const p=road.pose(s,dir*offset,out)
   if(dir<0){
     p.yaw+=Math.PI;p.gradeAngle=-(p.gradeAngle||0);p.bankAngle=-(p.bankAngle||0)
   }
@@ -156,18 +171,19 @@ function onRoad(v,leg,d){
 
 // The two offset lanes meet at different radii. Join their actual tangents
 // to keep the car on the correct side through a turn.
-export function sample(v,s){
+export function sample(v,s,out){
   if(s<0||s>=v.route.length)s=wrap(s,v.route.length)
-  const leg=v.route.legAt(s)
+  const leg=v.route.legAt(s,v.leg)
+  if(out)out.bankAngle=0
   if(!leg.blend||s>=leg.start+leg.prev.blend&&s<=leg.end-leg.blend){
-    const p=onRoad(v,leg,s-leg.start)
+    const p=onRoad(v,leg,s-leg.start,out)
     p.scale=1
     return p
   }
   const entering=s<leg.start+leg.prev.blend
   const a=entering?leg.prev:leg,b=a.next,d=a.blend
   const t=.5+(entering?s-leg.start:s-leg.end)/(2*d),r=1-t
-  const p=onRoad(v,a,a.span-d),q=onRoad(v,b,d)
+  const p=onRoad(v,a,a.span-d,out),q=onRoad(v,b,d)
   const v0x=Math.sin(p.yaw),v0z=-Math.cos(p.yaw)
   const v1x=Math.sin(q.yaw),v1z=-Math.cos(q.yaw)
   const dx=q.x-p.x,dz=q.z-p.z,det=v0x*v1z-v0z*v1x

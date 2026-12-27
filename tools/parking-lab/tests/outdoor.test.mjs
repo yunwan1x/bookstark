@@ -94,6 +94,30 @@ test('街边与露天车位共用一条分隔线，练习目标与原邻车位�
   }
 })
 
+test('老街对侧车身留在白线内，露天车位后方的店铺和盲道互不穿插',()=>{
+  for(const car of driverCars)for(const index of [14,15,20]){
+    const layout=makeLayout(index,car),spec=layout.outdoorSpec
+    const front=Math.max(...spec.buildings.filter(b=>b.z<0).map(b=>b.z+b.l/2+.186))
+    const opposite=paintedBays(layout).filter(b=>b.z<0)
+    for(const v of layout.parked.filter(v=>v.z<0)){
+      const bay=opposite.find(b=>Math.abs(v.x-b.x)<.1)
+      const back=v.z-(index===20?v.l:v.w)/2
+      assert.ok(back>bay.z-(index===20?bay.l:bay.w)/2+.0475)
+      assert.ok(back>front)
+    }
+    if(index===20){
+      const apron=spec.sidewalks.find(b=>b.z<0)
+      assert.ok(apron.l>1.5&&apron.z+apron.l<spec.roads[0].z-.0475)
+      assert.ok(Math.abs(front+9.1)<.0001)
+    }else{
+      const kerb=layout.walls.find(b=>b.z<0)
+      assert.ok(Math.abs(kerb.z+kerb.l/2-spec.roads[0].z)<.0001)
+      assert.ok(kerb.z-kerb.l/2-.27-.156>front)
+      assert.ok(layout.obstacles.includes(kerb))
+    }
+  }
+})
+
 test('顶部按钮仅在与凸面镜投影相交时下移，离开镜面即恢复',()=>{
   const car=driverCars[0],layout=makeLayout(17,car)
   const {rimPoints}=makeCornerMirror(layout.outdoorSpec.convexMirror)

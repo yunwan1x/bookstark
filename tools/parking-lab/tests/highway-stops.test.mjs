@@ -63,6 +63,38 @@ test('a normal trip may request the next exit, hold the car while walking, and r
   assert.ok(!t.selected&&!t.active&&!t.canWalk()&&Math.abs(e.offset)<5)
   assert.equal(m.contactCount,0)
 })
+test('a late service request takes the opening after a faster right-lane vehicle passes',()=>{
+  const m=run(),e=m.ego,t=m.stops
+  m.setSpeed(95)
+  while(e.s<195)m.tick(1/30)
+  assert.equal(directions(m,{})[3],'select')
+  assert.ok(t.request(nextStop(e.s)))
+  let signal,move
+  while(m.time<95&&!t.waiting){
+    m.tick(1/30)
+    if(e.signal===1)signal??=m.time
+    if(e.offset>.2)move??=m.time
+    assert.ok(!t.warning)
+  }
+  assert.ok(t.waiting&&t.canWalk())
+  assert.ok(move-signal>=2)
+  assert.equal(m.contactCount,0)
+})
+
+test('a blocked service exit keeps the car on the motorway and offers an explicit retry',()=>{
+  const m=run(),e=m.ego,t=m.stops
+  m.setSpeed(99)
+  while(e.s<195)m.tick(1/30)
+  const place=nextStop(e.s)
+  assert.ok(t.request(place))
+  while(e.s<place.s-200)m.tick(.1)
+  assert.ok(!t.selected&&!t.active&&!t.inSpur)
+  const [,reason,,action]=directions(m,{})
+  assert.match(reason,/继续直行/)
+  assert.equal(action,'reset')
+  assert.equal(m.contactCount,0)
+})
+
 for(const car of driverCars)test(car.id+' follows both payment channels without clipping the islands or leaving the main car on cruise',()=>{
   for(const key of ['etc','toll']){
     const m=run(key,false,car),e=m.ego,t=m.stops

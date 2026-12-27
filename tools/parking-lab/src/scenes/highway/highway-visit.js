@@ -144,9 +144,15 @@ export function visits(sim,entry,model,truck){
     }
     if(site!==state.selected)return
     if(!steer&&sim.mode==='auto'&&!e.roadMotion){
-      const entering=d>=-368&&d<=-272&&e.offset>3.18&&e.lane===1
+      // A late but clear right-lane change can finish a little past the
+      // first taper. Leave the full 90 m alignment before the -144 m wall.
+      const entering=d>=-368&&d<=-244&&e.offset>3.18&&e.lane===1
       if(entering||state.inSpur&&Math.abs(d)<305)align()
-      else if(d> -272&&e.offset<5.62){state.selected=null;return}
+      else if(d> -244&&e.offset<5.62){
+        state.selected=null
+        state.warning='未能安全并入入口，已继续直行'
+        return
+      }
     }
     if(site.toll)goal=site.s+limitLine-e.l/2
     else goal=site.s

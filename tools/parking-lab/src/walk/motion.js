@@ -41,7 +41,8 @@ export function dismount(anchor,car,out,u){
   const reach=push||pull?{d:push?-side:side,x:-dx*Math.cos(yaw)-dz*Math.sin(yaw),y:frame.belt+(push?-.106:.125),
     z:dx*Math.sin(yaw)-dz*Math.cos(yaw)-.017,weight:push+pull}:null
   const sit=1-stand
-  const y=(anchor.y||0)-z*Math.tan(anchor.gradeAngle||0)
+  const grade=anchor.gradeAngle||0
+  const y=(anchor.y||0)-z*Math.tan(grade)+x*Math.tan(anchor.bankAngle||0)/Math.cos(grade)
   const stance={u,x,z,yaw,side,seatX,edge,spread,end:frame.end,sill:frame.sill,tight}
   return {...p,y:mix(y,out.door.y,cross),swing,yaw:anchor.yaw+yaw,reach,stance,
     seat:frame.seatY+.104*rise(.254,.35,u)-.075*pinch*rise(.217,.356,u),sit,side,

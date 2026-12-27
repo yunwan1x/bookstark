@@ -38,10 +38,15 @@ after(()=>{
 
 // Use the true meshes, including the approach planting beds, pillars and
 // concrete traffic islands. Only the texture drawing context is stubbed.
-function walking(practice,car=driverCars[0]){
+function walking(practice,car=driverCars[0],angle=0){
   const sim=createHighway(car,{interchanges:true,practice,parked:true})
   sim.tick(.1)
   const stop=sim.stops,site=stop.place
+  if(angle){
+    sim.setMode('manual')
+    sim.ego.yaw=sim.network.heading(sim.ego.s)+angle
+    assert.ok(stop.canWalk())
+  }
   const space=walkSpace({layout:{highway:true,outdoor:true},car,state:{highway:sim},world})
   const out=space.exit()
   assert.ok(out)
@@ -182,6 +187,36 @@ test('闲置加油机不计量，接车的油机和四台充电桩按独立进�
     assert.ok(capacityAt(i,42)>n)
     assert.ok(capacityAt(i,60000)<=100)
   })
+})
+
+test('独立高速模式的应急带牌柱位于通道两旁',()=>{
+  const {space,at}=walking('emergency')
+  for(const x of [14.31,14.84,walkway,16.15,16.79]){
+    const p=at(x,15)
+    assert.equal(space.open(p.x,p.z),x>14.31&&x<16.79)
+    assert.ok(!space.eyeClear(p.x,space.height(p.x,p.z)+2.9,p.z))
+  }
+})
+
+test('应急停车带斜停后可从右侧下车、模拟报警、放牌并完成演练',()=>{
+  for(const car of driverCars){
+    const {q,task,space,step,finish,at}=walking('emergency',car,-.2)
+    assert.equal(q.out.side,1)
+    assert.equal(space.exit(-1),null)
+    for(const side of [5.21,9.41]){
+      const p=at(side,-2)
+      assert.ok(!space.open(p.x,p.z))
+    }
+    task.act();finish()
+    task.act()
+    assert.ok(task.alarm)
+    task.act();step(8);task.act()
+    task.act();finish()
+    assert.ok(task.finished&&task.warning.metres>150)
+    task.act()
+    step(90)
+    assert.equal(q.phase,'done')
+  }
 })
 
 for(const car of driverCars)test(car.id+' 应急带只从右侧下车，在护栏外报警，镜头和提前放置均不能跳过距离判断',()=>{

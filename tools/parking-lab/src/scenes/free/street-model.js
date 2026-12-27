@@ -1,14 +1,17 @@
+import {streetRepairs} from './road-features.js'
+import {streetLamp,roadSigns,guideUV} from './roadside.js'
 import {landmarks,streetBoards} from './landmarks.js'
 import {inTunnel} from './valley.js'
+import {roadCover} from './weather.js'
 import {groundMaterials,patch,treeShadow,contact} from './pavement.js'
 import {roadMarkings,bayNumber} from './markings.js'
 import {riverMaterial} from './river.js'
 import {crossroads} from './corners.js'
-import {retainingWall,rampEquipment} from './ramp.js'
+import {retainingWall,rampEquipment,speedHumps} from './ramp.js'
 import {entrance,entranceMaterials} from './entrance.js'
 import * as T from 'three'
 import {StreetBatch as Batch,streetFinishes} from './finishes.js'
-import {label,offset,sheet,tex,cell} from '../city/geom.js'
+import {label,offset,sheet,tex,kerbDistances} from '../city/geom.js'
 import {asphalt} from '../city/asphalt.js'
 import {blockMaterials,streetBlocks,courtyard,entranceGarden} from './blocks.js'
 import {busStation} from './traffic-path.js'
@@ -26,6 +29,8 @@ const boards=[
 ]
 export function streetMaterials(textures){
   const paper=sheet(2048,2560,c=>{
+    c.scale(1,10/12)
+    roadSigns(c,textures.city_signs)
     for(const [i,[name,sub]] of boards.entries()){
       c.save();c.translate(i%4*512,Math.floor(i/4)*256)
       c.fillStyle=[2,22].includes(i)?'#006647':[12,13,1,0,11].includes(i)?'#095544':i===15?'#973a29':'#1a5390'
@@ -39,9 +44,10 @@ export function streetMaterials(textures){
   const lam=(params={})=>new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true,...params})
   const pool=sheet(96,96,c=>{
     const light=c.createRadialGradient(48,48,0,48,48,48)
-    light.addColorStop(0,'rgba(255,211,138,.76)')
-    light.addColorStop(.44,'rgba(250,197,129,.38)')
-    light.addColorStop(1,'rgba(222,178,122,0)')
+    light.addColorStop(0,'rgba(255,235,197,.81)')
+    light.addColorStop(.46,'rgba(252,214,154,.36)')
+    light.addColorStop(.81,'rgba(250,210,160,.08)')
+    light.addColorStop(1,'rgba(242,210,176,0)')
     c.fillStyle=light;c.fillRect(0,0,96,96)
   })
   const road=asphalt(textures,true)
@@ -50,7 +56,7 @@ export function streetMaterials(textures){
     cover:lam({map:tex(textures.concrete,true)}),
     pool:new T.MeshBasicMaterial({map:tex(pool),vertexColors:true,forceSinglePass:true,transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending}),
     lamps:new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}),
-    signs:lam({map:tex(paper),emissive:0x3a4348,emissiveMap:null}),
+    signs:lam({map:tex(paper),alphaTest:.43,emissive:0x3a4348,emissiveMap:null}),
     water:riverMaterial(textures)}
 }
 export function point(p,h){return [p.x,p.y+h,p.z]}
@@ -72,29 +78,16 @@ function wall(b,r,s,t,l,u,y,h,col,id='solid'){
 function panel(b,p,y,w,index){
   const h=w*.5
   box(b,p,w+.08,h+.08,.1,y,0x676f70)
-  b.plane('signs',{x:p.x-Math.sin(p.yaw)*.055,z:p.z+Math.cos(p.yaw)*.055,y:p.y+y,yaw:p.yaw},w,h,W,0,cell(index,4,10,.003))
+  b.plane('signs',{x:p.x-Math.sin(p.yaw)*.055,z:p.z+Math.cos(p.yaw)*.055,y:p.y+y,yaw:p.yaw},w,h,W,0,guideUV(index))
 }
-function pole(b,p,index,w=3.35,turn=false){
-  if(turn)p={...p,yaw:p.yaw+Math.PI}
-  const [x,,z]=offset(p,0,0,.15),support={...p,x,z}
-  box(b,support,.128,3.86,.128,1.93,0x9aa2a2)
-  box(b,support,.269,.26,.269,.14,0x6a6964)
+function pole(b,{p,support,index},w){
+  box(b,support,.128,support.h,.128,support.h*.5,0x9aa2a2)
+  box(b,support,support.w,.26,support.l,.14,0x6a6964)
   for(const h of [3.43-w*.154,3.43+w*.154]){
     const [x,,z]=offset(p,0,0,.089)
     box(b,{...p,x,z},w*.92,.071,.074,h,0x858e8c)
   }
   panel(b,p,3.43,w,index)
-}
-function lamp(b,p,side,small){
-  const h=small?5.8:9.4
-  box(b,p,.137,h,.137,h/2,0x737e83,'metal')
-  box(b,p,.22,.94,.22,.47,0x444e52)
-  box(b,p,.34,.16,.34,.18,0x969993)
-  const arm=small?1.15:2.41
-  function armPoint(x){const [u,,z]=offset(p,-side*x);return {...p,x:u,z}}
-  box(b,armPoint(arm*.5),arm+.12,.112,.13,h,0x7d888a,'metal')
-  box(b,armPoint(arm),.95,.15,.42,h,0x5d686d,'enamel')
-  box(b,armPoint(arm),.84,.04,.38,h-.09,0xfff1d0,'lamps')
 }
 // The front post is 0.81 m from the kerb and the bench starts at 1.80 m.
 // Bend the guide strip through that gap before reaching the shelter. Keep
@@ -123,6 +116,9 @@ function roadSlice(b,r,seg){
   const bore=high&&inTunnel({road:r,s:m})
   const tone=bore?0xaeafb1:ramp?0xdadbd7:W
   strip(b,r,r.id==='yard'?'court':'road',s,t,left,right,L,R,0,tone,6.2)
+  if(!high&&!ramp&&!bridge&&r.id!=='yard'&&r.id!=='forecourt'&&!gapAt(r,m,1)&&!gapAt(r,m,-1)){
+    kerbDistances(b.parts.get('road'),right-left,R-L)
+  }
   if(high){
     wall(b,r,s,t,-normal,-normal,-.94,0,0x89847b,'stone')
     wall(b,r,s,t,normal,normal,-.94,0,0x89847b,'stone')
@@ -166,7 +162,7 @@ function roadSlice(b,r,seg){
         for(let i=0;i<4;i++)b.quad('metal',fold(1,i),fold(0,i),fold(0,i+1),fold(1,i+1),
           i%2?0x909ca0:0xbac2c2)
       }
-      for(let d=Math.ceil(s/4)*4;d<t;d+=4){
+      if(!bridge)for(let d=Math.ceil(s/4)*4;d<t;d+=4){
         const p=r.pose(d,l)
         box(b,p,.132,.86,.12,.43,0x999b93,'metal')
         if(!(d%16))box(b,p,.12,.15,.174,.77,side===0?Y:W,'lamps')
@@ -182,7 +178,10 @@ function roadSlice(b,r,seg){
         wall(b,r,s,t,l,u,.281,.374,0x606c69,'metal')
         for(let d=Math.ceil(s/.81)*.81;d<t;d+=.81){
           const q=r.pose(d,l),i=Math.round(d/.81)
-          if(i%10===0)box(b,q,.263,1.09,.246,.54,0xa6a499,'stone')
+          if(i%10===0){
+            box(b,q,.263,1.09,.246,.54,0xa6a499,'stone')
+            if(i%20===0)box(b,r.pose(d,l-side*.14),.032,.15,.174,.79,W,'lamps')
+          }
           else box(b,q,.064,.69,.065,.637,0x5f706d,'metal')
         }
       }
@@ -213,19 +212,6 @@ function roadSlice(b,r,seg){
   }
 }
 
-const wayfinding={
-  mall:[[137,1,32]],quay:[[42,1,33],[570,1,38]],residence:[[37,1,34]],campus:[[46,1,37]],
-  arcade:[[38,1,35]],mews:[[45,1,39]],forecourt:[[147,1,36]],outer:[[455,1,26]],
-  depot:[[27,1,27]],
-  village:[[442,1,4],[488,1,5],[52,-1,19]],
-  school:[[97,1,23],[1065,1,10],[125,-1,9]],
-  avenue:[[1140,1,2],[1280,1,3],[98,-1,20]],
-  south:[[1280,1,17],[140,-1,22]],
-  shops:[[151,1,14],[780,1,24],[86,-1,18]],
-  hutong:[[97,-1,6]],yard:[[42,1,15]],
-  bridge:[[1087,1,21],[1147,1,8]],river:[[262,1,19]],
-  home:[[2280,1,16],[108,-1,7]],old:[[873,1,25]]
-}
 export function buildNodes(parent,net,materials){
   const b=new Batch(materials),nodes=[]
   for(const [id,half] of Object.entries(net.junctions)){
@@ -244,6 +230,8 @@ export function buildNodes(parent,net,materials){
   panel(fittings,{...ramp.pose(3.12),yaw:-Math.PI/2},2.84,1.82,1)
   for(const _ of fittings.bake()){}
   for(const _ of b.bake()){}
+  fittings.freeze()
+  b.freeze()
   parent.add(b.root)
   const updateGate=entrance(parent,materials)
   parent.userData.canopy.add(fittings.root)
@@ -252,44 +240,64 @@ export function buildNodes(parent,net,materials){
     updateGate(state,p)
   }
 }
+// The edge, drains, rails and lane paint all sample the same stations.
+// Reuse the surveyed centreline and its right vector during this bake.
+// Each lateral sample is independent; some fixtures adjust their own yaw.
+function sectionFrames(road){
+  const stations=new Map()
+  return {...road,pose(s,offset=0){
+    let axis=stations.get(s)
+    if(!axis){
+      const p=road.pose(s)
+      axis={p,dx:Math.cos(p.yaw),dz:Math.sin(p.yaw)}
+      stations.set(s,axis)
+    }
+    const {p,dx,dz}=axis
+    return {x:p.x+dx*offset,z:p.z+dz*offset,y:p.y,yaw:p.yaw,gradeAngle:p.gradeAngle}
+  }}
+}
 export function buildSlice(materials,r,chunk){
   const {a,z}=chunk
   const b=new Batch(materials)
-  for(const seg of chunk.segments)roadSlice(b,r,seg)
+  const frames=sectionFrames(r)
+  for(const seg of chunk.segments)roadSlice(b,frames,seg)
   const high=r.kind==='highway'
   const asphalt=b.parts.get('road')
   if(asphalt){
     const width=high?4.27:r.oneWay?-r.width:r.width/(2*(r.lanes||1))
     asphalt.level=new Float32Array(asphalt.p.length/3).fill(width)
-  }
-  if(!high)roadMarkings(b,r,a,z)
-  if(!high&&r.id!=='ramp'&&r.id!=='yard'){
-    for(let s=Math.ceil((a-53)/163)*163+53;s<z&&s<r.length-22;s+=163){
-      patch(b,r,s,(s%2?1:-1)*(r.width*.25+.12),.71+.16*(s%5),1.12+.26*(s%4))
+    if(high||r.id==='ramp'){
+      asphalt.roof=asphalt.level.map((_,i)=>roadCover(r.id,asphalt.uv[i*2+1]*6.2))
     }
   }
+  if(!high)roadMarkings(b,r,a,z)
+  for(const args of streetRepairs(r,a,z))patch(b,r,...args)
+  if(r.id==='ramp')speedHumps(b,r,a,z)
   for(const {s:d,side,lamp:light,p} of r.furniture){
     if(d<a||d>=z)continue
     if(!light){
       treeShadow(b,r,d,side)
       continue
     }
-    lamp(b,p,side,r.kind==='alley')
-    const w=r.kind==='alley'?4:7,x=side*(r.edge(d,side)-w*.4)
-    const spot=(t,off)=>at(r,t,off,.047)
-    b.quad('pool',spot(d-w,x-w),spot(d-w,x+w),spot(d+w,x+w),spot(d+w,x-w))
-    // Continue the same light above the raised footway and across the kerb.
-    const edge=r.edge(d,side)
-    const kerb=(a,h)=>at(r,d+a,side*(edge-.007),h)
-    const pad=(a,u)=>at(r,d+a,side*(edge+u),.139)
-    b.quad('pool',pad(-w,0),pad(-w,3.53),pad(w,3.53),pad(w,0),0xfff7ea,[.53,0,.97,0,.97,1,.53,1])
-    b.quad('pool',kerb(-w,.005),kerb(-w,.133),kerb(w,.133),kerb(w,.005),0xffcf91,[.47,0,.53,0,.53,1,.47,1])
+    streetLamp(b,p,side,r,d)
+    // A lamp is above the carriageway, not directly above the kerb.
+    // Use a single elliptical footprint across all three surfaces.
+    const small=r.kind==='alley',span=small?1:2.35
+    const along=small?6.9:11.4,radius=small?4.76:7.18
+    const edge=r.edge(d,side),u=x=>.5+(x+span)/(radius*2)
+    const end=Math.min(3.53,radius-span),inner=Math.max(-r.width,-span-radius)
+    const point=(t,x,h)=>at(r,d+t,side*(edge+x),h)
+    const lit=(l,y,u0,q,h,u1,tint)=>b.quad('pool',
+      point(-along,l,y),point(-along,q,h),point(along,q,h),point(along,l,y),
+      tint,[u0,0,u1,0,u1,1,u0,1])
+    lit(inner,.041,0,0,.041,u(0),small?0xffe2b6:0xf2f7ff)
+    lit(-.007,.006,u(-.025),-.007,.133,u(0),0xffd197)
+    lit(0,.139,u(0),end,.139,u(end),0xfff6e7)
   }
   if(high)for(let d=Math.ceil((a-30)/40)*40+30;d<z&&d<r.length-24;d+=40){
-    for(const side of [-1,1])if(!inTunnel({road:r,s:d},8)&&!gapAt(r,d,side))lamp(b,r.pose(d,side*(r.edge(d,side)+.37)),side,false)
+    for(const side of [-1,1])if(!inTunnel({road:r,s:d},8)&&!gapAt(r,d,side))streetLamp(b,r.pose(d,side*(r.edge(d,side)+.37)),side,r,d)
   }
-  for(const [d,side,index] of wayfinding[r.id]||[])if(d>=a&&d<z)pole(b,r.pose(d,side*(r.edge(d,side)+1.86)),index,r.kind==='alley'?2.25:3.1,side<0)
-  if(r.id==='school'&&a<=512&&z>512)box(b,r.pose(512,8.325),1.65,.12,24,.06,0xbbc1ba)
+  for(const sign of r.guides)if(sign.s>=a&&sign.s<z)pole(b,sign,r.kind==='alley'?2.25:3.1)
   for(const [start,end,side,width] of r.bays){
     if(width<2.5||r.id==='forecourt')continue
     if(r.lot)for(let d=start+7.3;d<end-7.2;d+=r.pitch){

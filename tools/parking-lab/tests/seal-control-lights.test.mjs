@@ -12,6 +12,8 @@ const T=await import('three')
 const {exteriorBody,makeCar}=await import('../src/vehicles/cars.js')
 const {makeCabin}=await import('../src/cockpit/cabin3d.js')
 const {buildGarage}=await import('../src/scenes/garage/garage.js')
+const {bus}=await import('../src/scenes/city/people.js')
+const {coachLightSource,coachLampPoints}=await import('../src/scenes/city/bus.js')
 const {bindSealReadingLamps,makeSealOutdoorProjector,sealOutdoorPattern}=await import('../src/rendering/seal-control-lights.js')
 hook.deregister()
 const car=fleet.find(c=>c.id==='sealdmi'),zero={x:0,y:0,z:0,yaw:0}
@@ -116,6 +118,40 @@ test('outdoor paired lamps follow sprung pitch/roll and yaw; dip excludes oncomi
   rig.update(p,2);assert.ok(lamps.every((l,i)=>l.distance===43&&l.map!==maps[i]))
   rig.update(p,0);assert.equal(rig.rig.visible,false);rig.dispose();assert.equal(scene.children.length,0)
 })
+test('公交接班时车灯跟随车身和挡位，交车时投射点回到自驾车',()=>withCanvas(()=>{
+  const scene=new T.Scene(),rig=makeSealOutdoorProjector(scene,true)
+  const p={x:14,y:2,z:24,yaw:.81,gradeAngle:.053,bankAngle:-.025}
+  rig.update(p,1)
+  const own=rig.emitters.map(lamp=>lamp.position.clone())
+  rig.update(p,1,coachLightSource)
+  for(const [i,lamp] of rig.emitters.entries()){
+    const world=lamp.getWorldPosition(new T.Vector3())
+    assert.ok(world.distanceTo(new T.Vector3(...coachLampPoints(p)[i]))<1e-9)
+    assert.ok(lamp.position.z< -5.52)
+    assert.equal(lamp.target.position.x,lamp.position.x)
+  }
+  rig.update(p,1)
+  rig.emitters.forEach((lamp,i)=>assert.deepEqual(lamp.position,own[i]))
+  rig.dispose()
+  const coach=bus(12,new T.Texture(),0,{},{})
+  const count=coach.children.length
+  coach.userData.headlampLevel(0,false,false)
+  assert.equal(coach.children.length,count)
+  const emitted=(x,y,z)=>{
+    const ray=new T.Raycaster(new T.Vector3(x,y,Math.sign(z)*6),new T.Vector3(0,0,-Math.sign(z)),0,1)
+    return ray.intersectObjects(coach.children.slice(count)).some(hit=>hit.object.visible)
+  }
+  for(const level of [1,2,0])for(const reverse of [true,false]){
+    coach.userData.headlampLevel(level,true,reverse)
+    coach.updateMatrixWorld(true)
+    for(const side of [-1,1]){
+      assert.equal(emitted(side*.949,.793,-1),level>0)
+      assert.equal(emitted(side*.949,.585,-1),level===2)
+      assert.equal(emitted(side*1.025,.723,1),reverse)
+      assert.equal(emitted(side*1.025,.432,1),level>0)
+    }
+  }
+}))
 test('reading lights feed both compact and extended real cabin shaders and coincide with actual overhead lens faces',()=>{
   for(const extended of [false,true]){
     const textures=extended?{interior:{width:1,height:1}}:null

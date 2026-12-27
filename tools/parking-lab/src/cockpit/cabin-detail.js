@@ -758,7 +758,7 @@ export function trimMaterial(car, textures = null, highway = false) {
       reveal:{value:.004},
       finishMap:{value:finish},hasInlays:{value:!!finish},
       sideBodies:{value:[new T.Vector4(0,0,0,0),new T.Vector4(0,0,0,0)]},
-      keyLevel:{value:1},ambientLevel:{value:1},
+      keyLevel:{value:1},ambientLevel:{value:1},cabinLight:worldLight.cabinLight,
       leatherMap:{value:relief},
       outdoorEnv:worldLight.outdoorEnv,
       sunDirLocal:worldLight.sunDirLocal,
@@ -773,14 +773,15 @@ export function trimMaterial(car, textures = null, highway = false) {
       varying float kind,along;
       void main(){
         local=position; albedo=color; kind=finish; along=stitchLength*.0001; vNorm=normal;
-        vec4 p=modelMatrix*vec4(local,1.);
-        eye=(cameraPosition-p.xyz)*mat3(modelMatrix);
-        gl_Position=projectionMatrix*viewMatrix*p;
+        vec4 p=modelViewMatrix*vec4(local,1.);
+        eye=-p.xyz*mat3(modelViewMatrix);
+        gl_Position=projectionMatrix*p;
       }`,
     fragmentShader:extended?highwayInterior:`
       uniform vec3 size,sunDirLocal;
       uniform sampler2D leatherMap;
       uniform float outdoorEnv,alleyShade;
+      uniform vec3 cabinLight;
       centroid varying vec3 albedo,vNorm;
       varying vec3 local,eye;
       varying float kind,along;
@@ -840,7 +841,7 @@ export function trimMaterial(car, textures = null, highway = false) {
         vec3 sL=normalize(sunDirLocal);
         float windMask=smoothstep(.26,-.12,pos.z)*smoothstep(.30,.58,pos.y);
         float sideMask=smoothstep(.14,.40,side)*smoothstep(.34,.62,pos.y);
-        float sunExpose=clamp(max(windMask,sideMask*.85),0.,1.)*(1.-alleyShade*.42);
+        float sunExpose=cabinLight.x*clamp(max(windMask,sideMask*.85),0.,1.)*(1.-alleyShade*.42);
         float sunDiff=max(dot(Np,sL),0.)*sunExpose;
         vec3 H=normalize(V+sL);
         float nh=max(dot(Np,H),0.);
@@ -900,6 +901,7 @@ export function trimMaterial(car, textures = null, highway = false) {
             c+=(k==1.?.011:.046)*vec3(.84,.89,1.)*sheen*(1.+grain*.45)*holeMask;
           }
         }
+        c*=cabinLight.y;
         gl_FragColor=vec4(c,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

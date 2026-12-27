@@ -18,17 +18,18 @@ const {shadeTree}=await import('../src/scenes/free/planting.js')
 const {housingDetails}=await import('../src/scenes/free/housing.js')
 const {address}=await import('../src/scenes/city/neighbourhood.js')
 const {streetLot}=await import('../src/scenes/city/building-plan.js')
-const {streetBlocks}=await import('../src/scenes/free/blocks.js')
+const {streetBlocks,aboveRamp,entranceGarden}=await import('../src/scenes/free/blocks.js')
 const {photoUV}=await import('../src/scenes/free/blocks-materials.js')
 const {crossroads}=await import('../src/scenes/free/corners.js')
 const {buildSlice}=await import('../src/scenes/free/street-model.js')
 const {entrance}=await import('../src/scenes/free/entrance.js')
 const {expressRoad}=await import('../src/scenes/free/express-road.js')
 const {mountain}=await import('../src/scenes/free/mountain.js')
+const {landscape}=await import('../src/scenes/free/landscape.js')
 const {cityBelt}=await import('../src/scenes/free/city-belt.js')
 const {tunnels,tunnelMix}=await import('../src/scenes/free/valley.js')
 const {canopyFootprints}=await import('../src/scenes/highway/stop-materials.js')
-const {Group,MeshBasicMaterial}=await import('three')
+const {Group,MeshBasicMaterial,Raycaster,DoubleSide,Vector3}=await import('three')
 hooks.deregister()
 
 const net=configureStreets(makeNetwork(addExpress),33)
@@ -125,6 +126,34 @@ test('entrance, lockers and booth keep opaque finishes in a single opaque batch'
   })
   for(const k of ['entryGlass','entryPrint','grate','metal','teak','stone','enamel','plastic','foil','rubber'])
     assert.ok(keys.has(k),k)
+})
+
+test('小区住宅的立面落在基座上，两侧草地不覆盖地库斜坡',()=>{
+  const mat=new MeshBasicMaterial({side:DoubleSide})
+  const b=new Batch(new Proxy({},{get:()=>mat}))
+  aboveRamp(b)
+  for(const _ of b.bake()){}
+  const positions=b.root.getObjectByName('blockPhoto').geometry.attributes.position
+  const bases=b.root.children.filter(mesh=>mesh.name==='finish'||mesh.name==='pave')
+  const down=new Vector3(0,-1,0),towers=new Set()
+  for(let i=0;i<positions.count;i++){
+    const p=new Vector3().fromBufferAttribute(positions,i)
+    if(Math.abs(p.y-1.65)>.001||p.x>45)continue
+    const row=Math.round(p.z/28)
+    towers.add(row)
+    p.y+=.02
+    assert.ok(new Raycaster(p,down,0,.022).intersectObjects(bases).length,'楼座 '+row)
+  }
+  assert.equal(towers.size,5)
+  const garden=new Batch(b.m)
+  entranceGarden(garden)
+  for(const _ of garden.bake()){}
+  const turf=garden.root.getObjectByName('turf')
+  for(const x of [28,52,81,112])for(const z of [-63,-26,-3,0,3,26,63]){
+    const ray=new Raycaster(new Vector3(x,.1,z),down,0,.2)
+    assert.equal(ray.intersectObject(turf).length>0,Math.abs(z)>4)
+  }
+  b.dispose();garden.dispose();mat.dispose()
 })
 
 test('road, wall and bridge geometry has finite metre coordinates and correctly sized lighting attributes',()=>{
@@ -239,6 +268,38 @@ test('new junctions, commercial buildings and guide boards clear the full bus en
   mat.dispose()
 })
 
+test('指路牌与步行碰撞共用支柱，避开盲道，驾驶位可看清牌面',()=>{
+  const mat=new MeshBasicMaterial({side:DoubleSide}),m=new Proxy({},{get:()=>mat})
+  const ray=new Raycaster()
+  let count=0
+  for(const r of net.roads)for(const {s,side,p,support} of r.guides||[]){
+    const id=r.id+' '+s
+    const a=Math.max(0,s-32),z=Math.min(r.length,s+32)
+    const b=buildSlice(m,r,{a,z,segments:r.stretches.filter(seg=>seg.m>=a&&seg.m<z)})
+    const near=net.nearest(support.x,support.z,support.y)
+    assert.ok(net.nearby(support.x,support.z).includes(support)&&support.walkOnly,id)
+    const edge=near.dist-r.edge(near.s,side)
+    assert.ok(edge>support.w/2&&edge+support.w/2<1.8-.3,id)
+    ray.set(new Vector3(support.x,support.y+.75,support.z),new Vector3(1,0,0))
+    ray.far=.1
+    assert.ok(ray.intersectObject(b.root.getObjectByName('solid')).length,id)
+    const q=r.pose(s-side*25,side*r.width*.25)
+    const view=new Vector3(q.x,q.y+1.18,q.z)
+    const w=r.kind==='alley'?2.25:3.1
+    for(const u of [-.4,-.2,0,.2,.4])for(const v of [-.16,0,.16]){
+      const target=new Vector3(p.x+w*u*Math.cos(p.yaw),p.y+3.43+w*v,p.z+w*u*Math.sin(p.yaw))
+      ray.set(view,target.sub(view).normalize())
+      ray.far=32
+      const first=ray.intersectObject(b.root).find(hit=>hit.object.name!=='blockLeaf')
+      assert.equal(first?.object.name,'signs',id)
+    }
+    count++
+    b.dispose()
+  }
+  assert.equal(count,32)
+  mat.dispose()
+})
+
 test('both tunnel ridges have varied relief, clear lanes and gradual exposure in either direction',()=>{
   for(const [id,a,z] of tunnels){
     const road=net.get(id),b=new Batch({})
@@ -265,7 +326,56 @@ test('both tunnel ridges have varied relief, clear lanes and gradual exposure in
       }
     }
     assert.ok(ceiling>70&&max-min>20)
+    for(const s of [a,z]){
+      const p=road.pose(s),c=Math.cos(p.yaw),t=Math.sin(p.yaw)
+      const lip=new Set()
+      for(const name of ['cut','woodland']){
+        const xyz=b.parts.get(name).p
+        for(let i=0;i<xyz.length;i+=3){
+          const dx=xyz[i]-p.x,dz=xyz[i+2]-p.z
+          if(Math.abs(dx*t-dz*c)>.001||Math.abs(dx*c+dz*t)>13.61)continue
+          const h=xyz[i+1]-p.y
+          if(h<0)continue
+          assert.ok(h>11.345&&h<11.695,id+' '+s+' portal gap at '+h)
+          lip.add(Math.round(dx*c+dz*t))
+        }
+      }
+      assert.equal(lip.size,9)
+    }
   }
+})
+
+test('隧道灯槽贴合拱顶，桥面反光片固定在独立栏杆上',()=>{
+  const mat=new MeshBasicMaterial({side:DoubleSide}),m=new Proxy({},{get:()=>mat})
+  const ray=new Raycaster(),b=new Batch(m)
+  const samples=tunnels.flatMap(([id,a,z])=>[a+2,a+250,a+Math.floor((z-a-1)/8)*8+2].map(s=>[net.get(id),s]))
+  landscape(net,(p,draw)=>{
+    if(samples.some(([r,s])=>Math.hypot(r.pose(s).x-p.x,r.pose(s).z-p.z)<10))draw(b)
+  })
+  for(const _ of b.bake()){}
+  for(const [road,s] of samples)for(const u of [-8.23,-1.5,1.5,8.23]){
+    const p=road.pose(s,u)
+    ray.set(new Vector3(p.x,p.y+5,p.z),new Vector3(0,1,0))
+    ray.far=1.5
+    const [lamp,channel]=ray.intersectObject(b.root)
+    assert.equal(lamp.object.name,'light')
+    assert.equal(channel.object.name,'finish')
+    assert.ok(channel.distance-lamp.distance<.05)
+  }
+  b.dispose()
+  for(const id of ['south','bridge','home','old']){
+    const r=net.get(id),span=r.stretches.filter(k=>k.bridge)
+    const a=span[0].s,z=a+48,segments=span.filter(k=>k.s<z)
+    const b=buildSlice(m,r,{a,z,segments})
+    const {position:v}=b.root.getObjectByName('finish').geometry.attributes
+    const heights=[]
+    for(let i=0;i<v.count;i+=4)heights.push(Math.abs(v.getY(i+2)-v.getY(i)))
+    assert.ok(heights.some(h=>Math.abs(h-1.09)<.001),id)
+    assert.ok(!heights.some(h=>Math.abs(h-.86)<.001),id)
+    assert.ok(b.root.getObjectByName('lamps'),id)
+    b.dispose()
+  }
+  mat.dispose()
 })
 
 test('distant building rows and windbreaks stay off the roads and fill both sides of town',()=>{

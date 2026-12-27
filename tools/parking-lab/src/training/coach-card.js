@@ -11,24 +11,33 @@ function routeSamples(layout, car) {
   for (let i = 0; i < (layout.route?.length || 0); i++) {
     const {wheel, ds} = layout.route[i]
     const n = Math.max(4, Math.ceil(Math.abs(ds) / 0.45))
-    for (let k = 0; k <= n; k++) {
-      samples.push({seg: i, pose: advance(p, car, wheel, ds * k / n)})
+    let a = p
+    for (let k = 1; k <= n; k++) {
+      const b = advance(p, car, wheel, ds * k / n)
+      const dx = b.x-a.x, dz = b.z-a.z, dyaw = 1.6*(b.yaw-a.yaw)
+      samples.push({seg:i, a, end:k===n?b:null, dx, dz, dyaw, length2:dx*dx+dz*dz+dyaw*dyaw})
+      a = b
     }
-    p = advance(p, car, wheel, ds)
+    p = a
   }
   phaseCache.set(layout, {car, samples})
   return samples
 }
 
-function activePhaseIndex(layout, car, pose) {
+function activePhaseIndex(layout, car, {pose,v}) {
   const phases = layout.phases || []
   if (!phases.length) return 0
   const pts = routeSamples(layout, car)
-  let best = Infinity, seg = 0
-  for (const pt of pts) {
-    const d = Math.hypot(pt.pose.x - pose.x, pt.pose.z - pose.z, 1.6 * (pt.pose.yaw - pose.yaw))
-    if (d < best) { best = d; seg = pt.seg }
+  let best = Infinity, seg = 0, stop
+  // At each stop the two legs share a sampled pose. Project onto the
+  // connecting lines so the first centimetres of the new leg count too.
+  for (const {a,dx,dz,dyaw,length2,seg:i,end} of pts) {
+    const x = pose.x-a.x, z = pose.z-a.z, angle = 1.6*(pose.yaw-a.yaw)
+    const t = Math.max(0,Math.min(1,(x*dx+z*dz+angle*dyaw)/(length2||1)))
+    const d = (x-t*dx)**2+(z-t*dz)**2+(angle-t*dyaw)**2
+    if (d < best) { best = d; seg = i; stop = end }
   }
+  if (!v && stop && Math.hypot(stop.x-pose.x,stop.z-pose.z,1.6*(stop.yaw-pose.yaw))<.075) seg++
   return Math.min(phases.length - 1, seg)
 }
 
@@ -59,7 +68,7 @@ export function createOutdoorCard({el, onToggleXray, onDemo, onRefresh}) {
         return
       }
       el.hidden = false
-      const idx = activePhaseIndex(layout, car, s.pose)
+      const idx = activePhaseIndex(layout, car, s)
       const ph = layout.phases[idx]
       const m = carMetrics(car)
       const gapCm = Math.round((s.gap || 0) * 100)

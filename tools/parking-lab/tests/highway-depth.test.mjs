@@ -7,6 +7,10 @@ import {credits} from '../src/vehicles/fleet.js'
 import {createHighway,roadPose,rise,elevation,roadAttitude} from '../src/scenes/highway/highway-sim.js'
 import {cabinPose} from '../src/scenes/highway/highway-chassis.js'
 import {highwayFov} from '../src/scenes/highway/highway-ui.js'
+import {makeNetwork} from '../src/scenes/free/network.js'
+import {addExpress} from '../src/scenes/free/express.js'
+import {coachSpec} from '../src/scenes/free/bus-duty.js'
+import {tunnels} from '../src/scenes/free/valley.js'
 
 const vendor=new URL('../../../static/vendor/three/0.185.1/three.module.min.js',import.meta.url).href
 const hooks=registerHooks({resolve(name,ctx,next){
@@ -308,6 +312,21 @@ test('环视相机围绕汽车自己的上轴旋转，在下坡、侧视、车�
   }
 })
 
+test('公交环绕保留高低机位和窄屏距离，坡上始终对准车身前部',()=>{
+  const pose=roadPose(273,3.75,315),centre=asVec(pose)
+  for(const low of [false,true])for(const aspect of [.72,1.8]){
+    const height=low?2.82:5.7,reach=Math.max(12,9.4/aspect)
+    const front=roadOrbit(pose,0,coachSpec,[],null,aspect,low)
+    for(const angle of [0,Math.PI/2,Math.PI]){
+      const {eye,aim,up}=roadOrbit(pose,angle,coachSpec,[],null,aspect,low)
+      close(eye.distanceTo(centre),Math.hypot(reach,height))
+      close(eye.sub(centre).dot(up),height)
+      close(aim.distanceTo(front.aim),0)
+      close(aim.sub(centre).dot(up),1.56)
+    }
+  }
+})
+
 test('里程表和滚动距离使用轮胎实际行程，对向车与各条弯道也保持正向滚动',()=>{
   const sim=createHighway(driverCars[0]),dt=1/60
   let curved=0
@@ -323,6 +342,28 @@ test('里程表和滚动距离使用轮胎实际行程，对向车与各条弯�
     }
   }
   assert.ok(curved>50)
+})
+
+test('双向隧道内环绕镜头不进侧墙，跟车时也留在拱顶和灯槽下方',()=>{
+  const net=makeNetwork(addExpress)
+  for(const [id,start,end] of tunnels){
+    const road=net.get(id)
+    for(const car of [...driverCars,coachSpec])for(const s of [start,(start+end)/2,end]){
+      for(const x of [-7.65,-2.32,2.32,7.65]){
+        const p=road.pose(s,x),info=net.nearest(p.x,p.z,p.y)
+        if(x<0)p.yaw+=Math.PI
+        const truck={...road.pose(s-Math.sign(x)*(6.7+car.l/2),x),kind:'traffic',w:2.5,l:11.8,h:3.85}
+        for(let i=0;i<24;i++){
+          const {eye,aim}=roadOrbit(p,i*Math.PI/12,car,[truck],info)
+          const q=net.nearest(eye.x,eye.z,eye.y)
+          assert.ok(q.offset*Math.sign(x)>.55&&q.dist<9.2)
+          assert.ok(eye.y-q.y<5.2&&eye.distanceTo(aim)>1)
+        }
+      }
+    }
+    const p=road.pose(start-35,6.15),info=net.nearest(p.x,p.z,p.y)
+    assert.deepEqual(roadOrbit(p,1,driverCars[0],[],info),roadOrbit(p,1,driverCars[0]))
+  }
 })
 
 test('自由行驶跟车镜头避开近处公交车，邻道、前方、桥下和离开后的车辆不影响原机位',()=>{

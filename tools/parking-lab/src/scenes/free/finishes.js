@@ -5,7 +5,21 @@ import {photo,surfaceMap,relief} from '../highway/highway-texture.js'
 // A single opaque draw per cell, including the moving barrier. The scalar
 // stays on the face rather than overloading the colour or the road UVs.
 export const coats=new Map(['metal','teak','stone','enamel','rubber','foil','plastic','cloth'].map((k,i)=>[k,i]))
+// A baked slice and its meshes have identity local transforms. Three's
+// scene update forces all descendants even with matrixAutoUpdate off.
+// Walk the slice on first attachment and when its ancestor actually moves.
+function updateBakedWorld(){
+  if(!this.matrixWorldNeedsUpdate&&this.parent&&this.matrixWorld.equals(this.parent.matrixWorld))return
+  T.Group.prototype.updateMatrixWorld.call(this,true)
+}
 export class StreetBatch extends Batch{
+  freeze(){
+    const root=this.root
+    root.matrixAutoUpdate=false
+    root.matrixWorldNeedsUpdate=true
+    root.updateMatrixWorld=updateBakedWorld
+    for(const mesh of root.children)mesh.matrixAutoUpdate=false
+  }
   quad(id,a,b,c,d,tint,uv){
     const k=coats.get(id)
     if(k===undefined)return super.quad(id,a,b,c,d,tint,uv)

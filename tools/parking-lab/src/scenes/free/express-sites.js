@@ -1,7 +1,7 @@
 import {trafficModel,freightSize} from '../highway/highway-sim.js'
 import {apron,booths,channels,fan,tollTraffic,tollEdge} from '../highway/toll-layout.js'
 import {entryPlane,entryHalf,entrance,serviceFleet,chargers,pumps,checkBay} from '../highway/service-plan.js'
-import {spurPath,stopObstacles,outerEdge,barrier} from '../highway/highway-stops.js'
+import {spurPath,stopObstacles,outerEdge,barrier,parkingPlace} from '../highway/highway-stops.js'
 
 const clamp=(v,l=0,h=1)=>Math.max(l,Math.min(h,v))
 const xyz=p=>[p.x,p.z,p.y]
@@ -165,6 +165,7 @@ function outlet(a){
 // only after the axle crosses the raised arm. Payments are local simulation.
 export function expressState(net,data){
   const fleet=net.expressTraffic=[]
+  let duty=null,personal
   let op,receipt=null,paid=0,odometer=0,refuel=56,charge=61,request=null,flash='',until=0,clock=0
   function tell(text,seconds=4){
     flash=text;until=clock+seconds
@@ -180,18 +181,24 @@ export function expressState(net,data){
     data.actionLabel=label
     op=fn
   }
+  function exitPrice(){
+    return Math.max(1,Math.round(((receipt?odometer-receipt.start:0)/1000)*.48))
+  }
   function gate(site,local,state,dt){
     const {vehicle,car}=state,{l,s}=local,{sim,entry}=site
     const idx=channels.findIndex(x=>Math.abs(l-x)<2.04)
-    const ticket=idx>0,price=Math.max(1,Math.round(((receipt?odometer-receipt.start:0)/1000)*.48))
+    const ticket=idx>0,price=exitPrice()
     const goal=entry?'取卡':'缴费 '+price+' 元'
     const at=s<.8&&s> -12,correct=Math.cos(vehicle.pose.yaw-site.base.yaw)>.85
     const open=()=>{
       sim.active=idx
+      // The axle clears the barrier several metres after authorization.
+      // Crossing a distance bracket in that interval must not change the fare.
+      sim.fare=entry?undefined:price
       sim.passed=false
       return tell((entry?'入口已记录':'出口已确认')+' · 等待抬杆',1)
     }
-    if(s<=-21||s>12)sim.active=-1
+    if(s<=-21||s>12){sim.active=-1;sim.fare=undefined}
     if(s> -124&&s<=-24)data.message=site.name+' · 左侧 ETC 20 km/h，中间两条人工通道'
     if(idx>=0&&s> -21&&s<3&&correct){
       if(sim.active===idx)data.message=sim.gates[idx]<.93?'请等栏杆抬起':'绿灯放行 · 缓慢通过'
@@ -210,9 +217,10 @@ export function expressState(net,data){
         receipt={start:odometer,type}
         tell('青岚入口 · '+type+' 已通行，请沿加速车道汇入',6)
       }else{
-        paid+=price
+        const fare=sim.fare??price
+        paid+=fare
         receipt=null
-        tell('滨河出口 · '+type+' 已扣费 '+price+' 元 · 前往双桥路',6)
+        tell('滨河出口 · '+type+' 已扣费 '+fare+' 元 · 前往双桥路',6)
       }
     }
     for(let i=0;i<channels.length;i++){
@@ -257,18 +265,35 @@ export function expressState(net,data){
     if(!parked){data.message='停稳挂 P 后可'+name;return}
     if(request){
       if(fuel)refuel=clamp(refuel+dt*2,0,100)
-      else charge=clamp(charge+dt*.8,0,100)
+      else{
+        charge=clamp(charge+dt*.8,0,100)
+        if(duty)duty.charge=charge/100
+      }
       if((fuel?refuel:charge)>=100){
         request=null
         return tell(name+'完成 · 已断开设备')
       }
     }
     const level=fuel?refuel:charge
-    data.message=(fuel?'油量 ':'电量 ')+Math.floor(level)+'%'+(request?' · '+name+'中':'')
-    if(level<100)prompt((request?'停止':'开始')+name,()=>{
+    // The bus battery also supplies auxiliaries while parked. Match the
+    // rounded dashboard reading after the charging contactor opens.
+    const percent=duty?Math.round(level):Math.floor(level)
+    data.message=(fuel?'油量 ':'电量 ')+percent+'%'+(request?' · '+name+'中':'')
+    if(request||percent<100)prompt((request?'停止':'开始')+name,()=>{
       request=request?null:port
       return tell(request?name+'已开始':'已断开设备',1)
     })
+  }
+  // A handover changes vehicles while the road keeps running. Park the
+  // original ticket and barrier state with its vehicle, disconnect hoses
+  // and never write a duty vehicle's account into a personal save.
+  function switchVehicle(next){
+    if(duty)duty.tolls=current()
+    else personal=current()
+    duty=next
+    request=null;until=0
+    restore(duty?duty.tolls||{}:personal)
+    if(!duty)personal=null
   }
   function update(dt,state){
     const {vehicle}=state,p=vehicle?.pose
@@ -276,11 +301,15 @@ export function expressState(net,data){
     data.message=data.actionLabel=''
     op=null
     if(!p)return
+    if((state.bus??null)!==duty)switchVehicle(state.bus??null)
     clock+=dt
     const ds=Math.abs(vehicle.v||0)*dt
     odometer+=ds
-    if(state.car?.ev||state.car?.phev)charge=Math.max(0,charge-ds/4900)
-    if(!state.car?.ev)refuel=Math.max(0,refuel-ds/6800)
+    if(duty)charge=duty.charge*100
+    else{
+      if(state.car?.ev||state.car?.phev)charge=Math.max(0,charge-ds/4900)
+      if(!state.car?.ev)refuel=Math.max(0,refuel-ds/6800)
+    }
     if(net.pumps&&Math.abs(p.x-net.pumps.base.x)<160&&Math.abs(p.z-net.pumps.base.z)<95){
       net.pumps.sim.time=clock
       equipment(outlet(net.pumps.local(p))==='fuel'?'fuel':null,vehicle,state.car,dt)
@@ -288,7 +317,7 @@ export function expressState(net,data){
     for(const site of data.sites){
       const {sim,base}=site
       if(Math.abs(base.z-p.z)>600||Math.abs(base.x-p.x)>600){
-        sim.active=-1
+        sim.active=-1;sim.fare=undefined
         if(site.toll)sim.gates.fill(0)
         continue
       }
@@ -305,7 +334,11 @@ export function expressState(net,data){
           if(Math.abs(o.x-p.x)<26&&Math.abs(o.z-p.z)<26)data.obstacles.push(o)
         }
       }else if(site.refuge){
-        if(local.l>8.98&&Math.abs(local.s)<160)data.message='应急停车带 · 仅限紧急情况，请在黄框内停稳'
+        if(local.l>8.98&&Math.abs(local.s)<160&&!state.walker&&!state.bus){
+          const stopped=vehicle.v===0&&(!vehicle.rigid||vehicle.rigid.still)
+          const parked=stopped&&parkingPlace(site,{s:local.s,offset:local.l,yaw:p.yaw,v:0},base.yaw)
+          data.message=parked?'应急停车带 · 已停稳 · Y 下车检查':'应急停车带 · 仅限紧急情况，请顺向停入黄框'
+        }
       }else{
         fleet.push(...sim.parked)
         replenish(site,local,state,dt)
@@ -318,10 +351,11 @@ export function expressState(net,data){
     }
     if(clock<until&&!data.actionLabel)data.message=flash
   }
-  function snapshot(){
+  function snapshot(){return personal||current()}
+  function current(){
     const active=data.sites.find(p=>p.toll&&p.sim.active>=0)
     const gate=active&&{key:active.key,index:active.sim.active,lift:active.sim.gates[active.sim.active],
-      passed:!!active.sim.passed}
+      passed:!!active.sim.passed,fare:active.sim.fare}
     return {receipt,paid,odometer,refuel,charge,gate}
   }
   function restore(obj){
@@ -329,11 +363,17 @@ export function expressState(net,data){
     const valid=(v,def,max=1e10)=>Number.isFinite(v)?clamp(v,0,max):def
     odometer=valid(obj.odometer,0)
     receipt=obj.receipt?{start:valid(obj.receipt.start,0,odometer),type:obj.receipt.type==='ETC'?'ETC':'人工'}:null
+    for(const site of data.sites)if(site.toll){
+      site.sim.active=-1
+      site.sim.gates.fill(0)
+      site.sim.passed=false;site.sim.fare=undefined
+    }
     const gate=obj.gate,site=data.sites.find(p=>p.toll&&p.key===gate?.key)
     if(site&&Number.isInteger(gate.index)&&gate.index>=0&&gate.index<channels.length){
       site.sim.active=gate.index
       site.sim.gates[gate.index]=valid(gate.lift,0,1)
       site.sim.passed=gate.passed===true
+      if(!site.entry)site.sim.fare=Number.isSafeInteger(gate.fare)&&gate.fare>0?gate.fare:exitPrice()
     }
     paid=valid(obj.paid,0)
     refuel=valid(obj.refuel,56,100);charge=valid(obj.charge,61,100)

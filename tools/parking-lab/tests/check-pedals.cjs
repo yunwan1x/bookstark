@@ -4,7 +4,18 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const {chromium}=require('playwright')
 const read=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8')
 const release=process.argv[2]&&fs.readFileSync(process.argv[2],'utf8')
-const css=release?release.match(/<style>([\s\S]*?)<\/style>/)[1]:
+function builtStyles(html){
+  const inline=html.match(/<style>([\s\S]*?)<\/style>/)
+  if(inline)return inline[1]
+  const link=html.match(/<link\b[^>]*\bid="parkingPreviewStyle"[^>]*>/)?.[0]
+  const digest=link?.match(/\bhref="assets\/([a-f0-9]{64})\.css"/)?.[1]
+  if(!digest)throw Error('Missing parking styles in '+process.argv[2])
+  const file=path.join(path.dirname(process.argv[2]),'assets',digest+'.css')
+  const data=fs.readFileSync(file)
+  if(crypto.createHash('sha256').update(data).digest('hex')!==digest)throw Error('Unexpected stylesheet content')
+  return data.toString('utf8')
+}
+const css=release?builtStyles(release):
   Array.from(read('../build.mjs').matchAll(/read\('([^']+\.css)'/g),m=>read(m[1])).join('')
 const markup=release||read('template.html')
 const drive=markup.match(/<footer id="drive">[\s\S]*?<\/footer>/)[0]
@@ -16,7 +27,7 @@ const screens=[[320,568],[360,740],[375,812],[390,844],[414,896],[600,1024],[768
   [800,480],[812,375],[820,620],[830,395],[831,395],[844,390],[896,414],[916,468],[960,800],
   [1024,768],[1180,820],[1280,720],[1366,768],[1440,900],[1600,900],[1920,1080],[2560,1440]]
 async function test(){
-  const b=await chromium.launch({args:['--no-sandbox','--disable-gpu']})
+  const b=await chromium.launch({executablePath:process.env.BROWSER_PATH,args:['--no-sandbox','--disable-gpu']})
   try{
     const p=await b.newPage({locale:'zh-CN'})
     await p.setContent(layout)

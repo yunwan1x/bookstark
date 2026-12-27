@@ -9,6 +9,9 @@ const streetSun=new T.Vector3(.613,.74,-.277).normalize()
 // coherently to the exact same outdoor sunlight angle or B2 garage lighting.
 export const worldLight = {
   illumination:{value:1},
+  cloudCover:{value:0},
+  // Relative direct light, diffuse light and instrument backlight.
+  cabinLight:{value:new T.Vector3(1,1,1)},
   outdoorEnv: {value: 0},
   sunDirW: {value:streetSun.clone()},
   // Car-local sun direction updated every frame from vehicle yaw
@@ -17,7 +20,9 @@ export const worldLight = {
   alleyShade: {value: 0},
 }
 
-export function syncWorldLight(outdoor, yaw = 0, hutong = false, gradeAngle=0, bankAngle=0) {
+export function syncWorldLight(outdoor, yaw = 0, hutong = false, gradeAngle=0, bankAngle=0, cloud=0) {
+  worldLight.cloudCover.value=cloud
+  worldLight.cabinLight.value.set(1,1,1)
   worldLight.outdoorEnv.value = outdoor ? 1 : 0
   worldLight.alleyShade.value = outdoor && hutong ? 0.65 : 0
   // Transform world sun vector into car-local frame (place() applies rotation.y = -yaw)

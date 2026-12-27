@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {dmiGlassSection} from './sealdmi.js'
 import {windscreenPoint,windscreenGrid} from './front-shell.js'
-import {dmiWiperPivot,dmiWiperStrips} from './dmi-wiper-profile.js'
+import {dmiWiperPivot,dmiWiperStrips,dmiBladeEdge} from './dmi-wiper-profile.js'
 
 // Sample the actual two planar triangles of each driver's pane cell.
 // The inner-view approximation is a few millimetres forward of the outside
@@ -94,7 +94,12 @@ export function makeDmiWiperSurface({w,h,l}){
 // Parked neighbours keep their original static mesh and incur no extra draw.
 export function makeDmiWiperRig(car){
   const chart=makeDmiWiperSurface(car),points=[],indices=[],surface=[],colour=[]
+  const ends=[],blades=[]
   for(const s of [-1,1]){
+    for(const t of [0,1]){
+      ends.push(chart.bind(s,...dmiBladeEdge(s,t)))
+      blades.push([0,0,0])
+    }
     const vertex=(u,v,d)=>points.push(chart.bind(s,u,v,d))-1
     dmiWiperStrips(s,(kind,a,b)=>{
       const tint=kind===7?.004:kind===15?.007:.016
@@ -120,6 +125,7 @@ export function makeDmiWiperRig(car){
     // Sweep limits are game-fit to this windshield; NOT factory angle data.
     const a=stroke*81*Math.PI/180,b=stroke*76*Math.PI/180
     const ca=Math.cos(a),cb=Math.cos(b),sa=Math.sin(a),sb=Math.sin(b)
+    for(let i=0;i<4;i++)chart.place(ends[i],i<2?ca:cb,i<2?sa:sb,blades[i])
     for(let i=0;i<points.length;i++){
       const p=points[i]
       chart.place(p,p.s<0?ca:cb,p.s<0?sa:sb,xyz)
@@ -139,5 +145,5 @@ export function makeDmiWiperRig(car){
     return blades
   }
   pose(0)
-  return {geometry,attach,pose}
+  return {geometry,attach,pose,blades}
 }

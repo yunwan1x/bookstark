@@ -10,6 +10,8 @@ import {blockLength} from './highway-route.js'
 export const stopLabels={service:'云栖服务区',toll:'青岚收费站',emergency:'应急停车带'}
 export const refugeCabinets=[-179,6],refugeLights=[-199,-129,-54,28],refugeDirections=[-121,-50,-12]
 export const layBy=11.8,walkway=15.48,barrier=14.12
+export const refugeBoard={x:15.55,d:15,w:4,h:1.94,above:2.48}
+export const boardPosts=width=>width>2?[-.31*width,.31*width]:[0]
 export const stopStart=-304,stopEnd=304
 const cache=new Map()
 function site(s,kind){
@@ -79,7 +81,11 @@ export function stopObstacles(site){
     ...refugeCabinets.map(d=>({x:16.76,d,w:.742,l:.77,h:2.23})),
     ...refugeLights.map(d=>({x:17.08,d,w:.42,l:.42,h:7.4})),
     ...refugeDirections.map(d=>({x:16.99,d,w:.11,l:3.17,h:2.43})),
-    {x:15.12,d:15,w:3.05,l:.146,h:4.08},
+    ...boardPosts(refugeBoard.w).map(dx=>({x:refugeBoard.x+dx,d:refugeBoard.d,w:.094,l:.095,h:refugeBoard.above})),
+    // The standalone walking space uses the rendered triangles directly.
+    // In a continuous journey, keep the printed panel above head height.
+    ...(site.base?[{x:refugeBoard.x,d:refugeBoard.d,w:refugeBoard.w+.046,l:.11,
+      h:refugeBoard.h+.046,y:site.base.y+refugeBoard.above-.023,walkOnly:true}]:[]),
     {x:9.72,d:21,w:1.705,l:.11,h:2.56}
   ]
   if(site.toll)return [

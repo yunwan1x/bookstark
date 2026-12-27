@@ -33,23 +33,30 @@ export function dmiRoadPower(s){
   return Math.round(v*(1890*effort+rolling+aero)/1000)||0
 }
 
-export function dmiCluster(c,s,speed,info){
+// Paint the opaque face once at the panel's native size. The arcs that
+// move with speed and power stay behind their tick marks on every draw.
+function dialArc(c,x,r,tone,width,end=2.21*Math.PI){
+  c.beginPath();c.arc(x,169,r,.79*Math.PI,end)
+  c.lineWidth=width;c.strokeStyle=tone;c.stroke()
+}
+export function dmiFace(c){
   wash(c,0,0,900,338,'#bfd4de','#dee4e4')
-  const power=dmiRoadPower(s)
   const halo=c.createRadialGradient(448,318,12,448,306,411)
   halo.addColorStop(0,'#92c7d451');halo.addColorStop(1,'#ffe7cf18')
   c.fillStyle=halo;c.fillRect(0,0,900,338)
   for(const x of [160,740]){
-    const arc=(r,tone,width,end)=>{
-      c.beginPath();c.arc(x,169,r,.79*Math.PI,end)
-      c.lineWidth=width;c.strokeStyle=tone;c.stroke()
-    }
-    const last=2.21*Math.PI
-    arc(107,'#b9d1d53d',24,last)
-    arc(120,'#fffdf4',2.6,last)
-    arc(102,'#a3c9cc',1.6,last)
-    if(x<450&&power)arc(113,power<0?'#198a78':'#447eaf',7,Math.PI*(.79+1.42*Math.min(1,Math.abs(power)/150)))
-    if(x>450)arc(113,'#3b9fa4',7,Math.PI*(.79+1.42*Math.min(1,+speed/180)))
+    dialArc(c,x,107,'#b9d1d53d',24)
+    dialArc(c,x,120,'#fffdf4',2.6)
+    dialArc(c,x,102,'#a3c9cc',1.6)
+  }
+}
+export function dmiCluster(c,s,speed,info,face){
+  if(face)c.drawImage(face,0,0)
+  else dmiFace(c)
+  const power=dmiRoadPower(s)
+  for(const x of [160,740]){
+    if(x<450&&power)dialArc(c,x,113,power<0?'#198a78':'#447eaf',7,Math.PI*(.79+1.42*Math.min(1,Math.abs(power)/150)))
+    if(x>450)dialArc(c,x,113,'#3b9fa4',7,Math.PI*(.79+1.42*Math.min(1,+speed/180)))
     for(let j=0;j<=30;j++){
       const a=Math.PI*(.79+1.42*j/30),dx=Math.cos(a),dy=Math.sin(a)
       c.beginPath()

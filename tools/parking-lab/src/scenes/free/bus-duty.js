@@ -3,10 +3,12 @@ import {curvature} from '../../physics/physics.js'
 import {busStation} from './traffic-path.js'
 import {overlaps} from './traffic-flow.js'
 
+const serviceEnd=5.35
+
 // The two hub centres in city/bus.js are at -3.255 and +3.420 m.
 // This is the game's 11 m, two-door low-floor bus, not a factory data sheet.
 export const coachSpec=Object.freeze({
-  id:'citybus',name:'明珠公交 · 纯电动',l:11,w:2.53,h:3.29,wb:6.675,rear:2.08,
+  id:'citybus',ev:true,name:'明珠公交 · 纯电动',l:11,w:2.53,h:3.29,wb:6.675,rear:2.08,
   track:2.176,rearTrack:2.176,tyre:'305/70 R22.5',tireRadius:.493,
   eye:1.832,mirrorOverhang:.24,lock:900,ratio:22.5,mass:12600
 })
@@ -41,6 +43,15 @@ function reserve(layout,s){
     return {...p,id:2101,type:'bus',routeNumber:12,road,local:at,hold:-1,v:0,travel:0,turnTravel:0,door:0}
   }
 }
+// The parked vehicle keeps its own list of via points. Never move that
+// list forward when the other vehicle happens to pass one of its stops.
+function swapTrip(q,d){
+  const trip=d.parkedTrip
+  d.parkedTrip={destination:q.destination,remaining:q.remaining}
+  q.destination=trip?.destination
+  q.remaining=trip?.remaining||[]
+  q.route=null
+}
 export function takeCoach(layout,s,candidate){
   const q=layout.session
   if(q.bus||s.gear!=='P'||s.v||s.rigid&&!s.rigid.still)return '请先停稳并挂 P 挡，再接车'
@@ -51,24 +62,39 @@ export function takeCoach(layout,s,candidate){
     const i=q.traffic.city.indexOf(o)
     if(i>=0)q.traffic.city.splice(i,1)
     const state=createState({...layout,start:{x,y,z,yaw},obstacles:[]},coachSpec)
-    const door=o.door||0
+    // Keep the scheduled coach's service phase, including the short
+    // interval after the doors have closed and before it pulls away.
+    const door=o.door||0,served=o.hold>=serviceEnd||!!o.leftStop
+    const open=door>0&&(!served||door===1)
     if(!door)o.hold=-1
-    q.duty={state,model:o,front:door,middle:door,frontOpen:!!door,middleOpen:!!door,
-      charge:.86,air:830,metres:0,previous:{x,z},energy:0}
+    q.duty={state,model:o,front:door,middle:door,frontOpen:open,middleOpen:open,served,
+      charge:.86,air:830,metres:0,previous:{x,z}}
   }
   const d=q.duty
+  swapTrip(q,d)
   d.personal=s;d.original=q.car
+  // Reusing the same coach does not imply the same parking location.
+  d.underCover=null
   q.parkedBody={...s.pose,w:q.car.w,l:q.car.l,h:q.car.h,name:'自驾车',kind:'car'}
   q.car=coachSpec;q.bus=d
   d.state.hold=true
   d.state.gear='P'
   return d.state
 }
-export function returnCoach(q){
-  const d=q.bus
+export function handbackHint(d){
   if(!d||d.state.v||d.state.gear!=='P')return '公交停稳并挂 P 挡后才能交车'
-  if(doorLock(d))return '请先关闭两扇车门，等乘客离开门区'
+  if(!doorLock(d))return
+  if(d.model.hold>=0&&d.model.hold<serviceEnd)return '正在上下客，请等乘客离开门区'
+  if(d.frontOpen&&d.middleOpen)return '按 K 关前门、L 关中门'
+  if(d.frontOpen)return '按 K 关闭前门'
+  if(d.middleOpen)return '按 L 关闭中门'
+  return '正在关门，请等车门关稳'
+}
+export function returnCoach(q){
+  const d=q.bus,reason=handbackHint(d)
+  if(reason)return reason
   q.parkedBody={...d.state.pose,l:coachSpec.l,w:coachSpec.w,h:coachSpec.h,name:'公交车',kind:'traffic'}
+  swapTrip(q,d)
   q.car=d.original;q.bus=null
   return d.personal
 }
@@ -76,7 +102,7 @@ export const doorLock=d=>!!(d&&(d.frontOpen||d.middleOpen||d.front>0||d.middle>0
 export function toggleDoor(d,key){
   if(!d||d.state.v||d.state.gear!=='P')return '请停稳挂 P 挡，再操作车门'
   const prop=key+'Open'
-  if(d[prop]&&d.model.hold>=0&&d.model.hold<5.35)return '正在上下客，请等乘客离开门区'
+  if(d[prop]&&d.model.hold>=0&&d.model.hold<serviceEnd)return '正在上下客，请等乘客离开门区'
   if(!d[prop]&&d.air<510)return '气压不足，请等待补气'
   d[prop]=!d[prop]
   d.air=Math.max(0,d.air-14)
@@ -91,7 +117,9 @@ export function updateCoach(q,dt){
   const ds=Math.hypot(p.x-d.previous.x,p.z-d.previous.z)
   const speed=Math.abs(s.v)
   d.metres+=ds
-  const braking=speed<(d.speed||0)-.005
+  // Air is used once per pedal application. Lifting off the accelerator
+  // can also slow the bus through regeneration, with no pneumatic demand.
+  const braking=!!d.serviceBrake
   if(braking&&!d.braking)d.air=Math.max(0,d.air-19)
   d.braking=braking
   if(d.air<680)d.pump=true
@@ -102,22 +130,26 @@ export function updateCoach(q,dt){
   const kinetic=.5*mass*(s.v*s.v-(d.speed||0)**2)
   const work=kinetic+ds*(mass*9.80665*(.009+Math.sin(p.gradeAngle)*(s.gear==='R'?-1:1))+3.5*s.v*s.v)
   const joules=(work>0?work/.91:Math.max(work*.63,-96000*dt))+(d.pump?5400:2800)*dt
-  d.energy+=joules/3.6e6
-  d.charge=Math.max(0,Math.min(1,.86-d.energy/320))
+  // The charging post and traction motor share the 320 kWh battery.
+  d.charge=Math.max(0,Math.min(1,d.charge-joules/(320*3.6e6)))
   if(dt)d.kw=(d.kw||0)*.8+.2*joules/(dt*1000)
   d.speed=speed;d.previous={x:p.x,z:p.z}
   v.travel+=ds*(s.gear==='R'?-1:1)
   v.turnTravel+=Math.atan2(Math.sin(p.yaw-v.yaw),Math.cos(p.yaw-v.yaw))
-  Object.assign(v,p,{v:s.v,steerCurve:curvature(coachSpec,s.wheel),brake:braking||s.gear==='P',
+  Object.assign(v,p,{v:s.v,steerCurve:curvature(coachSpec,s.wheel),brake:braking||s.gear==='P'||d.air<480||!d.charge,
     door:d.front,middleDoor:d.middle,signal:s.hazards?3:s.indicatorLever===1?-1:s.indicatorLever===2?1:0})
   const r=q.info
   v.road=r?.road;v.local=r?.s
   const aligned=v.road?.id==='school'&&Math.abs(v.local-busStation)<.87&&
     Math.abs(p.x-v.road.pose(busStation,6.25).x)<.47&&Math.cos(p.yaw-r.yaw)>.997
   d.atStop=aligned
-  if(!aligned){v.hold=-1;d.served=false}
-  else if(!d.served&&d.front>.91&&d.middle>.91){
+  if(!aligned){
+    v.hold=-1
+    // Keep the completed visit through small parking corrections. Match
+    // the scheduled coach's 14 m departure before serving this stop again.
+    if(v.road?.id!=='school'||Math.abs(v.local-busStation)>14)d.served=false
+  }else if(!d.served&&d.front>.91&&d.middle>.91){
     v.hold=Math.max(.99,v.hold)+dt
-    if(v.hold>=5.35)d.served=true
+    if(v.hold>=serviceEnd)d.served=true
   }else if(!doorLock(d))v.hold=-1
 }

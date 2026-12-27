@@ -1,3 +1,4 @@
+import {gateDrain} from './road-features.js'
 import {aboveRamp} from './blocks.js'
 import * as T from 'three'
 import {StreetBatch as Batch} from './finishes.js'
@@ -87,6 +88,11 @@ export function entranceMaterials(textures){
     tile(11,()=>{
       fill('#263130');label(c,'人行通道',256,85,88,'#f4dfb4')
       label(c,'门禁刷卡',256,189,48)
+    })
+    tile(14,()=>{
+      fill('#1e454b');fill('#b5cfc3',12,12,488,232);fill('#1e454b',17,17,478,222)
+      label(c,'访 客 登 记',256,89,79,'#f8f4df',430)
+      label(c,'请出示有效证件',256,187,45,'#dce5d9')
     })
   })
   const ink=tex(print)
@@ -207,6 +213,28 @@ function reception(b){
   part(x+.56,1.083,v+.54,.497,.038,.372,0x31454a,'plastic')
   part(x+.045,1.205,v+.48,.126,.27,.129,0x474743,'plastic')
   for(let i=0;i<3;i++)part(x+.007+i*.037,1.335,v+.485,.014,.153,.014,i?0x173658:0xac3523,'plastic')
+  // A few deliveries awaiting collection inside the booth. Stack from
+  // the actual desk surface so none intrude on the public walkway.
+  function parcel(dx,dz,base,w,h,d,tone){
+    const u=x+dx,t=v+dz
+    part(u,base+h/2,t,w,h,d,tone,'cloth')
+    part(u,base+h+.002,t,w+.003,.004,.055,0x926237,'plastic')
+    part(u-w*.5-.002,base+h-.048,t,.004,.103,.055,0x926237,'plastic')
+    part(u-w*.5-.004,base+h*.47,t+.096,.006,.082,.113,0xe4ddce)
+    for(let i=0;i<5;i++)part(u-w*.5-.008,base+h*.47,t+.066+i*.011,.003,.054,.005,0x434041)
+    // The service-window face comes into view as the barrier rises.
+    const z=t-d*.5
+    part(u-.074,base+h*.5,z-.003,.067,h,.006,0x987343,'plastic')
+    part(u+.067,base+h*.554,z-.005,.174,.101,.006,0xeae5d5)
+    for(let j=0;j<3;j++)part(u+.049,base+h*.554+.027*j-.021,z-.01,.108-j*.022,.011,.004,0x464748)
+  }
+  parcel(-1.555,.437,1.068,.59,.324,.509,0xb69060)
+  parcel(-1.61,.453,1.396,.417,.187,.347,0xd4b183)
+  parcel(1.479,.412,1.068,.693,.192,.43,0xb29568)
+  // A small two-sided visitor notice below the sliding service window.
+  part(x-1.211,1.46,v-.041,.811,.416,.048,metal)
+  face(b,x-1.211,1.46,v-.07,Math.PI,.776,.384,14)
+  for(const u of [-1.537,-.885])part(x+u,1.715,v-.019,.022,1.12,.027,bronze)
   b.plane('blockPhoto',{x:x+.4,y:1.76,z:z+1.2,yaw:Math.PI},1.58,.85,white,0,photoUV('notice'))
   part(x+1.52,1.73,z+.75,.7,1.56,.81,0x7e8885)
   for(let j=0;j<4;j++){
@@ -350,7 +378,7 @@ function apron(b){
     b.quad('paint',pt(-.13,-1.54),pt(.13,-1.54),pt(.13,.5),pt(-.13,.5),white)
     b.quad('paint',pt(-.51,.24),pt(.51,.24),pt(.015,1.57),pt(-.015,1.57),white)
     for(let k=0;k<6;k++){
-      const ax=102+side*11.51
+      const ax=gateDrain(side)
       b.quad('grate',[ax-.16,.014,side*k*.61],[ax+.16,.014,side*k*.61],
         [ax+.16,.014,side*(k+1)*.61],[ax-.16,.014,side*(k+1)*.61],white)
     }

@@ -10,7 +10,7 @@ const hooks=registerHooks({resolve(name,context,next){
   if(name==='three'||context.parentURL===vendor)result.format='module'
   return result
 }})
-const {Texture,Group}=await import('three')
+const {Texture,Group,Matrix4}=await import('three')
 const {makeDashboard}=await import('../src/cockpit/dashboard.js')
 hooks.deregister()
 const car=driverCars.find(c=>c.id==='sealdmi')
@@ -157,4 +157,57 @@ test('只有停车待机使用 480×270 车照；高速不申请、不拍照、�
     standby.material.dispose()
     assert.deepEqual(videoDisposals,[])
   }
+})
+
+test('远端匝道仍保留中控屏、边框与盖板间的亚毫米深度差',t=>{
+  const {dash,standby}=setup(t)()
+  const mount=standby.parent
+  const cover=mount.children.find(m=>m.material?.uniforms?.coat)
+  for(const mesh of [standby,cover]){
+    const vertex=mesh.material.vertexShader
+    assert.match(vertex,/modelViewMatrix\s*\*\s*vec4\(position/)
+    assert.doesNotMatch(vertex,/modelMatrix\s*\*\s*vec4\(position/)
+    assert.equal(mesh.material.depthTest,true)
+  }
+  // Face the panel squarely. Emulate the float translation sent to the GPU.
+  const body=new Group()
+  body.add(dash.group)
+  for(const [x,z,yaw] of [[0,0,0],[5100,-8400,1.23],[-6700,9600,-.74]]){
+    body.position.set(x,3,z)
+    body.rotation.y=yaw
+    body.updateMatrixWorld(true)
+    const eye=mount.matrixWorld.clone().multiply(new Matrix4().makeTranslation(0,0,.65)).invert()
+    const depth=mesh=>Math.fround(eye.clone().multiply(mesh.matrixWorld).elements[14])
+    const gap=depth(standby)-depth(mount)
+    assert.ok(gap>.00039&&gap<.00041, String(gap))
+    assert.ok(depth(cover)>depth(standby))
+  }
+})
+
+test('自由驾驶预编译两种中控画面，不改页面状态，失败也还原渲染目标',t=>{
+  const {dash,standby,feeds}=setup(t)()
+  const eye={},cabin=new Group(),previous={},log=[]
+  const shown=()=>[standby.visible,...dash.monitor.map(m=>m.visible)]
+  const before=shown()
+  let active=previous
+  const renderer={
+    getRenderTarget:()=>active,getActiveCubeFace:()=>3,getActiveMipmapLevel:()=>2,
+    setRenderTarget(target,face,mip){
+      if(target===previous)assert.deepEqual([face,mip],[3,2])
+      active=target
+    },
+    compile(mesh,camera,world){
+      assert.equal(active,feeds[0])
+      assert.equal(camera,eye)
+      assert.equal(world,cabin)
+      log.push(mesh)
+    }
+  }
+  dash.prepareScreens(renderer,cabin,eye,feeds[0])
+  assert.deepEqual(log,[standby,dash.monitor[0]])
+  assert.equal(active,previous)
+  renderer.compile=()=>{throw new Error('link failed')}
+  assert.throws(()=>dash.prepareScreens(renderer,cabin,eye,feeds[0]),/link failed/)
+  assert.equal(active,previous)
+  assert.deepEqual(shown(),before)
 })

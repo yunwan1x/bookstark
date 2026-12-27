@@ -2,6 +2,43 @@ import * as T from 'three'
 import {block,cover,rough,streetBatch,tile} from './street-kit.js'
 import {alleyLines} from '../garage/alley-lines.js'
 
+// One small enamel plate per occupied frontage. Pack all house numbers
+// and the gate notice together, with a gutter for the mirror mip levels.
+function housePlates(entries){
+  const canvas=document.createElement('canvas')
+  canvas.width=4*160
+  canvas.height=Math.ceil(entries.length/4)*112
+  const c=canvas.getContext('2d')
+  entries.forEach(({number,uv},i)=>{
+    const x=i%4*160,y=Math.floor(i/4)*112
+    c.save();c.translate(x,y)
+    const tint=c.createLinearGradient(0,0,14,112)
+    tint.addColorStop(0,number?'#2d6595':'#ebe6dc')
+    tint.addColorStop(1,number?'#133964':'#c6bdac')
+    c.fillStyle=tint;c.fillRect(0,0,160,112)
+    const ink=number?'#eceee6':'#922d24'
+    c.strokeStyle=ink;c.lineWidth=2;c.strokeRect(9,9,142,94)
+    c.fillStyle=ink;c.textAlign='center';c.textBaseline='middle'
+    c.font='bold 25px "Microsoft YaHei",sans-serif'
+    c.fillText(number?'榆 林 巷':'院门前',80,29)
+    c.font=number?'bold 64px Arial,sans-serif':'bold 30px "Microsoft YaHei",sans-serif'
+    c.fillText(number||'请勿停车',80,number?72:70)
+    for(const a of [16,144])for(const b of [16,96]){
+      c.fillStyle='#222422';c.fillRect(a-2,b-1,4,4)
+      c.fillStyle='#b9b4a3';c.fillRect(a-2,b-2,4,3)
+    }
+    c.restore()
+    for(let j=0;j<8;j+=2){
+      uv[j]=(x+4+152*uv[j])/canvas.width
+      uv[j+1]=1-(y+108-104*uv[j+1])/canvas.height
+    }
+  })
+  const texture=new T.CanvasTexture(canvas)
+  texture.colorSpace=T.SRGBColorSpace
+  texture.anisotropy=8
+  return rough(texture,0xffffff,0,.46,.13)
+}
+
 // Masonry uses a separate weathering scale from the brick courses. Lichen
 // belongs at the foot of a wall and is never repeated at head height.
 function masonry(textures,resources){
@@ -72,8 +109,8 @@ export function courtyard(root,ceiling,textures,resources,spec,pavingMap){
   const tone=c=>new T.MeshStandardMaterial({color:c,roughness:.83})
   const seal=tone(0x29282a),wood=tone(0x593c30),cement=tone(0x79776e),tube=tone(0x53534e)
   const rust=tone(0x554842)
-  const cylinders=[],mount=new T.Object3D()
-  let serial=0
+  const cylinders=[],mount=new T.Object3D(),panels=new Map(),plates=[]
+  let serial=0,house=10
 
   // The doors are flush to the swept obstacle plane. Mortar, conduit and
   // frames have millimetre relief, large canopies are above the vehicle.
@@ -89,8 +126,15 @@ export function courtyard(root,ceiling,textures,resources,spec,pavingMap){
     const put=(m,u,y,a,b,c,push,shadow=true,pitch=0)=>
       batch.add(m,...point(u,y,push),a,b,c,angle,shadow,pitch)
     const sheet=(material,u,y,a,b,push)=>{
-      const mesh=cover(root,new T.PlaneGeometry(a,b),material,...point(u,y,push),null,false)
-      mesh.rotation.y=angle
+      // Group coplanar fixtures by photograph instead of drawing each
+      // door, meter and plate separately in the convex mirror.
+      if(!panels.has(material))panels.set(material,[])
+      const half=(along?sign:-sign)*a/2
+      const positions=[...point(u-half,y-b/2,push),...point(u+half,y-b/2,push),
+        ...point(u+half,y+b/2,push),...point(u-half,y+b/2,push)]
+      const uv=[0,0,1,0,1,1,0,1]
+      panels.get(material).push({positions,uv})
+      return uv
     }
     const conduit=(u,base,top,radius)=>{
       if(top<=base)return
@@ -128,7 +172,28 @@ export function courtyard(root,ceiling,textures,resources,spec,pavingMap){
         for(const d of [-1,1]){
           put(lintel,u+d*(W*.5+.043),H/2+.039,.077,H+.11,.013,.007)
           put(cement,u+d*(W*.5+.127),H*.5+.076,.072,H+.15,.007,.0035)
-          put(steel,u+d*(W*.5+.097),.128,.203,.256,.009,.011)
+          put(stone,u+d*(W*.5+.097),.128,.203,.256,.009,.011)
+          if(!red){
+            // Galvanised straps hinge on the jambs; the centre bolt
+            // closes both steel leaves just below the glazed transom.
+            for(const y of [.36,1.57]){
+              put(tube,u+d*(W*.5-.114),y,.292,.042,.007,.011,false)
+              put(cement,u+d*W*.5,y,.028,.113,.015,.016,false)
+            }
+            put(tube,u+d*.083,1.026,.023,.226,.015,.019,false)
+          }
+        }
+        if(!red)put(cement,u,1.198,.34,.034,.012,.013,false)
+        if(spec.theme==='hutong'){
+          // Opposite side of the door to the electricity meter.
+          const side=(k+i)%2===0?-1:1
+          const p=u+side*(W*.5+.39)
+          if(Math.abs(p-c)+.19<bw/2){
+            const width=gated?.368:.312
+            put(tube,p,1.73,width+.009,width*.688+.009,.014,.007,false)
+            const uv=sheet(plates,p,1.73,width,width*.688,.016)
+            plates.push({number:gated?'':String(++house),uv})
+          }
         }
         put(lintel,u,H+.105,W+.34,.122,.018,.009)
         put(stone,u,.037,W+.29,.074,.031,.013,false)
@@ -173,6 +238,18 @@ export function courtyard(root,ceiling,textures,resources,spec,pavingMap){
   }
   function finish(){
     batch.finish()
+    for(const [material,faces] of panels){
+      const m=material===plates?housePlates(plates):material
+      const geometry=new T.BufferGeometry(),indices=[]
+      geometry.setAttribute('position',new T.Float32BufferAttribute(faces.flatMap(f=>f.positions),3))
+      geometry.setAttribute('uv',new T.Float32BufferAttribute(faces.flatMap(f=>f.uv),2))
+      for(let n=0;n<4*faces.length;n+=4)indices.push(n,n+1,n+2,n,n+2,n+3)
+      geometry.setIndex(indices)
+      geometry.computeVertexNormals()
+      const mesh=cover(root,geometry,m,0,0,0,null,false)
+      mesh.name=material===plates?'Courtyard addresses':'Courtyard panels'
+    }
+    panels.clear()
     if(cylinders.length){
       const pipes=new T.InstancedMesh(new T.CylinderGeometry(1,1,1,10),tone(0x83827b),cylinders.length)
       pipes.name='Meter conduit'

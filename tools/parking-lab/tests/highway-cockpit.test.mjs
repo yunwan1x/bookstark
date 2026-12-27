@@ -14,9 +14,11 @@ const hooks=registerHooks({resolve(name,ctx,next){
 }})
 const T=await import('three')
 const {driverCamera,mirrorGeometry,mirrorCamera,driver}=await import('../src/mirrors/optics.js')
-const {vehicleReflections}=await import('../src/scenes/highway/highway-glass.js')
+const {trimMaterial}=await import('../src/cockpit/cabin-detail.js')
+const {vehicleReflections,windscreen,sidePanes}=await import('../src/scenes/highway/highway-glass.js')
 const {glassView}=await import('../src/camera/windscreen-view.js')
-const {worldLight}=await import('../src/rendering/world-light.js')
+const {cabinExposure,tunnels}=await import('../src/scenes/free/valley.js')
+const {worldLight,syncWorldLight}=await import('../src/rendering/world-light.js')
 const {bonnetMaterial,makeCar}=await import('../src/vehicles/cars.js')
 const {gaugeText}=await import('../src/cockpit/dashboard.js')
 const {registerMesh}=await import("../src/vehicles/mod-mesh.js")
@@ -42,6 +44,7 @@ test('抬头显示随光照和车速调整，室外驻车可读，放大镜面�
   const view=glassView(cabin,driverCars[0])
   t.after(()=>{view.dispose();pane.geometry.dispose();pane.material.dispose()})
   const image=pane.getObjectByName('Virtual speed readout')
+  assert.match(image.material.vertexShader,/modelViewMatrix\s*\*\s*vec4\(/)
   // Skip the separate dashboard reflection pass while testing HUD updates.
   const read=(s={},cfg={})=>{
     view.draw(null,null,{gear:'R',v:0,...s},{hud:true,view:0,expand:-1,look:2,...cfg})
@@ -160,5 +163,53 @@ test('中控及状态条按同一净距选择目标，越过 215 米后保持到
     assert.equal(shownLeader(sim),gap<260?front:undefined)
     trafficDisplay(ctx,sim,false)
     assert.deepEqual(labels,gap<260?[gap+' m']:[])
+  }
+})
+
+test('free driving softens sunlight at both tunnel portals and keeps the gauges independently lit',()=>{
+  const read=(day,y=0,info=null)=>cabinExposure(new T.Vector3(),{day,info},y)
+  assert.deepEqual(read(1).toArray(),[1,1,1])
+  const dark=read(.12)
+  assert.equal(dark.x,0)
+  assert.ok(dark.y>0&&dark.y<.32&&dark.z>.48&&dark.z<.74)
+  for(const [id,a,b] of tunnels){
+    const sample=s=>read(1,8.3,{road:{id},s})
+    const enter=sample(a-6),inside=sample((a+b)/2)
+    assert.equal(inside.x,0)
+    assert.ok(dark.y<inside.y&&inside.y<inside.z&&inside.z<enter.z)
+    for(let i=1;i<=21;i++){
+      const prev=sample(a-6+i-1),next=sample(a-6+i)
+      assert.ok(next.x<=prev.x&&next.y<=prev.y&&prev.x-next.x<.08)
+      assert.ok(next.distanceTo(sample(b+6-i))<1e-8)
+    }
+  }
+  assert.equal(read(1,-4.8).x,0)
+  assert.deepEqual(read(.12,-4.8),read(1,-4.8))
+  cabinExposure(worldLight.cabinLight.value,{day:.12},0)
+  syncWorldLight(false)
+  assert.deepEqual(worldLight.cabinLight.value.toArray(),[1,1,1])
+})
+
+test('前挡和侧窗随直射光变化，夜间与地库仍独立保留仪表反射',()=>{
+  const shade={value:.41}
+  for(const car of driverCars)for(const pane of [windscreen(car,shade),sidePanes(car,shade)]){
+    const {uniforms,fragmentShader}=pane.material
+    assert.equal(uniforms.outside,worldLight.outdoorEnv)
+    assert.equal(uniforms.cabinLight,worldLight.cabinLight)
+    assert.equal(uniforms.shade,shade)
+    assert.match(fragmentShader,/float sun=[^;]+\*outside\*cabinLight\.x;/)
+    pane.geometry.dispose()
+    pane.material.dispose()
+  }
+})
+
+test('挡风玻璃、侧窗、车内饰件和机盖与仪表使用相同的相机相对坐标',()=>{
+  for(const car of driverCars){
+    const shade={value:0}
+    for(const mat of [windscreen(car,shade).material,sidePanes(car,shade).material,
+      trimMaterial(car),trimMaterial(car,null,true),bonnetMaterial(car)]){
+      assert.match(mat.vertexShader,/modelViewMatrix\s*\*\s*vec4\(/)
+      assert.doesNotMatch(mat.vertexShader,/projectionMatrix\s*\*\s*viewMatrix/)
+    }
   }
 })

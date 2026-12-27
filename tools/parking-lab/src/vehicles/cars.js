@@ -1,12 +1,14 @@
 import * as T from 'three'
 import {worldLight} from '../rendering/world-light.js'
 import {unpack,localCars} from './mod-mesh.js'
+import {addFrontLiners} from './front-liners.js'
 import {doorGradient,fairPaint} from '../cockpit/door-finish.js'
 import {indexStockShell,shareStockDmiShell,stockDmiShell} from './stock-dmi-index.js'
 import {cnBody,plateHeight,frontPlateHeight} from './cn-shell.js'
 import {wheelLoad} from '../physics/tire-load.js'
 import {tireWidth} from '../physics/footprint.js'
 import {roadWheel,wheelFinish,wheelSpec,sealSidewall} from './alloys.js'
+import {isRoadCar} from './road-fleet.js'
 import {parkedGlass} from '../scenes/garage/parked-glass.js'
 import {turnOpticsGLSL} from './turn-optics.js'
 import {lampSampling} from './vehicle-optics.js'
@@ -25,7 +27,7 @@ const cars = new Map(), wheels = new Map(), plateGeometry = new Map()
 let activeStockDmi
 
 const alloy={value:null},lampMap={value:null},sealLamps={value:null}
-const lampFamilies={su7:1,golf:2,b17:3,et5:5,m03:7,sealdmi:8}
+const lampFamilies={su7:1,golf:2,b17:3,et5:5,m03:7,sealdmi:8,qinplus:9,yuanplus:10,seagull:11,songplus:12}
 export function wheelTexture(wheels,lights,dmi){
   for(const [uniform,image] of [[alloy,wheels],[lampMap,lights],[sealLamps,dmi]]){
     if(!image||uniform.value?.image===image)continue
@@ -97,6 +99,7 @@ const probeShader=`float band(float dist,float radius,float feather) {
 }
 // Analytic garage / physical Rayleigh+Mie daylight sky probe: crisp reflections without per-frame cubemap cost.
 uniform float outdoorEnv;
+uniform float vehicleCloud;
 uniform vec3 sunDirW;
 #ifdef SHOWROOM
 uniform sampler2D location;
@@ -164,6 +167,9 @@ vec3 probe(vec3 r, float rough){
   #endif
   if(outdoorEnv>.5){
     vec3 rd=normalize(r);
+    #ifdef JOURNEY_SKY
+      return streetRadiance(rd,rough,vehicleCloud);
+    #else
     float h=clamp(rd.y,0.,1.);
     vec3 ground=mix(vec3(.16,.18,.19),vec3(.34,.33,.31),smoothstep(-.65,-.02,rd.y));
     vec3 horizon=vec3(.82,.89,.95);
@@ -185,6 +191,7 @@ vec3 probe(vec3 r, float rough){
     vec3 urban=mix(vec3(.30,.33,.28),vec3(.56,.52,.47),ridge);
     sky=mix(sky,urban,bldg*.52);
     return mix(ground,sky,smoothstep(-.06,.04,rd.y));
+    #endif
   }
 
   float dy=max(.001,r.y);
@@ -223,7 +230,7 @@ export function bonnetMaterial(car){
         p=(modelMatrix*vec4(position,1.)).xyz;
         nw=normalize(mat3(modelMatrix)*(normal.y<0.?-normal:normal));
         albedo=color;
-        gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+        gl_Position=projectionMatrix*(modelViewMatrix*vec4(position,1.));
       }`,
     fragmentShader:`centroid varying vec3 p,albedo,nw;
       uniform vec3 paint;
@@ -364,9 +371,17 @@ void main(){
   vec3 base=paint;
   float gloss=.40, rough=.071;
   if(kind<1.5){
-    // Small metallic clearcoat texture and extra contrast on the lower doors.
+    #ifdef SHOWROOM
     float metallic=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
     L+=.016*(metallic-.5);
+    #else
+    // Anchor flecks to the panel and fade them as the pixel footprint
+    // grows. Screen-space glitter would slide along cars in the mirror.
+    vec3 span=fwidth(local);
+    float nearFlake=1.-smoothstep(.0014,.007,max(span.x,max(span.y,span.z)));
+    float metallic=fract(52.982*fract(dot(local,vec3(123.61,87.484,154.03))));
+    L+=.018*(metallic-.5)*nearFlake;
+    #endif
     L*=.68+.32*smoothstep(.19,.52,pos.y);
     L*=1.-.13*band(pos.y-.34,.011,.11);
     if(panorama>.5&&pos.y>.91){
@@ -432,7 +447,8 @@ void main(){
     L=.78+.26*max(0.,up);
     rough=.03;
     if(pos.z>.255&&windshield>.5){
-      base+=.011*band(fract(pos.y*54.)-.5,.025,.04);
+      float heater=pos.y*54.;
+      base+=.011*band(fract(heater)-.5,.025,.04)*(1.-smoothstep(.16,.57,fwidth(heater)));
     }
   }
   else if(kind<3.5){
@@ -503,13 +519,23 @@ void main(){
   }
   else if(kind<8.5){
     float front=step(local.z,0.);
-    float rear=lampFamily==7.?${plateHeight('m03')}:
+    float rear=lampFamily==9.?.254:lampFamily==10.?.322:lampFamily==11.?.310:lampFamily==12.?.414:lampFamily==7.?${plateHeight('m03')}:
       lampFamily==8.?${plateHeight('sealdmi')}:.396;
     vec2 q=vec2(sign(local.z)*local.x,local.y-dimensions.y*mix(rear,lampFamily==8.?${frontPlateHeight('sealdmi')}:.319,front));
-    q=q/(lampFamily==8.?vec2(.480,.140):vec2(.443,.139))+.5;
+    q=q/((lampFamily==8.||lampFamily>=9.)?vec2(.480,.140):vec2(.443,.139))+.5;
     float row=id+clamp(q.y,.02,.98);
-    float t=lampFamily==8.?(id==32.?q.y:(row-32.)/32.):row/64.;
-    base=texture2D(plates,vec2(clamp(q.x,.003,.997),t)).rgb;
+    float t=lampFamily==8.?(id==32.?q.y:(row-32.)/32.):(lampFamily==9.||lampFamily==12.)?(row-32.)/32.:row/64.;
+    // Select the province and letter separately. Two models assigned
+    // the same sequence can use different prefixes without a larger atlas.
+    // Explicit derivatives prevent a dark mip seam at the separator dot.
+    vec2 uvPlate=vec2(clamp(q.x,.003,.997),t);
+    vec2 plateDx=dFdx(uvPlate),plateDy=dFdy(uvPlate);
+    float seq=mod(id,32.);
+    if(q.x<.316&&seq>.5){
+      float offset=mod(seq-1.+lampFamily*7.,31.)+1.-seq;
+      uvPlate.y+=offset/((lampFamily==8.||lampFamily==9.||lampFamily==12.)?32.:64.);
+    }
+    base=textureGrad(plates,uvPlate,plateDx,plateDy).rgb;
     gloss=.029;L=.94;
   } else if(kind<9.5){
     // Dark mesh with staggered apertures in the upper and lower intake.
@@ -606,6 +632,34 @@ void main(){
   #endif
   float coat=kind<1.5?.149:(kind<2.5||dmiTopFrit)?.187:.085;
   vec3 reflected=outdoorEnv>.5?gloss*(coat+.11+.84*F5)*env:gloss*(.21+.70*F)*env;
+  #ifndef SHOWROOM
+  // Two layers share the existing reflection sample. The clear varnish
+  // reflects the incident light; the broader flake response follows the
+  // pigment. Preserve the garage's narrow reflected strip lights.
+  if(kind<1.5&&gloss>.06){
+    float crown=smoothstep(-.19,.46,up);
+    float shoulder=smoothstep(.31,.48,abs(pos.x))*smoothstep(.31,.63,pos.y);
+    float scatter=(.048+.055*crown+.025*shoulder)*(1.-.39*F);
+    vec3 flake=scatter*mix(vec3(1.),sqrt(base),.58);
+    vec3 clear=vec3(.052+.656*F5);
+    if(outdoorEnv>.5){
+      reflected=env*(clear+flake)*(.58+.82*gloss);
+      L*=(.86+.104*crown+.05*shoulder)*(1.-.38*F5);
+      L*=1.-vehicleCloud*(.041+.27*direct);
+    }else{
+      reflected=env*(clear+flake)*(.53+.58*gloss);
+      L*=.881+.096*crown+.055*shoulder;
+    }
+  }else if(kind>=1.5&&kind<2.5&&!dmiTopFrit){
+    // The sky strengthens towards grazing incidence as the far window
+    // and seat backs recede. Weight the reflected light independently
+    // of the transmitted interior, especially along the upper edge.
+    float edge=smoothstep(.606,.922,pos.y);
+    float grazing=.61*F5+.23*F;
+    base*=vec3(.87,.942,.949)*(.98-.74*grazing-.085*edge);
+    reflected=env*vec3(.893,.964,1.)*((.109+.098*edge)*gloss+grazing*(.44+.43*gloss));
+  }
+  #endif
   vec3 c;
   if(outdoorEnv>.5){
     // Warm sunlit afternoon diffuse + soft hemisphere bounce + dual-layer clearcoat sun glint
@@ -613,6 +667,15 @@ void main(){
     vec3 sunTint=mix(vec3(.74,.82,.94),vec3(1.05,.98,.88),smoothstep(0.,.70,direct));
     vec3 paintBase=(kind<1.5)?base*(.76+.28*pow(ndv,.65)):base;
     float sunGlint=(kind<1.5||kind>1.5&&kind<3.5||kind>9.5&&kind<12.5||dmiTopFrit)?pow(nh,mix(200.,26.,rough))*gloss*1.55:0.;
+    #ifndef SHOWROOM
+    if(kind<2.5){
+      sunGlint*=(kind<1.5?.64:.38)*(1.-.93*vehicleCloud);
+      #ifdef JOURNEY_SKY
+        sunGlint*=smoothstep(.19,.82,vehicleExposure);
+      #endif
+      sunTint=mix(sunTint,vec3(.895,.931,.956),vehicleCloud*.78);
+    }
+    #endif
     c=paintBase*max(.16,L*(.78+.22*wrapSun))*sunTint+reflected+vec3(1.32,1.24,1.08)*sunGlint;
     if(kind<1.5)c+=vec3(.014,.017,.019)*(.37+.61*smoothstep(.07,.73,pos.y));
     // Deep crisp grounding AO under rocker panels & wheel wells
@@ -622,6 +685,11 @@ void main(){
     c=base*max(.09,L)+reflected;
     c*=.44+.56*smoothstep(.045,.47,dot(contactPlane,vec4(p,1.)));
   }
+  #ifndef SHOWROOM
+  // Compress only paint and glass highlights. Signals, brake lamps,
+  // reflectors and retroreflective registrations keep their full output.
+  if(kind<2.5)c/=1.+max(c-.66,vec3(0.))*.72;
+  #endif
   if(lampFamily==1.&&kind<1.5)c=doorReturns(c,pos);
   #ifdef SEAL_LAMPS
   if(kind>15.5){
@@ -867,6 +935,14 @@ function plateSheet(plugIn,learner){
   }
   plates.needsUpdate=true;sheets[variant]=plates;return plates
 }
+// Fictional fleet, biased toward local traffic. Reuse the same rows on
+// front and rear, with row zero reserved for the selected car.
+const prefixes=[
+  '沪A','沪B','苏E','沪D','沪A','浙F','沪E','沪F',
+  '苏U','沪A','沪B','浙A','沪D','沪G','苏B','沪A',
+  '沪F','皖A','沪B','苏A','沪E','沪G','浙B','沪A',
+  '沪D','苏F','沪B','沪A','浙E','沪E','沪F','苏E'
+]
 function drawFleetPlates(canvas,plugIn){
   const first=plugIn?32:0
   canvas.width=300;canvas.height=(64-first)*64
@@ -877,14 +953,16 @@ function drawFleetPlates(canvas,plugIn){
     const green=i>=32
     const grad=c.createLinearGradient(0,0,0,96)
     grad.addColorStop(0,green?'#f8ffff':'#0951bf')
-    grad.addColorStop(1,green?'#67eb8b':'#092d99')
+    grad.addColorStop(.31,green?'#e4f7e8':'#1054b5')
+    grad.addColorStop(1,green?'#79cd89':'#0a3290')
     c.fillStyle=grad;c.fillRect(0,0,300,96)
     c.strokeStyle=green?'#163634':'#dcecff';c.lineWidth=3;c.strokeRect(6,6,288,84)
     c.fillStyle=green?'#0c1922':'white';c.textAlign='center';c.textBaseline='middle'
     c.font='bold 47px "Noto Sans CJK SC","Microsoft YaHei",sans-serif'
-    c.fillText('沪',32,47,39)
+    const prefix=prefixes[i%32]
+    c.fillText(prefix[0],32,47,39)
     c.font='bold 60px Arial,sans-serif'
-    c.fillText('A',70,49,36);c.fillText('·',96,46,19)
+    c.fillText(prefix[1],70,49,36);c.fillText('·',96,46,19)
     const num=(plugIn?'F':green?'D':'')+('HCEGKSVR'[i%8])+String((1349+i*327)%10000).padStart(4,'0')
     for(let j=0;j<num.length;j++)c.fillText(num[j],107+(j+.5)*177/num.length,50,163/num.length)
     for(const x of [98,216])for(const y of [12,84]){
@@ -898,8 +976,9 @@ function material(color,w,h,l,id,suv,spec,kind){
     alloy,alloyCentre:{value:spec.centres},tyreSize:{value:spec.sidewall},style:{value:spec.style},tallRoof:{value:+(suv||l<4.35)},
     lampMap,lampFamily:{value:lampFamilies[kind]??0},occupied:{value:0},
     contactPlane:{value:new T.Vector4(0,1,0,0)},
-    dimensions:{value:new T.Vector3(w,h,l)},plates:{value:plateSheet(kind==='sealdmi',id===32)},outdoorEnv:envMode,sunDirW:worldLight.sunDirW,
-    signalState:{value:new T.Vector2()},indicatorState:{value:new T.Vector2()},id:{value:id},panorama:{value:+(kind!=='sealdmi'&&(suv||id%3===0))}}
+    dimensions:{value:new T.Vector3(w,h,l)},plates:{value:plateSheet(kind==='sealdmi'||kind==='qinplus'||kind==='songplus',kind==='sealdmi'&&id===32)},outdoorEnv:envMode,sunDirW:worldLight.sunDirW,
+    vehicleCloud:worldLight.cloudCover,
+    signalState:{value:new T.Vector2()},indicatorState:{value:new T.Vector2()},id:{value:id},panorama:{value:+(kind!=='sealdmi'&&!(lampFamilies[kind]>=9)&&(suv||id%3===0))}}
   const defines={}
   if(kind==='sealdmi'){
     uniforms.alloy={value:sealSidewall()}
@@ -1180,20 +1259,15 @@ export function registrationIndex({ev,phev,x,z}){
 const contactGeometry=new T.PlaneGeometry(1,1).rotateX(-Math.PI/2)
 // Metric coordinates keep all four contact patches under their own wheel,
 // despite front/rear track and overhang differences between models.
-const contactMaterial=new T.ShaderMaterial({
-  transparent:true,depthWrite:false,
-  uniforms:{steering:{value:new T.Vector2()},axles:{value:new T.Vector4()},wheels:{value:new T.Vector4()}},
-  vertexShader:`varying vec2 v;
-    void main(){v=position.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-  fragmentShader:`varying vec2 v;
-    uniform vec4 axles,wheels;
-    uniform vec2 steering;
+// Shared with the instanced fleet. Both detail levels use the same
+// occlusion at the axles, so changing the body mesh leaves no bright seam.
+export const vehicleContactGLSL=`
     float contactPatch(vec2 p,float angle,float width){
       float c=cos(angle),s=sin(angle);
       vec2 d=abs(mat2(c,s,-s,c)*p)-vec2(width*.43,.063);
       return 1.-smoothstep(0.,.18,length(max(d,0.)));
     }
-    void main(){
+    float vehicleContact(vec2 v,vec4 wheels,vec4 axles,vec2 steering){
       vec2 metric=v*wheels.zw;
       vec2 p=vec2(abs(metric.x),metric.y);
       float tyre=max(contactPatch(p-axles.xy,metric.x<0.?steering.x:-steering.y,wheels.x),contactPatch(p-axles.zw,0.,wheels.y));
@@ -1213,11 +1287,23 @@ const contactMaterial=new T.ShaderMaterial({
       vec2 outside=abs(metric)-halfPan+.29;
       float gap=length(max(outside,0.))+min(max(outside.x,outside.y),0.)-.29;
       float underside=.5-.5*gap*inversesqrt(gap*gap+.0256);
-      vec2 spotUV=vec2(p.x-axles.x,min(abs(p.y-axles.y),abs(p.y-axles.w)))/vec2(.31,.465);
+      vec2 spotUV=(p-(p.y<centre?axles.xy:axles.zw))/vec2(.31,.465);
       float contact=exp(-dot(spotUV,spotUV));
       float fade=1.-smoothstep(.412,.5,max(abs(v.x),abs(v.y)));
       float shadow=1.-(1.-.379*core)*(1.-.608*underside)*(1.-.741*contact)*(1.-.999*tyre);
-      gl_FragColor=vec4(.002,.004,.006,shadow*fade);
+      return shadow*fade;
+    }`
+const contactMaterial=new T.ShaderMaterial({
+  transparent:true,depthWrite:false,
+  uniforms:{steering:{value:new T.Vector2()},axles:{value:new T.Vector4()},wheels:{value:new T.Vector4()}},
+  vertexShader:`varying vec2 v;
+    void main(){v=position.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader:`varying vec2 v;
+    uniform vec4 axles,wheels;
+    uniform vec2 steering;
+    ${vehicleContactGLSL}
+    void main(){
+      gl_FragColor=vec4(.002,.004,.006,vehicleContact(v,wheels,axles,steering));
       #include <colorspace_fragment>
     }`
 })
@@ -1243,12 +1329,29 @@ export function alignContact(group,{x,y=0,z,yaw,gradeAngle=0,bankAngle=0}){
   plane.set(a,b,c,-a*x-b*y-c*z)
 }
 const suspensionFrame=new T.Quaternion(),bodyAngles=new T.Euler()
-// The renderer has already placed the wheel carriers in the ground frame.
-// Apply the sprung frame to the body and registration plates alone. The
-// hub positions, tyre compression plane and contact shadow stay on the road.
+// A road feature lifts each tyre in its own carrier. Keep absolute hub
+// heights so repeated mirror draws cannot accumulate suspension travel.
+const carriers=['left','right','rearLeft','rearRight']
+function rideHeight(group,pose){
+  const data=group.userData,ride=pose?.roadRide
+  if(!ride&&!data.raised)return
+  for(const mesh of data.sprung)mesh.position.y=ride?.heave||0
+  for(let i=0;i<4;i++){
+    const wheel=data[carriers[i]]
+    wheel.userData.baseY??=wheel.position.y
+    wheel.position.y=wheel.userData.baseY+(ride?.tyres[i]||0)
+  }
+  data.raised=!!ride
+}
+export function resetSuspension(group){
+  for(const mesh of group.userData.sprung||[])mesh.quaternion.identity()
+  rideHeight(group)
+}
+
 export function suspendBody(group,pose){
   const {sprung}=group.userData
   if(!sprung)return
+  rideHeight(group,pose)
   const q=suspensionFrame.setFromEuler(bodyAngles.set(pose.gradeAngle,-pose.yaw,pose.bankAngle,'YXZ'))
   for(const mesh of sprung)mesh.quaternion.copy(group.quaternion).invert().multiply(q)
 }
@@ -1257,7 +1360,7 @@ export function exteriorBody(car,{showroomMirrorShell=false}={}){
   const r=car.tireRadius||(suv?.355:.32),rearWidth=tireWidth(car,true)
   const displayMirror=kind==='sealdmi'&&!noHousing&&showroomMirrorShell===true
   const indexed=!displayMirror&&stockDmiShell(car)&&!localCars.has(kind)
-  const plainShell=!car.custom&&!localCars.has(kind)&&['et5','m03'].includes(kind)
+  const plainShell=!car.custom&&!localCars.has(kind)&&(kind==='et5'||kind==='m03'||isRoadCar(kind))
   if(indexed&&car.separateFrontWipers===true&&!showroomMirrorShell){
     if(activeStockDmi===undefined){
       const spans=[],full=cnBody({...car,noHousing:false},r,false,spans)
@@ -1273,6 +1376,7 @@ export function exteriorBody(car,{showroomMirrorShell=false}={}){
     (displayMirror?'/showroom-mirror':indexed||plainShell?'/indexed':'')
   if(!cars.has(key)){
     const mod=kind&&unpack(car)
+    if(kind==='b17'&&mod)addFrontLiners(mod,car,r)
     const body=mod||(kind?cnBody(car,r,displayMirror):build({w,l,wb,rear,h,suv,track,rearTrack,noHousing},r,rearWidth))
     if(!mod&&(indexed||plainShell))indexStockShell(body,!plainShell)
     cars.set(key,{body,imported:!!mod})

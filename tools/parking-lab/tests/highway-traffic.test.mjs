@@ -11,8 +11,12 @@ const hooks=registerHooks({resolve(name,ctx,next){
   if(name==='three'||ctx.parentURL===vendor)result.format='module'
   return result
 }})
-const {Matrix4,Color,Vector3,Scene,Raycaster,Mesh,MeshBasicMaterial,DoubleSide}=await import('three')
+const {Matrix4,Color,Vector3,Scene,Raycaster,Mesh,MeshBasicMaterial,DoubleSide,PerspectiveCamera}=await import('three')
 const {makeHighwayTraffic}=await import('../src/scenes/highway/highway-traffic.js')
+const {trafficExposure}=await import('../src/scenes/free/traffic-view.js')
+const {makeCar}=await import('../src/vehicles/cars.js')
+const {streetBody}=await import('../src/scenes/city/vehicle-lod.js')
+const {cityVisibility}=await import('../src/scenes/city/visibility.js')
 const {registerMesh}=await import('../src/vehicles/mod-mesh.js')
 const {highwayLight}=await import('../src/scenes/highway/highway-light.js')
 hooks.deregister()
@@ -33,6 +37,47 @@ function setup(t,...traffic){
   t.after(()=>group.userData.dispose())
   return {sim,group,obj,update}
 }
+
+test('自由行驶中每辆车按自己的洞口位置受光，近远模型和镜面裁剪保持一致',t=>{
+  const road={kind:'highway',id:'G3'}
+  const day=1,night=.12
+  const parked={...vehicle(7,'car',24),parked:true,x:58}
+  const passing={...vehicle(14,'car',25),road,local:700}
+  const truck={...vehicle(20,'truck',37),road:{...road,id:'G3south'},local:5300}
+  const sim={city:true,ego:{s:0,x:0,z:0},traffic:[parked,passing,truck],time:0,day}
+  const fleet=makeHighwayTraffic(null,0,{},null,undefined,undefined,trafficExposure)
+  const views=cityVisibility(new Scene(),fleet.userData.batches)
+  t.after(()=>{views.dispose();fleet.userData.dispose()})
+  const update=()=>fleet.userData.update(sim)
+  const near=()=>fleet.getObjectByName('Highway car 14').children[0].material.uniforms.vehicleExposure.value
+  const row=name=>fleet.getObjectByName(name).geometry.attributes.trafficLight
+  update()
+  const shell=row('City su7')
+  close(shell.getX(0),1)
+  close(shell.getX(1),.47)
+  close(near(),shell.getX(1))
+  close(row('Truck LOD 2').getX(0),.47)
+  close(row('Truck wheel').getX(9),.47)
+  const camera=new PerspectiveCamera(50,1,.1,100)
+  views.begin(camera)
+  close(row('City su7 (view)').getX(0),.47)
+  close(shell.getX(0),1)
+  views.end()
+  sim.day=night
+  update()
+  close(shell.getX(0),.15+.85*night)
+  close(near(),.47)
+  passing.local=564
+  update()
+  assert.ok(near()>shell.getX(0)&&near()<.47)
+  close(shell.getX(1),near())
+  passing.local=1100
+  update()
+  close(near(),shell.getX(0))
+  const ordinary=setup(t,vehicle(7,'car',15),vehicle(14,'car',100))
+  assert.ok(!ordinary.obj('Highway car 7').children[0].material.uniforms.vehicleExposure)
+  assert.ok(!ordinary.obj('Car LOD 1 su7').geometry.attributes.trafficLight)
+})
 
 test('近处使用现有真车模型，前后轴同向滚动，左右灯和制动跟随模拟时钟',t=>{
   const v=vehicle(7,'car',12)
@@ -127,6 +172,32 @@ test('货车在双投影大灯、日光阴影与环境反射开启时不超过 W
   for(const name of maps)assert.ok(shader.uniforms[name],name)
   assert.ok(maps.length+2+3+1<=16)
   assert.match(shader.fragmentShader,/panelColor\(vec2\(1\.,0\.\),q\)/)
+})
+
+test('自由行驶预热覆盖小区出口和校门口的两种近车车漆，复用程序直至离场',()=>{
+  const group=makeHighwayTraffic(null,0,{},null,undefined,undefined,trafficExposure)
+  const before=group.children.slice(),models=group.userData.prepareCars()
+  assert.equal(group.userData.prepareCars(),models)
+  assert.equal(models.children.length,2)
+  assert.deepEqual(group.children,before)
+  const released=[],used=new Set()
+  for(const {material} of models.children)material.addEventListener('dispose',()=>released.push(material))
+  const sim={ego:{s:0},time:0,traffic:[vehicle(377,'car',5),vehicle(371,'car',12)]}
+  group.userData.update(sim)
+  for(const v of sim.traffic){
+    const actual=group.getObjectByName('Highway car '+v.id).children[0].material
+    const warm=models.children.find(({material:m})=>JSON.stringify(m.defines)===JSON.stringify(actual.defines))
+    assert.ok(warm)
+    used.add(warm.material)
+    assert.ok(warm.material.uniforms.vehicleExposure)
+    for(const key of ['vertexShader','fragmentShader','fog','alphaToCoverage'])assert.equal(warm.material[key],actual[key])
+  }
+  assert.equal(used.size,2)
+  group.userData.update({...sim,traffic:[]})
+  assert.equal(released.length,0)
+  group.userData.dispose()
+  assert.equal(released.length,2)
+  assert.deepEqual(new Set(released),used)
 })
 
 test('预热材质不添加假车，离开公路时释放预热及共用阴影资源',()=>{
@@ -299,6 +370,25 @@ test('每个活动批次上传实例前缀：扩容、缩短、重排及隔帧�
     assert.equal(m.visible,false);assert.equal(a.version,state.get(a).version)
   }
   sim.traffic=[{...truck,id:36,signal:1,brake:false}];sim.time=.4;update();flush()
+})
+
+test('停车区和车流的三档简化模型均有四处接地胎面',()=>{
+  const models=new Set(Array.from({length:7},(_,i)=>trafficModel(i)))
+  for(const model of models){
+    const car=makeCar(model)
+    for(const density of [.61,1,1.236]){
+      const body=streetBody(car,model,density)
+      const {position:p,surface:k}=body.attributes
+      const patches=Array.from({length:4},()=>[])
+      for(let i=0;i<k.count;i++)if(k.getX(i)===6&&p.getY(i)<.0001){
+        assert.ok(p.getY(i)>-.0001)
+        patches[+(p.getX(i)>0)+2*+(p.getZ(i)>0)].push(p.getX(i))
+      }
+      for(const a of patches)assert.ok(Math.max(...a)-Math.min(...a)>.12,model.id+' '+density)
+      body.dispose()
+    }
+    car.children[0].material.dispose()
+  }
 })
 
 test('服务区密集停放时跟随观察者挑选近车，远车保留真实车型和空座状态',t=>{

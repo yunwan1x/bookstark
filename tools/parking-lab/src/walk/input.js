@@ -21,7 +21,8 @@ export function walkInput(root,read,action){
     e.stopImmediatePropagation()
     e.preventDefault()
     if(e.type==='keyup'||e.repeat)return
-    if(movement.includes(k))keys.add(k)
+    if(k==='m'&&e.shiftKey)action('sound')
+    else if(movement.includes(k))keys.add(k)
     else if(/^[1-8]$/.test(k))action('place'+(Number(k)-1))
     else action(({t:'task',i:'alternate',m:'tour',j:'coach',y:'board',escape:'return',r:'auto',v:'view',g:'hide',h:'hide',' ':'stop',c:'driver',f:'find'})[k])
   }

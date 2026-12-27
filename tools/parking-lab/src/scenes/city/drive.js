@@ -26,7 +26,7 @@ export function start(seed=0,auto=false){
  return {s:0,v:0,t:0,seed,auto,off:0,lane:0,from:0,to:0,elapsed:3,dir:0,blink:0,
    slot:!!(seed&1),crossing:!(seed&2),peak:!(seed&4),leftOnly:!(seed&8),entered:!!(seed&16),
    scout:32,scoutV:0,scoutWait:0,tail:-27,tailV:0,tailX:0,busS:755,busV:0,busBrake:true,coachS:994.6,coachV:0,coachBrake:true,starts:{},rounds:{},done:{},events:[],visited:0,flashed:'',flashUntil:0,notices:0,
-   stopped:false,finish:false,eased:0,parked:0,braking:false,gas:false,brake:false,
+   stopped:false,stopLook:0,finish:false,eased:0,parked:0,braking:false,gas:false,brake:false,
    minSpeed:0,maxSpeed:0,speedZone:0,speedCap:limits(0),speeding:false,recovered:0,protect:0,autoM:0,
    exam:false,ahead:0,feedback:null,pending:null,lastCoach:-10,introUntil:0,gridWait:0,bayWait:0,platoon:platoon(),homeCars:homeQueue(),resident:residentCar(),passSpeed:0,sideOffset:-35,passBay:false,passConflict:!(seed&1)}
 }
@@ -282,7 +282,9 @@ export function step(q,dt=SZ,onFoot=false,person,profile){
   q.passBay=true;q.dir=1;q.blink=3.6
  }
  }
- const after=q.stopped&&!a.stopWait
+ // Match the lead car's observation pause in the demonstration. A manual
+ // driver can still decide when to move after stopping and yielding.
+ const after=q.stopped&&!a.stopWait&&(!q.auto||q.stopLook>=1.35)
  const stops=[
  [511.6,!after,'stopSign','停车让行','八角停字与双白实线前要完全停车观察，确认横向车辆通过后再走。'],
  [801.5,q.crossing&&!schoolClear(q),'person','遮挡处的横道','公交车刹车灯、人行横道预告和遮挡同时出现，提前降低车速并停车让行。'],
@@ -320,7 +322,7 @@ export function step(q,dt=SZ,onFoot=false,person,profile){
  const bumper=line?Math.max(0,line[0]-s-.025):Infinity
  const guard=7
  if(stop&&line!==stop&&line[0]+(line[5]||0)**2/(2*guard)>=stop[0])line=stop
- if(s>506&&s<=511.61&&q.v===0)q.stopped=true
+ if(s>506&&s<=511.61&&q.v===0){q.stopped=true;q.stopLook+=dt}
  let desired=target(s,q)/3.6
  for(let look=5;look<95;look+=5)desired=Math.min(desired,Math.sqrt((target(s+look,q)/3.6)**2+2*1.6*look))
  if(line){

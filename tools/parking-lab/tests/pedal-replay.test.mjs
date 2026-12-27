@@ -17,7 +17,7 @@ function live(gear,percent,wall=false){
     cfg:{returnMode:2,creep:false,gasPercent:percent,brakePercent:percent},requestAnimationFrame(){},captureEyes:()=>({}),
     // halt() releases real cockpit holds before sampling the final pedal frame.
     // The VM has no HTML controls, but must represent that production boundary.
-    cockpit:{clears:0,clear(){this.clears++}},
+    cockpit:{clears:0,clear(){this.clears++}},cancelTouches:null,
     freeLook:{tick(){},cancel(){}},driving:{gripping:()=>false,cancel(){}},quick:null,isLocked:()=>false,
     assisted(){},refresh(){counts.refreshes++},notify(){},observeTrial(){},selectedSignals:()=>0,supportsWipers:()=>false,
     document:{hidden:false},clamp:(x,a,b)=>Math.max(a,Math.min(b,x)),localCars:new Map()}

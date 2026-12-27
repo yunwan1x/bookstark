@@ -33,7 +33,7 @@ const labels={belt:'系安全带',release:'松开锁扣',start:'操作电源',br
 const text=(el,value)=>{if(el.textContent!==value)el.textContent=value}
 const press=(el,on)=>{if(el.getAttribute('aria-pressed')!==String(on))el.setAttribute('aria-pressed',String(on))}
 
-export function driverPanel({app,cfg,refresh,notify,available,front,launch,walk,adjust,brake,shift,held,read,position,highway}){
+export function driverPanel({air=()=>null,app,cfg,refresh,notify,available,front,launch,walk,adjust,brake,shift,held,read,position,highway}){
   const panel=document.createElement('section'),bar=document.createElement('section'),back=document.createElement('button')
   panel.id='driverPanel';panel.setAttribute('aria-label','驾驶员与座舱');panel.innerHTML=card
   bar.id='rideTask'
@@ -78,13 +78,13 @@ export function driverPanel({app,cfg,refresh,notify,available,front,launch,walk,
     if(!panel.hidden){
       for(const b of panel.querySelectorAll('[data-ride-view]'))press(b,b.dataset.rideView===opt.view&&!cfg.view)
       for(const b of panel.querySelectorAll('[data-style]'))press(b,b.dataset.style===opt.key&&opt.show)
-      text(button('window'),lower?'升车窗':'降车窗')
+      text(button('window'),(air()?.target??lower)?'升车窗':'降车窗')
       text(button('model'),opt.show?'隐藏人物':'显示人物')
       flag(button('model'),'disabled',!!phase)
       flag(button('pickup'),'hidden',!!highway())
       text(button('pickup'),phase?'结束完整出行 · 恢复普通练习':'完整出行 · 从 B2 电梯厅取车')
-      press(button('climate'),opt.ac)
-      text(panel.querySelector('output'),opt.temperature+'°')
+      press(button('climate'),air()?.ac??opt.ac)
+      text(panel.querySelector('output'),(air()?.temperature??opt.temperature)+'°')
       for(const name of ['window','climate','warm','cool'])flag(button(name),'disabled',!opt.power||!!busy)
     }
     flag(bar,'hidden',!row||!panel.hidden||!available())
@@ -269,10 +269,16 @@ export function driverPanel({app,cfg,refresh,notify,available,front,launch,walk,
       toggle(false);launch(!trip.phase)
       return
     }
-    if(ride==='window'){lower=!lower;if(opt.show)motion.play('window')}
+    const cabin=air()
+    if(ride==='window'){
+      if(cabin)cabin.target=cabin.target?0:1
+      else lower=!lower
+      if(opt.show)motion.play('window')
+    }
     if(['climate','cool','warm'].includes(ride)){
-      opt.ac=ride==='climate'?!opt.ac:true
-      opt.temperature=Math.min(30,Math.max(16,opt.temperature+(ride==='warm'?1:ride==='cool'?-1:0)))
+      const ventilation=cabin||opt
+      ventilation.ac=ride==='climate'?!ventilation.ac:true
+      ventilation.temperature=Math.min(30,Math.max(16,ventilation.temperature+(ride==='warm'?1:ride==='cool'?-1:0)))
       if(opt.show)motion.play(ride)
     }
     refresh();update()

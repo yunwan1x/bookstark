@@ -1,3 +1,4 @@
+import {advanceSignals,operateSignal,LEFT,RIGHT,BOTH} from '../src/vehicles/turn-indicators.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {parkingBudget} from '../src/rendering/parking-budget.js'
@@ -255,6 +256,72 @@ test('city traffic continues moving at a red light, pause and the starting card 
   assert.equal(b.plan({...wait,highway:{}},c,124,true),null)
 })
 
+test('自由行驶连续慢帧提前收紧预算，单帧抖动与后台恢复不降档，画质能回升',()=>{
+  const b=parkingBudget(),c={...cockpit,freeDrive:true,parkingQuality:1}
+  let time=0
+  const frame=dt=>b.plan(car,c,time+=dt,true)
+  assert.equal(frame(0).width,832)
+  for(const dt of [57,16,65,1200,80,33,61])assert.equal(frame(dt).width,832)
+  assert.equal(frame(59).width,672)
+  for(let i=0;i<144;i++)assert.equal(frame(16).width,672)
+  for(let i=0;i<380;i++)frame(16)
+  assert.ok(frame(16).width>=832)
+  assert.equal(b.plan(car,{...c,stopped:true},time+30,true),null)
+})
+
+test('从高速切入自由驾驶独立选择首帧分辨率，切回高速恢复原档',()=>{
+  const b=parkingBudget(),c={...cockpit,parkingQuality:1}
+  const drive=(free,t)=>b.plan(car,{...c,highway:!free,freeDrive:free},t,true)
+  assert.equal(drive(false,0).width,960)
+  assert.equal(drive(true,20).width,832)
+  assert.equal(drive(true,88).width,832)
+  assert.equal(drive(true,149).width,672)
+  const back=drive(false,200)
+  assert.equal(back.width,960)
+  assert.ok(back.hood&&back.instruments&&back.shadow&&back.glass)
+})
+
+test('持续过载不连续触发五路补绘，倒车、刹车、近障碍、打灯及长暂停恢复强制刷新',()=>{
+  const b=parkingBudget(),c={...cockpit,parkingQuality:1,freeDrive:true}
+  let time=0
+  const step=(changes={},dt=85)=>{
+    const frame=b.plan({gear:'D',v:7,gap:3,...changes},c,time+=dt,true)
+    return [0,1,2,3,4].map(i=>frame.feed(i,24))
+  }
+  assert.ok(step().every(Boolean))
+  assert.ok(step().every(Boolean))
+  let prev
+  for(let i=0;i<12;i++){
+    const now=step()
+    assert.equal(now[3],now[4])
+    assert.ok(!now.every(Boolean))
+    if(prev)assert.ok(now.every((v,i)=>v||prev[i]))
+    prev=now
+  }
+  for(const state of [{gear:'R'},{braking:true},{gap:.42},{indicatorBits:LEFT},{hit:true}]){
+    for(let i=0;i<3;i++)assert.ok(step(state).every(Boolean))
+  }
+  step()
+  assert.ok(step({},850).every(Boolean))
+})
+
+test('均衡画质下仪表上传与后摄及俯视图错开，同时保留换挡与近距离刷新',()=>{
+  const b=parkingBudget(),c={...cockpit,parkingQuality:1,freeDrive:true}
+  let time=0
+  const step=(changes={})=>{
+    const f=b.plan({gear:'D',v:6,gap:3,...changes},c,time+=34,true)
+    const rear=f.feed(3,24)
+    assert.equal(f.feed(4,24),rear)
+    return [f.instruments,rear,f.glass]
+  }
+  for(let i=0;i<96;i++)step()
+  const frames=Array.from({length:48},()=>step())
+  for(let i=0;i<3;i++)assert.equal(frames.filter(f=>f[i]).length,12)
+  for(const [digits,rear,glass] of frames)assert.ok(!digits||!rear&&!glass)
+  assert.deepEqual(step({gear:'R'}),[true,true,true])
+  for(let i=0;i<6;i++)assert.equal(step({gap:.26})[0],true)
+})
+
 test('free driving keeps all three mirrors live at rest, then refreshes immediately on leaving Park',()=>{
   const b=parkingBudget(),s={v:0,gear:'P'},view={...cockpit,freeDrive:true,parkingQuality:1}
   const updates=[]
@@ -292,4 +359,133 @@ test('free driving staggers secondary captures without slowing reverse, inspecti
       assert.ok(a.monitor||c.monitor)
     }
   }
+})
+
+test('转向灯灭灯半周期仍保持同侧镜面刷新，高速自动变道和双闪也适用',()=>{
+  for(const mode of ['freeDrive','highway'])for(const selected of [LEFT,RIGHT,BOTH]){
+    const b=parkingBudget(),c={...cockpit,[mode]:true,camera:false,parkingQuality:1}
+    const s={v:20,gear:'D',gap:2}
+    if(mode==='highway')s.highway={mode:'auto',ego:{signal:0}}
+    let t=0
+    const frame=()=>{
+      const q=b.plan(s,c,t+=30,true)
+      return [0,1,2].map(i=>q.feed(i,7,1))
+    }
+    let skipped=0
+    for(let i=0;i<120;i++)if(!frame()[0])skipped++
+    assert.ok(skipped)
+    if(s.highway&&selected!==BOTH)s.highway.ego.signal=selected===LEFT?-1:1
+    else operateSignal(s,selected,t)
+    for(let i=0;i<26;i++){
+      if(s.highway)s.blink=i<13
+      else advanceSignals(s,t)
+      const mirrors=frame()
+      if(selected&LEFT)assert.ok(mirrors[0])
+      if(selected&RIGHT)assert.ok(mirrors[2])
+    }
+  }
+})
+
+test('straight pull-away cycles mirrors and preserves parking camera cadence and close hazard priority',()=>{
+  const view={...cockpit,freeDrive:true,parkingQuality:1}
+  const b=parkingBudget()
+  let now=0
+  const step=(changes={},config={})=>{
+    const f=b.plan({gear:'D',gap:.94,wheel:0,v:.46,...changes},{...view,...config},now+=34,true)
+    return [0,1,2,3,4].map(i=>f.feed(i,24))
+  }
+  for(let i=0;i<100;i++)step()
+  const t=Array.from({length:12},()=>step())
+  for(let i=0;i<5;i++)assert.equal(t.filter(x=>x[i]).length,i>=3?6:4)
+  assert.ok(t.every(x=>x[3]===x[4]&&x.slice(0,3).filter(Boolean).length===1))
+  for(const s of [{gap:.59},{wheel:34},{braking:true},{gear:'R'}]){
+    step(s)
+    const a=step(s),c=step(s)
+    assert.ok(a.every((f,i)=>f||c[i]))
+  }
+  for(let i=0;i<5;i++)assert.ok(step({},{look:-.51})[0])
+})
+
+test('only low-budget straight driving uses the small peripheral grid, with immediate inspection priority',()=>{
+  const b=parkingBudget(),view={...cockpit,freeDrive:true,parkingQuality:1}
+  let t=0
+  const plan=(state={},config={})=>b.plan({gear:'D',gap:1.8,wheel:0,v:7,...state},{...view,...config},t+=33,true)
+  assert.equal(plan().peripheral,false)
+  for(let i=0;i<90;i++)plan()
+  assert.equal(plan().peripheral,true)
+  assert.equal(plan({gear:'P',v:0}).peripheral,true)
+  for(const change of [{gear:'R',v:-1},{gap:.4},{wheel:-45},{braking:true},{hit:true},{indicatorBits:LEFT}]){
+    assert.equal(plan(change).peripheral,false)
+  }
+  for(const change of [{look:.42},{headPitch:-.23}])assert.equal(plan({},change).peripheral,false)
+  assert.equal(plan({},{expand:0}),null)
+  assert.equal(plan({},{freeDrive:false,highway:true}).peripheral,false)
+})
+
+test('automatic parking screen cutoff refreshes the instruments without synchronising every other camera',()=>{
+  const view={...cockpit,freeDrive:true,parkingQuality:1}
+  const b=parkingBudget()
+  let t=0
+  const sample=(camera,extra={})=>{
+    const f=b.plan({gear:'D',gap:1.45,wheel:0,v:3.4,...extra},{...view,camera},t+=35,true)
+    const count=[0,1,2].filter(i=>f.feed(i,7)).length
+    const feeds=camera?[f.feed(3,24),f.feed(4,24)]:[]
+    return {f,count,feeds}
+  }
+  for(let i=0;i<96;i++)sample(true)
+  for(let i=0;i<6;i++){
+    const off=sample(false)
+    assert.equal(off.count,1)
+    assert.ok(off.f.instruments)
+    const on=sample(true,{v:2})
+    assert.deepEqual(on.feeds,[true,true])
+    assert.equal(on.count,1)
+  }
+  assert.equal(sample(false,{braking:true}).count,3)
+  assert.equal(sample(true,{gear:'R',v:-1}).count,3)
+})
+
+test('straight ramp exit under sustained load reduces paired console draws, preserving reverse and hazard checks',()=>{
+  const b=parkingBudget(),view={...cockpit,freeDrive:true,parkingQuality:1,onRamp:true}
+  let t=0
+  const sample=(extra={})=>{
+    const f=b.plan({gear:'D',gap:1.4,wheel:0,v:.7,...extra},view,t+=36,true)
+    const rear=f.feed(3,24)
+    assert.equal(f.feed(4,24),rear)
+    return rear
+  }
+  for(let i=0;i<96;i++)sample()
+  assert.equal(Array.from({length:12},()=>sample()).filter(Boolean).length,3)
+  for(const extra of [{gap:.4},{wheel:-21},{braking:true},{indicatorBits:1},{gear:'R',v:-.7}]){
+    sample(extra)
+    for(let i=0;i<6;i++){
+      const a=sample(extra),c=sample(extra)
+      assert.ok(a||c)
+    }
+  }
+})
+
+test('the extra ramp budget needs sustained pressure and exits immediately on inspection or close manoeuvres',()=>{
+  const b=parkingBudget(),view={...cockpit,freeDrive:true,parkingQuality:1,onRamp:true}
+  let t=0
+  const sample=(extra={},cfg={},dt=35)=>b.plan({gear:'D',gap:.94,wheel:0,v:1,...extra},{...view,...cfg},t+=dt,true)
+  for(let i=0;i<44;i++)assert.ok(sample().width>=672)
+  for(let i=0;i<60;i++)sample()
+  assert.equal(sample().width,560)
+  const updates=()=>{
+    const f=sample()
+    return [0,1,2,3,4].filter(i=>f.feed(i,24))
+  }
+  updates()
+  for(let i=0;i<3;i++){
+    const cycle=Array.from({length:4},updates)
+    assert.deepEqual(cycle.flat().sort(),[0,1,2,3,4])
+    assert.ok(cycle.every(ids=>ids.length===1||ids.join(',')==='3,4'))
+  }
+  for(const extra of [{gear:'R',v:-1},{gap:.4},{braking:true},{hit:true},{indicatorBits:LEFT},{wheel:-23}]){
+    assert.equal(sample(extra).width,672)
+  }
+  for(const cfg of [{look:.42},{headPitch:-.25},{onRamp:false}])assert.equal(sample({},cfg).width,672)
+  for(let i=0;i<196;i++)sample({},{},16)
+  assert.ok(sample().width>=672)
 })

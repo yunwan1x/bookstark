@@ -142,14 +142,19 @@ function follow(c,ahead,hold,pace,dt,clear=Infinity){
 export function updatePlatoon(q,dt,person){
   if(q.s<1080||q.s>4620)return
   const elapsed=age(q,'queue')-gridRelease(q)
-  const departure=age(q,'centre')-centreGreen(q)
+  const departure=phaseTime(q,'centre')-centreGreen(q)
+  const repeat=!!q.rounds.centre
   let last=null
   for(const c of q.platoon){
     if(c.s>4576||c.branch==='local'&&c.s>avenue.out+avenue.covered-4||turns(q,c)&&c.s>1934)continue
     const left=q.leftOnly&&c.branch==='left'
     const staging=left&&departure>=0&&departure<stagingTime
-    const stop=staging?(c.order?c.stop+7.32:stagingLine):c.stop
-    const red=staging||departure<0||(!left&&departure<c.order*1.01+(c.branch==='local'?c.lane*.21:0))
+    // If a pedestrian held the queue through green, its original slots
+    // are no longer valid. Keep cars beyond the line moving and let the
+    // remaining queue form behind the current leader at the stop bar.
+    const stop=repeat?centreLine:staging?(c.order?c.stop+7.32:stagingLine):c.stop
+    const red=(!repeat||c.s<=centreLine)&&
+      (staging||departure<0||(!left&&departure<c.order*1.01+(c.branch==='local'?c.lane*.21:0)))
     const wait=elapsed+1.15+c.j*1.14+c.lane*.42<0
     const samePath=last&&last.lane===c.lane&&
       (last.branch===c.branch||last.s<1710||c.branch==='main'&&!q.leftOnly)
@@ -239,10 +244,12 @@ export function homeQueue(){
 }
 export function updateHome(q,dt,person){
   if(q.s<5660)return
-  const since=age(q,'home')-stationGreen(q)
+  const since=phaseTime(q,'home')-stationGreen(q)
   for(let i=0;i<q.homeCars.length;i++){
     const c=q.homeCars[i]
     if(c.id===taxiId-1&&c.s>=6172){updateTaxi(q,c,dt,person);continue}
-    follow(c,q.homeCars[i-1],since<.94*i,10.9+.25*(3-i),dt,pedestrianGap(person,c.s))
+    const waiting=c.s<=cornerLine&&since<.94*i
+    const clear=Math.min(pedestrianGap(person,c.s),waiting?cornerLine-c.s:Infinity)
+    follow(c,q.homeCars[i-1],waiting,10.9+.25*(3-i),dt,clear)
   }
 }

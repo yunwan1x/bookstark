@@ -6,7 +6,7 @@ const choices=[['mist','单刮'],['off','关闭'],['auto','自动'],['low','低�
 export function bindWiperPanel(el,{state,supported,now,changed}){
   el.innerHTML='<strong>前雨刷</strong><div class="wiperModes" role="group" aria-label="前雨刷">'+
     choices.map(([k,label])=>'<button type="button" data-wipe="'+k+'" '+(k==='mist'?'':'aria-pressed="false"')+'>'+label+'</button>').join('')+
-    '</div><small>I 切换档位 · Shift+I 单刮。自动档在模拟雨量为零时停放。</small>'
+    '</div><small>I 切换档位 · Shift+I 单刮。自由行驶时按 M 选小雨，自动档遇雨启动。</small>'
   const buttons=[...el.querySelectorAll('[data-wipe]')]
   function sync(){
     el.hidden=!supported()

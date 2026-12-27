@@ -192,3 +192,36 @@ test('replanning inside the actual taper retains the exit until the through lane
     if(id==='G40south')assert.equal(missed.path[1].road.id,'returnRamp')
   }
 })
+
+test('the confirmed exit fare stays fixed between the booth and the barrier, including a reload',()=>{
+  for(const lane of [0,1]){
+    const ex=network().express,exit=ex.sites[1]
+    ex.restore({odometer:19788,receipt:{start:0,type:'人工'}})
+    const vehicle={gear:'P',pose:exit.world(channels[lane],-6),v:0}
+    const state={vehicle,car:driverCars[0]}
+    ex.update(.1,state)
+    if(lane){
+      assert.equal(ex.actionLabel,'缴费 9 元')
+      ex.action()
+    }
+    ex.update(1,state)
+    vehicle.gear='D';vehicle.v=2
+    vehicle.pose=exit.world(channels[lane],0)
+    ex.update(3,state)
+    const saved=ex.snapshot()
+    assert.equal(saved.gate.fare,9)
+    assert.equal(saved.paid,0)
+    const restored=network().express
+    restored.restore(JSON.parse(JSON.stringify(saved)))
+    for(const account of [ex,restored]){
+      vehicle.pose=exit.world(channels[lane],5)
+      account.update(2.5,state)
+      account.update(.1,state)
+      assert.equal(account.snapshot().paid,9)
+      assert.match(account.message,/已扣费 9 元/)
+      vehicle.pose=exit.world(channels[lane],15)
+      account.update(.1,state)
+      assert.ok(!account.snapshot().gate)
+    }
+  }
+})

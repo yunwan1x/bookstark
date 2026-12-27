@@ -82,17 +82,71 @@ function viaduct(b,p,w){
   beam(0,h+.42,w*.91,.27,2.04,0x565859)
 }
 
+// Two compact foothills close the flat horizon under the elevated east
+// return. Fade down before either crossing of the adjacent through roads.
+// Ground and crowns stay fixed in the same streamed cell in all cameras.
+export function interchangeWoods(road,put){
+  for(const side of [-1,1]){
+    const start=side<0?918:676,end=2376
+    const profile=s=>{
+      const reach=Math.min(1,(s-start)/157,(end-s)/185)
+      const lift=reach*(16+6*sin(s/119+side)+3*cos(s/46)+2*sin(s/31))
+      return [32,53,81,109,139,172].map((d,i)=>{
+        const f=i===0||i===5?0:1
+        const {x,z}=road.pose(s,side*(d+f*9*sin(s/66+i)))
+        const h=[0,.37,.81,1,.54,0][i]
+        return [x,-.72+lift*h*(1+.19*sin(s/23+i)),z]
+      })
+    }
+    let row=profile(start)
+    for(let s=start;s<end;s+=16){
+      const t=Math.min(s+16,end),first=row,last=row=profile(t)
+      put({x:first[2][0],z:first[2][2]},b=>{
+        for(let i=0;i<5;i++){
+          b.quad('woodland',first[i],last[i],last[i+1],first[i+1],i>2?0x96a08c:0xb1b798,
+            [s/21,i,t/21,i,t/21,i+1,s/21,i+1])
+          if(!i||first[i][1]<.08)continue
+          const seed=s*side+i*1.24
+          if(rand(seed,5)<.27)continue
+          const [x,y,z]=first[i],h=6+rand(seed,3)*9
+          foliageAt(b,{x,y:y+h*.41,z,yaw:0},h,i===1?2:rand(seed)<.5?0:3,seed,0xb8c3a2)
+        }
+      })
+    }
+  }
+}
+
+// Along the high plateau the near roadside trees sit below the deck.
+// Anchor intermittent stands in the surveyed ridge vertices instead of
+// lifting the verge crowns into the air or moving them with the camera.
+function ridgeTrees(b,row,s,side){
+  for(const i of [3,5]){
+    const [x,y,z]=row[i],seed=s*side+i*.613
+    if(y<3||sin(seed/89)+rand(seed,4)<.06)continue
+    const h=7+rand(seed,6)*8
+    foliageAt(b,{x,y:y+h*.39,z,yaw:0},h,rand(seed)<.46?0:2,seed,0xa7b69a)
+    if(rand(seed,1)<.53){
+      foliageAt(b,{x:x+3,y:y+h*.19,z:z-1,yaw:0},h*.64,3,seed*.43,0x859674)
+    }
+  }
+}
+
 export function expressTerrain(net,put){
   let seed=200
   for(const r of net.roads){
     if(r.kind!=='highway')continue
+    if(r.id==='returnRamp')interchangeWoods(r,put)
     const trunk=!r.custom
     if(trunk)for(const side of [-1,1]){
       let row=heights(r,0,side),s=0
       while(s<r.length){
         const t=Math.min(r.length,s+21),first=s,begin=row,end=heights(r,t,side)
         const p=r.pose(s)
-        if(p.z< -4103)put(p,b=>bank(b,begin,end,first,t))
+        if(p.z< -4103)put(p,b=>{
+          bank(b,begin,end,first,t)
+          if(r.id==='G3south'&&first>4280&&first<11840&&!inTunnel({road:r,s:first},160))
+            ridgeTrees(b,begin,first,side)
+        })
         row=end;s=t
       }
     }

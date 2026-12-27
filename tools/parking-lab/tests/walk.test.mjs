@@ -5,6 +5,7 @@ import {readFile} from 'node:fs/promises'
 import {fleet,drivable} from '../src/vehicles/fleet.js'
 import {makeLayout,scenes} from '../src/scenes/garage/layout.js'
 import {createCity} from '../src/scenes/city/city-sim.js'
+import {bay,hingeX,hingeZ,taxiOffset} from '../src/scenes/city/taxi-boarding.js'
 import {parkingBudget} from '../src/rendering/parking-budget.js'
 import {walkInput} from '../src/walk/input.js'
 import {updateTaxi} from '../src/scenes/city/street-traffic.js'
@@ -286,6 +287,29 @@ test('both shipped skins remain grounded across a full stride and plant the firs
       for(let i=0;i<=20;i++){
         actor.pose(dismount(origin,car,out,i/20))
         for(const b of body.skeleton.bones)assert.ok(b.matrixWorld.elements.every(Number.isFinite))
+      }
+    }
+  }
+})
+
+test('在高低路缘上下车时先落地的脚独立承重，坐姿随车身横坡调整',()=>{
+  const point=new T.Vector3()
+  for(const key of ['jacket','knit']){
+    const actor=driverActor(clone(models[key].scene))
+    for(const car of cars)for(const side of [-1,1]){
+      const frame=doorFrame(car,side),angle=doorAngles[0]
+      const {leg}=actor.sides.find(s=>s.d===-side)
+      for(const rise of [.16,.12,-.12]){
+        const out={frame,side,angle,spread:landingOffset(frame,angle),door:{...origin,y:rise}}
+        const tilted=dismount({...origin,bankAngle:Math.atan(.04)},car,out,0)
+        close(tilted.y,tilted.x*.04)
+        for(const u of [.41,.5,.58,.5,.41]){
+          const p=dismount(origin,car,out,u)
+          const height=(x,z)=>side*(p.x-x*Math.cos(p.yaw)+z*Math.sin(p.yaw))>car.w*.5+.07?rise:0
+          const dy=actor.pose(p,(x,z)=>height(x,z)-p.y)
+          const ankle=point.setFromMatrixPosition(leg.tip.matrixWorld).y
+          close(ankle+dy+p.y,leg.rest.y+rise,.003)
+        }
       }
     }
   }
@@ -576,6 +600,27 @@ test('AI cars and buses yield to the person on foot and ease forward when they c
   assert.equal(q.starts.taxiStop,undefined)
   for(let i=0;i<30;i++)updateTaxi(q,taxi,1/60)
   assert.ok(taxi.v>0&&taxi.v<.7)
+})
+
+test('the opening rear taxi door blocks the walking driver until it closes',()=>{
+  const sim=createCity(car),q=sim.city
+  q.s=6231;q.starts.taxiStop=0;q.t=2.7
+  Object.assign(q.homeCars.at(-1),{s:bay,offset:taxiOffset,heading:0,v:0})
+  sim.tick(0)
+  const space=walkSpace({layout:{city:true,outdoor:true},state:{highway:sim},car})
+  const taxi=sim.traffic.find(v=>v.taxi),angle=taxi.rearDoor
+  assert.ok(angle>1)
+  const tip=localPoint(taxi,hingeX+.81*Math.sin(angle),hingeZ+.81*Math.cos(angle))
+  assert.ok(!space.open(tip.x,tip.z))
+  assert.ok(!space.eyeClear(tip.x,taxi.y+.92,tip.z))
+  const p=localPoint(taxi,2.42,hingeZ+.81*Math.cos(angle))
+  assert.ok(space.open(p.x,p.z))
+  space.move(p,tip.x-p.x,tip.z-p.z)
+  assert.ok(distance(p,tip)>.3)
+  q.t=5.2;sim.tick(0)
+  assert.ok(space.open(tip.x,tip.z))
+  space.move(p,tip.x-p.x,tip.z-p.z)
+  assert.ok(distance(p,tip)<.001)
 })
 
 test('automatic walking anticipates cross traffic, ignores a receding car and waits on return',()=>{

@@ -158,11 +158,11 @@ export function serviceGraphics(t){
     if(i<0||i>=40)throw Error('Missing service label '+name)
     panel(x,y,d,w,h,0xffffff,'detail',cell(i,4,10,.00165),side)
   }
-  t.number=(i,x,y,d,side=1)=>{
+  t.number=(i,x,y,d,side=1,size=1)=>{
     const base=cell(names.indexOf('unit'),4,10,0)
     const u=base[0]+.05*(i%5),v=base[1]+(i<5?.05:0)
     const a=u+.0015,r=u+.0485,o=v+.0015,z=v+.0485
-    panel(x,y,d,.199,.222,0xffffff,'detail',[a,o,r,o,r,z,a,z],side)
+    panel(x,y,d,.199*size,.222*size,0xffffff,'detail',[a,o,r,o,r,z,a,z],side)
   }
   t.mount=car=>carMount(t,car)
   const vertex=p=>p.isVector3?p.toArray():point(...p)

@@ -91,7 +91,7 @@ export function pickupTask(q,car,layout,request){
     q.back()
   }
   function prompt(){
-    if(q.trail&&q.arrive)return ['正在走向'+task.waypoint,'可用方向键或摇杆接管','停止引导']
+    if(q.trail)return [q.arrive?'正在走向'+task.waypoint:'正在走回驾驶位','可用方向键或摇杆接管','停止引导']
     if(task.animation)return [labels[task.stage],task.stage==='lift'?task.lift<.342?'B2 · 正在进梯':task.lift<.454?'已选 1F · 正在关门':task.lift<.486?'B2 · 轿厢上行':task.lift<.6?'B1 · 轿厢上行':task.lift<.822?'1F · 到达开门':'1F · 正在出梯':task.stage==='check'?report:'']
     const atRear=distance(p,rear)<.105
     switch(task.stage){
@@ -102,7 +102,7 @@ export function pickupTask(q,car,layout,request){
         if(!canOpen)return ['车后空间不足','请挪车后再开行李厢','回驾驶位']
         return [task.measure?(inBay?'026 已入位 · 障碍物净距':'尚未完全停入 026'):pickup?'装入行李':'取回行李',
           task.measure?report:atRear?'车尾操作区':'到车尾 '+distance(p,rear).toFixed(1)+' 米',
-          atRear?'打开行李厢':'走到车尾',task.measure?'回车调整':null]
+          atRear?'打开行李厢':'走到车尾',pickup?null:'回车调整']
       case 'load':case 'take':return ['行李厢已打开','旅行包 · '+(pickup?'放在厢内':'随身携带'),atRear?labels[task.stage]:'回到车尾']
       case 'shut':return [pickup?'旅行包已放好':'旅行包已取出','确认物品后关好尾门',atRear?'关闭行李厢':'回到车尾']
       case 'board':return ['上车准备','前往驾驶位 · Y 也可上车','走到车门上车']

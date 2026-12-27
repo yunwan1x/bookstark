@@ -63,6 +63,7 @@ function placeFoot(leg,d,{u,x,z,yaw,side,seatX,edge,spread,end,sill,tight}){
   const lift=mix(.193,sill+.082,up)*(1-down)+.084*Math.sin(step*Math.PI)
   target.set(-tx*Math.cos(yaw)-tz*Math.sin(yaw),rest.y+lift,tx*Math.sin(yaw)-tz*Math.cos(yaw))
   leg.pitch=.17*Math.sin(step*Math.PI)-.133*Math.sin(over*Math.PI)
+  return down
 }
 
 export function driverActor(model,vest=false){
@@ -130,13 +131,16 @@ export function driverActor(model,vest=false){
     for(const {d,leg} of sides){
       step(leg,(u+(d<0?.5:0))%1,cycle,motion,d,front,strafe)
       const {target}=leg
-      if(stance)placeFoot(leg,d,stance)
+      // The leading shoe is already weight-bearing while the driver
+      // is seated. Follow each shoe's own landing phase over a kerb.
+      let contact=sit?0:1
+      if(stance)contact=placeFoot(leg,d,stance)
       else if(sit){
         target.x=mix(target.x,.127*d,sit)
         target.z+=(lounge?Math.min(lounge,.537):.456)*sit
         if(!lounge)target.y+=.123*sit
       }
-      leg.ground=ground&&!sit?clamp(ground(target.x,target.z+.064),-.24,.24):0
+      leg.ground=ground&&contact?contact*clamp(ground(target.x,target.z+.064),-.24,.24):0
       target.y+=leg.ground
     }
     hips.position.y+=(sides[0].leg.ground+sides[1].leg.ground)*.5

@@ -115,6 +115,8 @@ export function createTraffic(net,seed=1){
     others.length=0
     const pose=state.vehicle?.pose||p
     const driver=player(pose,state.car,state.vehicle?.v)
+    driver.station=state.info
+    if(state.bus)driver.coach=state.bus.model
     others.push(driver)
     if(state.parkedBody)others.push({...state.parkedBody,v:0,external:true})
     const walker=state.walker
@@ -136,13 +138,13 @@ export function createTraffic(net,seed=1){
       time+=step
       others.length=actors
       for(const light of lights)lightTime(light,time)
-      crowd.update(p,time,step,others,city,state.bus?.model)
+      crowd.update(p,time,step,others,city,state.bus?.model,state.weather)
       for(const o of people)if(!o.onBoard)others.push(o)
       for(const o of net.expressTraffic||[])others.push(o)
       if(step>0){
         const local=urban(p,step),fast=express(p,step)
-        if(local)flowStep(city,empty,others,time,local)
-        if(fast)flowStep(empty,highways,others,time,fast)
+        if(local)flowStep(city,empty,others,time,local,state.weather)
+        if(fast)flowStep(empty,highways,others,time,fast,state.weather)
       }
     }
     obstacles.length=0

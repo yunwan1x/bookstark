@@ -149,3 +149,23 @@ test('interrupting a trip walk stops the route and the next request still reache
   assert.equal(task.lid,1)
   assert.equal(task.stage,'load')
 })
+
+test('interrupting the walk to the trunk keeps the option to reposition a parked car',()=>{
+  for(const car of driverCars){
+    const layout=pickupLayout(car)
+    const {q,task,until,frame}=walk(car,layout,layout.target,false)
+    until('open')
+    assert.equal(task.prompt()[3],'回车调整')
+    task.act();frame()
+    assert(q.trail)
+    frame({forward:1})
+    assert(!q.trail&&!task.animation)
+    assert.equal(task.prompt()[3],'回车调整')
+    task.act(true)
+    assert(q.trail)
+    assert.equal(task.prompt()[2],'停止引导')
+    until()
+    assert.deepEqual(task.result,{adjust:true})
+    assert(task.stowed&&!task.lid&&!task.locked)
+  }
+})

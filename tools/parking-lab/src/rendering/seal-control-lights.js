@@ -1,6 +1,6 @@
-// Seal-only control optics. The existing garage renderer handles its own
-// occluding geometry; in the outdoor circuits use the actual road/prop PBR
-// materials and their shadows, not a camera-aligned quad over the scenery.
+// Seal cabin controls and paired outdoor projectors shared with the bus.
+// The garage handles its own occlusion. Outdoor circuits light the actual
+// road and prop materials and use their shadows.
 import * as T from 'three'
 import {pillarDepth} from '../vehicles/front-shell.js'
 import {rearOpening} from '../cockpit/rear-opening.js'
@@ -42,7 +42,8 @@ export function makeSealOutdoorProjector(scene,keepLights=false){
   })
   scene.add(rig)
   let old=0,lastX=NaN,lastY=NaN,lastZ=NaN,lastA=NaN,lastPitch=NaN,lastRoll=NaN
-  return {rig,emitters,update(p,level){
+  let mount=sealLightSource
+  return {rig,emitters,update(p,level,source=sealLightSource){
     // A journey crosses daylight, tunnels and night streets in one pass.
     // Keep the same shader light count through a switch. A zero-intensity
     // lamp still needs a valid depth sampler on the very first frame.
@@ -55,6 +56,17 @@ export function makeSealOutdoorProjector(scene,keepLights=false){
       }
       old=0
       return
+    }
+    // Reuse the same pair when taking the wheel of a bus. Move the cookie
+    // and shadow targets with the lenses, even when the pose is unchanged.
+    if(mount!==source){
+      mount=source;old=0
+      const [x,h,z]=mount
+      for(const [i,lamp] of emitters.entries()){
+        const side=i?1:-1
+        lamp.position.set(side*x,h,z)
+        lamp.target.position.set(side*x,h,z-12)
+      }
     }
     const y=p.y||0,pitch=p.gradeAngle||0,roll=p.bankAngle||0
     rig.position.set(p.x,y,p.z);rig.rotation.set(pitch,-p.yaw,roll,'YXZ')

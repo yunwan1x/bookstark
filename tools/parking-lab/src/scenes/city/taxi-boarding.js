@@ -7,6 +7,17 @@ export const bay=6240,taxiOffset=3.51
 export const hingeX=.82,hingeZ=.168,closedAt=4.94
 export const taxiAngle=age=>1.055*(rise(1.57,2.46,age)-rise(4.09,closedAt,age))
 
+// Keep the actual parking time for the turn signal. The passenger, door
+// and fare display share a clock that stops while the doorway is occupied.
+export const boardingAge=q=>q.starts.taxiStop==null?0:Math.max(0,q.t-q.starts.taxiStop-(q.taxiDelay||0))
+export function boardingBlocked(person){
+  const x=person.l-taxiOffset,z=bay-person.s
+  // The rear leaf reaches almost a metre from its hinge. Include the
+  // driver's standing radius and the passenger's approach from the kerb.
+  const swing=x>.5&&z>-.19&&Math.hypot(x-hingeX,z-hingeZ)<1.36
+  return swing||z>.52&&z<1.97&&x>.55&&x<3.08
+}
+
 // Coordinates relative to the right rear door. +X is the pavement and +Z
 // is the boot. Stay behind the door's arc until the latch has cleared.
 export function taxiBoarding(age){

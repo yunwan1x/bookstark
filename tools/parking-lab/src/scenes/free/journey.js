@@ -1,20 +1,24 @@
+import {cabinAir,advanceAir} from './cabin-air.js'
+import {weatherFor,sheltered} from './weather.js'
 import {from520} from './migrate.js'
 import {parkingPlace} from '../highway/highway-stops.js'
 import {pickupLayout} from '../../driver/trip.js'
 import {nearest} from '../../physics/motor.js'
-import {makeNetwork,floorY} from './network.js'
+import {makeNetwork,floorY,indexBays} from './network.js'
 import {configureStreets,updateBays} from './streets.js'
 import {addExpress} from './express.js'
 import {createTraffic} from './traffic.js'
 import {accessControl,advanceGate} from './access.js'
 import {updateCoach,coachSpec} from './bus-duty.js'
-import {routeTo} from './navigation.js'
+import {routeTo,garageStop} from './navigation.js'
 
 const clamp=(a,b,c)=>Math.max(b,Math.min(c,a))
 const key=car=>'parking.free.world.1.'+car.id
 const home={x:0,z:6.15,yaw:0,y:floorY,gradeAngle:0,bankAngle:0}
 const inRange=(p,b,r)=>Math.abs(b.x-p.x)<r+Math.max(b.l,b.w)&&Math.abs(b.z-p.z)<r+Math.max(b.l,b.w)
 const sameFloor=(p,b)=>b.y==null||p.y==null||Math.abs(p.y-b.y)<2.5
+const contactRange=14
+const relevant=(p,b,walking,r)=>sameFloor(p,b)&&(walking?!b.carOnly:!b.walkOnly)&&inRange(p,b,r)
 
 export function freeLayout(car,modsOnly=false,ids=[],storage,restart=false){
   let saved
@@ -32,6 +36,7 @@ export function freeLayout(car,modsOnly=false,ids=[],storage,restart=false){
   const traffic=createTraffic(net,seed)
   const findPlace=k=>net.places.find(p=>p.key===k)
   const state={car,seed,traffic,gates,vehicle:null,walker:null,dt:0,info:null,time:0,
+    weather:weatherFor(saved?.weather).id,rain:0,air:cabinAir(),
     seconds:Number.isFinite(saved?.seconds)?saved.seconds:16*3600+35*60,
     metres:Number.isFinite(saved?.metres)?Math.max(0,saved.metres):0,day:1,
     destination:findPlace(saved?.destination),route:null,
@@ -39,7 +44,7 @@ export function freeLayout(car,modsOnly=false,ids=[],storage,restart=false){
   const layout={freeDrive:true,outdoor:true,outdoorKind:'journey',decor:[],outdoorSpec:{theme:'journey',buildings:[]},
     includeMirrors:true,parked:deck.parked,deck,walls:[],pillars:deck.pillars,bays:deck.bays,target:deck.target,
     obstacles:[],route:[{wheel:0,ds:1}],start:{...home},net,session:state,surface,contacts,advance,persist,atSite,navigate}
-  const dynamic=[]
+  const entry=[],dynamic=[],localBays=indexBays(net.bays,contactRange)
   function surface(x,z,yaw=0,previousY){
     const info=net.nearest(x,z,previousY)
     if(!info)return {y:previousY??0,gradeAngle:0,bankAngle:0,kind:'city',limit:10}
@@ -58,24 +63,28 @@ export function freeLayout(car,modsOnly=false,ids=[],storage,restart=false){
   }
   function contacts(p,out=layout.obstacles,walking=false){
     out.length=0
-    for(const b of net.nearby(p.x,p.z)){
-      if(sameFloor(p,b)&&(walking?!b.carOnly:!b.walkOnly)&&inRange(p,b,walking?4:14))out.push(b)
-    }
-    for(const b of dynamic)if(sameFloor(p,b)&&(walking?!b.carOnly:!b.walkOnly)&&inRange(p,b,walking?5:14))out.push(b)
+    const r=walking?5:contactRange
+    for(const b of net.nearby(p.x,p.z))if(relevant(p,b,walking,walking?4:contactRange))out.push(b)
+    // Preserve the original collision priority and bay insertion order
+    // even for queries at the walker or the former driver's parked car.
+    for(const b of entry)if(relevant(p,b,walking,r))out.push(b)
+    for(const b of localBays(p))if(b.busy&&relevant(p,b.car,walking,r))out.push(b.car)
+    for(const b of dynamic)if(relevant(p,b,walking,r))out.push(b)
     return out
   }
   function collect(){
     dynamic.length=0
-    if(state.parkedBody)dynamic.push(state.parkedBody)
-    if(state.car===coachSpec)dynamic.push({x:100.5,z:0,y:0,w:.35,l:9.9,yaw:0,kind:'wall',name:'地库限高'})
-    for(const g of gates)if(g.angle<.92)dynamic.push(g.angle>0?g.arm:g.box)
-    for(const b of net.bays)if(b.busy)dynamic.push(b.car)
+    entry.length=0
+    if(state.parkedBody)entry.push(state.parkedBody)
+    if(state.car===coachSpec)entry.push({x:100.5,z:0,y:0,w:.35,l:9.9,yaw:0,kind:'wall',name:'地库限高'})
+    for(const g of gates)if(g.angle<.92)entry.push(g.angle>0?g.arm:g.box)
     for(const list of [traffic.obstacles,net.express.obstacles])for(const b of list||[])dynamic.push(b)
   }
   function navigate(target,remaining=[]){
+    if(state.bus&&(garageStop(target)||remaining.some(garageStop)))return false
     state.remaining=remaining.slice()
     state.destination=target
-    state.route=routeTo(net,state.info,state.vehicle?.pose.yaw||0,target)
+    state.route=routeTo(net,state.info,state.vehicle?.pose.yaw||0,target,!!state.bus)
   }
   let lastVehicle,lastSave=-1,lastRoad,lastNav=-1,lastP,wasParked
   function persist(){
@@ -83,8 +92,9 @@ export function freeLayout(car,modsOnly=false,ids=[],storage,restart=false){
     if(!s||!storage||!state.info)return
     try{
       const {x,y,z,yaw}=s.pose
-      storage.setItem(key(car),JSON.stringify({survey:2,pose:{x,z,yaw,y},destination:state.destination?.key,remaining:state.remaining.map(p=>p.key),seed,
-        metres:state.metres,seconds:state.seconds,express:net.express.snapshot?.(),wheel:s.wheel,lights:s.headlampMode}))
+      const trip=state.bus?.parkedTrip||state
+      storage.setItem(key(car),JSON.stringify({survey:2,pose:{x,z,yaw,y},destination:trip.destination?.key,remaining:trip.remaining.map(p=>p.key),seed,
+        metres:state.metres,seconds:state.seconds,weather:state.weather,express:net.express.snapshot?.(),wheel:s.wheel,lights:s.headlampMode}))
       lastSave=state.time
       return true
     }catch{return false}
@@ -98,20 +108,27 @@ export function freeLayout(car,modsOnly=false,ids=[],storage,restart=false){
     state.dusk=clamp(1-Math.abs(sun-.082)*5.5,0,1)
     state.vehicle=s;state.walker=walker
     if(s!==lastVehicle){lastP=null;lastNav=-1;lastVehicle=s}
-    if(lastP)state.metres+=Math.min(16,Math.hypot(lastP.x-p.x,lastP.z-p.z))
+    if(lastP&&!state.bus)state.metres+=Math.min(16,Math.hypot(lastP.x-p.x,lastP.z-p.z))
     lastP=p
     state.info=net.nearest(p.x,p.z,p.y)
+    state.rain=state.weather==='rain'&&!sheltered(net,p,state.info) ? .51 : 0
+    const parkedPose=state.bus?.personal?.pose
+    if(parkedPose&&state.bus.underCover==null){
+      state.bus.underCover=sheltered(net,parkedPose,net.nearest(parkedPose.x,parkedPose.z,parkedPose.y))
+    }
+    advanceAir(state.air,state,dt,state.weather==='rain'&&!!parkedPose&&!state.bus.underCover)
     updateCoach(state,dt)
-    for(const g of gates)advanceGate(g,p,walker,dt,state.car.h)
+    for(const g of gates)advanceGate(g,p,walker,dt,state.car.h,!state.bus)
     if(lastNav+.24<state.time||lastRoad!==state.info?.road){
       lastNav=state.time;lastRoad=state.info?.road
-      updateBays(net,s,state.time,seed)
+      updateBays(net,s,state.time,seed,walker,state.parkedBody)
       const target=state.destination
-      if(target&&state.remaining.length&&state.info?.road.id===target.roadId&&
+      state.route=routeTo(net,state.info,p.yaw,target,!!state.bus)
+      if(state.route?.close&&state.remaining.length&&state.info.road.id===target.roadId&&
         Math.abs(state.info.s-target.s)<(target.key==='yard'?5:11)){
         state.destination=state.remaining.shift()
+        state.route=routeTo(net,state.info,p.yaw,state.destination,!!state.bus)
       }
-      state.route=routeTo(net,state.info,p.yaw,state.destination)
     }
     net.express.update(dt,state)
     traffic.update(walker||p,dt,state)

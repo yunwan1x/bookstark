@@ -6,19 +6,23 @@ import {cyclePeople} from '../city/cycle-people.js'
 import {cycleFinish,distantFinish} from '../city/cycle-finish.js'
 import {sceneUniforms} from '../highway/highway-environment.js'
 
-export function riders(parent,fallback){
+export function riders(parent,fallback,batches=parent.userData.cityBatches){
   const root=new T.Group(),meshes=[],size=48
   const paint=cycleFinish(),simple=distantFinish(),metal=new T.MeshLambertMaterial({vertexColors:true})
   const trouser=new T.MeshLambertMaterial({color:0x434856}),boot=new T.MeshLambertMaterial({color:0x343234})
   const steel=new T.MeshLambertMaterial({color:0x929895})
   paint.bind(sceneUniforms())
   root.name='非机动车'
+  // Frame, wheels and the asynchronously attached rider share the same
+  // per-lens visibility set, including the shadows outside the main lens.
+  root.userData.cityBatches=batches
   parent.add(root)
   let figures
   function add(label,g,m,n=size){
     const mesh=batch(root,g,m,n,label)
     mesh.castShadow=mesh.receiveShadow=true
     meshes.push(mesh)
+    batches?.add(mesh)
     if(g.attributes.coat){
       const attr=new T.InstancedBufferAttribute(new Float32Array(n*4),4)
       g.setAttribute('trafficState',attr.setUsage(T.DynamicDrawUsage))
@@ -38,7 +42,7 @@ export function riders(parent,fallback){
   const pivot=new T.Vector3(),tip=new T.Vector3(),leg=links()
   const put=mesh=>mesh.setMatrixAt(mesh.count++,world.multiplyMatrices(frame.matrix,local))
   return {
-    attach(models){figures=cyclePeople(root,models.riders)},
+    attach(models){figures=cyclePeople(root,models.riders);return root},
     update(list,time,p){
       figures?.begin()
       for(const m of meshes)m.count=0
@@ -80,13 +84,17 @@ export function riders(parent,fallback){
       for(const m of meshes){
         upload(m)
         const state=m.geometry.attributes.trafficState
-        if(m.count&&state)state.needsUpdate=true
+        if(m.count&&state){
+          state.clearUpdateRanges()
+          state.addUpdateRange(0,m.count*state.itemSize)
+          state.needsUpdate=true
+        }
       }
     },
     dispose(){
       root.removeFromParent()
       figures?.dispose()
-      for(const m of meshes){m.dispose();m.geometry.dispose()}
+      for(const m of meshes){batches?.delete(m);m.dispose();m.geometry.dispose()}
       paint.material.map.dispose()
       for(const m of [paint.material,simple,metal,trouser,boot,steel])m.dispose()
     }

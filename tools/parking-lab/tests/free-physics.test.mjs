@@ -17,6 +17,40 @@ const setup=(l,car,v=0,gear='D')=>({...createState(l,car),gear,v,hold:false})
 const drive=(s,l,car,dt,controls)=>step(s,l,car,{creep:true,physicalContact:true,returnMode:2,...controls},dt)
 const streets=makeNetwork()
 for(const car of driverCars){
+  test(car.id+' easing onto the brake retains lift-off deceleration on level roads and slopes',()=>{
+    for(const grade of [0,-.026,.026]){
+      const l=layout(grade)
+      let prior=Infinity
+      for(const brake of [0,.01,.025,.05,.1,.25,1]){
+        const s=setup(l,car,10)
+        drive(s,l,car,1,{brake})
+        assert.ok(s.v<10&&s.v<prior,[grade,brake,prior,s.v].join(' '))
+        prior=s.v
+      }
+    }
+  })
+
+  test(car.id+' a light accelerator never slows take-up below pedal-free creep',()=>{
+    for(const gear of ['D','R'])for(const creep of [false,true]){
+      const l=layout(),s=createState(l,car),dir=gear==='D'?1:-1
+      shiftGear(s,gear,false,true)
+      drive(s,l,car,.18,{gas:.5,creep})
+      let velocity=-1,travel=-1
+      for(const gas of [0,.05,.12,.25,.5,.75,1]){
+        const q=structuredClone(s)
+        drive(q,l,car,.55,{gas,creep})
+        assert.ok(dir*q.v>velocity,gear+' '+gas+' speed')
+        assert.ok(-dir*q.pose.z>travel,gear+' '+gas+' distance')
+        velocity=dir*q.v;travel=-dir*q.pose.z
+        drive(q,l,car,1,{gas,brake:true,creep})
+        assert.ok(q.hold&&!q.v)
+        const stopped=q.pose.z
+        drive(q,l,car,.5,{creep})
+        assert.equal(q.pose.z,stopped)
+      }
+    }
+  })
+
   test(car.id+' Park interlock, hill hold, forward/reverse, idle creep and brake override',()=>{
     for(const gear of ['D','R'])for(const gradient of [0,.12,-.12]){
       const l=layout(gradient),s=createState(l,car),dir=gear==='D'?1:-1

@@ -13,10 +13,10 @@ export function displayCover(root,car,w,h,cluster){
       outdoor:worldLight.outdoorEnv,illumination:worldLight.illumination},
     vertexShader:`varying vec3 local,V;
       void main(){
-        vec4 p=modelMatrix*vec4(position,1.);
-        V=(cameraPosition-p.xyz)*mat3(modelMatrix);
+        vec4 p=modelViewMatrix*vec4(position,1.);
+        V=-p.xyz*mat3(modelViewMatrix);
         local=position;
-        gl_Position=projectionMatrix*viewMatrix*p;
+        gl_Position=projectionMatrix*p;
       }`,
     fragmentShader:`uniform mat3 basis;
       uniform vec3 centre,size;

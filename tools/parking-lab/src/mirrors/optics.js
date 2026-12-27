@@ -4,6 +4,7 @@ import {eyePoint,clampPitch,driverNear} from '../camera/eye-pose.js'
 import {mirrorShell,doorMirrorPose} from '../physics/footprint.js'
 import * as T from 'three'
 import {rearSpec} from '../camera/camera.js'
+import {tunnels} from '../scenes/free/valley.js'
 const V=T.Vector3, X=new V(1,0,0), Y=new V(0,1,0), Z=new V(0,0,1),rad=Math.PI/180
 export function orient(v,p){
   if(p.bankAngle)v.applyAxisAngle(Z,p.bankAngle)
@@ -16,16 +17,17 @@ export function transform(p,v){
 }
 // The orbit is in the vehicle's tangent plane. Rotating the heading first
 // would move the camera above or below that plane when climbing a grade.
-export function roadOrbit(p,orbit,car,traffic){
+export function roadOrbit(p,orbit,car,traffic,info,aspect=1,low=false){
   const c=Math.cos(orbit),s=Math.sin(orbit)
   const point=(d,h)=>transform(p,new V(d*s,h,-d*c))
-  const reach=car.l*.5+5.85
-  let lift=0
+  const coach=car.id==='citybus'
+  const reach=coach?Math.max(12,9.4/aspect):car.l*.5+5.85
+  const fade=t=>t<=0?0:t>=1?1:t*t*(3-2*t)
+  let lift=0,clear=reach
   if(traffic){
     // Project tall vehicles onto and across the actual orbit bearing. Lift
     // before the windscreen reaches the lens, then settle as it clears.
     const dx=-Math.sin(p.yaw+orbit),dz=Math.cos(p.yaw+orbit)
-    const fade=t=>t<=0?0:t>=1?1:t*t*(3-2*t)
     for(const o of traffic){
       if(o.kind!=='traffic'||o.h<2.04||Math.abs(o.y-p.y)>2.4)continue
       const x=o.x-p.x,z=o.z-p.z,along=x*dx+z*dz
@@ -35,10 +37,30 @@ export function roadOrbit(p,orbit,car,traffic){
       const side=Math.abs(x*dz-z*dx)-(b*o.l+a*o.w)*.5
       const weight=fade((reach+4.5-edge)/4.5)*fade((1.22-side)/1.03)*fade((o.h-2.04)/.69)
       lift=Math.max(lift,weight*Math.min(4.55,o.h+.56))
+      clear=Math.min(clear,reach+(Math.max(.05,edge-.36)-reach)*weight)
     }
   }
   const blend=Math.min(lift/3.8,1)
-  return {eye:point(-reach+1.26*blend,2.58+lift),aim:point(2.85-1.16*blend,1.07),
+  const baseHeight=coach?(low?2.82:5.7):2.58
+  let back=reach-1.26*blend,height=baseHeight+lift,look=2.85-1.16*blend
+  if(info?.road.kind==='highway')for(const [id,a,z] of tunnels){
+    if(info.road.id!==id)continue
+    // Ease in before the far end of the orbit reaches either portal.
+    // Keep the lens in this bore, including when a truck behind would
+    // normally lift it above the vault. Shorten the arm on that bearing.
+    const mix=fade((Math.min(info.s-a,z-info.s)+reach+13)/12)
+    if(!mix)continue
+    const bearing=orient(new V(-s,0,c),p)
+    const lateral=(bearing.x*Math.cos(info.yaw)+bearing.z*Math.sin(info.yaw))*Math.sign(info.offset)
+    const lane=Math.abs(info.offset)
+    const room=(lateral>0?8.84-lane:lane-.89)/Math.max(.001,Math.abs(lateral))
+    const span=Math.max(.05,Math.min(room,back,clear))
+    const ratio=span/back
+    height+=(Math.min(4.89,height+(1-ratio)*Math.max(2.28,car.h))-height)*mix
+    look*=1+(ratio-1)*mix
+    back+=(span-back)*mix
+  }
+  return {eye:point(-back,height),aim:coach?transform(p,new V(0,1.56,-1.65)):point(look,1.07),
           up:point(0,1).sub(point(0,0)).normalize()}
 }
 // Planar mirrors. Coordinates of a physical mirror point are measured in its

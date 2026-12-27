@@ -3,7 +3,7 @@
 // road under the wheels, never on a scene boundary or a posted speed limit.
 import {curvature} from './physics.js'
 import {parkingDrive,turningCreep} from './parking-drive.js'
-import {roadProfile,roadAcceleration,lateralCapacity} from './road-drive.js'
+import {roadProfile,roadAcceleration,lateralCapacity,liftOff} from './road-drive.js'
 
 const gravity=9.80665
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b))
@@ -82,17 +82,23 @@ export function freePedals(s,car,profile,dir,gas,brake,creep,h){
   // A progressive accelerator eases out of a bay. Hill-start support only
   // adds the effort needed to oppose gravity and fades with road speed.
   const assist=Math.max(0,g)*slow
-  const launch=(profile.gas*gas+assist+rolling)/p.drive
+  // While the driveline is taking up creep, a touch of the accelerator
+  // adds to that effort instead of replacing it with a weaker one.
+  const base=v<idle?profile.coast:0
+  const launch=(base+(profile.gas-base)*gas+assist+rolling)/p.drive
   let throttle=gas?clamp(gas+(launch-gas)*slow,0,1):0
   // As speed rises, use the road brake envelope. Below walking pace use
   // the same service-brake progression and creep target as parking.
   const coast=profile.coast*slow
-  const lowBrake=(profile.coast+brake*(profile.brake-profile.coast))/p.brake
-  let pedal=brake?brake+(lowBrake-brake)*slow:0
+  const lift=liftOff(p,v)
+  const low=Math.max(coast,lift),high=p.brake+(profile.brake-p.brake)*slow
+  // The road model already supplies lift-off braking. Ask only for the
+  // extra effort needed by the low-speed pedal and creep calibration.
+  let pedal=brake?(low-lift+(high-low)*brake)/(p.brake-lift):0
   if(!brake&&!gas){
     if(v<idle)throttle=clamp((coast+assist+rolling)/p.drive,0,1)
     else if(v===idle&&idle&&g>=0)throttle=clamp((g+rolling)/p.drive,0,1)
-    else if(coast>p.lift*Math.min(1,v/3))pedal=coast/p.brake
+    else if(coast>lift)pedal=(coast-lift)/(p.brake-lift)
   }
   // Reverse is integrated in its own positive direction so both downhill
   // braking and rolling drag remain correct after a shift.
@@ -113,7 +119,9 @@ export function freeArc(s,car,profile,handwheel,v,acceleration){
   const grade=(s.gear==='R'?-1:1)*s.pose.gradeAngle,bank=s.pose.bankAngle
   const side=gravity*Math.cos(grade)*Math.sin(bank)
   const v2=v*v
-  const compliance=car.suv?1/102-1/119:1/117-1/134
+  // Water softens turn-in progressively, even before reaching the limit.
+  // Preserve the low-speed measured steering map and the dry response.
+  const compliance=(car.suv?1/102-1/119:1/117-1/134)*(1+.29*(s.roadWet||0))
   const command=curvature(car,handwheel)
   let k=command/(1+Math.max(0,v2-4)*compliance/car.wb)
   const available=Math.max(Math.abs(side),lateralCapacity(profile.road,v,acceleration,grade,bank))

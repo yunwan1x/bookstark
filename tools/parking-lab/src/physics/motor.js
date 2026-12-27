@@ -1,5 +1,6 @@
 import {parkingDrive,pedalRate,settleRide,turningCreep} from './parking-drive.js'
 import {freeProfile,groundPose,keyWheel,freePedals,freeArc} from './free-drive.js'
+import {roadUnder,setRoadGrip,settleRoad} from './road-contact.js'
 import {wheelLoad} from './tire-load.js'
 import { advance, angles, clearance, curvature, measuredWheels } from './physics.js'
 import { frontTires, rearTires, mirrors, mirrorWidth, tireRadius, tireWidth } from './footprint.js'
@@ -121,7 +122,9 @@ export function createState(layout,car) {
   const pose = {...layout.start}
   if(layout.freeDrive)groundPose(pose,layout,car)
   const gear=layout.freeDrive?'P':layout.route?.[0]?.ds>0?'D':'R'
-  return {pose,wheel:0,roll:[0,0,0,0],gear,v:0,gap:nearest(pose,layout,car),hit:false,hold:true}
+  const state={pose,wheel:0,roll:[0,0,0,0],gear,v:0,gap:nearest(pose,layout,car),hit:false,hold:true}
+  if(layout.freeDrive)settleRoad(state,car,roadUnder(layout,pose),0)
+  return state
 }
 
 // A pedal-down event can precede a gear request within the same animation
@@ -536,6 +539,8 @@ export function step(s, layout, car, input, dt) {
   if (!Number.isFinite(dt) || dt <= 0) return;
   const count = Math.ceil(120 * dt), h = dt / count;
   const bus=layout.session?.bus
+  // Door and traction interlocks below do not press the driver's air pedal.
+  if(bus)bus.serviceBrake=!!pedalLevel(input.brake)
   if(bus&&(bus.frontOpen||bus.middleOpen||bus.front||bus.middle||bus.air<480||!bus.charge)){
     input={...input,gas:0,brake:1,creep:false}
   }
@@ -546,8 +551,9 @@ export function step(s, layout, car, input, dt) {
   // envelope. This is a training model, not a measured pedal map for any car.
   // With creep enabled the neutral point is the existing creep envelope.
   const profile=layout.freeDrive?freeProfile(layout,car):input.realistic?parkingDrive(car):null
-  const road=profile?.road
+  const road=profile?.road,dryGrip=road?.grip
   if(road&&s.pose.gradeAngle===undefined)groundPose(s.pose,layout,car)
+  let survey=road&&roadUnder(layout,s.pose)
   const coast=profile?.coast??COAST_RATE
   const baseSpeed = input.creep ? (profile?profile.creep/3.6:CREEP_SPEED) : 0;
   const baseRate = input.creep ? coast : 0;
@@ -575,7 +581,8 @@ export function step(s, layout, car, input, dt) {
   s.hit = false;
   delete s.contact;
   for (let i = 0; i < count; i++) {
-    const startSpeed=s.v
+    const startSpeed=s.v,substepPose=s.pose
+    if(road)setRoadGrip(s,layout,road,dryGrip,survey)
     if(road&&input.steering&&!input.center)wheelTarget=keyWheel(car,s.v,input.steering)
     // Presets, wheel dragging and the timed centring aid retain their
     // calibrated rate. Only sustained directional input changes with load.
@@ -592,6 +599,7 @@ export function step(s, layout, car, input, dt) {
       s.v = 0;
       s.hold = true;
       if(profile)settleRide(s,startSpeed,0,h,car)
+      if(road)settleRoad(s,car,survey,h)
       continue;
     }
     if (gas) s.hold = false;
@@ -610,7 +618,7 @@ export function step(s, layout, car, input, dt) {
       activeFrameTime=i*h+h-remaining;
       if(physical&&s.rigid){
         const restingLoad=s.rigid.still&&target!==0&&s.wheel===wheelTarget&&remaining===h&&
-          !s.pitchMotion&&!s.rollMotion&&!s.pitchRate&&!s.rollRate
+          !s.pitchMotion&&!s.rollMotion&&!s.pitchRate&&!s.rollRate&&!s.roadRide?.active
         if(s.roll===previousRoll)s.roll=copyRoll(s);
         const time=contactStep(s,layout,car,wheelTarget,free,target,rate,remaining,input.onImpact,input.onSteerTouch,turnRate,profile);
         if(time!==undefined)first??=activeFrameTime+time;
@@ -657,6 +665,8 @@ export function step(s, layout, car, input, dt) {
       if(s.rigid||!s.v&&!gas)s.axleThrust=0
       const gradeLoad=9.80665*Math.sin(s.pose.gradeAngle)*Math.min(1,Math.abs(s.v))
       settleRide(s,startSpeed,0,h,car,gradeLoad,s.lateralLoad||0)
+      if(s.pose!==substepPose)survey=roadUnder(layout,s.pose)
+      settleRoad(s,car,survey,h,(startSpeed+s.v)/2)
     }else if(profile)settleRide(s,startSpeed,curvature(car,s.wheel),h,car)
   }
   // The free-motion integrator consumes the exact sweep, not the distance

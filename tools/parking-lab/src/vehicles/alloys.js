@@ -42,7 +42,7 @@ export function sealSidewall(){
 }
 
 export function wheelSpec(car,r){
-  const style=car.id==='su7'?0:car.suv?1:car.id==='golf'||car.id==='b17'?2:car.id==='sealdmi'?4:3
+  const style=car.id==='su7'||car.id==='seagull'?0:car.id==='songplus'?2:car.suv?1:car.id==='golf'||car.id==='b17'?2:car.id==='sealdmi'?4:3
   const [x,y,a,b,u,v]=tiles[style===4?2:style]
   const inches=Number(/R\s*(\d+)/.exec(car.tyre)?.[1])||18
   const lip=Math.min(.825,Math.max(.62,(inches*.0127+(style===4?.0215:.011))/r))
@@ -75,8 +75,8 @@ export function roadWheel({r,lip,style},width){
   }
   function drum(k,path,n=48){
     let ring
-    for(const [rad,x] of path){
-      const next=Array.from({length:n},(_,i)=>vertex(x,rad,2*i*Math.PI/n,k))
+    for(const [rad,x,finish=k] of path){
+      const next=Array.from({length:n},(_,i)=>vertex(x,rad,2*i*Math.PI/n,finish))
       if(ring)for(let i=0;i<n;i++){
         const j=(i+1)%n
         join(ring[i],ring[j],next[j],next[i])
@@ -101,13 +101,19 @@ export function roadWheel({r,lip,style},width){
     drum(disk,[[.01,.195],[lip*.353,.195],[lip*.372,.17],[lip*.372,.12]])
     drum(bore,[[.115,.113],[.181,.196],[lip*.357,.291],[lip*.342,.363]])
   }else{
-    drum(rubber,[[lip,-.431],[.865,-.50],[.956,-.474],[.989,-.418],
-      [1,-.352],[1,.352],[.989,.418],[.972,.447]])
-    drum(sidewall,[[.972,.447],[.938,.48],[.874,.5],[lip+.03,.479],[lip,.452]])
-    drum(black,[[lip,-.431],[lip-.03,-.425],[lip-.046,.425]])
+    // Recess each groove between two contact ribs. Forty sectors hold
+    // the rolling silhouette to about 1 mm, with finer cuts on the lip
+    // and fewer segments on the small cap and recessed brake parts.
+    const rolling=[[lip,-.431],[.865,-.50],[.956,-.474],[.989,-.418],[1,-.352]]
+    for(const x of width<.21?[-.225,0,.225]:[-.254,-.087,.087,.254])
+      rolling.push([1,x-.032],[.982,x,black],[1,x+.032])
+    rolling.push([1,.352],[.989,.418],[.972,.447])
+    drum(rubber,rolling,40)
+    drum(sidewall,[[.972,.447],[.938,.48],[.874,.5],[lip+.03,.479],[lip,.452]],40)
+    drum(black,[[lip,-.431],[lip-.03,-.425],[lip-.046,.425]],24)
     drum(face,[[lip,.447],[lip-.013,.464],[lip-.029,.463],[lip-.046,.431],[lip-.051,.393]])
-    drum(disk,[[.015,.134],[lip*.75,.134],[lip*.775,.127],[lip*.775,.070],[.015,.07]])
-    drum(bore,[[.12,.122],[.17,.203],[lip*.339,.303],[lip*.33,.382]])
+    drum(disk,[[.015,.134],[lip*.75,.134],[lip*.775,.127],[lip*.775,.070],[.015,.07]],36)
+    drum(bore,[[.12,.122],[.17,.203],[lip*.339,.303],[lip*.33,.382]],24)
   }
   if(style===4){
     // 2023 18-inch DM-i wheels: machined fork around a recessed graphite
@@ -189,7 +195,7 @@ export function roadWheel({r,lip,style},width){
       }
     }
   }else{
-    drum(face,[[lip*.33,.382],[lip*.301,.403],[lip*.14,.413],[lip*.113,.42],[.001,.421]])
+    drum(face,[[lip*.33,.382],[lip*.301,.403],[lip*.14,.413],[lip*.113,.42],[.001,.421]],32)
     // Bevelled vanes from the hub flange to the rim. Each section is a
     // curve along its spoke rather than a radial decal.
     const count=[5,6,10,10][style],split=style===0||style===3
@@ -340,7 +346,7 @@ void wheelSurface(float k,vec3 v,inout vec3 base,inout float gloss,inout float r
       }
     }
   }else{
-    base=style<.5?vec3(.53,.025,.013):vec3(.108,.11,.124);
+    base=lampFamily==1.?vec3(.53,.025,.013):vec3(.108,.11,.124);
     if(style==4.){
       float relief=smoothstep(.589,.669,a/r)*(1.-smoothstep(.744,.81,a/r));
       float rim=smoothstep(.216,.247,v.x/.225);

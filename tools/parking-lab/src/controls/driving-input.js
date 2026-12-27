@@ -8,20 +8,24 @@ const clamp=(v,min,max)=>Math.min(max,Math.max(min,v))
 // A frame's timestamp can precede a pointer sample already delivered to JS.
 export function driveClock(advance){
   let previous
-  return (time=performance.now())=>{
+  const until=(time=performance.now())=>{
     if(!Number.isFinite(time)||(previous!==undefined&&time<=previous))return
     const dt=previous===undefined?0:Math.min(.28,(time-previous)/1000)
     previous=time
     if(dt>0)advance(dt)
   }
+  until.reset=time=>{previous=time}
+  return until
 }
 
 // A held service brake is required when leaving Park. A second finger has
 // no guaranteed synthetic click. For a single pointer, keep pedal capture
 // while it drags to the selected gear and shift *before* releasing the pedal.
 export function bindGearPedals(gears,pedals,{gear,brakeHeld,change,input,cancel,hit}){
+  const active=new Set()
+  let generation=0
   for(const b of gears){
-    let secondary=null,lastSecondary=-Infinity
+    let secondary=null,lastSecondary=-Infinity,pressed
     b.onclick=e=>{
       // Some engines also deliver compatibility clicks for this touch.
       // Keep keyboard activation (detail zero), but never repeat a
@@ -31,14 +35,14 @@ export function bindGearPedals(gears,pedals,{gear,brakeHeld,change,input,cancel,
     }
     b.onpointerdown=e=>{
       if(e.button===0&&!e.isPrimary&&gear()==='P'&&brakeHeld()){
-        e.preventDefault();secondary=e.pointerId;lastSecondary=e.timeStamp
+        e.preventDefault();secondary=e.pointerId;lastSecondary=e.timeStamp;pressed=generation
         b.setPointerCapture(e.pointerId)
       }
     }
     b.onpointerup=e=>{
       if(e.pointerId!==secondary)return
       secondary=null;lastSecondary=e.timeStamp
-      if(gear()==='P'&&brakeHeld()&&hit(e.clientX,e.clientY)?.closest('#gears button')===b)
+      if(pressed===generation&&gear()==='P'&&brakeHeld()&&hit(e.clientX,e.clientY)?.closest('#gears button')===b)
         change(b.textContent,e.timeStamp)
     }
     b.onpointercancel=b.onlostpointercapture=e=>{
@@ -49,18 +53,21 @@ export function bindGearPedals(gears,pedals,{gear,brakeHeld,change,input,cancel,
     const key=el.dataset.action,id=e=>'p'+e.pointerId
     el.onpointerdown=e=>{
       if(e.button!==0)return
-      el.setPointerCapture(e.pointerId);input(key,true,id(e),e.timeStamp)
+      el.setPointerCapture(e.pointerId);active.add(e.pointerId);input(key,true,id(e),e.timeStamp)
     }
-    el.onpointerup=e=>{
-      if(key==='brake'&&gear()==='P'&&brakeHeld(id(e))){
+    el.onpointerup=el.onlostpointercapture=e=>{
+      if(!active.delete(e.pointerId))return
+      if(e.type!=='lostpointercapture'&&key==='brake'&&gear()==='P'&&brakeHeld(id(e))){
         const target=hit(e.clientX,e.clientY)?.closest('#gears button')
         if(gears.includes(target))change(target.textContent,e.timeStamp)
       }
       input(key,false,id(e),e.timeStamp)
+      if(key==='brake'&&!brakeHeld())generation++
     }
-    el.onlostpointercapture=e=>input(key,false,id(e),e.timeStamp)
-    el.onpointercancel=cancel
+    el.onpointercancel=e=>{if(active.delete(e.pointerId))cancel()}
   }
+  // A late pointerup from the old scene must not borrow the next brake press.
+  return ()=>{active.clear();generation++}
 }
 
 export function bindDriving({cfg,renderer,canDrive,canLook,target,limit,grip,aim,releaseWheel,refresh,pauseFilm,editMirror,front,stop,vehicle,coachButton}){

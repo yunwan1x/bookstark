@@ -10,6 +10,14 @@ const colorCache=new Map()
 const color=c=>{if(!colorCache.has(c))colorCache.set(c,new T.Color(c).toArray());return colorCache.get(c)}
 const standard=[0,0,1,0,1,1,0,1]
 const W=0xffffff
+// Distances to each kerb, in metres. Interpolation across the two triangles
+// follows the actual parking recess, even on a taper. A zero pair denotes
+// an unbounded surface (junction, bridge, slipway or second layer).
+export function kerbDistances(part,start,end){
+ const distances=part.sides??=[]
+ while(distances.length<part.uv.length-8)distances.push(0)
+ distances.push(0,start,start,0,end,0,0,end)
+}
 export class Batch{
  constructor(m){this.m=m;this.parts=new Map();this.root=new T.Group();this.live=[];this.built=new Set()}
  feature(key){this.built.add(key)}
@@ -26,12 +34,13 @@ export class Batch{
   let a=flat(h,s1),b=flat(h,s2)
   this.quad(id,point(s1,l1,a),point(s1,r1,a),point(s2,r2,b),point(s2,l2,b),tint,uv)
  }
- strip(id,a,b,l,r,h=0,tint=W,step=1,scale=4){
+ strip(id,a,b,l,r,h=0,tint=W,step=1,scale=4,kerbs=false){
   if(b<=a)return
   for(let s=a;s<b-.0001;){
    const t=Math.min(s+step,b)
    let p=flat(l,s),q=flat(r,s),u=flat(l,t),v=flat(r,t)
    this.piece(id,s,t,p,q,u,v,h,tint,scale?[p/scale,s/scale,q/scale,s/scale,v/scale,t/scale,u/scale,t/scale]:standard)
+   if(kerbs)kerbDistances(this.parts.get(id),q-p,v-u)
    s=t
   }
  }
@@ -85,6 +94,13 @@ export class Batch{
    const g=new T.BufferGeometry()
    for(const [key,k,n] of [['position','p',3],['color','c',3],['uv','uv',2]])g.setAttribute(key,new T.Float32BufferAttribute(b[k],n))
    if(b.level)g.setAttribute('level',new T.Float32BufferAttribute(b.level,1))
+   if(id==='road'&&mat.userData?.rainFilm)
+    g.setAttribute('roadRoof',new T.BufferAttribute(b.roof??new Float32Array(b.p.length/3),1))
+   if(b.sides||id==='road'&&mat.userData?.gutter){
+    const sides=new Float32Array(b.uv.length)
+    if(b.sides)sides.set(b.sides)
+    g.setAttribute('roadSides',new T.BufferAttribute(sides,2))
+   }
    g.setIndex(b.idx);g.computeVertexNormals();g.computeBoundingSphere()
    let mesh=new T.Mesh(g,mat)
    mesh.name=id

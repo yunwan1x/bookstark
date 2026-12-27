@@ -20,3 +20,13 @@ export function tunnelMix(info){
   }
   return 0
 }
+
+// Keep sun off the wheel under a roof. The tunnel strips and the garage
+// fluorescents have their own fill even after dark. Screen values are linear.
+export function cabinExposure(out,session,y,cloud=0){
+  const tunnel=tunnelMix(session.info)
+  const deck=Math.min(1,Math.max(0,(-y-1.4)/2.8))
+  const sun=Math.max(0,(session.day-.12)/.88)*(1-tunnel)*(1-deck)
+  const ambient=.16+.84*sun+.26*tunnel+.50*deck
+  return out.set(sun*(1-.86*cloud),ambient*(1-.21*sun*cloud),.48+.52*ambient)
+}

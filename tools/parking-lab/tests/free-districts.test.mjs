@@ -11,6 +11,7 @@ import {localCircuits} from '../src/scenes/free/traffic.js'
 import {circuit,sample,buildCrossings} from '../src/scenes/free/traffic-path.js'
 import {vehicle,overlaps} from '../src/scenes/free/traffic-flow.js'
 import {driverCars} from '../src/controls/drivers.js'
+import {roadsideFleet} from '../src/vehicles/road-fleet.js'
 import {curvature} from '../src/physics/physics.js'
 import {createState,shiftGear,step} from '../src/physics/motor.js'
 
@@ -174,5 +175,27 @@ test('car parks use the full fleet independently of occupancy and keep the body 
       assert.ok(c.l*Math.abs(Math.cos(yaw))+c.w*Math.abs(Math.sin(yaw))<b.l-.34)
     }
   }
-  assert.equal(models.size,5)
+  assert.deepEqual(models,new Set(roadsideFleet.map(c=>c.id)))
+})
+
+test('5.20.3 saves stay on the open carriageway through both exits and the merge',()=>{
+  // Positions taken from the old outside lane and the three ramp tapers.
+  const cases=[
+    [2663.85,-4400,Math.PI,'G40south',50],
+    [2663.85,-4290,Math.PI,'G40south',160],
+    [1840.734,-2664.852,-1.47146,'G3south',75],
+    [1170.584,-4277.874,-.00033,'merge',net.get('merge').length-172],
+    [2662.552,-4405.189,-3.09221,'G40south',45],
+    [1881.189,-2664.313,-1.42786,'G3south',35]
+  ]
+  for(const [x,z,yaw,id,at] of cases){
+    const save={seed:24,pose:{x,z,yaw,y:8.3},destination:'bridge',remaining:['base']}
+    const l=freeLayout(car,false,[],{getItem:()=>JSON.stringify(save)})
+    assert.ok(l.session.restored,id+' restored without hitting a rail')
+    const pos=l.net.nearest(l.start.x,l.start.z,l.start.y)
+    assert.equal(pos.road.id,id)
+    assert.ok(Math.abs(pos.s-at)<1,id+' station '+pos.s)
+    assert.equal(l.session.destination.key,'bridge')
+    assert.equal(l.session.remaining[0].key,'base')
+  }
 })

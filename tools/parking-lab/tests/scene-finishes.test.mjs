@@ -6,6 +6,8 @@ import {nextStop,practiceStart} from '../src/scenes/highway/highway-stops.js'
 import {junctionNetwork} from '../src/scenes/highway/highway-junction.js'
 import {roadPose} from '../src/scenes/highway/highway-sim.js'
 import {channels} from '../src/scenes/highway/toll-layout.js'
+import {makeNetwork} from '../src/scenes/free/network.js'
+import {addExpress} from '../src/scenes/free/express.js'
 
 const vendor=new URL('../../../static/vendor/three/0.185.1/three.module.min.js',import.meta.url).href
 const hooks=registerHooks({resolve(name,ctx,next){
@@ -22,6 +24,7 @@ const {stopModel}=await import('../src/scenes/highway/stop-model.js')
 const {tube}=await import('../src/scenes/highway/stop-metal.js')
 const {courtMaterials}=await import('../src/scenes/highway/stop-materials.js')
 const {serviceCourt}=await import('../src/scenes/highway/stop-buildings.js')
+const {expressCourts}=await import('../src/scenes/free/express-courts.js')
 const {tollCourt}=await import('../src/scenes/highway/toll-court.js')
 const {buildHighway}=await import('../src/scenes/highway/highway-world.js')
 hooks.deregister()
@@ -169,11 +172,34 @@ test('西郊和云栖加油站的罩棚照明独立于大厅，充电桩和泵�
       assert.ok(lamps.p.some((z,i)=>i%3===2&&Math.abs(z+d)<.85&&lamps.p[i-1]>6))
     }
     assert.equal(lamps.p.some((z,i)=>i%3===2&&z>20),!fuelOnly)
+    assert.equal(lamps.p.some((v,i)=>i%3===1&&v>7.25&&v<7.32),!fuelOnly)
     assert.ok(pumps.p.some((z,i)=>i%3===2&&z< -80))
     for(const [name,part] of b.parts){
       assert.ok(materials[name]||name==='leaf',name)
       assert.ok(part.p.every(Number.isFinite)&&part.c.every(Number.isFinite),name)
       assert.ok(part.c.every(c=>c>=0),name)
     }
+  }
+})
+
+test('绕过西郊最外侧泵岛时仪表与接地阴影连续可见，雨棚灯壳贴顶',t=>{
+  canvas(t)
+  const site=makeNetwork(addExpress).pumps
+  const court=expressCourts(new Scene(),{},{},[site])
+  t.after(()=>court.dispose())
+  const root=court.groups[0],mesh=name=>root.getObjectByName(name)
+  for(const d of [95.49,99,100.8,102.5,110,150,103]){
+    court.update(site.world(67.4,d))
+    for(const name of ['readings','shade'])assert.equal(mesh(name).visible,d!==150,name+' '+d)
+    for(const name of ['canopyLight','letters'])assert.ok(mesh(name).visible,name+' '+d)
+  }
+  const ray=new Raycaster()
+  for(const x of [49,54.265,59.53,64.8])for(const d of [81.2,86.6,92,97.4,102.8]){
+    ray.set(new Vector3(x+2.16,5.5,-d),new Vector3(0,1,0))
+    const lamp=ray.intersectObject(mesh('canopyLight'))[0]
+    const [bottom,top]=ray.intersectObject(mesh('solid'))
+    const roof=ray.intersectObject(mesh('alloy'))[0]
+    assert.ok(lamp.distance<bottom.distance&&bottom.distance<roof.distance)
+    assert.ok(top.distance>=roof.distance)
   }
 })

@@ -183,16 +183,24 @@ test('海豹 DM-i 的指定车牌只在主车和对应的镜像车身绘制，�
     assert.deepEqual([own.width,own.height],[960,280])
     assert.equal(registrationIndex(car),32)
     assert.equal(labels({...car,noHousing:true}),own)
+    // Nearby cars may use the same province and city as the player.
+    // Check complete registrations, ignoring the fleet atlas separator.
+    const checkFleet=(sheet,count)=>{
+      assert.notEqual(sheet,own)
+      const numbers=sheet.words.join('').replaceAll('·','').match(/[\u4e00-\u9fff][A-Z][A-Z0-9]{5,6}/g)??[]
+      assert.equal(numbers.length,count)
+      assert.equal(new Set(numbers).size,count)
+      assert.ok(numbers.some(n=>n.startsWith('皖A')))
+      assert.ok(!numbers.includes(own.words.join('')))
+    }
     const ev=labels(fleet.find(c=>c.id==='et5'))
-    assert.notEqual(ev,own)
-    assert.ok(!ev.words.includes('皖'))
+    checkFleet(ev,64)
     let other=0
     for(const i of scenes.keys())for(const p of makeLayout(i,car,false).parked){
       if(p.id!==car.id)continue
       const same=labels(p)
       assert.notEqual(registrationIndex(p),32)
-      assert.notEqual(same,own)
-      assert.ok(!same.words.includes('皖'))
+      checkFleet(same,32)
       other++
     }
     assert.ok(other>0)

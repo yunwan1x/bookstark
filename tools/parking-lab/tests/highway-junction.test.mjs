@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createHighway,roadPose} from '../src/scenes/highway/highway-sim.js'
+import {createHighway,roadPose,wheelAngle} from '../src/scenes/highway/highway-sim.js'
 import {driverCars} from '../src/controls/drivers.js'
 import {firstExit,interval,approach,departure,atAxis,auxiliary,bridge,crossAt,deck,join,
-  turnStart,turnEnd,mergeEnd,junctionNetwork,guidance,designs} from '../src/scenes/highway/highway-junction.js'
+  turnStart,turnEnd,mergeEnd,junctionNetwork,guidance,designs,blend} from '../src/scenes/highway/highway-junction.js'
 
 const run=car=>createHighway(car,{interchanges:true})
 const distance=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y,p.z-q.z)
@@ -94,6 +94,29 @@ for(const mode of ['manual','assist'])test(mode+' uses actual position across th
   sim.setMode('auto')
   sim.tick(150)
   assert.equal(sim.network.route,1)
+  assert.equal(sim.contactCount,0)
+})
+
+test('late pilot takeover on the exit lane respects the physical split despite earlier through selection',()=>{
+  const car=driverCars[0],sim=run(car),{ego:e,network:n}=sim
+  n.choose(true)
+  while(e.s<firstExit-440)sim.tick(.1)
+  const x=e.offset
+  while(e.s<firstExit-35){
+    const d=e.s-firstExit,heading=e.pathYaw-n.heading(e.s)
+    const path=x+(3.75-x)*blend((d+440)/145)+3.75*blend((d+280)/168)
+    sim.setInput({angle:wheelAngle(car,(path-e.offset)*.003-.115*heading)})
+    sim.tick(1/30)
+  }
+  assert.ok(Math.abs(e.offset-auxiliary)<.1&&n.through&&sim.mode==='assist')
+  assert.equal(sim.contactCount,0)
+  sim.setMode('auto')
+  for(let i=0;i<400;i++){
+    sim.tick(1/30)
+    assert.equal(e.signal,0)
+    assert.ok(Math.abs(e.offset-auxiliary)<.2)
+  }
+  assert.ok(n.current.chosen&&!n.through)
   assert.equal(sim.contactCount,0)
 })
 

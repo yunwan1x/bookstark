@@ -141,18 +141,20 @@ export function makeOutdoorLayout(scene, car, neighbourFn) {
     const slot = {id: 'W01', x: 0, z: 1.72, w: slotW, l: slotL, yaw: HPI, target: !exit}
     bays.push(slot)
     const laneTop = 0.42 - laneW // -3.38
+    const oppositeHalf = 1.18, oppositeEdge = laneTop - oppositeHalf * 2
     const frontX = slotL / 2 + 2.55, rearX = -slotL / 2 - 2.55
     addParked(bays, parked, neighbourFn, 11, 1, frontX, slot.z, HPI, 0x2a3642, 'W02')
     addParked(bays, parked, neighbourFn, 12, 2, rearX, slot.z, HPI, 0x5d6770, 'W03')
     ;[-8.2, -2.4, 3.4, 9.2].forEach((ox, i) =>
-      addParked(bays, parked, neighbourFn, 20 + i, [3, 1, 5, 0][i], ox, laneTop - 1.18, -HPI, null, 'W1' + i)
+      addParked(bays, parked, neighbourFn, 20 + i, [3, 1, 5, 0][i], ox, laneTop - oppositeHalf, -HPI, null, 'W1' + i)
     )
     const curb = addWall({x: 0, z: curbZ + 0.55, w: 44, l: 1.1, yaw: 0, h: 0.16, kind: 'curb', name: '马路牙子'})
     const t1 = addDecor({x: frontX - 1.8, z: curbZ + 0.85, w: 0.85, l: 0.85, yaw: 0, h: 3.2, kind: 'tree', name: '行道树'})
     const t2 = addDecor({x: rearX + 1.8, z: curbZ + 0.85, w: 0.85, l: 0.85, yaw: 0, h: 3.2, kind: 'tree', name: '行道树'})
     const t3 = addDecor({x: -14.5, z: curbZ + 0.85, w: 0.85, l: 0.85, yaw: 0, h: 3.2, kind: 'tree', name: '行道树'})
     const t4 = addDecor({x: 14.5, z: curbZ + 0.85, w: 0.85, l: 0.85, yaw: 0, h: 3.2, kind: 'tree', name: '行道树'})
-    const oppCurb = addWall({x: 0, z: laneTop - 2.65, w: 44, l: 0.9, yaw: 0, h: 0.16, kind: 'curb', name: '对侧路牙'})
+    // The stone lip ends before the tactile strip and the shop thresholds.
+    const oppCurb = addWall({x: 0, z: oppositeEdge - .09, w: 44, l: .18, yaw: 0, h: 0.16, kind: 'curb', name: '对侧路牙'})
     const obstacles = [...parked, curb, oppCurb, t1, t2, t3, t4, ...outdoorPerimeter()]
 
     const shift = 2.50
@@ -232,8 +234,8 @@ export function makeOutdoorLayout(scene, car, neighbourFn) {
       siteDesc: `室外老街 · 车道宽 ${laneW.toFixed(2)} m · 车位长 ${slotL.toFixed(2)} m（比本车长 ${Math.round((slotL - car.l) * 100)} cm）`,
       outdoorSpec: {
         theme: 'street',
-        roads: [{x: -23, z: laneTop - 2.2, w: 46, l: curbZ - (laneTop - 2.2)}],
-        sidewalks: [{x: -23, z: curbZ, w: 46, l: 5.9}, {x: -23, z: -9.1, w: 46, l: 9.1 + laneTop - 2.2}],
+        roads: [{x: -23, z: oppositeEdge, w: 46, l: curbZ - oppositeEdge}],
+        sidewalks: [{x: -23, z: curbZ, w: 46, l: 5.9}, {x: -23, z: -9.1, w: 46, l: 9.1 + oppositeEdge}],
         dashedLines: [{x1: -22, z1: 0.42, x2: 22, z2: 0.42}],
         buildings: [
           {x: -17.5, z: 7.4, w: 9.8, h: 12.6, l: 3.2, style: 2, face: '-z', shops: 3},
@@ -578,6 +580,8 @@ export function makeOutdoorLayout(scene, car, neighbourFn) {
     bays.push(slot)
     const mouthZ = slot.z - bayL / 2 // 2.50
     const oppZ = mouthZ - aisleW     // -2.40
+    // The 18.6 cm shop thresholds meet the back boundary of the drill.
+    const shopFace = -9.1 - .186, shopZ = shopFace - .9
     const gapSide = 0.44
     const leftCar = neighbourFn(5, 71)
     const rightCar = neighbourFn(4, 72)
@@ -646,12 +650,13 @@ export function makeOutdoorLayout(scene, car, neighbourFn) {
       outdoorSpec: {
         theme: 'lot',
         roads: [{x: -23, z: oppZ - 5.2, w: 46, l: slot.z + bayL / 2 - (oppZ - 5.2)}],
-        sidewalks: [{x: -23, z: slot.z + bayL / 2, w: 46, l: 9.1 - (slot.z + bayL / 2)}],
+        sidewalks: [{x: -23, z: slot.z + bayL / 2, w: 46, l: 9.1 - (slot.z + bayL / 2)},
+          {x: -23, z: shopFace, w: 46, l: oppZ - 5.3 - shopFace, flushHeight: .025}],
         buildings: [
-          {x: -16.5, z: -8.3, w: 10.8, h: 13.6, l: 1.8, style: 0, face: '+z', shops: 3},
-          {x: -4.2,  z: -8.3, w: 11.2, h: 10.8, l: 1.8, style: 1, face: '+z', shops: 3},
-          {x: 8.2,   z: -8.3, w: 11.2, h: 15.4, l: 1.8, style: 2, face: '+z', shops: 3},
-          {x: 18.6,  z: -8.3, w: 8.4, h: 11.8, l: 1.8, style: 3, face: '+z', shops: 2},
+          {x: -16.5, z: shopZ, w: 10.8, h: 13.6, l: 1.8, style: 0, face: '+z', shops: 3},
+          {x: -4.2,  z: shopZ, w: 11.2, h: 10.8, l: 1.8, style: 1, face: '+z', shops: 3},
+          {x: 8.2,   z: shopZ, w: 11.2, h: 15.4, l: 1.8, style: 2, face: '+z', shops: 3},
+          {x: 18.6,  z: shopZ, w: 8.4, h: 11.8, l: 1.8, style: 3, face: '+z', shops: 2},
         ],
       },
     }

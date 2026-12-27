@@ -1,3 +1,4 @@
+import {laminateGLSL} from '../free/glass-film.js'
 import * as T from 'three'
 import {overpass} from './highway-junction.js'
 import {roadPose} from './highway-sim.js'
@@ -11,7 +12,7 @@ import {windscreenPoint,windscreenGrid,pillarProfile,sideWidth} from '../../vehi
 // Match the raked windscreen and the taper of the two A-pillars in cabin3d.
 // Compute the driver's reflection on the instrument-panel plane in car space.
 // The slight tint is intentionally weak so that distant lane paint stays legible.
-export function windscreen(car,shade){
+export function windscreen(car,shade,climate){
   const {w,h,l}=car
   const verts=[],uv=[],index=[],{nx,ny}=windscreenGrid
   for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++){
@@ -27,23 +28,24 @@ export function windscreen(car,shade){
   g.computeVertexNormals()
   const mat=new T.ShaderMaterial({
     side:T.DoubleSide,transparent:true,depthWrite:false,
-    uniforms:{sunDir:worldLight.sunDirW,base:{value:h*.61},rake:{value:.4*l/h},shade,
+    uniforms:{...(climate?{cabinAir:climate}:{}),sunDir:worldLight.sunDirW,base:{value:h*.61},rake:{value:.4*l/h},shade,
       dashView:{value:null},dashReady:{value:0},dashTransform:{value:new T.Matrix4()},
-      outside:worldLight.outdoorEnv,frameSize:{value:new T.Vector2(w,l)}},
+      outside:worldLight.outdoorEnv,cabinLight:worldLight.cabinLight,frameSize:{value:new T.Vector2(w,l)}},
     vertexShader:`varying vec2 q;varying vec3 p,eye,ray,surfaceN;
       void main(){
         q=uv;p=position;surfaceN=normal;
-        vec4 point=modelMatrix*vec4(position,1.);
-        ray=point.xyz-cameraPosition;
-        eye=vec3(dot(ray,modelMatrix[0].xyz),dot(ray,modelMatrix[1].xyz),dot(ray,modelMatrix[2].xyz));
-        gl_Position=projectionMatrix*viewMatrix*point;
+        vec4 point=modelViewMatrix*vec4(position,1.);
+        ray=point.xyz*mat3(viewMatrix);
+        eye=point.xyz*mat3(modelViewMatrix);
+        gl_Position=projectionMatrix*point;
       }`,
     fragmentShader:`varying vec2 q;varying vec3 p,eye,ray,surfaceN;
-      uniform vec3 sunDir;uniform float base,rake,shade;
+      uniform vec3 sunDir,cabinLight;uniform float base,rake,shade;
       uniform vec2 frameSize;uniform float outside;
       uniform sampler2D dashView;
       uniform float dashReady;
       uniform mat4 dashTransform;
+      ${climate?laminateGLSL:''}
       float grain(vec2 a){
         vec3 m=fract(vec3(a.xyx)*vec3(.1031,.11369,.13787));
         m+=dot(m,m.yzx+19.19);
@@ -65,7 +67,9 @@ export function windscreen(car,shade){
         float dotMask=1.-smoothstep(.18,.33,length(fract(q*vec2(435.,216.))-.5));
         float grid=max(fwidth(q.x)*435.,fwidth(q.y)*216.);
         frit+=.58*mix(dotMask,.21,smoothstep(.37,.86,grid))*(1.-smoothstep(.004,.028,edge))*(1.-frit);
-        float sun=pow(max(0.,dot(normalize(ray),sunDir)),12.)*outside;
+        // The instrument reflection remains visible when there is no
+        // direct sunlight on the glass, including inside a tunnel.
+        float sun=pow(max(0.,dot(normalize(ray),sunDir)),12.)*outside*cabinLight.x;
         vec3 bounced=mix(vec3(.106,.152,.15),vec3(.47,.49,.46),dash*(1.-vent*.90));
         vec3 col=mix(bounced+sun*vec3(.40,.29,.14),vec3(.005),frit);
         // A narrow sun-filter strip follows the upper edge of the glass.
@@ -104,6 +108,7 @@ export function windscreen(car,shade){
           alpha=mix(a,1.,frit);
           col=mix(light,vec3(.004,.005,.006),frit)/max(.01,alpha);
         }
+        ${climate?'mist(col,alpha,q,cabinLight.y,true);':''}
         gl_FragColor=vec4(col,min(1.,alpha));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -119,7 +124,7 @@ export function windscreen(car,shade){
 // A sloping window reflects the top of the doors and the dashboard. Trace a
 // ray from the current eye through the real side opening. The reflection
 // shifts when the driver turns or moves their seat, including in a stopped car.
-export function sidePanes(car,shade){
+export function sidePanes(car,shade,climate){
   const {w,h,l}=car
   const verts=[],uv=[]
   for(const d of [-1,1]){
@@ -138,16 +143,18 @@ export function sidePanes(car,shade){
   g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
   const m=new T.ShaderMaterial({
     side:T.DoubleSide,transparent:true,depthWrite:false,
-    uniforms:{size:{value:new T.Vector3(w,h,l)},shade,sunDir:worldLight.sunDirLocal,lowered:{value:0}},
+    uniforms:{...(climate?{cabinAir:climate}:{}),size:{value:new T.Vector3(w,h,l)},shade,sunDir:worldLight.sunDirLocal,lowered:{value:0},
+      outside:worldLight.outdoorEnv,cabinLight:worldLight.cabinLight},
     vertexShader:`varying vec3 p,eye;varying vec2 st;
       void main(){
         p=position;st=uv;
-        vec4 point=modelMatrix*vec4(position,1.);
-        eye=(point.xyz-cameraPosition)*mat3(modelMatrix);
-        gl_Position=projectionMatrix*viewMatrix*point;
+        vec4 point=modelViewMatrix*vec4(position,1.);
+        eye=point.xyz*mat3(modelViewMatrix);
+        gl_Position=projectionMatrix*point;
       }`,
     fragmentShader:`varying vec3 p,eye;varying vec2 st;
-      uniform vec3 size,sunDir; uniform float shade,lowered;
+      uniform vec3 size,sunDir,cabinLight; uniform float shade,lowered,outside;
+      ${climate?laminateGLSL:''}
       void main(){
         float edge=1.-st.y-(p.x<0.?lowered:0.);
         if(edge<0.)discard;
@@ -165,16 +172,22 @@ export function sidePanes(car,shade){
         float door=1.-smoothstep(.016,.029,abs(abs(hit.x)-.421*size.x));
         float frame=1.-smoothstep(.001,.019,min(min(st.x,1.-st.x),1.-st.y));
         float fres=pow(1.-clamp(dot(d,n),0.,1.),4.);
-        float sun=pow(max(0.,dot(sunDir,d)),21.);
+        float sun=pow(max(0.,dot(sunDir,d)),21.)*outside*cabinLight.x;
         vec3 panel=vec3(.26,.28,.315)*(.84+.92*bright-.77*vent);
         vec3 bounce=mix(vec3(.057,.115,.129),panel,fascia)+door*vec3(.194,.20,.24);
         vec3 c=mix(bounce*shade+vec3(.24,.22,.16)*sun,vec3(.005),frame);
         float opacity=.039+fres*.061+.065*fascia+.049*door+frame*.82;
         if(p.x<0.&&lowered>0.){
-          float bevel=1.-smoothstep(.002,.013,edge);
-          c=mix(c,vec3(.33,.61,.62),bevel);
-          opacity+=.67*bevel;
+          float bevel=1.-smoothstep(.001,.0065,edge);
+          float core=1.-smoothstep(.0011,.0062,abs(edge-.006));
+          c=mix(c,vec3(.015,.095,.096)*(.25+shade),core);
+          c=mix(c,vec3(.36,.54,.53)*(.13+.8*shade),bevel);
+          opacity=min(1.,opacity+.33*bevel+.26*core);
         }
+        ${climate?`
+        vec2 paneUV=vec2(st.x,1.-edge);
+        mist(c,opacity,paneUV,cabinLight.y,false);
+        sideRain(c,opacity,paneUV+vec2(sign(p.x),0.),cabinLight.y);`:''}
         gl_FragColor=vec4(c,opacity);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

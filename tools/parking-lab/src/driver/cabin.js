@@ -71,7 +71,7 @@ export function cabinDriver(canvas,cabin,car,lap){
       glass=sidePanes(car,{value:.86})
       cabin.add(glass)
     }
-    if(glass)glass.material.uniforms.lowered.value=active?opt.glass:0
+    if(glass)glass.material.uniforms.lowered.value=cfg.freeDrive?cfg.sideOpening||0:active?opt.glass:0
     if(!active||!opt.show){
       if(key&&opt&&!opt.show)clear()
       return

@@ -24,9 +24,9 @@ export function accessControl(net){
   return [1,-1].map(side=>({side,angle:0,wait:0,recognition:0,
     box:{x:gateX,z:side*(hinge-boomLength/2),w:.09,l:boomLength,h:1.13,yaw:0,name:'小区道闸'}}))
 }
-export function advanceGate(g,p,walker,dt,height){
+export function advanceGate(g,p,walker,dt,height,permitted=true){
   const dir=g.side,along=dir*(gateX-p.x)
-  const arriving=along>0&&along<8.45&&Math.abs(p.z-dir*1.8)<1.53&&dir*Math.sin(p.yaw)>.52
+  const arriving=permitted&&along>0&&along<8.45&&Math.abs(p.z-dir*1.8)<1.53&&dir*Math.sin(p.yaw)>.52
   // Only the approaching vehicle requests access. The beam sensor can
   // keep the boom raised or reverse a descent, never issue a new permit.
   const under=(q,r)=>q&&Math.abs(q.x-gateX)<r&&dir*q.z>.04&&dir*q.z<3.6
@@ -42,4 +42,20 @@ export function advanceGate(g,p,walker,dt,height){
   arm.l=Math.cos(a)*Math.min(boomLength,(Math.max(height,1.87)-.96)/Math.max(.001,Math.sin(a)))
   arm.z=dir*(hinge-arm.l/2)
   arm.h=1.12+Math.min(1.03,boomLength*Math.sin(a))
+}
+
+// A named ramp or service road alone is not a safe place to get out.
+export function exitRestriction(road,site){
+  if(site)return ''
+  if(road?.id==='emergencyLane')return '请顺向停在应急停车带的黄色停车框内'
+  if(['highway','toll','service'].includes(road?.kind))return '请先驶入服务区或应急停车带'
+  return ''
+}
+export function driveHint(layout){
+  const {vehicle:s,info,bus}=layout.session
+  if(bus)return 'G 精简界面 · 停稳挂 P 后按 J 交车'
+  const stopped=s.v===0&&(!s.rigid||s.rigid.still)
+  const site=stopped&&layout.atSite(s.pose)
+  if(exitRestriction(info?.road,site))return 'M 地图 · 选择目的地'
+  return stopped?'M 地图 / 公交 · Y 下车':'M 地图 · 停稳后可下车'
 }

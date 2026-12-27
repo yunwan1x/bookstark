@@ -1,4 +1,6 @@
+import {bridgeSpans,bridgeSeams,expressRepairs} from './road-features.js'
 import * as T from 'three'
+import {tunnelArt} from './express-tunnel.js'
 import {patch} from './pavement.js'
 import {cell,label,offset,sheet,tex} from '../city/geom.js'
 import {signMaterial} from '../highway/highway-texture.js'
@@ -32,6 +34,7 @@ export function guideMaterial(){
       label(c,sub,256,189,45,white,454,600)
       c.restore()
     }
+    tunnelArt(c)
   }))
   return signMaterial({map:board,emissiveMap:board,emissive:0x474743,vertexColors:true,side:T.DoubleSide})
 }
@@ -134,14 +137,118 @@ function taper(put,{p,pose,length}){
     }
   })
 }
+// On the elevated bypass, the anti-glare blades sit over the median
+// rail. Taper their tops at each end to preserve the view at junctions.
+function screens(road,start,end,put){
+  for(let s=start;s<end;s+=16){
+    const vanes=[]
+    for(let i=0;i<10&&s+i*1.6<end;i++){
+      const d=s+i*1.6,p=road.pose(d),h=.96+.75*Math.min(1,(d-start)/18,(end-d)/18)
+      vanes.push([p,h])
+    }
+    put(vanes[0][0],b=>{
+      for(const [p,h] of vanes){
+        const a=offset(p,-.154,.82,-.073),z=offset(p,.154,.82,.073)
+        const u=offset(p,-.114,h,-.057),v=offset(p,.114,h,.057)
+        const w=offset(p,.155,h,-.002)
+        // Pressed ribs catch light on alternate facets. Keep the foot
+        // below the rail top so it stays seated on a graded shoulder.
+        const foot=offset(p,0,.813,-.027),tip=offset(p,0,h,-.027)
+        b.quad('solid',a,foot,tip,u,0x3a6559)
+        b.quad('solid',foot,z,v,tip,0x31574b)
+        b.quad('solid',z,offset(p,.196,.82,.014),w,v,0x234737)
+      }
+    })
+  }
+}
+
+// Lattice portals carry paired traffic cameras on the open viaducts.
+// The clear span includes both shoulders. No sign faces or lane arrows
+// are mounted here, so the advance directions retain their own sight line.
+function monitor(b,p){
+  const at=(x,y,d=0)=>offset(p,x,y,d)
+  const box=(x,y,d,w,h,l,c,mat='metal')=>{
+    const [X,Y,Z]=at(x,y,d)
+    b.cuboid({x:X,y:Y,z:Z,yaw:p.yaw},w,h,l,c,mat)
+  }
+  for(const side of [-1,1]){
+    const x=side*9.587
+    box(x,.62,0,.393,1.24,1.07,0x7a8181,'stone')
+    for(const d of [-.308,.308]){
+      box(x,4.102,d,.188,5.804,.19,steel)
+      box(x,1.312,d,.314,.147,.32,0x586065)
+      box(x,7.02,d,.24,.057,.239,0x7c898f)
+    }
+  }
+  for(const d of [-.308,.308]){
+    for(const h of [6.093,6.863])box(0,h,d,19.087,.115,.138,0x929fa1)
+    for(let i=0;i<22;i++){
+      const x=-9.46+i*.86,y=i%2?6.119:6.832,z=12.951-y
+      b.quad('metal',at(x-.061,y,d),at(x+.061,y,d),at(x+.921,z,d),at(x+.799,z,d),0x768487)
+    }
+  }
+  box(0,6.999,0,19.197,.082,.995,0x676f70)
+  for(const k of [-1,1])for(const lane of [2.35,6.15]){
+    const x=lane*k
+    box(x,6.574,-.642,.17,.14,1.369,0x66757b)
+    box(x,6.806,-1.008,.548,.389,.611,0xd0d2ca,'enamel')
+    box(x,6.808,-1.328,.447,.287,.047,0x252e32,'rubber')
+    box(x,7.034,-1.119,.628,.064,.909,0xd1d1c9)
+    box(x+.77,6.135,-.427,.614,.266,.22,0x444f55)
+    for(let i=0;i<3;i++)box(x+.58+.19*i,6.135,-.547,.138,.14,.03,0xbdc2b9,'enamel')
+  }
+}
+
+// A shallow steel expansion joint shares the elevations of the wheel
+// paths. It doesn't add a step to the collision surface or hide the paint.
+function bridgeJoint(b,p,l,r){
+  for(const [a,z,y,col] of [[-.132,.132,.009,0x4c5354],[-.056,.056,.014,0x202326]]){
+    const q=(x,d)=>offset(p,x,y+d*Math.tan(p.gradeAngle),d)
+    b.quad('solid',q(l,a),q(r,a),q(r,z),q(l,z),col)
+  }
+}
+function rampFurniture(road,put){
+  const back=road.id==='returnRamp'
+  // Only place curve signs beyond the common nose. Use signed heading
+  // change so the 180-degree wrap never flips a left arrow to the right.
+  const a=road.id==='merge'?59:660
+  const end=road.length-(road.id==='merge'?660:road.id==='tollApproach'?65:960)
+  for(let s=a;s<end;s+=back?36:44){
+    const delta=road.pose(s+20).yaw-road.pose(s-20).yaw
+    const turn=Math.atan2(Math.sin(delta),Math.cos(delta))
+    if(Math.abs(turn)<.05)continue
+    const side=-Math.sign(turn),p=road.pose(s,side*4.29)
+    const uv=cell(27,4,7,.001)
+    if(side===1)for(let i=0;i<8;i+=2)uv[i]=1.75-uv[i]
+    put(p,b=>{
+      const post=(off,y,w,h,l,c)=>{
+        const [x,,z]=offset(p,off*side,y)
+        fixture(b,{...p,x,z},w,h,l,y,c,'metal')
+      }
+      post(-.41,.564,.917,.146,.131,0x79878b)
+      post(0,1.12,.081,1.171,.08,0x98a1a1)
+      post(0,1.755,1.336,.686,.063,0x606869)
+      const [x,y,z]=offset(p,0,1.755,-.039)
+      b.plane('boards',{x,y,z,yaw:p.yaw},1.32,.667,W,0,uv)
+    })
+  }
+}
 export function expressRoad(net,put){
   const {rails,sites,strips,tapers}=net.express
   for(const t of tapers)taper(put,t)
-  for(const [id,s,x,w,len] of [
-    ['G3park',116,7.12,1.41,4.7],['G40bay',587,7.38,.83,3.79],
-    ['emergencyLane',405,-.87,1.22,3.51],['serviceLane',98,.43,.71,3.18],
-    ['returnRamp',124,1.23,.86,2.85]
-  ]){
+  const ridge=net.get('G3south')
+  for(const s of [1980,4481,9082,11741,15041]){
+    const p=ridge.pose(s)
+    put(p,b=>monitor(b,p))
+  }
+  for(const [id,a,z] of bridgeSpans)screens(net.get(id),a,z,put)
+  for(const road of [net.get('G40'),ridge,net.get('returnRamp')]){
+    for(const [s,l,r] of bridgeSeams(road)){
+      const p=road.pose(s)
+      put(p,b=>bridgeJoint(b,p,l,r))
+    }
+  }
+  for(const [id,s,x,w,len] of expressRepairs){
     const r=net.get(id)
     put(r.pose(s,x),b=>patch(b,r,s,x,w,len))
   }
@@ -155,7 +262,23 @@ export function expressRoad(net,put){
   }
   for(const [i,[a,e]] of rails.entries())put(a,b=>rail(b,a,e,i))
   for(const {road,sections} of strips){
-    for(let i=1;i<sections.length;i++)put(sections[i].r,b=>apron(b,sections[i-1],sections[i]))
+    rampFurniture(road,put)
+    for(let i=1;i<sections.length;i++)put(sections[i].r,b=>{
+      const a=sections[i-1],z=sections[i]
+      apron(b,a,z)
+      if(road.id!=='returnRamp'||Math.min(a.r.y,z.r.y)<1.2)return
+      // The bridge's drainage kerbs remain under the guards, even where
+      // the outer shoulder spreads away from the white edge line.
+      for(const [key,side] of [['left',1],['right',-1]]){
+        const p=a[key],q=z[key]
+        if(!p||!q)continue
+        const angle=Math.atan2(q.x-p.x,p.z-q.z)
+        const at=(p,u,h)=>[p.x+side*Math.cos(angle)*u,p.y+h,p.z+side*Math.sin(angle)*u]
+        b.quad('stone',at(p,.105,0),at(q,.105,0),at(q,.074,.263),at(p,.074,.263),0x878887)
+        b.quad('stone',at(p,.074,.263),at(q,.074,.263),at(q,-.095,.263),at(p,-.095,.263),0xb7b7b1)
+        b.quad('stone',at(p,-.095,.263),at(q,-.095,.263),at(q,-.095,-.23),at(p,-.095,-.23),0x989a97)
+      }
+    })
     for(let s=330;s<road.length-310;s+=210){
       const p=road.pose(s)
       put(p,b=>arrow(b,p))

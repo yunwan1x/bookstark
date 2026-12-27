@@ -1,4 +1,4 @@
-import {bay,closedAt,taxiBoarding} from './taxi-boarding.js'
+import {bay,closedAt,taxiBoarding,boardingAge} from './taxi-boarding.js'
 import {gateRange} from './street-traffic.js'
 import {edge,rise,pose} from './route.js'
 import {moment} from './drive.js'
@@ -122,13 +122,14 @@ export function busStop(q,crowd){
   for(const [id,a,model,arrive] of [[0,1003.4,'elder',moment(q,'station')-.75],[1,1006.25,'mei',(q.busS-964)/5+moment(q,'arrived')]]){
     const stand=rise(0,1.23,arrive),sit=1-stand
     const phone=id?sit*(.65+.35*sin(t*.8)):0
-    // The legs extend .311 m in the seated pose. Move the pelvis over
-    // the feet before turning toward the arriving bus.
+    // Keep the shoes planted while the hips move above the ankles. Look
+    // up the street with the head instead of rotating the seated rig.
     const x=busBench.x-busBench.hips-.311*stand
-    crowd.add(9420+id,a,x,busBench.platform+.001,-PI/2-.52*rise(.68,1,stand),t,0,false,.32*sin(t),null,
-      {model,sit,phone,seatHeight:busBench.height,seatOffset:id?.021:.035,priority:5})
+    const look=.15*sin(t+id*1.8)+.63*rise(-.72,.21,arrive)*(1-rise(1.9,3.7,arrive))
+    crowd.add(9420+id,a,x,busBench.platform+.001,-PI/2,t,0,false,look,null,
+      {model,sit,phone,seatHeight:busBench.height,seatOffset:id?.021:.035,plantFeet:true,priority:5})
   }
-  const hail=q.busS>946&&q.busS<974
+  const hail=rise(946,951,q.busS)*(1-rise(967,974,q.busS))
   crowd.add(9422,1000.32,9.04,.234,-2.17,t,0,hail,.26*sin(t),null,{model:'kenji',priority:4})
   crowd.add(9423,1009.7,9.24,.234,-1.31,t,0,false,.36*sin(t*.92),null,{model:'visitor',phone:.96})
   crowd.add(9424,991.53,9.32,pavement,-1.86,t,0,false,.26*sin(t),null,{model:'hiker',phone:1})
@@ -137,10 +138,10 @@ export function busStop(q,crowd){
 export function pickups(q,crowd){
   const {s,t}=q
   if(abs(s-bay)<111){
-    const age=moment(q,'taxiStop')
+    const age=boardingAge(q)
     if(age<closedAt){
       const p=taxiBoarding(age)
-      crowd.add(9440,p.s,p.x,p.h,p.yaw,t,p.walk,s>6199&&age===0,.17*sin(t)*(1-p.options.sit),null,p.options)
+      crowd.add(9440,p.s,p.x,p.h,p.yaw,t,q.taxiBlocked?0:p.walk,s>6199&&age===0,.17*sin(t)*(1-p.options.sit),null,p.options)
     }
   }
   if(abs(s-6400)>135)return

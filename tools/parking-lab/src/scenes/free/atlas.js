@@ -190,7 +190,7 @@ export function routeAtlas(canvas,select){
       if(halo){c.lineWidth=3.5;c.strokeStyle='#fffffaf5';c.strokeText(text,x,y)}
       c.fillStyle=color;c.fillText(text,x,y)
     }
-    const occupied=[[0,0,46,62],[width-53,0,width,155],[0,height-45,120,height],[width-182,height-54,width,height]]
+    const occupied=[[0,0,46,62],[0,height-45,120,height]]
     const collides=([l,t,r,b])=>l<2||r>width-2||t<2||b>height-2||occupied.some(([a,v,u,w])=>l<u&&r>a&&t<w&&b>v)
     function dot(a,b,r,col){c.beginPath();c.arc(a,b,r,0,2*Math.PI);c.fillStyle=col;c.fill()}
     // Keep the blue position arrow and exit names visible among clustered stops.
@@ -251,6 +251,8 @@ export function routeAtlas(canvas,select){
   const redraw=()=>{if(!request)request=requestAnimationFrame(()=>{request=0;paint()})}
   const point=e=>{const r=canvas.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]}
   function zoom(factor,u=canvas.clientWidth/2,v=canvas.clientHeight/2){
+    if(!frame||!canvas.clientWidth||!canvas.clientHeight)return
+    if(u!==canvas.clientWidth/2||v!==canvas.clientHeight/2)view.follow=false
     const before=pixels()
     view.span=clamp(view.span/factor,155,15600)
     const delta=1/before-1/pixels()
@@ -259,7 +261,7 @@ export function routeAtlas(canvas,select){
   }
   canvas.onwheel=e=>{e.preventDefault();zoom(e.deltaY<0?1.25:.8,...point(e))}
   canvas.onpointerdown=e=>{
-    if(e.button!==0)return
+    if(!frame||e.button!==0||pointers.size>=2)return
     canvas.setPointerCapture(e.pointerId)
     pointers.set(e.pointerId,point(e));drag=pointers.size>1
   }
@@ -269,28 +271,44 @@ export function routeAtlas(canvas,select){
     const b=point(e),dx=b[0]-a[0],dy=b[1]-a[1]
     if(!drag&&Math.hypot(dx,dy)<4)return
     drag=true
+    view.follow=false
     const other=[...pointers.values()].find(p=>p!==a)
     if(other){
       const distance=p=>Math.max(1,Math.hypot(other[0]-p[0],other[1]-p[1]))
       zoom(distance(b)/distance(a),(other[0]+a[0])/2,(other[1]+a[1])/2)
-    }else{
-      view.x=clamp(view.x-dx/pixels(),-3500,frame.mode==='guide'?12400:7640)
-      view.z=clamp(view.z-dy/pixels(),-7550,250)
     }
+    // Zoom anchors the old midpoint. One moving finger shifts the
+    // midpoint by half its travel, measured at the new map scale.
+    const scale=pixels()*(other?2:1)
+    view.x=clamp(view.x-dx/scale,-3500,frame.mode==='guide'?12400:7640)
+    view.z=clamp(view.z-dy/scale,-7550,250)
     pointers.set(e.pointerId,b)
     redraw()
   }
   canvas.onpointerup=e=>{
     if(!pointers.delete(e.pointerId)||drag)return
     const [x,y]=point(e)
-    const pin=pins.find(({a,b})=>Math.hypot(a-x,b-y)<9)||pins.find(({box})=>box&&x>=box[0]&&y>=box[1]&&x<=box[2]&&y<=box[3])
+    let pin,nearest=9
+    for(const candidate of pins){
+      const d=Math.hypot(candidate.a-x,candidate.b-y)
+      if(d<nearest){pin=candidate;nearest=d}
+    }
+    pin??=pins.find(({box})=>box&&x>=box[0]&&y>=box[1]&&x<=box[2]&&y<=box[3])
     if(pin)select(pin.p,true)
   }
   canvas.onlostpointercapture=canvas.onpointercancel=e=>pointers.delete(e.pointerId)
-  new ResizeObserver(()=>{if(canvas.clientWidth)redraw()}).observe(canvas)
-  return {zoom,locate(){view={x:frame.pose.x,z:frame.pose.z,span:935};redraw()},
+  new ResizeObserver(()=>{if(frame&&canvas.clientWidth)redraw()}).observe(canvas)
+  return {zoom,locate(){view={x:frame.pose.x,z:frame.pose.z,span:935,follow:true};redraw()},
+    hide(){
+      for(const id of pointers.keys())if(canvas.hasPointerCapture?.(id)!==false)canvas.releasePointerCapture(id)
+      pointers.clear();drag=false
+      if(request)cancelAnimationFrame(request)
+      request=0;frame=null;pins=[]
+    },
     show(net,pose,path,goal,mode,reset){
-      if(reset||!frame||frame.mode!==mode||frame.net!==net)view=fit(mode)
+      if(!frame&&!reset&&mode==='world'&&view.follow){
+        view.x=pose.x;view.z=pose.z
+      }else if(reset||!frame||frame.mode!==mode||frame.net!==net)view=fit(mode)
       frame={net,pose,path,goal,mode}
       if(canvas.clientWidth)paint()
     }}

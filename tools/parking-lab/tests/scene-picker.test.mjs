@@ -1,7 +1,26 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {scenes,makeLayout} from '../src/scenes/garage/layout.js'
-import {adjacentScene,sceneTitle,sceneMenu,siteInfo} from '../src/ui/scene-picker.js'
+import {adjacentScene,bindScenePick,sceneTitle,sceneMenu,siteInfo} from '../src/ui/scene-picker.js'
+
+test('换场或失去指针捕获后不延用旧滑动，新的点按、键盘和滑动都可操作',()=>{
+  const calls=[]
+  const button={setPointerCapture(){},hasPointerCapture:()=>true,releasePointerCapture(){}}
+  const reset=bindScenePick(button,{stepScene:i=>calls.push(i),selectScene:()=>calls.push('open')})
+  const down={button:0,isPrimary:true,pointerId:7,clientX:120,clientY:30}
+  const up={...down,clientX:48}
+  for(const cancel of [reset,button.onpointercancel,button.onlostpointercapture]){
+    button.onpointerdown(down)
+    cancel(down)
+    button.onpointerup(up)
+    button.onclick({detail:1})
+    assert.deepEqual(calls,[])
+  }
+  button.onclick({detail:0})
+  button.onpointerdown(down);button.onpointerup(up);button.onclick({detail:1})
+  button.onpointerdown(down);button.onpointerup(down);button.onclick({detail:1})
+  assert.deepEqual(calls,['open',1,'open'])
+})
 
 test('场景菜单的顺序独立于存档编号，左右成对展示，手动限制只出现在对应按钮上',()=>{
   const order=[3,0,7,4,9,8,11,10,13,12,1,2,5,6,14,15,16,17,18,19,20,21]

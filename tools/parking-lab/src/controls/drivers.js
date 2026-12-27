@@ -2,6 +2,11 @@ import {pedalPercent} from './pedal-force.js'
 import {humanDefaults,humanSettings} from './human-profile.js'
 import {fleet,drivable} from '../vehicles/fleet.js'
 import {cars} from '../scenes/garage/layout.js'
+import {validateDimensions} from '../physics/dimension-constraints.js'
+import {checkLoad} from '../physics/tire-load.js'
+import {validateRearLens} from '../camera/camera.js'
+import {createCalibration} from '../cockpit/steering.js'
+import {loadWheelTable} from '../training/field-test.js'
 
 // Numeric records use the full catalogue, including parked models.
 const legacy=[...cars,...fleet]
@@ -27,7 +32,9 @@ function readEyes(...saved){
   for(const values of saved){
     if(!values)continue
     Object.assign(eyes,humanSettings({...eyes,...values}))
-    for(const k of ['height','seat','side','radius'])if(Number.isFinite(values[k]))eyes[k]=values[k]
+    for(const [k,min,max] of [['height',-10,12],['seat',-14,14],['side',-10,10],['radius',100,200]]){
+      if(Number.isFinite(values[k])&&values[k]>=min&&values[k]<=max)eyes[k]=values[k]
+    }
     if(Number.isFinite(values.fov)&&values.fov>=75&&values.fov<=112){
       eyes.fov=values.fov
       // Older releases only recorded a number. Preserve their calibrated views.
@@ -35,16 +42,47 @@ function readEyes(...saved){
     }
     if(typeof values.convex==='boolean')eyes.convex=values.convex
     const mirror=values.mirror
-    if(Array.isArray(mirror)&&mirror.length===3&&mirror.every(a=>Array.isArray(a)&&a.length===2&&a.every(Number.isFinite)))eyes.mirror=structuredClone(mirror)
+    if(Array.isArray(mirror)&&mirror.length===3)mirror.forEach((row,i)=>{
+      if(Array.isArray(row)&&row.length===2&&row.every(n=>Number.isFinite(n)&&Math.abs(n)<=12))eyes.mirror[i]=row.slice()
+    })
   }
   return eyes
+}
+
+// Profiles written before a model gained a field inherit its factory value.
+// Validate optional calibrations separately so a broken table does not
+// discard a valid seat, axle length or camera setup.
+function restoredCar(base,saved){
+  if(baseDriver(saved)!==base)return base
+  const {tireLoad,rearLens,steeringMap,calibrationDatum,...model}=saved
+  const car={...base,...model}
+  if(validateDimensions(car).length)return base
+  if(rearLens&&!validateRearLens(car,rearLens))car.rearLens=rearLens
+  if(tireLoad)try{
+    checkLoad({...car,tireLoad})
+    car.tireLoad=tireLoad
+  }catch{} // Invalid axle data uses the unloaded tyres.
+  if(steeringMap)try{
+    const {left,right}=steeringMap,width=left?.[0]?.length
+    if(!Array.isArray(left)||!Array.isArray(right)||left.length!==right.length||left.length>1000||
+      ![2,4].includes(width)||![...left,...right].every(row=>Array.isArray(row)&&row.length===width&&row.every(Number.isFinite))||
+      !left.every(([a],i)=>a===right[i][0]))return car
+    if(width===4){
+      const rows=[left,right].flatMap((side,i)=>side.map(([a,r,l,u])=>[i?a:-a,l,u,r]))
+      car.steeringMap=loadWheelTable(car,rows).steeringMap
+    }else{
+      const radii={left:left.map(row=>row[1]),right:right.map(row=>row[1])}
+      car.steeringMap=createCalibration(car,radii,left.map(row=>row[0])).steeringMap
+    }
+    if(calibrationDatum!=null)car.calibrationDatum=calibrationDatum
+  }catch{} // Use the verified fixed steering ratio.
+  return car
 }
 
 export function profileFor(next,profiles){
   const base=baseDriver(next)||driverCars[0]
   const entry=profiles[base.id]
-  const custom=entry?.customCar
-  return {car:baseDriver(custom)===base?custom:base,eyes:readEyes(entry?.eyes)}
+  return {car:restoredCar(base,entry?.customCar),eyes:readEyes(entry?.eyes)}
 }
 
 const shared=['realistic','autoDip','radarZones','creep','assist','camera','coach','coachVoice','extraTracks','modsOnly','miniOnLook','hud']

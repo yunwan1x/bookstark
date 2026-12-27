@@ -1,8 +1,8 @@
-import {atJunction} from './districts.js'
+import {streetDrains,streetCovers} from './road-features.js'
+import {market,nearChannel,onStreet,template,frontage,plots,plotSite} from './frontage-plan.js'
 import {contact} from './pavement.js'
 import {cell,offset,rand} from '../city/geom.js'
 import {pose} from '../city/route.js'
-import {streetLot} from '../city/building-plan.js'
 import {housingDetails} from './housing.js'
 import {address} from '../city/neighbourhood.js'
 import {shadeTree,groundCover} from './planting.js'
@@ -11,48 +11,10 @@ import {villageHouse} from '../city/waterside.js'
 import {curtainUV} from '../city/skyline.js'
 import {photoUV,place,towerFace} from './blocks-materials.js'
 import {schoolGate,busStation} from './traffic-path.js'
+import {bench,schoolFence} from './boarding.js'
 export {blockMaterials} from './blocks-materials.js'
 
-// These are templates in the original training street, not distances in
-// the new world. The local shop, gate and facade poses stay together.
-const market=[0,18,108,126,216,234,252,270,288,342,360,414,450,468,504,5922]
-const homes=[666,810,846,918,954,990,1044,1062,1116,1134,1206,1260,1314,5670,5976,6138,6282]
-const business=[1404,1458,1494,1512,1530,1584,1674,1710,1764,1818,1872,1944,1998,2124,2142,2214]
 const sides=[-1,1],pi=Math.PI
-const nearChannel=(r,s,pad=0)=>r.id==='forecourt'&&Math.abs(r.length/2-s)<36+pad||atJunction(r,s,pad+2)||r.channel&&Math.abs(s-r.channel)<80+pad||r.id==='bridge'&&
-  (Math.abs(s-334)<129+pad||Math.abs(s-788)<129+pad)
-const onStreet=r=>(r.kind==='city'||r.kind==='alley')&&r.id!=='yard'
-
-function template(r,s,side,seed){
-  // Permute a frontage row instead of drawing with replacement. Identical
-  // restaurant signs shouldn't appear in two adjacent shop windows.
-  const index=Math.floor(s/18)+(side<0?9:0)+Math.floor(rand(r.length,side)*53)
-  const choose=list=>list[7*index%list.length]
-  if(r.id==='school'&&side>0){
-    if(s>=schoolGate-54&&s<=schoolGate+36)return s-schoolGate+756
-    if(s===693)return 864
-  }
-  if(r.lot||r.district==='fuel')return 'garden'
-  if(r.district==='mall'||r.id==='avenue'){
-    if(index%7===1||index%7===4)return choose(market)
-    return choose(business)
-  }
-  if(r.district==='school'&&index%5<2)return choose(market)
-  if(r.id==='south')return rand(seed)<.6?'garden':choose(business)
-  if(r.id==='bridge'||r.district==='rural')return 'house'
-  if(r.district==='park')return 'garden'
-  if(r.district==='old'||r.id==='old'||r.id==='hutong')return rand(seed)<.64?'house':choose(market)
-  if(r.id==='shops')return choose(market)
-  if(r.id==='river'&&side>0&&s===108)return 5850
-  if(r.id==='village'&&side<0&&s===90)return 612
-  if(r.id==='home'||r.id==='village'){
-    const n=Math.round(s/18)+(side>0?0:6),k=n%17
-    if(k<5)return (n%34<17?5814:576)+18*k
-    if(k===9&&side>0)return 324
-    if(k>=13)return choose(market)
-  }
-  return choose(homes)
-}
 
 export function planted(b,p,variant,river=false){
   const station=78+18*variant
@@ -146,10 +108,35 @@ function laneFront(b,p,seed){
     b.cuboid({x:X,y:Y,z:Z,yaw:p.yaw},w,h,l,c,mat)
   }
   box(-4.27,-.097,1.2,.104,2.19,.104,0x85867a)
-  for(const h of [.47,1.87])box(-4.27,-.102,h,.135,.062,.178,0x444544)
+  for(const h of [.47,1.87])box(-4.27,-.086,h,.183,.062,.178,0x444544)
+  // The cable is tensioned between two wall cleats on this wall, never
+  // across the break between plots. Its low point clears the meter doors.
+  const sag=.158+.197*rand(seed,71)
+  for(const d of [-8.84,-2.51])box(d,-.096,2.251,.216,.103,.104,0x454540)
   for(let j=0;j<6;j++){
-    const pos=(i,h)=>at(-8.93+1.09*i,-.16,2.24-.28*Math.sin(i*pi/6)+h)
+    const pos=(i,h)=>at(-8.84+1.055*i,-.16,2.24-sag*Math.sin(i*pi/6)+h)
     b.quad('solid',pos(j,0),pos(j+1,0),pos(j+1,.026),pos(j,.026),0x343438)
+  }
+  const service=rand(seed,77)
+  if(service<.54){
+    const d=-3.402,y=1.437+rand(seed,72)*.148
+    box(d,-.204,y,.399,.706,.982,0xb9b5a8,'enamel')
+    b.quad('blockPhoto',at(d+.492,-.408,y-.351),at(d-.492,-.408,y-.351),
+      at(d-.492,-.408,y+.351),at(d+.492,-.408,y+.351),0xe5e0cd,photoUV('kit',cell(2,3)))
+    for(const k of sides){
+      const u=d+k*.353
+      box(u,-.225,y-.387,.47,.074,.069,0x56544d)
+      b.quad('metal',at(u,-.031,y-.655),at(u,-.391,y-.41),
+        at(u,-.337,y-.41),at(u,-.031,y-.58),0x6e6b62)
+    }
+    box(-4.015,-.115,y-.15,.057,.058,.352,0xb2a899)
+    box(-4.175,-.115,(y+.04)/2,.056,y-.31,.056,0xafa79a)
+  }else if(service<.8){
+    const d=-3.331
+    box(d,-.191,.772,.391,1.108,.91,0x636e61,'enamel')
+    box(d,-.181,.172,.421,.144,.963,0x817e73,'stone')
+    b.quad('blockPhoto',at(d+.437,-.392,.25),at(d-.437,-.392,.25),
+      at(d-.437,-.392,1.314),at(d+.437,-.392,1.314),0xd6d9c6,photoUV('kit',cell(6,3)))
   }
   contact(b,p,.92,8.45,.139,.48)
   if(rand(seed,33)<.4)return
@@ -195,30 +182,18 @@ export function courtWall(b,point,w,seed){
     }
     b.quad('solid',point(a,-.028,1.03),point(z,-.028,1.03),point(z,0,1.03),point(a,0,1.03),0x524d42)
     for(const u of [a,z])b.quad('solid',point(u,0,1.03),point(u,-.028,1.03),point(u,-.028,1.68),point(u,0,1.68),0x605e56)
+  }else{
+    // A shallow framed public notice board instead of a floating print.
+    for(const u of [a,z])b.quad('metal',point(u,0,1.027),point(u,-.039,1.027),
+      point(u,-.039,1.944),point(u,0,1.944),0x615748)
+    for(const y of [1.027,1.944])b.quad('metal',point(a,0,y),point(a,-.047,y),
+      point(z,-.047,y),point(z,0,y),0x887865)
   }
-}
-
-// A rigid front must fit the narrower of the front and rear lot lines on
-// an inside corner. Do not place a tangential block across the return leg
-// of the old lane's dogleg, even if the middle sample itself is straight.
-function frontage(r,s,side){
-  const p=r.pose(s),q=Math.sin(p.yaw),c=Math.cos(p.yaw)
-  let edge=0,width=17.5
-  for(const d of [-9,-5,0,5,9])edge=Math.max(edge,r.edge(s+d,side))
-  const front=edge+3.65
-  for(const d of [-9,9])for(const x of [front,front+18]){
-    const end=r.pose(s+d,side*x)
-    const half=Math.sign(d)*((end.x-p.x)*q-(end.z-p.z)*c)
-    width=Math.min(width,2*half-.44)
-  }
-  const frame=r.pose(s,side*front)
-  if(side<0)frame.yaw+=pi
-  return {frame,width,front}
 }
 
 function lot(b,r,s,side,seed){
-  const {frame,width,front}=frontage(r,s,side)
-  if(width<10.8||r.id==='hutong'&&s>306&&s<385){
+  const {frame,width,front,wall,scale}=frontage(r,s,side)
+  if(wall){
     // Follow both kerbs through the two blind corners, leaving the full
     // pedestrian strip and the sight line between neighbouring lampposts.
     const at=(u,x,y)=>{
@@ -250,18 +225,15 @@ function lot(b,r,s,side,seed){
       pane(1.6,u+4.36),pane(-2.61,u+4.36),0xffedcf)
   }
   // The pavement is 12 cm above the road here (15.4 cm in training).
-  place(b,'plot'+id,frame,source=>{
-    const site=streetLot(id,1)
-    site.width=17.32
-    // The training route has a recessed loading bay at the school gate.
-    // Here the kerb stays straight. Keep its masonry on the same boundary.
-    if(id===738){
-      site.setback=streetLot(756,1).setback
-      site.front=site.setback+5.45
-    }
+  // The outside corner of a direction sign must remain legible, even
+  // when the adjacent shop projects into that line of sight.
+  const flush=r.guides?.some(g=>side===g.side&&Math.abs(s-g.s)<12)
+  place(b,(flush?'flush':'plot')+id,frame,source=>{
+    const site=plotSite(id)
+    site.flushSigns=flush
     address(source,site,housingDetails)
     return pose(id,site.setback,.034)
-  },Math.min(1,width/17.5))
+  },scale,seed)
 }
 
 export function skyline(b,r,s,side,seed){
@@ -273,37 +245,53 @@ export function skyline(b,r,s,side,seed){
   tower(b,p,seed,business,levels)
 }
 
+const towerWidth=seed=>17+10*rand(seed),towerDepth=seed=>13+6*rand(seed,4)
 export function tower(b,p,seed,business,levels){
-  const w=17+10*rand(seed),d=13+6*rand(seed,4)
+  const w=towerWidth(seed),d=towerDepth(seed)
   const rise=business?3.8:3.1,h=levels*rise,kind=Math.floor(rand(seed,19)*4)
   const pt=(u,y,v)=>offset(p,u,y,v)
-  for(const side of sides){
-    const panel=(a,bottom,end,height,direction,span)=>{
-      const v=side*(direction?w:d)*.5
-      const at=(u,y)=>direction?pt(v,y,u):pt(u,y,v)
-      const A=at(a,bottom),B=at(end,bottom),C=at(end,bottom+height),D=at(a,bottom+height)
-      const tint=direction?0xe6e4dc:0xb8b9b5
-      if(business)towerFace(b,A,B,C,D,curtainUV(kind,span,height/rise),tint)
-      else{
-        const uv=cell(kind,2)
-        uv[5]=uv[7]=uv[1]+.49*height/(4*rise)
-        b.quad('blockPhoto',A,B,C,D,tint,photoUV('blocks',uv))
+  // Retreat on a complete floor line. Carry the lower footprint through
+  // the podium and finish the open terrace before starting the crown.
+  const retreat=levels>=9&&rand(seed,37)<.58
+  const step=retreat?4*Math.floor((levels-3)/4):levels
+  const recess=retreat?1.29+rand(seed,38)*1.39:0
+  const cap=business?0x8d999f:0xb6b2a9
+  const tints=business?[0xc3cfd5,0xd7d8cd,0xd7e4dd,0xd0dee6]:[0xe6dfd1,0xcacdd2,0xdec5ab,0xd9d6ce]
+  const skin=Math.floor(rand(seed,39)*tints.length)
+  for(let i=0;i<levels;i+=4){
+    const height=Math.min(4,levels-i)*rise
+    const x=w*.5-(i>=step?recess:0),z=d*.5-(i>=step?recess*.61:0)
+    for(const side of sides){
+      const panel=(direction,j)=>{
+        const span=direction?z:x,v=side*(direction?x:z)
+        const at=(u,y)=>direction?pt(v,y,u):pt(u,y,v)
+        // Mirror whole photographic bays, never a partial storey.
+        const reverse=rand(seed+i,j+side*11+(direction?34:71))<.5
+        const a=span*(reverse?j+1:j),end=span*(reverse?j:j+1)
+        const A=at(a,i*rise),B=at(end,i*rise),C=at(end,i*rise+height),D=at(a,i*rise+height)
+        const tint=tints[(skin+(direction?0:1)+(j?0:2))%4]
+        if(business)towerFace(b,A,B,C,D,curtainUV(kind,span,height/rise),tint)
+        else{
+          const uv=cell(kind,2)
+          uv[5]=uv[7]=uv[1]+.49*height/(4*rise)
+          b.quad('blockPhoto',A,B,C,D,tint,photoUV('blocks',uv))
+        }
       }
-    }
-    for(let i=0;i<levels;i+=4){
-      const height=Math.min(4,levels-i)*rise
-      for(let j=-1;j<1;j++)panel(d*j/2,i*rise,d*(j+1)/2,height,true,d/2)
-      for(let j=-1;j<1;j++)panel(w*j/2,i*rise,w*(j+1)/2,height,false,w/2)
+      for(const axis of [true,false])for(const j of [-1,0])panel(axis,j)
     }
   }
-  b.cuboid({...p,y:p.y+h+.25},w+.28,.54,d+.28,0xcecdc6)
-  b.cuboid({...p,y:p.y+h+1.63},w*.45,2.3,d*.43,0x91908c)
+  const topWidth=w-recess*2,topDepth=d-1.22*recess
+  if(retreat)b.cuboid({...p,y:p.y+step*rise},w+.22,.47,d+.22,cap)
+  b.cuboid({...p,y:p.y+h+.25},topWidth+.28,.54,topDepth+.28,cap)
+  const coreHeight=1.58+rand(seed,42)*2.1
+  const [x,y,z]=pt((rand(seed,43)-.5)*topWidth*.39,h+.51+coreHeight/2,0)
+  b.cuboid({x,y,z,yaw:p.yaw},topWidth*(.24+.28*rand(seed,41)),coreHeight,topDepth*.43,0x939699)
 }
 
 function shelter(b,r){
   const frame=r.pose(busStation,r.edge(busStation,1))
   const pos=(d,y,u)=>{
-    const [x,h,z]=offset(frame,d,y+.12,u)
+    const [x,h,z]=offset(frame,d,y+bench.pavement,u)
     return {x,y:h,z,yaw:frame.yaw}
   }
   const box=(d,y,u,w,h,l,c,id='metal')=>b.cuboid(pos(d,y,u),w,h,l,c,id)
@@ -322,25 +310,72 @@ function shelter(b,r){
   for(const sign of sides){
     const u=sign*4.01
     box(2.52,1.46,u,.09,1.85,3.65,steel)
-    b.plane('blockPhoto',pos(2.46,1.46,u),3.48,1.69,0xffffff,pi/2,photoUV(sign===1?'schedule':'banner'))
+    if(sign===1){
+      // A portrait timetable next to a local bakery advert. Leave the
+      // narrow mullion between the two under the same protective glass.
+      b.plane('blockPhoto',pos(2.46,1.46,u+.94),1.6,1.69,0xffffff,pi/2,photoUV('schedule'))
+      const bread=[.048,.769,.187,.769,.187,.941,.048,.941]
+      b.plane('blockPhoto',pos(2.46,1.268,u-.825),1.83,1.306,0xf7ead6,pi/2,photoUV('shop',bread))
+      b.plane('blockPhoto',pos(2.46,2.113,u-.825),1.83,.384,0xffffff,pi/2,photoUV('fascia',cell(0,4,10)))
+      box(2.46,1.46,u+.111,.028,1.69,.06,alloy)
+    }else b.plane('blockPhoto',pos(2.46,1.46,u),3.48,1.69,0xffffff,pi/2,photoUV('banner'))
     b.plane('entryGlass',pos(2.427,1.46,u),3.48,1.69,0xddeef6,pi/2)
     box(2.434,.592,u,.057,.056,3.52,0x1f3232,'rubber')
     for(const y of [.498,2.423])box(2.52,y,u,.192,.124,3.75,alloy)
     for(const d of [-1,1])box(2.52,1.46,u+d*1.82,.164,1.82,.077,alloy)
   }
+  // Wind screen held between the inner uprights. The waist rail is
+  // behind the seats, leaving the standing and boarding paths clear.
+  for(const sign of sides){
+    b.plane('entryGlass',pos(2.51,1.46,sign*.986),1.924,1.972,0x9bbab7,pi/2)
+    box(2.48,1.274,sign*.986,.022,.048,1.944,cap)
+    box(2.48,1.217,sign*.986,.022,.029,1.944,alloy)
+  }
+  for(const y of [.46,2.476])box(2.52,y,0,.093,.071,4.02,steel)
+  box(2.522,1.464,0,.082,2.003,.064,alloy)
   box(2.44,1.57,0,.084,.127,4.14,steel)
   for(let i=-2;i<=2;i++){
-    const u=i*.693
-    box(2.06,.414,u,.518,.087,.634,0xb48759,'teak')
+    const u=i*bench.pitch
+    box(bench.depth,bench.seat-.0435,u,.518,.087,.634,0xb48759,'teak')
     box(2.304,.626,u,.088,.369,.634,0xb48b60,'teak')
     contact(b,pos(2.078,0,u),.53,.58,.015,.51)
     box(2.078,.201,u,.224,.402,.127,steel)
   }
   box(.81,1.65,5.96,.095,3.3,.095,alloy)
-  box(.81,3.08,5.96,1.61,.54,.14,steel)
-  b.plane('blockPhoto',pos(.81,3.08,5.879),1.55,.478,0xffffff,0,photoUV('station'))
-  b.plane('blockPhoto',pos(.81,3.08,6.041),1.55,.478,0xffffff,pi,photoUV('station'))
-  b.plane('blockPhoto',pos(.196,2.72,0),.83,.243,0xffffff,pi/2,photoUV('station'))
+  box(.81,.113,5.96,.212,.226,.212,steel)
+  // The perpendicular blade clears the roof instead of sinking into it.
+  box(1.224,3.264,5.96,2.178,.698,.14,steel)
+  for(const sign of sides)b.plane('blockPhoto',pos(1.224,3.264,5.96+sign*.081),2.119,.619,
+    0xffffff,sign>0?pi:0,photoUV('station'))
+  box(.239,2.903,0,.152,.685,2.202,steel)
+  b.plane('blockPhoto',pos(.154,2.903,0),2.115,.618,0xffffff,pi/2,photoUV('station'))
+}
+
+function schoolRail(b,r){
+  // Short modules leave the centre free for the crossing and the kerb
+  // ramps. The tactile strip, queueing children and cycle lane stay clear.
+  for(const side of sides){
+    const {offset:spacing,x,pitch,post:band,top}=schoolFence
+    const origin=schoolGate+side*spacing
+    const pos=(u,h)=>{
+      const p=r.pose(origin+u,r.edge(origin+u,1)+x)
+      p.y+=h+.12
+      return p
+    }
+    const post=(u,h,w,l,tint,id='metal')=>b.cuboid(pos(u,h),w,l,w,tint,id)
+    for(let i=-2;i<=2;i++){
+      const u=i*pitch
+      post(u,top/2,.087,top,0x4a5251)
+      post(u,.101,.159,.202,0x3a4343)
+      post(u,.861,band,.104,0xf6bb44,'foil')
+      contact(b,pos(u,0),.261,.26,.011,.55)
+    }
+    for(const h of [.276,.81])b.cuboid(pos(0,h),.056,.063,4*pitch,0xced0c2,'enamel')
+    for(let i=-20;i<=20;i++)if(i%10){
+      const u=i*pitch/10,p=(d,y)=>offset(pos(u,y),0,0,d)
+      b.quad('metal',p(-.021,.293),p(.021,.293),p(.021,.791),p(-.021,.791),0x727c79)
+    }
+  }
 }
 
 function waterside(b,r,a,z){
@@ -414,22 +449,30 @@ function pavementReturn(b,r,start,end){
 }
 
 function ironwork(b,r,start,end){
-  for(let s=33*Math.ceil(start/33);s<end;s+=33){
-    if(nearChannel(r,s,2)||r.id==='school'&&Math.abs(s-busStation)<13)continue
-    for(const sign of sides){
-      const p=r.pose(s,sign*(r.edge(s,sign)-.29))
-      const at=(x,z)=>offset(p,x,.015,z)
-      b.quad('blockPhoto',at(-.189,-.319),at(.189,-.319),at(.189,.319),at(-.189,.319),0xffffff,photoUV('drain'))
-    }
+  for(const [s,x] of streetDrains(r,start,end)){
+    const p=r.pose(s,x)
+    const at=(x,z)=>offset(p,x,.015,z)
+    // The slots run across the path of a bicycle. Leave a narrow
+    // rebated frame in the asphalt, below the cast-iron insert.
+    const lip=(x,z)=>offset(p,x,.012,z)
+    b.quad('blockPhoto',lip(-.219,-.353),lip(.219,-.353),lip(.219,.353),lip(-.219,.353),0x52504c,photoUV('stone'))
+    b.quad('blockPhoto',at(-.189,.319),at(-.189,-.319),at(.189,-.319),at(.189,.319),0xe6e1d9,photoUV('drain'))
   }
-  for(let s=72*Math.ceil(start/72);s<end;s+=72){
-    if(nearChannel(r,s,2))continue
-    const p=r.pose(s,(s%144?-1:1)*(r.width*.25-.16))
-    const pt=a=>offset(p,.412*Math.cos(a),.014,.412*Math.sin(a))
+  for(const [s,x] of streetCovers(r,start,end)){
+    const p=r.pose(s,x)
+    // A rough saw cut and compacted fill surround the circular manhole.
+    // Vary the repair perimeter without perturbing its cast rim.
+    const ring=Array.from({length:16},(_,i)=>{
+      const a=pi*i/8,d=.47+rand(s+r.width,i)*.108
+      return offset(p,d*Math.cos(a),.009,d*Math.sin(a))
+    })
+    const pt=a=>offset(p,.39*Math.cos(a),.014,.39*Math.sin(a))
     const uv=(...angles)=>photoUV('cover',angles.flatMap(a=>[.5+.5*Math.cos(a),.5+.5*Math.sin(a)]))
     for(let i=0;i<8;i++){
       const q=pi*i/8,t=q+pi/8
-      b.quad('blockPhoto',pt(q),pt(t),pt(-t),pt(-q),0xffffff,uv(q,t,-t,-q))
+      b.quad('blockPhoto',ring[i],ring[i+1],ring[15-i],ring[(16-i)%16],s%216?0x686769:0x505054,
+        photoUV('stone',[i/8,0,(i+1)/8,0,(i+1)/8,1,i/8,1]))
+      b.quad('blockPhoto',pt(q),pt(t),pt(-t),pt(-q),0xe6e3df,uv(q,t,-t,-q))
     }
   }
 }
@@ -438,17 +481,14 @@ export function streetBlocks(b,road,a,z){
   if(!onStreet(road))return
   const id=road.id,salt=road.length*.371+road.width
   if(id==='school'&&a<=busStation&&busStation<z)shelter(b,road)
+  if(id==='school'&&a<=schoolGate&&schoolGate<z)schoolRail(b,road)
   if(id==='bridge')waterside(b,road,a,z)
   const start=Math.max(30,a),end=Math.min(z,road.length-30)
   pavementReturn(b,road,Math.max(a,20),Math.min(z,road.length-20))
   ironwork(b,road,start,end)
-  const phase=id==='school'?9:0
   for(const side of sides){
     const seed=salt+side*15.63
-    for(let s=phase+18*Math.ceil((start-phase)/18);s<end;s+=18){
-      if(id==='depot'||id==='mall'&&side===-1&&Math.abs(s-311)<68||nearChannel(road,s,25)||id==='hutong'&&s>294&&s<514)continue
-      lot(b,road,s,side,seed+s)
-    }
+    plots(road,start,end,side,(s,seed)=>lot(b,road,s,side,seed))
     if(id==='old'||id==='hutong'){
       // Fences and a second row of pitched roofs close the gaps between
       // the historic frontages, including the seam joining the two lanes.
@@ -578,12 +618,24 @@ export function aboveRamp(b){
     if(!(j%4))planted(b,{...p,x:51},4+j/4)
   }
   for(let j=-2;j<=2;j++){
-    const p={x:26+rand(j,3)*7,y:1.65,z:j*28,yaw:pi/2}
-    skyline(b,{id:'village',pose:()=>p},0,1,31+j)
+    const p={x:26+rand(j,3)*7,y:1.65,z:j*28,yaw:pi/2},seed=31+j
+    // Only the middle tower stands on the ramp slab. Carry the other
+    // facades down to the garden on a concrete base with a projecting lip.
+    if(j){
+      const w=towerWidth(seed),d=towerDepth(seed)
+      b.cuboid({...p,y:.61},w+.19,1.84,d+.19,0xa5a295,'stone')
+      b.cuboid({...p,y:1.59},w+.39,.12,d+.39,0x777771,'stone')
+    }
+    skyline(b,{id:'village',pose:()=>p},0,1,seed)
   }
 }
 export function entranceGarden(b){
   for(const side of sides){
+    // Roadside turf stops at the ramp. Keep both lawns outside its open
+    // carriageway and meet the retaining walls along their outer face.
+    const inner=side*4.068,outer=side*84
+    const edge=[[12,-.024,inner],[12,-.024,outer],[126,-.024,outer],[126,-.024,inner]]
+    b.quad('turf',...edge,0x98a37d,edge.flatMap(([x,,z])=>[x/9,z/9]))
     for(let j=0;j<3;j++){
       const p={x:68+j*9,y:0,z:side*9.31,yaw:pi/2}
       planted(b,p,3+side+j)

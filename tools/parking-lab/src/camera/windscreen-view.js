@@ -20,10 +20,9 @@ function headUp(glass,car){
       varying vec3 p,d;
       void main(){
         p=position;
-        vec4 w=modelMatrix*vec4(position,1.);
-        vec3 ray=w.xyz-cameraPosition;
-        d=vec3(dot(ray,modelMatrix[0].xyz),dot(ray,modelMatrix[1].xyz),dot(ray,modelMatrix[2].xyz));
-        gl_Position=projectionMatrix*viewMatrix*w;
+        vec4 point=modelViewMatrix*vec4(position,1.);
+        d=point.xyz*mat3(modelViewMatrix);
+        gl_Position=projectionMatrix*point;
       }`,
     fragmentShader:`
       varying vec3 p,d;

@@ -1,5 +1,7 @@
 import {cell,rand} from '../city/geom.js'
+import {shopBay,shopDetails} from '../city/building-plan.js'
 import {condenser} from '../city/building-facade.js'
+import {shopFixtures} from './frontage-plan.js'
 
 const sides=[-1,1]
 function plant(b,f,u,y,d,w,h,kind){
@@ -39,6 +41,7 @@ function windows(b,f,site,w,d,y){
   const [l,lo,r,,,hi]=cell(kind,2)
   const pitch=w/4,h=3.12,metal=kind===1?0x909699:0x4a5356
   const colours=[0xc2c5c3,0xabbac5,0xede6da,0xfdf4e4,0xdcdedc,0xe6edf2]
+  const shades=[0xdbc5aa,0xb7c2c5,0xadb5ad,0xc5b6a2]
   const at=f.point
   for(let j=0;j<levels;j++){
     const base=y+j*h
@@ -51,6 +54,19 @@ function windows(b,f,site,w,d,y){
       f.panel('blocks',u,base+h/2,d-.052,pitch,h,[a,low,z,low,z,top,a,top],tint)
       const {c}=b.parts.get('blocks')
       for(let i=c.length-6;i<c.length;i++)c[i]*=balcony?.62:.78
+      // Roller blinds sit behind the balcony rails. Crop the same slats
+      // at a fixed pitch as the amount of exposed glass changes.
+      const down=rand(s+17*k,j+93)
+      if(j<5&&down<.26){
+        const drop=.48+down*4.85,top=base+(balcony?2.58:2.73)
+        const [l,bottom,r,,,t]=cell(7,3)
+        const low=t-(t-bottom)*drop/2
+        const shift=(k%2?.046:-.046)*pitch
+        const center=u+shift,span=pitch*.66
+        f.panel('kit',center,top-drop*.5,d-.084,span,drop,[l,low,r,low,r,t,l,t],
+          shades[Math.floor(rand(s-k,j+61)*4)])
+        f.panel('trim',center,top-drop,d-.095,span+.035,.047,undefined,metal)
+      }
     }
     if(j>4)continue
     for(const sign of sides){
@@ -95,4 +111,121 @@ function windows(b,f,site,w,d,y){
   }
 }
 
-export const housingDetails={hedge,windows}
+// The lobby photograph includes a revolving door under a bronze hood.
+// Follow its arc with a real fascia and a shaded return so the edge stays
+// visible when approaching along the street. Keep it inside the jamb line.
+function lobbyDoor(b,f,u,width){
+  // On the 3.14 m retail frontage, a full-height photo would make the
+  // opening just 1.69 m high. Crop the upper mezzanine, keeping the sill.
+  const {uv}=b.parts.get('shop'),tile=cell(4,2,4)
+  for(let i=0;i<uv.length;i+=8)if(uv[i]===tile[0]&&uv[i+1]===tile[1])
+    uv[i+5]=uv[i+7]=tile[1]+(tile[5]-tile[1])*.8
+  const radius=width*.169,point=f.point,low=2.29,high=2.49
+  const at=(t,y,edge)=>point(u+radius*t,y,edge?-.061-.216*(1-t*t):-.031)
+  for(let i=-2;i<2;i++){
+    const l=i/2,r=l+.5
+    b.quad('trim',at(l,low,true),at(r,low,true),at(r,high,true),at(l,high,true),0x977b54)
+    for(const h of [low,high])
+      b.quad('trim',at(l,h,true),at(r,h,true),at(r,h,false),at(l,h,false),h===high?0x8a775f:0x322e25)
+  }
+  for(const side of sides){
+    f.panel('trim',u+side*radius,1.737,-.084,.074,3.105,undefined,0x4d4334)
+    f.panel('trim',u+side*radius*.46,1.238,-.223,.054,2.115,undefined,0x64513b)
+  }
+}
+
+// Dress the three existing concrete jambs at the same depth. The top
+// transom stays above the entrance and behind the awning and lightbox.
+function shopReturns(b,f,site){
+  const {width:w,s}=site,{split}=shopBay(site,1)
+  const stone=rand(s,45)<.5
+  const jamb=stone?0xe0d6c3:0x9faaa9
+  const base=stone?0x8f8881:0x5d686f
+  // Cap just the exposed lip above the sign, leaving its full face open.
+  if(rand(s,64)<.69)f.panel('trim',0,4.269,-.358,w+.22,.147,undefined,
+    stone?0x887567:0x52636b)
+  for(const x of [-w*.5+.152,split,w*.5-.152]){
+    f.panel('kit',x,1.944,-.314,.305,2.706,cell(stone?3:4,3),jamb)
+    f.panel('trim',x,.402,-.32,.312,.386,undefined,base)
+  }
+  for(const side of sides){
+    const {u,width,n,shutter,pickup}=shopDetails(site,side)
+    if(shutter||pickup)continue
+    if(n===4){
+      lobbyDoor(b,f,u,width)
+      continue
+    }
+    if(rand(s,side+101)<.37)continue
+    const metal=n===0||n===7?0x765336:0x38464a
+    const height=2.617+rand(s,side+108)*.157
+    f.panel('trim',u,height,-.197,width,.081,undefined,metal)
+    for(const side of sides)f.panel('trim',u+side*.228*width,(height+3.21)*.5,
+      -.189,.067,3.21-height,undefined,metal)
+  }
+}
+
+// The training route streams individual models. For the continuous map
+// keep the same occupied windows and leave the doorways clear, but bake
+// the furniture into the plot, including its returns seen from the car.
+function shop(b,f,site,props){
+  const {box,point:p}=f,oak=0x9b704b,iron=0x3a3933
+  shopReturns(b,f,site)
+  let basket=0
+  for(const {name,u,d,dir,k,width,depth} of shopFixtures(site,props)){
+    if(name==='flowers'){
+      // Two different baskets cut from the flower shop's own display.
+      const a=.033+.068*basket++,z=a+.063
+      for(const sign of sides){
+        const x=u+sign*.213
+        b.quad('trim',p(x,.59,d-.17),p(x,.59,d+.17),p(x,.95,d+.164),p(x,.76,d-.18),0x735238)
+      }
+      b.quad('shop',p(u-.215,.727,d-.18),p(u+.215,.727,d-.18),p(u+.215,.986,d+.164),
+        p(u-.215,.986,d+.164),0xffedde,[a,.058,z,.058,z,.123,a,.123])
+      box(u,.664,d-.18,.441,.154,.039,oak)
+    }else if(name==='table'||name==='chair'){
+      const chair=name==='chair',w=depth,y=chair?.634:.9
+      box(u,y,d,w,.056,w,oak)
+      box(u,(y+.182)/2,d,.067,y-.238,.067,iron)
+      box(u,.232,d,w*.69,.044,w*.65,iron)
+      if(chair){
+        box(u+dir*.18,.785,d,.045,.327,.081,iron)
+        box(u+dir*.18,1.014,d,.057,.163,.39,oak)
+      }
+    }else if(name==='bench'){
+      for(const x of [u-.605,u+.605])box(x,.422,d,.093,.424,.354,iron)
+      for(const z of [-.145,0,.145])box(u,.66,d+z,width,.064,.131,oak)
+    }else if(name==='bread'){
+      const x=u
+      // The two bread shelves share the photo behind the bakery window.
+      box(x,.453,d,width-.01,.486,depth-.003,0x6f503a)
+      for(const side of sides)box(x+side*.719,.964,-.504,.052,.792,.443,oak)
+      for(let i=0;i<2;i++){
+        const y=.665+.326*i,a=.047+i*.249
+        const h=i?.827:.79
+        b.quad('shop',p(x-.69,y,-.703),p(x+.69,y,-.703),p(x+.69,y+.287,-.291),p(x-.69,y+.287,-.291),
+          0xffedce,[a,h,a+.129,h,a+.129,h+.034,a,h+.034])
+        box(x,y,-.704,1.419,.094,.066,oak)
+      }
+    }else if(name==='menu'){
+      const x=u
+      // A folding menu sits entirely on the stone threshold.
+      const [l,y,r,,,t]=cell(k,4,10,.004)
+      const point=(i,h,z)=>p(x+i,h,z+dir*i*.19)
+      for(const side of sides){
+        const at=(i,h)=>point(i,h,d+side*(1.27-h)*.197)
+        b.quad('trim',at(-.308,.326),at(.308,.326),at(.308,1.266),at(-.308,1.266),0x343f38)
+        for(const i of [-.316,.316])b.quad('trim',at(i-.023,.21),at(i+.023,.21),at(i+.023,1.27),at(i-.023,1.27),oak)
+      }
+      box(x,1.264,d,width,.059,.147,oak)
+      const front=(i,h)=>point(i,h,d-.013-(1.27-h)*.197)
+      b.quad('fascia',front(-.283,1.02),front(.283,1.02),front(.283,1.19),front(-.283,1.19),
+        0xefe2c8,[l,y,r,y,r,t,l,t])
+      for(let j=0;j<5;j++){
+        const h=.921-.093*j,r=j%2?.117:.211
+        b.quad('trim',front(-.219,h),front(r,h),front(r,h+.023),front(-.219,h+.023),0xcdb996)
+      }
+    }
+  }
+}
+
+export const housingDetails={hedge,windows,shop}

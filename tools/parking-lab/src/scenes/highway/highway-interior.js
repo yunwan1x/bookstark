@@ -4,6 +4,7 @@
 export const highwayInterior=`
 uniform vec3 size,sunDirLocal;
 uniform float outdoorEnv,keyLevel,ambientLevel;
+uniform vec3 cabinLight;
 uniform vec4 sideBodies[2];
 uniform vec4 postProfile[9];
 uniform float reveal;
@@ -133,11 +134,11 @@ void main(){
   vec3 key=vec3(1.08,.953,.787);
   float fres=pow(1.-clamp(dot(n,V),0.,1.),4.);
   float nh=max(0.,dot(H,n));
-  vec3 c=albedo*(air*(.97*cabin+.19)+key*1.43*exposure);
+  vec3 c=albedo*(air*(.97*cabin+.19*cabinLight.y)+key*1.43*exposure);
   c*=max(.22,1.+grain*(chrome?1.5:holes?3.2:felt?1.81:k==14.?.85:2.55));
   vec3 window=mix(vec3(.31,.39,.34),vec3(.82,.95,1.17),smoothstep(-.15,.39,R.y));
   window=mix(vec3(.44,.51,.55),window,outdoorEnv)*ambientLevel;
-  window=mix(window,vec3(.33,.345,.35),blocked(local,R,.38));
+  window=mix(window,vec3(.33,.345,.35)*cabinLight.y,blocked(local,R,.38));
   if(k==15.){
     // Crisp internal reflections in the faceted selector. Two interfaces
     // put the far side of the crystal behind a thinner specular edge.

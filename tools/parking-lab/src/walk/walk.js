@@ -138,6 +138,10 @@ export function bindWalk({app,renderer,cfg,prepare,notify,refresh}){
   function action(k){
     if(!session||!k)return
     const {q}=session
+    if(k==='sound'){
+      if(session.ctx.toggleSound){session.ctx.toggleSound();return}
+      k='tour'
+    }
     if(k==='coach'){
       if(q.phase!=='walk'||q.task||q.mode==='free')return
       const ctx=session.ctx,coach=ctx.coach?.(q.person)

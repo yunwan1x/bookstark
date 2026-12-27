@@ -4,11 +4,13 @@ import {makeNetwork} from '../src/scenes/free/network.js'
 import {configureStreets} from '../src/scenes/free/streets.js'
 import {addExpress} from '../src/scenes/free/express.js'
 import {createTraffic} from '../src/scenes/free/traffic.js'
+import {freeLayout} from '../src/scenes/free/journey.js'
+import {takeCoach,returnCoach,toggleDoor} from '../src/scenes/free/bus-duty.js'
 import {vehicle,flowStep,overlaps} from '../src/scenes/free/traffic-flow.js'
 import {buildCrossings,lightTime,outside,inside,motorway,sample,circuit,busStation} from '../src/scenes/free/traffic-path.js'
 import {trafficModel} from '../src/scenes/highway/highway-sim.js'
 import {fleet} from '../src/vehicles/fleet.js'
-import {nearest} from '../src/physics/motor.js'
+import {createState,nearest,shiftGear,step} from '../src/physics/motor.js'
 
 const setup=(express=false,seed=7)=>configureStreets(makeNetwork(express?addExpress:null),seed)
 const random=()=>.6
@@ -101,6 +103,70 @@ test('road users yield to the car and the on-foot driver and use the collision s
   assert.equal(trafficModel(v.id).w,v.body.w)
 })
 
+test('turning traffic brakes before a stopped vehicle around the estate exit and releases the queue',()=>{
+  const net=setup(),lights=buildCrossings(net),route=circuit(net,outside,true,lights)
+  const approach=route.legs.find(l=>l.road.id==='village')
+  for(const [x,creep] of [[123],[125],[133],[135],[138],[126,true]]){
+    const parked={...fleet[0],x,z:1.8,y:0,yaw:Math.PI/2,v:0,external:true}
+    const row=[56,74].map((d,i)=>vehicle(57+i,route,approach.end-d,'car',random))
+    const first=row[0]
+    for(let i=0;i<450;i++){
+      const speed=first.v,t=i*.05
+      if(creep){
+        parked.v=t<9?1:0
+        parked.x=x+Math.min(t,9)
+      }
+      for(const l of lights)lightTime(l,t)
+      flowStep(row,[],i<300?[parked]:[],t,.05)
+      assert.ok(speed-first.v<.05*7.31,[x,t,speed,first.v].join(' '))
+      assert.ok(!overlaps(first,row[1],0))
+      if(i<300)assert.ok(!overlaps(first,parked,0))
+      if(i===299){
+        if(x===123)assert.ok(first.v>4)
+        else assert.ok(row.every(v=>v.v<.05))
+      }
+    }
+    assert.ok(row.every(v=>v.v>3&&v.road.id==='home'))
+  }
+})
+
+test('school crossing walkers keep clear when a turning car inches into their waiting margin',()=>{
+  const car=fleet[0],l=freeLayout(car,false,[],{getItem:()=>JSON.stringify({seed:7})})
+  const s=createState(l,car),sim=l.session.traffic
+  s.pose=l.net.get('school').pose(223.5,3)
+  l.advance(s,0)
+  for(let i=0;i<100;i++)l.advance(s,.1)
+  const pupil=sim.people.find(o=>o.options.model==='pupil')
+  assert.ok(pupil&&pupil.walk===0)
+  shiftGear(s,'D',false,true)
+  for(let i=0;i<130;i++){
+    step(s,l,car,{gas:i<20?.65:0,brake:i>=20,creep:true,steering:-1,physicalContact:true},1/30)
+    l.advance(s,1/30)
+    assert.ok(!s.hit)
+    for(const o of sim.people)assert.ok(!overlaps({...s.pose,...car},o,0),o.id)
+  }
+  assert.ok(s.pose.yaw<0&&pupil.walk===0&&pupil.progress<2)
+})
+
+test('parent and pupil wait for a cyclist stranded on the zebra and resume when it clears',()=>{
+  const car=fleet[0],net=setup(),sim=createTraffic(net,7)
+  const p=net.get('school').pose(225+.89+car.l*.5+.75,8.4)
+  const state={car,vehicle:{pose:p,v:0}}
+  sim.update(p,55,state)
+  const rider=sim.city.find(v=>v.type==='cycle'&&v.road.id==='school'&&Math.abs(v.local-225)<.05)
+  const pupil=sim.people.find(o=>o.options.model==='pupil')
+  assert.ok(rider&&rider.v===0&&pupil)
+  for(let i=0;i<300;i++){
+    if(i===110){
+      assert.ok(pupil.walk===0&&pupil.progress>8.4)
+      p.z-=35
+    }
+    sim.update(p,.05,state)
+    for(const o of sim.people)assert.ok(!overlaps(o,rider,0),o.id)
+  }
+  assert.ok(rider.local>255&&pupil.progress<0)
+})
+
 test('reloading into traffic keeps both the parked car and the walking driver clear',()=>{
   const net=setup(true),sim=createTraffic(net,7)
   const target=sim.highways[0].find(v=>v.type==='truck')
@@ -150,6 +216,99 @@ test('passenger traffic integrates buses, taxi stops, articulated riders and pro
   const pupil=morning.people.find(v=>v.options.model==='pupil')
   assert.ok(pupil.options.bag&&pupil.walk>.9&&morning.obstacles.includes(pupil))
   assert.ok(morning.lights.find(l=>l.key==='school').ped===1)
+})
+
+test('the driven coach admits passengers through its actual doors and lets them walk away after the interlock',()=>{
+  for(const close of [false,true]){
+    const car=fleet[0],layout=freeLayout(car,false,[],{getItem:()=>JSON.stringify({seed:24})})
+    const personal=createState(layout,car)
+    layout.advance(personal,0)
+    const coach=takeCoach(layout,personal),{bus,traffic}=layout.session
+    // At the edge of the permitted stop the nominal door centres would
+    // put a passenger in a solid panel instead of the opening.
+    if(close)coach.pose=layout.net.get('school').pose(busStation+.72,6.15)
+    layout.advance(coach,0)
+    assert.ok(bus.atStop)
+    toggleDoor(bus,'front')
+    for(let i=0;i<24;i++)layout.advance(coach,.05)
+    assert.ok(!traffic.people.some(o=>o.id===8104||o.onBoard))
+    toggleDoor(bus,'middle')
+    const inside=new Set()
+    let previous,servedZ,closed=false
+    for(let i=0;i<190;i++){
+      layout.advance(coach,.05)
+      if(bus.served&&close&&!closed){
+        toggleDoor(bus,'front');toggleDoor(bus,'middle')
+        closed=true
+      }
+      for(const o of traffic.people){
+        if(![8101,8102,8104].includes(o.id))continue
+        const along=coach.pose.z-o.z,side=o.x-coach.pose.x
+        if(side<1.3){
+          assert.ok(Math.abs(along-(o.id===8104?-.865:4.555))<.1)
+          assert.ok(o.onBoard&&!traffic.obstacles.includes(o))
+          if(side<.6&&o.y>.45)inside.add(o.id)
+        }
+        if(o.id===8104){
+          if(previous)assert.ok(Math.hypot(o.x-previous.x,o.z-previous.z)<.09)
+          previous={x:o.x,z:o.z}
+          if(bus.served)servedZ??=o.z
+        }
+      }
+    }
+    assert.deepEqual(inside,new Set([8101,8102,8104]))
+    assert.ok(previous.z>servedZ+3)
+    const walker=traffic.people.find(o=>o.id===8104)
+    assert.equal(walker.walk,0)
+    assert.ok(traffic.obstacles.includes(walker))
+  }
+})
+
+test('scheduled coach handover preserves the queue, boarding and completed service through re-entry',()=>{
+  for(const hold of [.15,2.25,6.9,7.6]){
+    const car=fleet[0],l=freeLayout(car,false,[],{getItem:()=>JSON.stringify({seed:7})})
+    const personal=createState(l,car),q=l.session,sim=q.traffic
+    personal.pose=l.net.get('school').pose(busStation,3.25)
+    l.advance(personal,0)
+    const model=sim.city.find(v=>v.id===11)
+    for(let i=0;i<470&&model.hold<hold-1e-5;i++)l.advance(personal,.05)
+    assert.ok(Math.abs(model.hold-hold)<.01)
+    const passengers=()=>sim.people.filter(o=>o.id>=8101).map(o=>o.id)
+    const before=passengers(),door=model.door
+    const coach=takeCoach(l,personal,model)
+    l.advance(coach,0)
+    assert.deepEqual(passengers(),before)
+    if(hold>6){
+      assert.ok(q.bus.served)
+      if(door){
+        l.advance(coach,.05)
+        assert.ok(model.door<door)
+        for(let i=0;i<20;i++)l.advance(coach,.05)
+      }
+      assert.equal(returnCoach(q),personal)
+      l.advance(personal,.05)
+      assert.equal(takeCoach(l,personal),coach)
+      l.advance(coach,0)
+    }
+    if(!q.bus.frontOpen){
+      toggleDoor(q.bus,'front')
+      toggleDoor(q.bus,'middle')
+    }
+    const inside=new Set()
+    let previous
+    for(let i=0;i<125;i++){
+      l.advance(coach,.05)
+      for(const o of sim.people){
+        if(o.onBoard)inside.add(o.id)
+        if(o.id===8104){
+          if(previous)assert.ok(Math.hypot(previous.x-o.x,previous.z-o.z)<.09)
+          previous={x:o.x,z:o.z}
+        }
+      }
+    }
+    assert.ok(q.bus.served&&previous)
+    assert.deepEqual(inside,new Set(hold<6?[8101,8102,8104]:[]))
+  }
 })
 
 test('overtaking uses a clear lane and indicates before lateral travel',()=>{

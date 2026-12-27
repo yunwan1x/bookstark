@@ -4,6 +4,7 @@ import {worldLight} from '../../rendering/world-light.js'
 import {paintedBays} from '../garage/bay-paint.js'
 import {block,cover,rough,streetBatch,tile} from './street-kit.js'
 import {streetExtension,backgroundParking} from './street-extension.js'
+import {scooterContacts} from './parked-scooters.js'
 
 // Outside the practice area the same material extends under the next
 // intersection. Avoid a second asphalt scale or seam in the rear mirrors.
@@ -21,6 +22,50 @@ vec2 streetField(vec2 p){
   p.x=sign(p.x)*(min(x,24.)+${edgeScale}*max(0.,x-24.));
   return p/vec2(64.,-32.)+.5;
 }`
+
+// Distinctive curved scuffs appear where a tyre turns into a stall.
+// Back-project them from the painted row, including its real opening,
+// never from the moving car or the route that the learner should follow.
+function bayWear(c,layout){
+  const parallel=layout.outdoorSpec.theme==='street'
+  let seed=938
+  const wear=()=>(seed=seed*16807%2147483647)/2147483647
+  for(const b of paintedBays(layout)){
+    const side=Math.sign(b.z)
+    c.save();c.translate(b.x,b.z)
+    // +v points along the stall. A parallel bay opens towards +u.
+    if(parallel)c.transform(0,-side,1,0,0,0)
+    else c.scale(1,-side)
+    const bend=parallel?1:(wear()<.5?-1:1)
+    for(const sign of [-1,1]){
+      const offset=sign*.77+(wear()-.5)*.18
+      for(const v of [-1.38,1.38]){
+        c.save();c.translate(offset,v+.12*(wear()-.5))
+        c.rotate(.25*(wear()-.5))
+        c.scale(.224,.491)
+        const shadow=c.createRadialGradient(0,0,.18,0,0,1)
+        shadow.addColorStop(0,'#241e1854');shadow.addColorStop(1,'#241e1800')
+        c.fillStyle=shadow;c.fillRect(-1,-1,2,2);c.restore()
+      }
+      for(let j=0;j<12;j++){
+        const u=offset+.38*(wear()-.5)
+        const drift=wear()-.5
+        c.beginPath();c.moveTo(u,-1.8+1.3*wear())
+        if(parallel){
+          c.lineTo(u,.43+.8*wear())
+          c.bezierCurveTo(u,3.32,u+1.96+drift,3.94,u+2.12+drift,5.48)
+        }else{
+          const start=b.l/2-.72+drift
+          c.lineTo(u,start)
+          c.quadraticCurveTo(u,start+1.49,bend*1.75+u,start+2.24+drift)
+        }
+        c.lineWidth=.027+.1*wear();c.strokeStyle='#1916140a';c.stroke()
+      }
+    }
+    c.restore()
+  }
+}
+
 function contactField(layout){
   const canvas=document.createElement('canvas')
   const w=canvas.width=2048,h=canvas.height=1024
@@ -50,6 +95,10 @@ function contactField(layout){
   }
   const sun=worldLight.sunDirW.value
   for(const o of layout.decor||[]){
+    if(o.kind==='scooter'){
+      scooterContacts(c,o,ambient)
+      continue
+    }
     footprint(o,.43,.73)
     if(o.kind==='tree'){
       // The shadow map resolves individual branches. The base of the
@@ -88,6 +137,7 @@ function contactField(layout){
   // Anchor the wear, sealed joints and parked-car stains to the same field
   // as the ground shadows. No new sampler is needed in any of the mirrors.
   const spec=layout.outdoorSpec
+  if(spec.theme==='lot'||spec.theme==='street')bayWear(c,layout)
   for(const road of spec.roads){
     const across=road.w>road.l,length=Math.max(road.w,road.l)
     if(length<12)continue
@@ -445,6 +495,10 @@ export function streetSurface(layout,textures,root,resources){
     }
   }
   for(const sw of spec.sidewalks||[]){
+    if(sw.flushHeight){
+      paving(sw.x+sw.w/2,sw.z+sw.l/2,sw.w,sw.l,sw.flushHeight)
+      continue
+    }
     const sign=sw.z>0?1:-1
     const wall=layout.walls.find(o=>o.z*sign>0&&(o.kind==='curb'||o.kind==='flowerbed'))
     if(!wall)continue
@@ -474,6 +528,20 @@ export function streetSurface(layout,textures,root,resources){
       const z=roadEdge-sign*setback
       drain(at,z,sign,setback)
       batch.add(grate,at,.0004,z,.549,.002,.391,0,false)
+    }
+  }
+  // A straight alley drains along its main axis, not around the blind
+  // corner. Stop at the returns and the passing-place opening.
+  const main=spec.roads?.[0]
+  if(spec.theme==='hutong'&&main&&main.w>main.l)for(const wall of layout.walls){
+    if(wall.kind!=='brickwall'||wall.w<7)continue
+    const side=Math.sign(wall.z),edge=wall.z-side*wall.l/2
+    if(Math.abs(edge-(side>0?main.z+main.l:main.z))>.001)continue
+    const z=edge-side*.303
+    for(let x=wall.x-wall.w/2+3.62;x<wall.x+wall.w/2-.8;x+=11.71){
+      if(x<=main.x+.72||x>=main.x+main.w-.72)continue
+      drain(x,z,side,.303)
+      batch.add(grate,x,.0004,z,.549,.002,.391,0,false)
     }
   }
   for(const road of spec.roads||[]){

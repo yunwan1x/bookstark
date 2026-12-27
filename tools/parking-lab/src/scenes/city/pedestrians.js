@@ -137,7 +137,7 @@ export function pedestrians(scene){
       const p=frame??pose(s,x,h)
       const scale=options.fallbackScale??options.scale??(.9+rand(id,7)*.166)
       const top=coats[id%coats.length],legs=pants[(id*3)%pants.length]
-      const phase=t*5.96+id*3.98
+      const phase=(options.phase==null?t*5.96:options.phase*(2*PI)/(scale*1.33))+id*3.98
       // Keep the lowest sole on the walking surface through heel strike.
       let bob=-1
       for(const d of [-1,1]){
@@ -151,7 +151,7 @@ export function pedestrians(scene){
       chest.multiplyMatrices(world,parent.makeRotationY(walk*.064*sin(phase)).setPosition(0,bob,0))
       put(jacket,chest,top)
       if(options.bag||id%5===1||id%7===3)put(bags,chest)
-      look.multiplyMatrices(chest,parent.makeRotationY(.065*sin(t*1.4)+glance))
+      look.multiplyMatrices(chest,parent.makeRotationY(.065*sin(t*1.4)+(options.look??glance)))
       put(faces[id%4],look)
       if(id%4===1)put(bun,look,0x28211d)
       for(const d of [-1,1]){
@@ -162,11 +162,11 @@ export function pedestrians(scene){
         joint.multiplyMatrices(limb,parent.makeRotationX(-walk*(.09+.49*flex)).setPosition(0,-.412,0))
         put(shin,joint,legs)
         put(shoe,joint,id%3===0?0x373736:0xe4dfda)
-        const raised=wave&&d===1,motion=raised?-.6:walk*(-.317*a+.042)
-        limb.multiplyMatrices(chest,parent.makeRotationZ(raised?2.12+.12*sin(t*4):d*.108)
+        const raised=d===1?Number(wave):0,motion=-.6*raised+(1-raised)*walk*(-.317*a+.042)
+        limb.multiplyMatrices(chest,parent.makeRotationZ(d*.108+raised*(2.012+.12*sin(t*4)))
           .multiply(wrist.makeRotationX(motion)).setPosition(.206*d,1.329,0))
         put(shoulder,limb,top)
-        joint.multiplyMatrices(limb,parent.makeRotationX(raised?.25:.22+.18*walk).setPosition(0,-.294,0))
+        joint.multiplyMatrices(limb,parent.makeRotationX(.25*raised+(.22+.18*walk)*(1-raised)).setPosition(0,-.294,0))
         put(arm,joint,id%3?top:complexion(id));put(hand,joint,complexion(id))
       }
     },

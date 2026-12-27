@@ -1,3 +1,4 @@
+import {mirrorRainGLSL} from '../scenes/free/glass-film.js'
 // The carrier and stems stay on the vehicle. Glass coordinates are in the
 // tangent frame of mirrorGeometry, in metres, with +Z towards the driver.
 import * as T from 'three'
@@ -43,7 +44,7 @@ function pane(g,feed,side){
   geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
   geometry.setIndex(index)
   const material=new T.ShaderMaterial({
-    uniforms:{reflection:{value:feed.texture},directOnly:{value:false}},
+    uniforms:{reflection:{value:feed.texture},directOnly:{value:false},mirrorSide:{value:side},mirrorWet:{value:0}},
     vertexShader:`varying vec2 v;
       void main(){
         v=uv;
@@ -51,8 +52,9 @@ function pane(g,feed,side){
       }`,
     fragmentShader:`uniform sampler2D reflection;uniform bool directOnly;
       varying vec2 v;
+      ${mirrorRainGLSL}
       void main(){
-        gl_FragColor=vec4(directOnly?vec3(.009):texture2D(reflection,v).rgb,1.);
+        gl_FragColor=vec4(directOnly?vec3(.009):mirrorSample(reflection,v),1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
@@ -283,7 +285,10 @@ export function makeMirrors(car,feeds,highway=false){
       seal.geometry.computeBoundingSphere()
     }
   })
-  function update(cfg){for(const move of mounts)move(cfg)}
+  function update(cfg){
+    for(const move of mounts)move(cfg)
+    for(const glass of glasses)glass.material.uniforms.mirrorWet.value=cfg.mirrorWet||0
+  }
   update(neutral)
   return {group,glasses,update}
 }

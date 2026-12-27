@@ -1,3 +1,4 @@
+import {driveHint,exitRestriction} from '../src/scenes/free/access.js'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {registerHooks} from 'node:module'
@@ -150,6 +151,18 @@ test('service visitors can walk through the opening doors, then back to their ca
     assert.match(q.notice||'',i===0?/已到服务大厅/:/已回到车旁/)
   }
 })
+test('应急带标牌下行人可通行，镜头不会穿过高处的牌面',()=>{
+  const {site,space}=onFoot('emergencyLane',431)
+  for(const x of [14.84,15.48,16.15]){
+    const p=site.world(x,15)
+    assert.ok(space.open(p.x,p.z))
+    assert.ok(!space.eyeClear(p.x,p.y+2.9,p.z))
+  }
+  for(const x of [14.31,16.79]){
+    const p=site.world(x,15)
+    assert.ok(!space.open(p.x,p.z))
+  }
+})
 test('only the right door opens in the emergency box and a triangle can be placed via the protected walkway',()=>{
   const {l,q,v,site,step}=onFoot('emergencyLane',431)
   assert.ok(site?.refuge)
@@ -272,4 +285,24 @@ test('the raised entrance walk meets the road and leads through the pedestrian g
     assert.ok(!space.open(x,z),[x,z].join(','))
   }
   assert.ok(!space.open(82,3.72))
+})
+
+test('the journey panel only offers an exit where a stationary driver can actually walk',()=>{
+  const layout=load(saveStore()),s=createState(layout,dm)
+  const show=(pose,v=0)=>{
+    s.pose=pose;s.v=v;s.gear=v?'D':'P'
+    layout.advance(s,.3)
+    return layout.net.express.message||driveHint(layout)
+  }
+  for(const [id,at,v] of [['G3',1200,25],['G3',1200,0],['qingToll',46,4],['merge',1500,15],
+    ['serviceLane',225,6],['emergencyLane',230,5]]){
+    const pose=layout.net.get(id).pose(at,id==='G3'?6.15:0)
+    assert.doesNotMatch(show(pose,v),/Y 下车/)
+    assert.ok(exitRestriction(layout.session.info.road,layout.atSite(pose)))
+  }
+  const bay=layout.net.places.find(p=>p.key==='emergency')
+  assert.match(show(bay),/已停稳 · Y 下车检查/)
+  assert.match(show({...bay,yaw:bay.yaw+Math.PI}),/顺向停入黄框/)
+  assert.doesNotMatch(show(bay,-.1),/已停稳/)
+  assert.match(show(layout.net.places.find(p=>p.key==='service')),/Y 下车/)
 })

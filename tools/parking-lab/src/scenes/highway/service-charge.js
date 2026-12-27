@@ -91,6 +91,19 @@ function EVmark({line,surface},d){
   surface('paint',white,p(42.018,-.186),p(41.454,-.236),a,z)
   surface('paint',white,a,p(41.047,.231),p(41.633,.208),z)
 }
+// Each cabling bay shares its pedestal's identifier and pilot colour.
+// The shallow fascia is readable from the car park aisle at either end.
+function bayIndicator(t,d,i,car){
+  const {box,number}=t
+  const pilot=car?0x53e69b:0x68b1e8
+  box(39.943,3.818,d,.167,.544,.584,dark)
+  box(39.851,3.818,d,.049,.525,.539,0x172a2a)
+  number(i,39.822,3.817,d,1,2.13)
+  for(const k of [-1,1]){
+    box(39.855,3.797,d+k*.631,.081,.144,.603,dark)
+    box(39.809,3.797,d+k*.631,.023,.082,.511,pilot,'canopyLight')
+  }
+}
 export function charging(t,mid){
   const {line,box,sign,bollard,rod,shade}=t
   for(let j=-2;j<=2;j++){
@@ -107,6 +120,7 @@ export function charging(t,mid){
       for(const u of [-1,1])box(44.319,.111,z+u*.179,.201,.068,.157,yellow)
     }
     pedestal(t,d,i,car)
+    bayIndicator(t,d,i,car)
   }
   line(39.72,mid+8.2,45.95,mid+8.2)
   // A shallow slotted drain catches run-off along the aisle.
@@ -127,6 +141,12 @@ export function charging(t,mid){
     shade(45.23,.022,d,1.091,1.457)
   }
   t.extinguisher(45.69,.014,mid-8.988)
+  // Cable trays meet the support posts and the cross-beams. Narrow
+  // gutters break up the long, otherwise continuous green flashing.
+  for(const x of [44.74,45.15])box(x,3.524,mid,.079,.116,16.43,steel,'alloy')
+  for(const z of [-8.19,8.19])box(44.943,3.499,mid+z,.841,.082,.11,dark)
+  box(39.914,4.102,mid,.198,.066,17.316,0xc2c5bc,'alloy')
+  box(39.921,3.492,mid,.154,.069,17.288,dark)
   box(43.2,3.85,mid,6.416,.318,17.24,steel,'alloy')
   box(39.964,3.806,mid,.194,.57,17.32,green)
   for(let i=-2;i<=2;i++){
@@ -138,7 +158,7 @@ export function charging(t,mid){
     box(43.2,4.013,d,6.11,.056,2.75,0x374f62)
     for(let j=1;j<6;j++)box(40.134+1.02*j,4.041,d,.022,.019,2.735,0x92a1ac)
   }
-  sign(3,39.853,3.809,mid,3.28,.525,1)
+  for(const side of [-1,1])sign(3,39.853,3.809,mid+side*1.64,1.372,.374,1)
   box(43.2,3.83,mid-8.628,6.387,.922,.219,green)
   sign(3,43.2,3.811,mid-8.741,4.01,.826)
 }

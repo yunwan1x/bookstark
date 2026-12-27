@@ -7,6 +7,7 @@ import {expressCourts,expressMaterials} from './express-courts.js'
 import {expressRoad,guideMaterial} from './express-road.js'
 import {cityBelt} from './city-belt.js'
 import {landscape} from './landscape.js'
+import {liningMap} from './express-tunnel.js'
 import {expressTerrain,horizon} from './express-terrain.js'
 
 // The topology and collision data stay resident. Meshes are baked in
@@ -62,9 +63,8 @@ function stream(root,net,m){
       for(const _ of b.bake()){}
       show(c,range)
       b.root.name='高速地景'
-      b.root.matrixAutoUpdate=false
+      b.freeze()
       for(const child of b.root.children){
-        child.matrixAutoUpdate=false
         child.castShadow=false
         if(['cement','turf','cut'].includes(child.name))child.receiveShadow=true
       }
@@ -109,20 +109,26 @@ function texShadow(){
 // The garage and city approach provide time to start just one link or
 // upload per frame. Delay uniform queries until the driver has had time
 // to finish linking. No temporary scene, render target or geometry.
-function preload(root,groups,finishes,feed){
+export function preloadJourney(root,groups,finishes,feed){
   const pending=[],linked=[],textures=new Set()
   const queue=map=>{
     if(!map||textures.has(map))return
     textures.add(map)
     pending.push({map})
   }
-  const seen=new Set()
+  const seen=new Map()
   const enqueue=group=>group.traverse(mesh=>{
     const m=mesh.material
-    if(!mesh.isMesh||!m||Array.isArray(m)||seen.has(m))return
-    seen.add(m)
-    pending.push({mesh})
+    if(!mesh.isMesh||!m||Array.isArray(m))return
+    // Bicycle and scooter poses share a material but use different
+    // morph target counts, which are part of the GL program key.
+    const poses=mesh.geometry.morphAttributes.position?.length||0
+    let variants=seen.get(m)
+    if(!variants)seen.set(m,variants=new Set())
+    if(variants.has(poses))return
+    variants.add(poses)
     queue(m.map)
+    pending.push({mesh,poses})
   })
   for(const group of groups)enqueue(group)
   for(const m of [...Object.values(finishes),feed.stone,feed.steel]){
@@ -133,15 +139,28 @@ function preload(root,groups,finishes,feed){
   // can otherwise flush a backlog of shader compilations on the GPU.
   pending.sort((a,b)=>Number(!!a.mesh)-Number(!!b.mesh))
   let index=0
+  // Decoded road photographs still need a driver-side colour conversion.
+  // Finish the large ones while the scene is being built. Canvas atlases,
+  // late arrivals and the smaller photos keep the one-per-frame queue.
+  root.userData.preparePhotos=renderer=>{
+    delete root.userData.preparePhotos
+    let keep=index
+    for(let i=index;i<pending.length;i++){
+      const task=pending[i],image=task.map?.image
+      if(image&&image.naturalWidth*image.naturalHeight>=1e6)renderer.initTexture(task.map)
+      else pending[keep++]=task
+    }
+    pending.length=keep
+  }
   const prepare=(renderer,eye,target)=>{
     if(index<pending.length){
-      const {map,mesh}=pending[index++]
+      const {map,mesh,poses}=pending[index++]
       if(map){
         renderer.initTexture(map)
         return
       }
       const scene=root.parent,old=renderer.getRenderTarget(),fog=scene.fog
-      if(renderer.properties.get(mesh.material).currentProgram)return
+      if(!poses&&renderer.properties.get(mesh.material).currentProgram)return
       try{
         scene.fog=root.userData.fog
         renderer.setRenderTarget(target)
@@ -150,22 +169,27 @@ function preload(root,groups,finishes,feed){
         queue(props.uniforms?.sampleTone?.value)
         queue(props.uniforms?.sampleSurface?.value)
         queue(props.uniforms?.polymer?.value)
-        linked.push(props)
+        linked.push(props.currentProgram)
       }finally{
         scene.fog=fog
         renderer.setRenderTarget(old)
       }
     }else if(linked.length){
-      const props=linked.shift(),program=props.currentProgram
-      if(program&&!program.isReady())linked.push(props)
+      const program=linked.shift()
+      if(program&&!program.isReady())linked.push(program)
       else program?.getUniforms()
     }else delete root.userData.prepareExpress
   }
   root.userData.prepareExpress=prepare
   // The GLB skins may finish parsing after the last court in the queue.
   // Resume the same one-item-per-frame budget, without a second render.
-  return group=>{
+  return (group,{maps=[],priority=false}={})=>{
+    const first=pending.length
+    for(const map of maps)queue(map)
     enqueue(group)
+    // Restoring on the road can bring traffic into view in seconds.
+    // Leave completed work untouched and keep the one-operation budget.
+    if(priority&&first>index)pending.splice(index,0,...pending.splice(first))
     root.userData.prepareExpress=prepare
   }
 }
@@ -214,19 +238,21 @@ export function buildExpress(root,textures,net,shared,sky){
     cement:tollSurface(lam({map:photo(textures.pier)})),solid:shared?.solid??lam({}),boards:guideMaterial(),
     water:shared?.water,woodland:lam({map:photo(textures.hillside||textures.hill)}),turf:shared?.turf??lam({map:photo(textures.verge)}),
     shade:new T.MeshBasicMaterial({map:texShadow(),side:T.DoubleSide,depthWrite:false,transparent:true}),
+    lining:lam({map:liningMap(textures.pier)}),
     cut:rockMaterial(photo(textures.cut)),light:new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
   }
   const backdrop=horizon(root,textures)
   const feed=expressMaterials(textures,m.leaf,m.road,m.finish.userData,sky,backdrop.forest)
   const courts=expressCourts(root,textures,feed,net.pumps?[...net.express.sites,net.pumps]:net.express.sites)
   const surroundings=stream(root,net,m)
-  const prepareCoach=preload(root,courts.groups,m,feed)
-  return {prepareCoach,update(p,dt,state){
+  const prepareTraffic=preloadJourney(root,courts.groups,m,feed)
+  return {prepareTraffic,update(p,dt,state){
     const highway=state?.info?.road.kind==='highway'
     backdrop.update(p,highway)
     courts.update(p)
     surroundings.update(p,highway)
   },dispose(){
+    delete root.userData.preparePhotos
     delete root.userData.prepareExpress
     backdrop.dispose();courts.dispose();feed.dispose()
     surroundings.dispose()

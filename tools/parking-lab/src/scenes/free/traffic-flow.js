@@ -1,12 +1,18 @@
 import {trafficModel,freightSize} from '../highway/highway-sim.js'
 import {angle,clamp,sample,smooth,wrap} from './traffic-path.js'
+import {roadCover} from './weather.js'
 
 const dims={cycle:{l:1.78,w:.68,h:1.68},bus:{l:11.0,w:2.53,h:3.29},truck:freightSize}
 const names={cycle:'骑行者',bus:'公交车',truck:'货车',car:'社会车辆'}
 export function vehicle(id,route,s,type,rand,lane=0){
   const model=dims[type]||trafficModel(id),{l,w,h}=model
+  // Give each driver a stable response time without consuming an extra
+  // random number, which would reshuffle every following vehicle.
+  const style=(id*11%19)/18
   const v={id,type,l,w,h,s,route,lane,travel:0,turnTravel:0,v:0,signal:0,brake:false,
     speedFactor:.82+.165*rand(),cooldown:0,door:0,turn:0,delay:0,hold:-1,
+    response:(type==='cycle'?.19:type==='car'?.26:.39)+.32*style,
+    rainSlow:(type==='cycle'?.17:.096)+style*.051,caution:0,
     body:{x:0,z:0,y:0,l,w,h,kind:'traffic',name:names[type],yaw:0,id},
     routeNumber:12,steerCurve:0}
   if(type==='car'){
@@ -24,13 +30,19 @@ export function vehicle(id,route,s,type,rand,lane=0){
   Object.assign(v,sample(v,s))
   updateLeg(v)
   v.v=Math.min(v.cruise??Infinity,v.leg.speed*v.speedFactor)
+  // A newly seeded vehicle can already be close to the give-way
+  // point. Start at the same approach speed as an arriving vehicle.
+  if(v.leg.conflict)v.v=Math.min(v.v,Math.sqrt(4.61**2+5.4*Math.max(0,v.leg.end-v.s-13)))
   syncBody(v)
   return v
 }
 function updateLeg(v){
-  v.leg=v.route.legAt(v.s)
+  v.leg=v.route.legAt(v.s,v.leg)
   v.road=v.leg.road
   v.local=v.leg.origin+(v.s-v.leg.start)*v.leg.dir
+  const {leg}=v
+  v.cross=leg.conflict&&leg.end-v.s<50?leg:
+    leg.prev.conflict&&v.s-leg.start<leg.prev.conflict.road.width/2+v.l/2+2?leg.prev:null
   v.fx=Math.sin(v.yaw);v.fz=-Math.cos(v.yaw)
 }
 function syncBody(v){
@@ -53,34 +65,135 @@ export function overlaps(a,b,pad=.05){
 }
 function constrain(v,gap,speed=0,reserve=1.62,delay=.95){
   const clear=Math.max(0,gap-reserve)
-  const b=3.36,d=delay*b
+  // Lower the planning deceleration and allow extra time behind a leader.
+  // Precision stops at bus doors and signal bars retain their own targets.
+  const b=3.36-.45*v.caution,d=b*(delay+v.caution*(delay>=.95?.49:.04))
   const safe=Math.max(0,Math.sqrt(speed*speed+d*d+2*b*clear)-d)
   if(safe<v.aim)v.aim=safe
   if(speed<.2)v.clear=Math.min(v.clear,clear)
 }
 
+function laneRoom(v,speed,dist,gap){
+  const closing=dist>0?v.v-speed:speed-v.v
+  const headway=Math.max(16,(dist>0?v.v:speed)*(1.32+.43*v.caution))
+  return gap>=headway+Math.max(0,closing*4.75)
+}
 function laneCheck(v,o,dist){
   // Evaluate both the existing headway and the predicted end of a pass.
   // A driver's blinker is visible before any tyre crosses the lane line.
   const gap=Math.abs(dist)-(v.l+o.l)*.5
-  const speed=o.v??0,closing=dist>0?v.v-speed:speed-v.v
+  const speed=o.v??0
   if(Math.abs(o.lane-v.lane)<.62){
-    if(dist>0&&dist<95&&v.cruise>speed+1.12)v.pass=true
-  }else if(gap<Math.max(16,(dist>0?v.v:speed)*1.32)+Math.max(0,closing*4.75))v.space=false
+    if(dist>0&&dist<95&&v.desired>speed+1.12)v.pass=true
+  }else if(!laneRoom(v,speed,dist,gap))v.space=false
   if(o.manoeuvre&&gap<58)v.space=false
+}
+// At a junction the current tangent can miss a crawling car on the exit
+// lane, or point straight at a car waiting outside the turn. Check the
+// route that the vehicle will actually follow, including its front corners.
+function turnClearance(v,o,range2,reserve){
+  const {leg}=v
+  const entering=Math.abs(leg.turn)>.32&&leg.end-v.s<leg.blend+18
+  const leaving=Math.abs(leg.prev.turn)>.32&&v.s-leg.start<leg.prev.blend
+  if(!entering&&!leaving)return false
+  const look=Math.max(12,v.v*v.v/(6.72-.9*v.caution)+v.v*(.95+.49*v.caution)+reserve+4)
+  if(range2>(look+(v.l+v.w+o.l+o.w)*.5)**2)return false
+  let last=v,s=v.s,travel=0
+  for(let i=0;i<128&&travel<look;i++){
+    // A corner of the rear bumper may only graze the clearance envelope
+    // for a short part of a tight turn. Refine near the waiting vehicle.
+    const span=overlaps(last,o,2)?.2:Math.min(1.25,1/last.scale)
+    const p=sample(v,s+span)
+    p.w=v.w;p.l=v.l;p.h=v.h
+    const distance=Math.hypot(p.x-last.x,p.z-last.z)
+    if(overlaps(p,o,.28)){
+      // Resolve the first contact within the step to avoid quantising
+      // the headway (and hence the commanded speed) in whole metres.
+      let lo=0,hi=1
+      for(let j=0;j<5;j++){
+        const f=(lo+hi)/2,q=sample(v,s+span*f)
+        q.w=v.w;q.l=v.l;q.h=v.h
+        if(overlaps(q,o,.28))hi=f
+        else lo=f
+      }
+      constrain(v,travel+distance*lo,0,reserve)
+      break
+    }
+    last=p;s+=span;travel+=distance
+  }
+  return true
+}
+// Evaluate the same priority in both directions, before any vehicle moves.
+// A turning car waits on its own side. Once committed, it must be able to
+// leave the intersection without stopping nose-to-nose with a late arrival.
+function crossingTurn(turner,through,ours){
+  const leg=turner.cross,point=leg.conflict
+  const road=through.road||through.station?.road
+  if(point.road!==road||through.route===turner.route)return false
+  const dir=through.leg?.dir||Math.sign(Math.cos(through.yaw-through.station?.yaw))
+  if(dir!==point.dir)return false
+  const d=(point.s-(through.local??through.station.s))*dir
+  if(d<-(through.l/2+3)||through.leg&&through.leg.end-through.s<d)return false
+  const remaining=leg===turner.leg?leg.end-turner.s:0
+  const waiting=remaining>leg.blend+1
+  if(point.merge&&!waiting&&d<=0)return false
+  if(waiting&&ours){
+    const gap=remaining-leg.blend-2.5
+    const eta=Math.max(0,gap)/Math.max(4.4,turner.v)
+    const speed=Math.max(0,through.v),reach=d-through.l/2-2
+    if(reach<6||speed>.6&&reach<speed*(eta+4.5+.6*turner.caution)){
+      const before=turner.clear
+      constrain(turner,gap,0,.15,.78)
+      // Leave a small settling distance between the planned stop and
+      // the swept path. A late arrival should not snap speed to zero.
+      turner.clear=Math.min(before,remaining-leg.blend-1)
+    }
+  }else if(!waiting&&!ours&&d>0){
+    const ahead=point.merge&&turner.leg!==leg?turner.s-turner.leg.start:0
+    const offset=point.merge?turner.l/2+1:leg.next.road.width*.25+turner.w/2
+    constrain(through,d+ahead-through.l/2-offset,ahead?turner.v:0,1.62,.71)
+  }
+  // Still evaluate the walking driver's and player car's actual hulls.
+  return !through.external
 }
 function follow(v,o){
   if(o===v||Math.abs((v.y||0)-(o.y||0))>Math.max(v.h,o.h)+.1)return
   const dx=o.x-v.x,dz=o.z-v.z
-  if(dx*dx+dz*dz>v.range2)return
+  const range2=dx*dx+dz*dz
+  if(range2>v.range2)return
   if(Math.abs(dx)<14&&Math.abs(dz)<14)v.near.push(o)
-  const x=dz*v.fx-dx*v.fz,z=dx*v.fx+dz*v.fz
+  if(v.cross&&crossingTurn(v,o,true)||o.cross&&crossingTurn(o,v,false))return
+  const reserve=v.type==='cycle'?.75:v.road.kind==='alley'?.86:1.6
+  if(o.external&&!v.route.freeway&&Math.abs(o.v||0)<1.8&&turnClearance(v,o,range2,reserve))return
+  const station=v.route.freeway&&o.station?.road===v.road?o.station:null
+  const x=station?station.offset*v.leg.dir-v.offset:dz*v.fx-dx*v.fz
+  const z=station?(station.s-v.local)*v.leg.dir:dx*v.fx+dz*v.fz
   const same=v.route===o.route
   if(v.route.freeway&&same){
-    laneCheck(v,o,z)
-    if(Math.abs(v.lane-o.lane)>.68||z<0)return
-    constrain(v,z-(v.l+o.l)*.5,o.v,2.4,1.28)
+    const distance=v.road===o.road?(o.local-v.local)*v.leg.dir:z
+    laneCheck(v,o,distance)
+    if(Math.abs(v.lane-o.lane)>.68||distance<0)return
+    constrain(v,distance-(v.l+o.l)*.5,o.v,2.4,1.28)
     return
+  }
+  if(v.route.freeway){
+    const lane=(1-2*v.lane)*3.75
+    // A fast vehicle may be well outside the blind spot when the
+    // indicator comes on, but alongside before the merge is complete.
+    if(Math.abs(x-lane)<2.7){
+      const speed=(o.v||0)*Math.cos(v.yaw-o.yaw)
+      if(Math.abs(z)<55||!laneRoom(v,speed,z,Math.abs(z)-(v.l+o.l)*.5))v.space=false
+    }
+  }
+  if(v.leftStop&&v.v<.2&&x<-.5&&x>-(v.w+o.w)*.5-(v.taxi?.91:.67)){
+    // With doors closed, watch the driver's side for one last passing
+    // vehicle before easing away from the kerb. A stopped queue behind
+    // must not block an otherwise clear departure.
+    const speed=(o.v||0)*Math.cos(v.yaw-o.yaw),half=(v.l+o.l)*.5
+    if(speed>1.2&&z<half+.8&&z>-half-speed*(1.86+.43*v.caution)){
+      v.aim=v.clear=0
+      return
+    }
   }
   if(o.route&&v.leg.dir!==o.leg.dir&&!v.route.cycleRoute&&!o.route.cycleRoute){
     // Opposing lanes have their own swept paths even while both round
@@ -92,8 +205,18 @@ function follow(v,o){
   const c=Math.cos(v.yaw-o.yaw),s=Math.abs(Math.sin(v.yaw-o.yaw))
   const width=(v.w+o.w*Math.abs(c)+o.l*s)*.5
   const half=(v.l+o.l*Math.abs(c)+o.w*s)*.5
+  if(o.kind==='pedestrian'&&o.walk>.12&&z>half&&z<26){
+    // Check the moving person's crossing path before a shoulder or wheel
+    // is actually inside the vehicle envelope. Ignore people on parallel
+    // walks and those already leaving the lane.
+    const across=o.v*Math.sin(o.yaw-v.yaw)
+    const ahead=Math.min(1.4+v.caution*.45,(z-half)/Math.max(1,v.v)+.32)
+    if(x*across<0&&Math.abs(x)-Math.abs(across)*ahead<width+.28){
+      constrain(v,z-half,0,reserve)
+      return
+    }
+  }
   const along=common?(o.local-v.local)*v.leg.dir:z
-  const reserve=v.type==='cycle'?.75:v.road.kind==='alley'?.86:1.6
   if((common||same)&&along>0&&c>.62){
     // A merging lane starts checking its shared corridor before it narrows.
     const diff=Math.abs(v.offset-o.offset)
@@ -109,7 +232,7 @@ function follow(v,o){
   if(o.route&&c<-.58&&v.road===o.road&&v.leg.dir!==o.leg.dir)return
   if(o.route&&v.road!==o.road&&c<.75&&z>half+7)return
   constrain(v,z-half,Math.max(0,(o.v||0)*c),reserve)
-  if(v.route.freeway&&c>.75&&z<111&&v.cruise>o.v+1.12)v.pass=true
+  if(v.route.freeway&&c>.75&&z<111&&v.desired>o.v+1.12)v.pass=true
 }
 function passing(v,t,dt){
   if(v.type!=='car')return
@@ -119,9 +242,22 @@ function passing(v,t,dt){
     v.manoeuvre={from:v.lane,elapsed:0}
   }
   const change=v.manoeuvre
+  if(!v.space&&change.elapsed<=1.2){v.manoeuvre=null;v.cooldown=t+3;return}
+  // If the gap closes just after steering begins, ease back while the
+  // whole car is still in its own lane. Match the lateral speed of the
+  // outgoing cubic and end the return with zero lateral speed.
+  if(!v.space&&change.elapsed<2.05)change.abort??=change.elapsed
   change.elapsed+=dt
-  if(change.elapsed<1.2&&!v.space){v.manoeuvre=null;v.cooldown=t+3;return}
-  v.signal=change.from?-1:1
+  const direction=change.from?-1:1
+  if(change.abort){
+    const u=(change.abort-1.2)/4.1,duration=.84+4.35*u
+    const r=clamp((change.elapsed-change.abort)/duration)
+    const drift=smooth(u)*(1-smooth(r))+6*u*(1-u)*duration/4.1*r*(1-r)**2
+    v.lane=change.from+direction*drift
+    if(r>=1){v.manoeuvre=null;v.cooldown=t+3}
+    return
+  }
+  v.signal=direction
   v.lane=change.from+v.signal*smooth((change.elapsed-1.2)/4.1)
   if(change.elapsed>=5.3){
     v.cooldown=t+7
@@ -151,13 +287,17 @@ function dwell(v,dt){
     if(d<.025&&v.v<.24){v.hold=0;v.aim=0;v.clear=0}
   }
 }
-function prepare(v,dt){
+function prepare(v,dt,rain){
   const leg=v.leg,free=v.route.freeway
   v.clear=Infinity;v.space=true;v.pass=false;v.signal=0
-  v.aim=Math.min(v.cruise??Infinity,leg.speed*v.speedFactor)
+  // Do not use the player's windscreen sensor. Traffic out in the rain
+  // stays cautious even while the player is parked in the garage.
+  const target=rain&&free?rain*(1-roadCover(v.road.id,v.local)):rain
+  v.caution+=clamp(target-v.caution,-.43*dt,.53*dt)
+  v.aim=v.desired=Math.min(v.cruise??Infinity,leg.speed*v.speedFactor)*(1-v.rainSlow*v.caution)
   if(!free){
     const approach=leg.end-v.s,distance=v.s-leg.start
-    const corner=v.type==='bus'?3.31:v.type==='cycle'?2.84:4.61
+    const corner=(v.type==='bus'?3.31:v.type==='cycle'?2.84:4.61)*(1-.12*v.caution)
     if(Math.abs(leg.turn)>.32){
       if(approach<54)v.aim=Math.min(v.aim,Math.sqrt(corner*corner+5.4*Math.max(0,approach-13)))
       if(approach<34)v.signal=Math.sign(leg.turn)
@@ -167,7 +307,9 @@ function prepare(v,dt){
     if(Math.abs(leg.prev.turn)>.32&&distance<13){
       v.aim=Math.min(corner,v.aim);v.signal=Math.sign(leg.prev.turn)
     }
-    for(const stop of v.route.stops){
+    // Half of even the longest 12 m coach plus the 95 m stop horizon
+    // fits the circuit's 102 m look-ahead. Fall back for oversized rigs.
+    for(const stop of v.l<=12&&leg.stops||v.route.stops){
       const d=wrap(stop.s-v.s-v.l*.5,v.route.length)
       if(d>95)continue
       const lamp=v.route.cycleRoute&&stop.light.bike?stop.light.bikeLamp:stop.light.lamp
@@ -178,15 +320,22 @@ function prepare(v,dt){
   }
   v.range2=free?185**2:80**2
   if(!v.near)v.near=[]
-  v.near.length=0
+  else if(v.near.length)v.near.length=0
 }
 function hold(v,oldLane,prior,progress){
   v.lane=oldLane
   if(prior){prior.elapsed=progress;v.manoeuvre=prior}
   v.v=0;v.brake=true;syncBody(v)
 }
-function integrate(v,t,dt){
+function integrate(v,t,dt,pose){
   const oldLane=v.lane,prior=v.manoeuvre,progress=prior?.elapsed
+  if(!v.v){
+    if(v.aim<.025)v.delay=v.response+.17*v.caution
+    else if(v.delay>0){
+      v.delay=Math.max(0,v.delay-dt)
+      if(v.delay)return hold(v,oldLane,prior,progress)
+    }
+  }
   if(v.route.freeway)passing(v,t,dt)
   const acc=v.type==='bus'||v.type==='truck'?1.18:v.type==='cycle'?1.04:2.16
   const a=clamp((v.aim-v.v)*2.41,-7.3,acc)
@@ -195,7 +344,7 @@ function integrate(v,t,dt){
   const ds=Math.min(v.clear,(v.v+rolling)*.5*dt)
   if(ds<.00001)return hold(v,oldLane,prior,progress)
   const s=wrap(v.s+ds/v.scale,v.route.length)
-  const q=sample(v,s)
+  const q=sample(v,s,pose)
   const distance=Math.hypot(q.x-v.x,q.z-v.z)
   // Orient the model and its contact hull along the changing lane centre.
   // This includes boarding approaches and the bus-island cycle bypass.
@@ -226,26 +375,39 @@ function integrate(v,t,dt){
 function external(v,o){
   if(Math.abs(o.x-v.x)>190||Math.abs(o.z-v.z)>190)return
   follow(v,o)
-  if(!v.route.freeway)return
-  const dx=o.x-v.x,dz=o.z-v.z
-  const z=dx*v.fx+dz*v.fz,x=dz*v.fx-dx*v.fz
-  if(Math.abs(z)<55&&Math.abs(x-(1-2*v.lane)*3.75)<2.7)v.space=false
 }
 // Index candidates in their original order. Each bin holds its own
 // neighbourhood so crossing a cell boundary never changes who yields.
 // The exact distances, braking and contact tests remain in follow/external.
 const bins=new WeakMap(),empty=[]
-function nearby(list,span){
+function nearby(list,span,margin=0){
   let grid=bins.get(list)
   if(!grid||grid.span!==span){
     const cells=new Map(),pool=[]
     const key=o=>Math.floor(o.x/span)*65536+Math.floor(o.z/span)
-    grid={span,cells,pool,key,at:o=>cells.get(key(o))||empty}
+    grid={span,cells,pool,key,at:o=>cells.get(key(o))||empty,anchors:[]}
     bins.set(list,grid)
   }
-  const {cells,pool,key}=grid
+  const {cells,pool,key,anchors}=grid
+  // Look up the querying car at its live position. A candidate that was
+  // within 14 m of its indexed position must still be in the 96 m
+  // neighbourhood for every interaction within 80 m. Its live reference
+  // is used for all actual tests. Rebuild on any insertion or reordering.
+  if(margin&&anchors.length===list.length){
+    let i=0
+    for(;i<list.length;i++){
+      const a=anchors[i],v=list[i]
+      if(a.o!==v||!(Math.abs(a.x-v.x)<=margin&&Math.abs(a.z-v.z)<=margin))break
+    }
+    if(i===list.length)return grid
+  }
   cells.clear()
-  for(const o of list){
+  for(let i=0;i<list.length;i++){
+    const o=list[i]
+    if(margin){
+      const a=anchors[i]??={}
+      a.o=o;a.x=o.x;a.z=o.z
+    }
     const id=key(o)
     if(!Number.isFinite(id))continue
     for(let j=id-65536;j<=id+65536;j+=65536)for(let k=j-1;k<=j+1;k++){
@@ -258,33 +420,52 @@ function nearby(list,span){
       row.push(o)
     }
   }
+  if(margin)anchors.length=list.length
   return grid
 }
+const byStation=(a,b)=>a.s-b.s
 // Work by station on the long divided roads. The short routes share city
 // junctions, so their broad phase works in world metres instead.
-export function flowStep(city,highways,others,t,dt){
-  const streets=city.length>32?nearby(city,82):null
+export function flowStep(city,highways,others,t,dt,weather){
+  const rain=weather==='rain'?1:weather==='wet'?.48:0
+  const streets=city.length>32?nearby(city,96,14):null
   const around=others.length>24?nearby(others,192):null
+  // People, the player and the service vehicles are usually concentrated
+  // near the observer. Reject distant rows before scanning those actors.
+  let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity
+  for(const o of others){
+    if(o.x<left)left=o.x
+    if(o.x>right)right=o.x
+    if(o.z<top)top=o.z
+    if(o.z>bottom)bottom=o.z
+  }
   for(const v of city){
-    prepare(v,dt)
+    prepare(v,dt,rain)
     for(const o of streets?streets.at(v):city)if(Math.abs(v.x-o.x)<82)follow(v,o)
-    for(const o of around?around.at(v):others)external(v,o)
+    if(v.x>=left-82&&v.x<=right+82&&v.z>=top-82&&v.z<=bottom+82)
+      for(const o of around?around.at(v):others)external(v,o)
   }
   for(const row of highways){
-    row.sort((a,b)=>a.s-b.s)
+    // Most frames preserve the station order. Use the stable sort only
+    // after an overtake, a wrap through zero or a roster change.
+    for(let i=1;i<row.length;i++)if(row[i-1].s>row[i].s){row.sort(byStation);break}
     for(let i=0;i<row.length;i++){
       const v=row[i]
-      prepare(v,dt)
-      for(const sign of [-1,1]){
+      prepare(v,dt,rain)
+      for(let sign=-1;sign<=1;sign+=2){
         for(let j=1;j<row.length;j++){
           const o=row[(i+sign*j+row.length)%row.length]
           if(wrap((o.s-v.s)*sign,v.route.length)>190)break
           follow(v,o)
         }
       }
-      for(const o of around?around.at(v):others)external(v,o)
+      if(v.x>=left-192&&v.x<=right+192&&v.z>=top-192&&v.z<=bottom+192)
+        for(const o of around?around.at(v):others)external(v,o)
     }
   }
-  for(const v of city)integrate(v,t,dt)
-  for(const row of highways)for(const v of row)integrate(v,t,dt)
+  // integrate copies scalar coordinates into the vehicle and contact
+  // body before returning. Neither of them retains this scratch pose.
+  const pose={}
+  for(const v of city)integrate(v,t,dt,pose)
+  for(const row of highways)for(const v of row)integrate(v,t,dt,pose)
 }

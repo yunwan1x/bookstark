@@ -4,6 +4,8 @@ import {stopFrame,outerEdge,vergeRail,barrier} from '../scenes/highway/highway-s
 import * as T from 'three'
 import {clamp,pose,edge,express,far} from '../scenes/city/route.js'
 import {parkEntrance,parkPath} from '../scenes/city/building-plan.js'
+import {walkStreet} from '../scenes/free/street-walk.js'
+import {hingeX,hingeZ} from '../scenes/city/taxi-boarding.js'
 import {doorAngles,doorFrame,landingOffset} from './door.js'
 
 const sq=x=>x*x
@@ -189,7 +191,17 @@ export function walkSpace({layout,car,state,world}){
   const frame=visitor?{route:'G40',road:(x,z)=>visitor.local({x,z}),point:(s,l)=>visitor.world(l,s)}:site&&stopFrame(highway)
   const anchor=visitor?{...state.pose,s:local.s,offset:local.l}:sim?.ego??highway?.ego??state.pose,origin=sim?.origin
   const pedestrian=[]
-  const location=(x,z)=>layout.net.nearest(x,z,anchor.y)
+  // Walkable streets, bridges and B2 form a single surface. Comparing
+  // every step with the parked car's elevation selects a segment behind
+  // the walker on a grade. Motorway stops use their own local frame.
+  const location=(x,z)=>layout.net.nearest(x,z)
+  // The renderer ends the sidewalk at the first bridge section. Match its
+  // exact segment endpoints, including the two separate spans on 双桥路.
+  const decks=new Map()
+  function onDeck(road,s,r=0){
+    if(!decks.has(road))decks.set(road,road.stretches?.filter(seg=>seg.bridge)||[])
+    return decks.get(road).some(seg=>s+r>=seg.s&&s-r<=seg.t)
+  }
   const vehicle={...anchor,w:car.w,l:car.l,h:car.h}
   const obstacles=(layout.obstacles||[]).filter(b=>b.h==null||b.h>.249)
   const radius=site?.refuge?235:site?134:sim?94:54
@@ -230,9 +242,11 @@ export function walkSpace({layout,car,state,world}){
       if(y!=null)return y
       const q=location(x,z)
       if(!q)return anchor.y
+      const raised=walkStreet(layout.net,q)
+      if(raised!=null)return raised
       if(q.road.id==='ramp'&&x>=90&&Math.abs(z)>3.7)return q.y+.12
       if(['city','alley'].includes(q.road.kind)&&Math.abs(q.offset)>q.road.edge(q.s,Math.sign(q.offset))&&
-        q.s>q.road.startTrim&&q.s<q.road.length-q.road.endTrim&&!q.road.crossings?.some(c=>Math.abs(c.s-q.s)<c.half))return q.y+.12
+        !onDeck(q.road,q.s)&&q.s>q.road.startTrim&&q.s<q.road.length-q.road.endTrim&&!q.road.crossings?.some(c=>Math.abs(c.s-q.s)<c.half))return q.y+.12
       return q.y
     }
     const base=sim||site?road(x,z).y:0,cell=near?.(x,z)
@@ -271,7 +285,13 @@ export function walkSpace({layout,car,state,world}){
       // In the breakdown exercise only the right door and the protected
       // corridor are walkable. There is no path into a live lane.
       if(vergeRail(d+r)||vergeRail(d-r))return l>barrier+.25+r
-      return l>=(d< -148?12.26:anchor.offset+car.w/2-.22)+r
+      if(d< -148)return l>=12.26+r
+      // The right door follows the parked body's heading. Keep the
+      // shoulder boundary outside the car, but allow its angled opening.
+      const side=car.w/2-.22+r
+      if(l>=anchor.offset+side)return true
+      const dx=x-anchor.x,dz=z-anchor.z,c=Math.cos(anchor.yaw),a=Math.sin(anchor.yaw)
+      return Math.abs(dx*a-dz*c)<=car.l/2&&dx*c+dz*a>=side
     }
     if(free){
       const q=location(x,z)
@@ -280,6 +300,9 @@ export function walkSpace({layout,car,state,world}){
       const a=q.road
       if(a.kind==='highway'||a.kind==='toll'||a.kind==='service')return false
       if(a.id==='ramp')return q.dist<(x<90?3.7:8.42)-r
+      // A walker approaching along the sidewalk can otherwise pass around
+      // the end of the guardrail and keep walking above the river.
+      if(!lens&&onDeck(a,q.s,r))return q.dist<a.edge(q.s,Math.sign(q.offset))-r
       // A clamped station can be metres beyond the end of a cul-de-sac.
       // Permit an approach only on its sidewalk or inside the paved square.
       const mid=a.crossings?.find(c=>Math.abs(q.s-c.s)<c.half)
@@ -329,6 +352,11 @@ export function walkSpace({layout,car,state,world}){
     for(const b of obstacles)if(bottom<(b.h||4)&&nearBox(x,z,b,r))return true
     if(sim)for(const b of sim.traffic){
       if(bottom<b.y+b.h&&b.y<top&&nearBox(x,z,b,r,b.parked?null:from))return true
+      if(b.taxi&&b.rearDoor>0&&bottom<b.y+1.43&&b.y+.24<top){
+        const a=b.rearDoor
+        const centre=localPoint(b,hingeX+.49*Math.sin(a),hingeZ+.49*Math.cos(a))
+        if(nearBox(x,z,{...centre,yaw:b.yaw-a,w:.18,l:.98},r,from))return true
+      }
     }
     if(top-bottom>1)for(const p of nearby){
       if(p.l){

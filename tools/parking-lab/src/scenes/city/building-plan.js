@@ -105,7 +105,8 @@ export function shopDetails(site,d){
   const {u,span:width}=shopBay(site,d)
   const pickup=d===1&&side>0&&foodPickups.some(a=>a.shop===s)
   const shutter=!pickup&&!urban&&n!==4&&rand(s,d+14)<(form==='brick'?.185:.044)
-  return {u,width,n,k,pickup,shutter}
+  const produce=!pickup&&!shutter&&n===1&&!urban&&width>6.35&&!lotAt(s,side)?u+d*width*.306:null
+  return {u,width,n,k,pickup,shutter,produce}
 }
 
 // Keep the whole prop on the raised threshold. A shop on a narrow inside

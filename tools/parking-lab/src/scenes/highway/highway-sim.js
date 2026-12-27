@@ -6,7 +6,7 @@ import {chassis} from './highway-chassis.js'
 import {highwayContacts,highwayMass} from './highway-contact.js'
 import {curvature as wheelCurve} from '../../physics/physics.js'
 import {roadProfile,roadAcceleration} from '../../physics/road-drive.js'
-import {trafficFleet} from '../../vehicles/fleet.js'
+import {roadModel,roadPaint} from '../../vehicles/road-fleet.js'
 
 // Closed simulation on a dry, divided road. Speeds are positive m/s,
 // s is signed station in metres along our middle lane, +offset is right.
@@ -169,11 +169,11 @@ const laneOffset={2:auxiliary,[-1]:-laneWidth,0:0,1:laneWidth,[-2]:-10.5,[-3]:-1
 const cabColors=[0x2067a3,0xb33328,0xe5e8ed,0xd4d7db,0x317680]
 const carColors=[0xf6f7fb,0x20262f,0xe1e3eb,0x536f83,0x8c1c26,0x25497b,0x395049,0xd6d6cc,0x38414c]
 export function trafficPaint(id,truck=false){
-  const colors=truck?cabColors:carColors
-  return colors[(id*13+Math.floor(id/7))%colors.length]
+  const pick=id*13+Math.floor(id/7)
+  return truck?cabColors[pick%cabColors.length]:roadPaint(id)??carColors[pick%carColors.length]
 }
 export const freightSize={l:11.8,w:2.5,h:3.85,wb:8.28,track:2.128,rear:1.97}
-export const trafficModel=id=>trafficFleet[(id*3)%trafficFleet.length]
+export const trafficModel=roadModel
 const clearance=(behind,ahead)=>Math.abs(ahead.s-behind.s)-(behind.l+ahead.l)/2
 // Leave extra room for a closing speed. A low-gain position loop plus
 // relative speed damping avoids alternately braking and catching up.
@@ -406,11 +406,14 @@ export function createHighway(car,{interchanges=false,practice,parked=false,grip
     const d=junctionDistance()
     return d>=-1600&&d<=mergeEnd+130
   }
-  function clearFor(to){
+  function clearFor(to,elapsed=null){
     // Reserve the gap over the full lane change, including closing speed.
     return lanes.get(to).every(o=>{
       const ds=o.s-ego.s,closing=ds>0?ego.v-o.v:o.v-ego.v
-      return Math.abs(ds)>(o.l+ego.l)/2+15+Math.max(0,closing)*7
+      // While signalling for a stop, count only space being opened by a
+      // faster leader. Recheck the full gap before any lateral movement.
+      const opening=ds>0&&elapsed!==null?Math.min(7,Math.max(0,-closing)*(indicate-elapsed)):0
+      return Math.abs(ds)>(o.l+ego.l)/2+15+Math.max(0,closing)*(7-(elapsed??0))-opening
     })
   }
   function navigate(){
@@ -422,7 +425,14 @@ export function createHighway(car,{interchanges=false,practice,parked=false,grip
       if(d<-280&&to<1)to++
       else if(d>=-276&&d<-Math.max(75,ego.v*6)&&to===1)to=2
     }else if(h.chosen&&d>=join&&to===2)to=1
-    else if(network.through&&d<0&&to===2)to=1
+    else if(network.through&&d<0&&to===2){
+      // After manual steering onto the exit lane, honour a through
+      // request only if the indicator and most of the lateral movement
+      // can finish before the divider, even if cruise accelerates.
+      const room=Math.max(ego.v,sim.target/3.6)*(indicate+.75*crossing)
+      if(-d>room)to=1
+      else network.choose(false)
+    }
     if(to!==ego.lane&&clearFor(to)){
       change={from:ego.lane,to,t:0}
       ego.signal=Math.sign(to-ego.lane)
@@ -530,7 +540,10 @@ export function createHighway(car,{interchanges=false,practice,parked=false,grip
   function plan(dt){
     wait-=dt
     if(stops?.selected&&stops.selected.s>ego.s){
-      if(!change&&ego.lane<1&&stops.selected.s-ego.s>386&&clearFor(ego.lane+1)){
+      if(change&&change.t<indicate&&!clearFor(change.to,Math.min(indicate,change.t+dt))){
+        change=null;ego.signal=0
+      }
+      if(!change&&ego.lane<1&&stops.selected.s-ego.s>386&&clearFor(ego.lane+1,0)){
         change={from:ego.lane,to:ego.lane+1,t:0}
         ego.signal=1
       }

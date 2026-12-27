@@ -93,6 +93,7 @@ export function crossroads(parent,p,materials){
     if(!p.arms.has(i))boundary(b,p,i,old)
   }
   for(const _ of b.bake()){}
+  b.freeze()
   b.root.name='路口街景 · '+p.id
   parent.add(b.root)
   return point=>{

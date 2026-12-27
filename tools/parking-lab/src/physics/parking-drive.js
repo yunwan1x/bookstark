@@ -68,8 +68,22 @@ export function settleRide(s,previous,k,dt,car,gradeLoad=0,bankLoad=0){
 // Keep the driver, mirrors, camera and optical visibility queries in one
 // rigid frame. The axle path, teaching plan and raw calibration stay level.
 export function parkingBodyPose(s,cfg){
-  if(!(s.pitchMotion||s.rollMotion)||cfg.measure||cfg.sensorCapture||cfg.showroom||
+  if(!(s.pitchMotion||s.rollMotion||s.roadRide)||cfg.measure||cfg.sensorCapture||cfg.showroom||
      (cfg.view!==0&&cfg.view!==2))return s.pose
   const {y=0,gradeAngle=0,bankAngle=0}=s.pose
-  return {...s.pose,y,gradeAngle:gradeAngle+(s.pitchMotion||0),bankAngle:bankAngle+(s.rollMotion||0)}
+  const body={...s.pose,y,gradeAngle:gradeAngle+(s.pitchMotion||0),bankAngle:bankAngle+(s.rollMotion||0)}
+  const ride=s.roadRide
+  if(ride){
+    body.roadRide=ride
+    // Match the shell's local-Y translation on a grade or crossfall.
+    const along=ride.heave*Math.sin(gradeAngle)*Math.cos(bankAngle)
+    const across=ride.heave*Math.sin(bankAngle)
+    const sn=Math.sin(s.pose.yaw),cs=Math.cos(s.pose.yaw)
+    body.x-=sn*along+cs*across
+    body.z+=cs*along-sn*across
+    body.y+=ride.heave*Math.cos(gradeAngle)*Math.cos(bankAngle)
+    body.gradeAngle+=ride.pitch
+    body.bankAngle+=ride.bank
+  }
+  return body
 }

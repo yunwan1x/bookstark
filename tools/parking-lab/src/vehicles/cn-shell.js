@@ -1,4 +1,6 @@
 import * as T from 'three'
+import {isRoadCar} from './road-fleet.js'
+import {roadShell} from './road-shell.js'
 import {doorMirrorPose} from '../physics/footprint.js'
 import {dmiCurtainPanel} from './sealdmi-side.js'
 import {dmiPedestalRows} from './sealdmi-mirror-pedestal.js'
@@ -86,6 +88,7 @@ function shell(optics){
 
 export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,separateFrontWipers=false},r,displayMirror=false,housingSpans=null){
   const mesh=shell(id==='sealdmi'), {tri,quad,strip,box}=mesh
+  if(isRoadCar(id))return roadShell(mesh,{id,w,l,h,wb,rear,r,noHousing})
   const front=l/2-rear-wb, back=l/2-rear, ax=w/2
   let rightBody
   const et5=id==='et5', mona=id==='m03', dmi=id==='sealdmi'
@@ -185,12 +188,11 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
             quad(DARK,prev.sec[0],sec[0],lip(sec[0]),lip(prev.sec[0]))
           }
         } else {
-          const inner=p=>[p[0]*.74,p[1],p[2]]
+          // Close both wheel wells behind the swept steering envelope.
+          const inner=p=>[p[0]*(dmi?.74:.51),p[1],p[2]]
           quad(DARK,prev.sec[3],sec[3],inner(sec[3]),inner(prev.sec[3]))
-          if(dmi){
-            const well=p=>[s*ax*.66,base,p[2]]
-            quad(DARK,inner(prev.sec[3]),inner(sec[3]),well(sec[3]),well(prev.sec[3]))
-          }
+          const well=p=>[s*ax*(dmi?.66:.49),base,p[2]]
+          quad(DARK,inner(prev.sec[3]),inner(sec[3]),well(sec[3]),well(prev.sec[3]))
           const edge=p=>{
             const c=Math.abs(p[2]-front)<Math.abs(p[2]-back)?front:back
             const u=(p[2]-c)/arch,v=(p[1]-r)/arch

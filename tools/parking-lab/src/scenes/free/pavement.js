@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {worldLight} from '../../rendering/world-light.js'
 import {tex,sheet,offset,rand} from '../city/geom.js'
 import {tile} from '../outdoor/street-kit.js'
 import {paintStencils} from './markings.js'
@@ -9,7 +10,7 @@ function coating(mat,road){
     s.uniforms.filmWear={value:road.userData.wear}
     s.vertexShader='varying vec2 stripePoint; varying vec2 stripeUV;\n'+s.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
-      stripePoint=position.xz;stripeUV=uv;
+      stripePoint=(modelMatrix*vec4(position,1.)).xz;stripeUV=uv;
     `)
     s.fragmentShader='uniform sampler2D filmWear; varying vec2 stripePoint; varying vec2 stripeUV;\n'+s.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
@@ -21,9 +22,12 @@ function coating(mat,road){
       float grain=clamp((pore.g-.5)*.58+(tread.g-.5)*.32,-.24,.29);
       float border=1.-smoothstep(.0,.091,min(min(stripeUV.x,1.-stripeUV.x),min(stripeUV.y,1.-stripeUV.y)));
       float coloured=step(vColor.g*2.3,vColor.r);
-      grain*=1.-.7*coloured;
+      float tyre=1.-smoothstep(.07,.35,abs(stripeUV.x-.5+.1*(tread.r-.5)));
+      float faded=1.-smoothstep(.025,.097,abs(abs(stripeUV.x-.5)-.41));
+      grain*=1.-.42*coloured;
       diffuseColor.rgb*=.969+grain-.18*worn-.48*closeUp*chip*border*(1.-.73*coloured);
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.158,.082,.065),coloured*(.073+.12*worn+.20*chip));
+      float cycleWear=.065+.15*worn+.19*chip+.14*tyre+.16*faded*chip;
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.085,.078,.069),coloured*cycleWear);
     `)
   }
   return mat
@@ -105,30 +109,47 @@ export function groundMaterials(images,road){
     vertexColors:true,side:T.DoubleSide})
   grate.bumpMap=grate.map;grate.bumpScale=.008
   const repair=lam({map:tex(images.city_repair,true,4)})
-  const contactMap=tex(sheet(384,192,c=>{
-    c.scale(2,2)
+  repair.onBeforeCompile=s=>{
+    s.uniforms.rainFilm=road.userData.rainFilm
+    s.fragmentShader='uniform float rainFilm;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+      #include <opaque_fragment>
+      // A patch has a different aggregate but shares the same water film.
+      gl_FragColor.a=1.-rainFilm*.52;
+    `)
+  }
+  const contactMap=tex(sheet(512,256,c=>{
+    c.scale(256/96,256/96)
     const penumbra=c.createRadialGradient(48,48,0,48,48,48)
     penumbra.addColorStop(0,'rgba(9,10,13,.94)')
     penumbra.addColorStop(.4,'rgba(9,10,13,.57)')
     penumbra.addColorStop(1,'rgba(9,10,13,0)')
     c.fillStyle=penumbra;c.fillRect(0,0,96,96)
-    // The second half of the atlas is a feathered crown shadow.
-    c.translate(96,0)
-    c.fillRect(0,0,96,96)
-    c.globalAlpha=.81
-    for(let i=0;i<342;i++){
-      const a=rand(i,7)*Math.PI*2,d=Math.sqrt(rand(i,3))*37,r=1.05+rand(i,4)*5
-      const x=48+d*Math.cos(a),y=48+d*Math.sin(a)
-      const g=c.createRadialGradient(x,y,0,x,y,r)
-      g.addColorStop(0,'#152023e8');g.addColorStop(.59,'#151c20b7');g.addColorStop(1,'#15212b00')
-      c.fillStyle=g;c.fillRect(x-r,y-r,r*2,r*2)
+    // Project the same photographed foliage that is used in the trees.
+    // Tint just the alpha silhouettes, keeping gaps between the leaves.
+    c.translate(96,0);c.beginPath();c.rect(0,0,96,96);c.clip()
+    c.globalAlpha=.61;c.fillRect(0,0,96,96)
+    const leaves=images.sprays
+    if(!leaves)return
+    const w=leaves.width/2,h=leaves.height/2
+    for(let i=0;i<16;i++){
+      const angle=i*2.39996,L=28+rand(i,7)*17,W=19+rand(i,4)*16
+      c.save();c.translate(48,48);c.rotate(angle)
+      c.globalAlpha=.68
+      c.drawImage(leaves,i%2*w,i%3?0:h,w,h,-W/2,-L,W,L*.86)
+      c.restore()
     }
+    c.globalAlpha=1;c.globalCompositeOperation='source-in'
+    c.fillStyle='#0c1823';c.fillRect(0,0,96,96)
   }))
   const contact=new T.MeshBasicMaterial({map:contactMap,vertexColors:true,side:T.DoubleSide,
     transparent:true,depthWrite:false,forceSinglePass:true})
+  const crownLight=contact.userData.crownLight={value:1}
   contact.onBeforeCompile=s=>{
+    s.uniforms.crownLight=crownLight
     s.vertexShader=s.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\nvMapUv.x*=.5;')
-    s.fragmentShader=s.fragmentShader.replace('#include <color_fragment>','diffuseColor.a*=vColor.r;')
+    s.fragmentShader='uniform float crownLight;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+      diffuseColor.a*=vColor.r*mix(1.,crownLight,step(.5,vMapUv.x));
+    `)
   }
   return {contact,pave:wall(images),court:yard(images),pavers:paving(images),grate,repair,
     paint:coating(paint,road),streetInk:coating(paintStencils(),road)}
@@ -141,10 +162,22 @@ export function patch(b,r,s,x,w,l){
     return [p.x,p.y+.003,p.z]
   }
   const lateral=u=>x+u*w
+  const shade=rand(s,13)<.5?0xbabbbd:0x9b9b98
+  const cut=rand(s,12)>.52
+  const left=cut?[-.5,-.5,-.5,-.5]:[-.41,-.494,-.48,-.38]
+  const right=cut?[.5,.5,.5,.5]:[.45,.5,.48,.406]
   for(let i=0;i<3;i++){
-    const a=l*i/3,z=l*(i+1)/3,left=[-.41,-.494,-.48,-.38],right=[.45,.5,.48,.406]
-    b.quad('repair',point(left[i],a),point(right[i],a),point(right[i+1],z),point(left[i+1],z),0xbabbbd,
+    const a=l*i/3,z=l*(i+1)/3
+    b.quad('repair',point(left[i],a),point(right[i],a),point(right[i+1],z),point(left[i+1],z),shade,
       [0,a/3,w/3,a/3,w/3,z/3,0,z/3])
+    if(!cut||r.kind==='highway')continue
+    // A thin bitumen seal follows the saw cut on each side of the patch.
+    const band=(u,v)=>{const p=point(u,v);p[1]+=.0015;return p}
+    for(const h of [-.5,.5]){
+      const d=.022/w
+      b.quad('repair',band(h-d,a),band(h+d,a),band(h+d,z),band(h-d,z),0x686564,
+        [0,a/3,.04,a/3,.04,z/3,0,z/3])
+    }
   }
 }
 export function contact(b,p,w,d,height,strength=1){
@@ -156,18 +189,29 @@ export function contact(b,p,w,d,height,strength=1){
 // Split at the kerb so a shadow follows the road and the raised pavement.
 // Use the contact pass, which is already culled from the small mirror feeds.
 export function treeShadow(b,r,s,side){
-  const radius=3.27+rand(s,side)*1.43
-  const along=radius*(.98+rand(s,22)*.36)
-  const shade=0xe0e0e0
+  const dir=worldLight.sunDirW.value,yaw=r.pose(s).yaw
+  const dx=Math.cos(yaw),dz=Math.sin(yaw)
+  // Project the crown centre onto the two ground levels in this road's
+  // local frame. Both halves of the same tree use an identical UV seam.
+  const run=-(4.63+rand(s,3)*1.32)/dir.y
+  const centre=.71+side*run*(dx*dir.x+dz*dir.z)
+  const shift=run*(dz*dir.x-dx*dir.z)
+  const radius=3.63+rand(s,side)*1.15
+  const along=radius*(1.03+rand(s,22)*.33)
+  const mirror=rand(s,13)<.5?-1:1
   const draw=(l,u,h)=>{
+    l=Math.max(l,centre-radius)
+    u=Math.min(u,centre+radius)
+    if(u<=l)return
     const at=(d,x)=>{
-      const q=r.pose(s+d,side*(r.edge(s+d,side)+x))
+      const t=s+shift+d
+      const q=r.pose(t,side*(r.edge(t,side)+x))
       return [q.x,q.y+h,q.z]
     }
-    const uv=x=>1.5+(x-.31)/(radius*2)
+    const uv=x=>1.5+mirror*(x-centre)/radius*.494
     b.quad('contact',at(-along,l),at(-along,u),at(along,u),at(along,l),
-      shade,[uv(l),0,uv(u),0,uv(u),1,uv(l),1])
+      0xb0b0b0,[uv(l),0,uv(u),0,uv(u),1,uv(l),1])
   }
-  draw(.31-radius,0,.029)
-  draw(0,Math.min(3.54,.31+radius),.141)
+  draw(-r.width,0,.029)
+  draw(0,3.54,.141)
 }

@@ -1,5 +1,5 @@
 import {pedestrianGap} from './foot-traffic.js'
-import {bay,taxiOffset as width,taxiAngle,closedAt,doorRange} from './taxi-boarding.js'
+import {bay,taxiOffset as width,taxiAngle,closedAt,doorRange,boardingAge,boardingBlocked} from './taxi-boarding.js'
 import {clamp,rise,kerbHeight,edge,pose} from './route.js'
 import {trafficModel} from '../highway/highway-sim.js'
 
@@ -77,7 +77,10 @@ export function updateTaxi(q,c,dt,person){
   if(at.taxiLeave==null){
     c.s+=pullUp(c,Math.min(clear,Math.max(0,bay-c.s)),Math.min(10.9,5.84+5.06*rise(25,54,bay-c.s)),dt)
     if(c.s>=bay&&c.v===0)at.taxiStop??=q.t
-    if(at.taxiStop!=null&&q.t-at.taxiStop>11.6&&Math.min(q.s,q.tail,q.resident.s)>bay+17){
+    const age=boardingAge(q)
+    q.taxiBlocked=!!person&&age>0&&age-dt<closedAt&&boardingBlocked(person)
+    if(q.taxiBlocked)q.taxiDelay=(q.taxiDelay||0)+dt
+    if(at.taxiStop!=null&&q.t-at.taxiStop>11.6&&boardingAge(q)>=closedAt&&Math.min(q.s,q.tail,q.resident.s)>bay+17){
       at.taxiSignal??=q.t
       if(q.t-at.taxiSignal>1.4)at.taxiLeave=q.t
     }
@@ -137,7 +140,7 @@ export function streetTraffic(q,add){
   for(const c of q.homeCars){
     const v=add(c.id,c.s,c.offset||0,c.heading||0,c.brake,c.s+(c.travel||0),c.signal,c.v)
     if(v&&v.id===taxiId){
-      const age=q.starts.taxiStop==null?0:q.t-q.starts.taxiStop
+      const age=boardingAge(q)
       v.taxi=true
       v.rearDoor=taxiAngle(age)*(1-rise(doorRange-4,doorRange,Math.abs(q.s-bay)))
       keepDetail(q,v,doorRange+9)

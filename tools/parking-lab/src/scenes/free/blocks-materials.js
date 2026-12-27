@@ -26,25 +26,29 @@ function transit(c){
   }
   card('station',(w,h)=>{
     c.fillStyle='#106759';c.fillRect(0,0,w,h)
-    label(c,'明 珠 路',w*.5,34,44,'#ffffff',w-20)
-    label(c,'MINGZHU LU',w*.5,73,20,'#e6f2e9')
+    c.fillStyle='#e6f2e9';c.fillRect(7,7,306,3);c.fillRect(7,84,306,3)
+    label(c,'明 珠 路 站',w*.5,33,36,'#ffffff',w-20)
+    label(c,'12  ·  37  ·  126  路',w*.5,68,24,'#e6f2e9')
   })
   card('schedule',(w,h)=>{
     c.fillStyle='#e7efe9';c.fillRect(0,0,w,h)
     c.fillStyle='#0a6359';c.fillRect(0,0,w,56)
     label(c,'明珠路站',84,29,30)
     label(c,'公交线路导乘图',232,29,18)
-    for(const [i,n,end] of [[0,'12','滨河街东门'],[1,'37','市民广场'],[2,'126','长青大道']]){
+    // Keep the destination blinds on the three coaches and the platform
+    // display in agreement. Line 37 terminates at this stop.
+    for(const [i,n,end] of [[0,'12','滨河公园'],[1,'37','明珠路站'],[2,'126','长青大道']]){
       const y=81+i*102
       c.fillStyle=i===1?'#257693':'#417644';c.fillRect(10,y-14,58,30)
-      label(c,n,39,y,23);label(c,'开往  '+end,154,y,18,'#173837')
+      label(c,n,39,y,23);label(c,'开往  '+end,145,y,18,'#173837')
       label(c,'06:00 – 21:30',266,y,12,'#31494c')
-      c.fillRect(19,y+30,279,4)
-      for(let j=0;j<12;j++){
-        const x=20+j*25
-        c.fillStyle=j===2?'#b72b30':'#236f65'
-        c.beginPath();c.arc(x,y+32,j===2?8:5,0,2*Math.PI);c.fill()
-        c.fillStyle='#5d6e6c';c.fillRect(x-5,y+47,8,12);c.fillRect(x-5,y+62,8,6)
+      c.fillRect(29,y+30,261,4)
+      const stops=i===1?['榆林巷','南岸','商街','小学','明珠路']:['商街','小学','明珠路','长青路',end]
+      for(const [j,name] of stops.entries()){
+        const x=30+j*65,here=name==='明珠路'
+        c.fillStyle=here?'#b72b30':'#236f65'
+        c.beginPath();c.arc(x,y+32,here?8:5,0,2*Math.PI);c.fill()
+        label(c,name,x,y+60,16,here?'#ac3832':'#31494c',53,600)
       }
     }
   })
@@ -59,36 +63,17 @@ function transit(c){
     c.fillStyle='#dbd0ac';c.fillRect(0,0,w,h)
     c.fillStyle='#833d31';c.fillRect(0,0,w,45)
     label(c,'社区公告栏',w*.5,24,25)
+    const titles=['便民服务','社区通知','消防安全','垃圾分类']
     for(let j=0;j<4;j++){
       const x=8+77*j
-      c.fillStyle=j%2?'#f5eed3':'#fffdf1';c.fillRect(x,54,71,111)
-      c.fillStyle='#874434';c.fillRect(x+7,67,52,7)
-      for(let i=0;i<9;i++){
-        c.fillStyle='#6c7473';c.fillRect(x+7,85+i*7,54-(i%4)*3,2)
+      c.fillStyle=['#bac9ce','#dcd5b7','#e2c7ae','#c4d2be'][j];c.fillRect(x,54,71,111)
+      label(c,titles[j],x+35,70,14,j===2?'#82322d':'#324945',65)
+      for(let i=0;i<8;i++){
+        c.fillStyle='#59605f';c.fillRect(x+7,86+i*9,55-((i+2*j)%4)*4,3)
       }
     }
   })
-  card('drain',(w,h)=>{
-    c.fillStyle='#514e49';c.fillRect(0,0,w,h)
-    c.fillStyle='#73716c';c.fillRect(3,3,w-6,h-6)
-    for(let i=0;i<12;i++)for(const x of [9,67]){
-      const y=7+i*10
-      c.fillStyle='#918e86';c.fillRect(x-1,y,53,7)
-      c.fillStyle='#252726';c.fillRect(x,y,52,6)
-    }
-  })
-  card('cover',()=>{
-    c.fillStyle='#393932';c.fillRect(0,0,128,128)
-    for(const [r,shade] of [[60,'#808177'],[56,'#393a37'],[53,'#65655b']]){
-      c.fillStyle=shade;c.beginPath();c.arc(64,64,r,0,2*Math.PI);c.fill()
-    }
-    c.fillStyle='#414340'
-    for(let i=-5;i<=5;i++)for(let j=-5;j<=5;j++){
-      const r=i*i+j*j
-      if(r>=8&&r<=26)c.fillRect(61+i*9,61+j*9,6,6)
-    }
-    label(c,'市政',64,64,19,'#b1ab9b')
-  })
+
 }
 
 // Bark is packed once in the existing stone atlas. Wavy ridges wrap the
@@ -122,7 +107,9 @@ export function blockMaterials(images){
       fascia:boards,kit:images.city_kit,hamlet:images.hamlet,homestead:images.homestead,
       stone:images.pier}
     for(const [key,img] of Object.entries(photos))if(img)c.drawImage(img,...rect[key])
-    for(const [key,img,i] of [['brick',images.courtyard,2],['plaster',images.courtyard,3],
+    // Both driving modes use the same cast iron and kerb grating.
+    for(const [key,img,i] of [['cover',images.paving,2],['drain',images.paving,3],
+      ['brick',images.courtyard,2],['plaster',images.courtyard,3],
       ['timber',images.courtyard,0],['roof',images.fixtures,1],['meter',images.fixtures,2]]){
       if(!img)continue
       const w=img.width/2,h=img.height/2
@@ -141,10 +128,13 @@ export function blockMaterials(images){
   const shopLight=blockPhoto.userData.shopLight={value:0}
   blockPhoto.onBeforeCompile=shader=>{
     shader.uniforms.shopLight=shopLight
-    const varying='varying float lampFalloff;varying vec3 facadePoint;\n'
+    const varying='varying float lampFalloff;varying vec3 facadePoint;flat varying float floorKey;\n'
     shader.vertexShader=varying+'attribute float level;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       lampFalloff=level;facadePoint=position;
+      // The two provoking vertices are on the upper edge of a panel.
+      // Keep the floor identity fixed as the view and the shadows move.
+      floorKey=dot(normal,position)*.317+position.y*.173+color.b*1.23;
     `)
     shader.fragmentShader=varying+'uniform float shopLight;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
@@ -178,21 +168,57 @@ export function blockMaterials(images){
     `).replace('#include <emissivemap_fragment>',`
       #include <emissivemap_fragment>
       totalEmissiveRadiance+=diffuseColor.rgb*vec3(.92,.64,.34)*lampFalloff*shopLight;
-      if(vMapUv.x>.5 && vMapUv.x<.875 && vMapUv.y>.625 && shopLight>.0){
-        // Each sample is a whole dwelling. Limit the interior glow to
-        // the glass and keep balcony soffits, floors and piers dark.
-        vec2 pos=(vMapUv-vec2(.5,.625))*vec2(4.,8.)/.375;
-        vec2 frame=abs(fract(pos)-.5);
-        float room=fract(dot(floor(pos),vec2(.567,.326)));
-        float inside=1.-smoothstep(.394,.468,max(frame.x,frame.y));
-        float lit=step(.54,room)*inside*smoothstep(.023,.33,sampledDiffuseColor.g);
-        totalEmissiveRadiance+=sampledDiffuseColor.rgb*vec3(1.92,1.26,.726)*lit*shopLight;
+      // Only the bus lightboxes, never the wall notices below the ad.
+      if(vMapUv.y<.1875 && vMapUv.x>.1875 && vMapUv.x<.5 &&
+        (vMapUv.x<.34375 || vMapUv.y>.085)){
+        totalEmissiveRadiance+=sampledDiffuseColor.rgb*vec3(.91,.98,.95)*shopLight;
       }
-      if(vMapUv.x<.5 && vMapUv.y>.1875 && shopLight>.0){
+      if(vMapUv.x>.5 && vMapUv.x<.875 && vMapUv.y>.25){
+        // Undo photoUV's one-pixel gutter, then cell()'s half-percent
+        // border. Each swatch shows four storeys. Group office bays into
+        // suites and mask residential glow away from the stone surrounds.
+        bool home=vMapUv.y>.625;
+        vec2 uv=(vMapUv*2048.-vec2(1025.,home?1281.:513.))/766.;
+        vec2 grid=clamp((fract(uv*2.)-.01)/.98,.001,.999);
+        vec2 pos=grid*vec2(home?2.:3.,4.);
+        vec2 frame=fract(pos);
+        vec2 edge=abs(frame-.5);
+        vec2 pane=home?vec2(.325,.30):vec2(.442,.39);
+        vec2 mask=1.-smoothstep(pane,pane+.072,edge);
+        float clearPane=mask.x*mask.y;
+        float suite=floorKey+dot(floor(pos),vec2(.431,.737));
+        float room=fract(suite);
+        float mood=fract(suite*3.683);
+        // A shaded reveal under the lintel and a shallow grazing-angle
+        // sky reflection. Stone piers and opaque spandrels stay matte.
+        float sky=1.-abs(dot(normal,normalize(vViewPosition)));
+        float openSky=smoothstep(2.,26.,facadePoint.y);
+        float shade=smoothstep(.54,.87,frame.y);
+        diffuseColor.rgb*=1.-clearPane*(.29*shade+.21*mood);
+        diffuseColor.rgb+=vec3(.077,.111,.16)*sky*sky*clearPane*(.19+.81*openSky);
+        if(shopLight>.0){
+          float occupied=step(home?.53:.76,room);
+          float glass=smoothstep(.012,.15,sampledDiffuseColor.g)
+            *(1.-smoothstep(.38,.65,sampledDiffuseColor.g));
+          vec3 spectrum=mix(vec3(1.38,.782,.402),vec3(.81,.94,1.),home?mood*mood:mood);
+          vec3 light=.07+min(sampledDiffuseColor.rgb,vec3(.35))*1.75;
+          totalEmissiveRadiance+=light*spectrum*glass*clearPane*occupied*shopLight;
+        }
+      }
+      if(vMapUv.x<.5 && vMapUv.y>.1875){
         bool windowPane=vMapUv.y>.5;
         vec3 glow=sampledDiffuseColor.rgb;
         float lit=windowPane?smoothstep(.031,.36,glow.g):smoothstep(.12,.57,max(glow.g,glow.r));
         vec3 spectrum=windowPane?vec3(1.26,.93,.64):vec3(1.72,1.61,1.49);
+        if(windowPane){
+          // All five folded panes of the entrance share a single tenant.
+          vec2 shop=vec2(vMapUv.x*4.,(vMapUv.y-.5)*8.);
+          float tone=fract(dot(floor(shop),vec2(.618,.274)));
+          float shade=smoothstep(.65,.98,fract(shop.y));
+          diffuseColor.rgb*=1.-.46*shade;
+          spectrum=mix(vec3(1.19,.812,.48),vec3(.77,.86,.94),tone);
+          lit*=(.62+.4*tone)*(1.-.36*shade);
+        }
         totalEmissiveRadiance+=spectrum*glow*shopLight*lit;
       }
     `)
@@ -302,7 +328,10 @@ function partFor(b,name){
   return out
 }
 const catalogues=new WeakMap()
-export function place(b,key,frame,draw,scale=1){
+// Linear tints for mineral, sand and cool grey reveals. Apply on the
+// way out of the template cache so repeated plots retain their address.
+const finishes=[[.96,.9,.8],[.8,.85,.91],[.72,.75,.72],[.91,.78,.65],[.96,.96,.93]]
+export function place(b,key,frame,draw,scale=1,seed){
   let library=catalogues.get(b.m)
   if(!library)catalogues.set(b.m,library=new Map())
   let parts=library.get(key)
@@ -330,6 +359,16 @@ export function place(b,key,frame,draw,scale=1){
     }
     for(let j=0;j<part.idx.length;j++)out.idx.push(base+part.idx[j])
     for(let j=0;j<part.uv.length;j++)out.uv.push(part.uv[j])
-    for(let j=0;j<part.c.length;j++)out.c.push(part.c[j])
+    if(name==='blockPhoto'&&seed!==undefined){
+      const coat=finishes[Math.floor(rand(seed,64)*finishes.length)]
+      for(let j=0;j<part.c.length;j+=12){
+        const k=j*2/3,u=part.uv[k],v=part.uv[k+1]
+        // Leave entrance signs, the shop merchandise and street trees
+        // untouched. Decal colours on a given wall are continuous.
+        if(u>.5&&u<.875&&v>.25){
+          for(let i=j;i<j+12;i+=3)out.c.push(part.c[i]*coat[0],part.c[i+1]*coat[1],part.c[i+2]*coat[2])
+        }else for(let i=j;i<j+12;i++)out.c.push(part.c[i])
+      }
+    }else for(let j=0;j<part.c.length;j++)out.c.push(part.c[j])
   }
 }

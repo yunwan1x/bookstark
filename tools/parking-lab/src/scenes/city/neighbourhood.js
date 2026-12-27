@@ -38,7 +38,15 @@ export function signboards(){
       }
       c.shadowColor='#080b12cc';c.shadowOffsetY=3;c.shadowBlur=4
       label(c,name,204,61,61,i===7||i===24?'#f9dd91':'#fcf5df',334)
-      label(c,sub,435,64,22,'#fff0cf',106,600)
+      if(i<24){
+        // The mark at the outer end of a fascia is also the face of its
+        // projecting sign. Both directions use the same lit atlas texels.
+        const mark=['麦',i===9?'超市':'便利','单车','咖啡','大堂','药','花','食'][i%8]
+        c.shadowBlur=0;c.shadowOffsetY=0
+        c.fillStyle='#f4ebcb40';c.fillRect(379,20,2,88)
+        label(c,mark,441,49,62,'#ffefd2',96)
+        label(c,sub,441,96,20,'#fff0cf',99,600)
+      }else label(c,sub,435,64,22,'#fff0cf',106,600)
       c.restore()
     })
     serviceSigns(c)
@@ -149,7 +157,23 @@ function glazing(b,f,u,width,n){
   }
 }
 
-function shopfront(b,f,site,form){
+// A narrow return is visible long before the driver can read the main
+// sign. The open back of the casing seats directly into the main fascia.
+function blade(b,f,u,k){
+  const {point:p}=f
+  const x=(k%4*512+385)/2048,y=1-((k>>2)*128+114)/1280
+  const r=x+111/2048,t=y+100/1280
+  const a=-1.148,z=-.265,lo=3.398,hi=4.156
+  for(const side of [-1,1]){
+    const point=(d,h)=>p(u+side*.067,h,d)
+    const l=side>0?a:z,h=side>0?z:a
+    b.quad('fascia',point(l,lo),point(h,lo),point(h,hi),point(l,hi),0xffffff,[x,y,r,y,r,t,x,t])
+  }
+  b.quad('trim',p(u-.067,lo,a),p(u+.067,lo,a),p(u+.067,hi,a),p(u-.067,hi,a),0x394549)
+  for(const h of [lo,hi])b.quad('trim',p(u-.067,h,a),p(u+.067,h,a),p(u+.067,h,z),p(u-.067,h,z),0x475054)
+}
+
+function shopfront(b,f,site,form,details){
   const {panel,box}=f,{s,side,width:w}=site
   const urban=form==='office'||form==='gallery'
   const {split}=shopBay(site,1)
@@ -157,7 +181,7 @@ function shopfront(b,f,site,form){
   shade(b,base(-w/2,-.034),base(w/2,-.034),base(w/2,-.759),base(-w/2,-.759),
     .56,[0,0,0,0,0,1,0,1])
   for(const d of [-1,1]){
-    const {u,width,n,k,pickup,shutter}=shopDetails(site,d)
+    const {u,width,n,k,pickup,shutter,produce}=shopDetails(site,d)
     if(pickup){
       // Keep the shelf in front of the fixed pane clear of the door.
       panel('shop',u-width*.2,1.746,-.036,width*.6,3.14,cell(n,2,4))
@@ -176,8 +200,7 @@ function shopfront(b,f,site,form){
         f.projection('trim',u+k*(width/2-.046),.091,.186,2.974,-.208,0x656d6a)
     }else{
       glazing(b,f,u,width,n)
-      if(n===1&&!urban&&width>6.35&&!lotAt(s,side))
-        produceStand(b,f,u+d*width*.306)
+      if(produce!=null)produceStand(b,f,produce)
       if(!urban&&width>6.2&&(n===2||n===5||n===1)&&rand(s,d+8)<.62)
         condenser(f,u-d*(width/2-.711),2.373,-.063)
     }
@@ -185,6 +208,8 @@ function shopfront(b,f,site,form){
     // a fabric awning leaves the lower return exposed.
     panel('trim',u,3.765,-.265,width+.04,.888,undefined,0x3a4148)
     panel('fascia',u,3.772,-.276,width,.812,cell(k,4,10,.004))
+    if(!shutter&&n!==4&&width>5.8&&d===(rand(s,42+side)>.5?1:-1)&&!urban&&!site.flushSigns)
+      blade(b,f,u+d*(width/2-.473),k)
     // Fabric valances are confined to food shops and florists. Keep
     // shop thresholds and the full-height lobby doors clear of supports.
     const cloth=!(s===36&&side>0&&n===0)&&!urban&&!shutter&&(n===0||n===3||n===6||n===7)
@@ -199,7 +224,8 @@ function shopfront(b,f,site,form){
       panel('trim',u,3.248,-canopy-.011,width-.09,.052,undefined,0xceb794)
     }
   }
-  for(const item of shopProps(site)){
+  const props=shopProps(site)
+  for(const item of props){
     if(item.name==='bakes')box(item.u,.18,-1.13,2.67,.062,.769,0xa0927e,'slab')
     if(item.name==='flowers'){
       box(item.u,.397,item.d,.538,.374,.497,0x74544a,'slab')
@@ -207,13 +233,14 @@ function shopfront(b,f,site,form){
       box(item.u,.59,item.d,.503,.025,.453,0x433125)
     }
   }
+  details?.shop?.(b,f,site,props)
   for(const u of [-w*.5+.152,split,w*.5-.152])f.projection('slab',u,.315,.065,4.225,-.302,0xcfcfc9)
   f.projection('slab',0,w,-.14,.21,-.755,0xc5c2ba,true)
 }
 
 // Low plinths, entrance forecourts and taller buildings alternate along the
 // street. A glass return on each end keeps the corner intact from a side view.
-function plinth(b,f,site,form){
+function plinth(b,f,site,form,details){
   const {s,side,width,depth}=site,office=form==='office'
   const {point,box}=f
   // The cornice closes the top of the block. Its underside lies below
@@ -223,7 +250,7 @@ function plinth(b,f,site,form){
     const [a,d]=corners[i],[z,e]=corners[(i+1)%4]
     b.quad('wall',point(a,-.71,d),point(z,-.71,e),point(z,4.23,e),point(a,4.23,d),0x777b7e)
   }
-  shopfront(b,f,site,form)
+  shopfront(b,f,site,form,details)
   for(const d of [-1,1]){
     const u=d*(width*.5+.036)
     for(let i=0;i<2;i++){
@@ -481,7 +508,7 @@ export function address(b,site,details){
     const top=entranceHall(b,f,site,plan)
     return commercial(b,f,site,plan,top)
   }
-  plinth(b,f,site,form)
+  plinth(b,f,site,form,details)
   if(form==='pavilion'){
     roof(b,f,width,0,depth,4.34,0)
     f.box(0,4.86,.79,width-.74,.49,1.26,0x797563,'slab')

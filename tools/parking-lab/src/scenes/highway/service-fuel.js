@@ -220,7 +220,7 @@ function canopy({box,sign,detail,site,b,point}){
     }
     for(let j=-2;j<=2;j++){
       const d=92+5.4*j
-      box(x+2.134,6.288,d,1.015,.124,.613,trim)
+      box(x+2.134,6.301,d,1.015,.154,.613,trim)
       box(x+2.134,6.219,d,.912,.058,.494,0xfff3da,'canopyLight')
       for(const k of [-1,1])box(x+2.134+.15*k,6.192,d,.022,.025,.492,0x969284)
     }

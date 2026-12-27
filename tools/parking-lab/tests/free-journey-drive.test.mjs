@@ -260,10 +260,11 @@ function journey(car,route,t){
   t.diagnostic(car.id+' '+route+' '+session.metres.toFixed(1)+' m, minimum clearance '+(gap*100).toFixed(1)+' cm')
 }
 
-for(const car of driverCars)test(car.id+' drives out of B2, parallel parks, reverses out of the yard and parks in 026',
-  t=>journey(car,'yard',t))
-const saloon=driverCars.find(c=>c.id==='su7')
-test('B2 to shops, right-angle alley, S-bend, river and back to 026',t=>journey(saloon,'inner',t))
-test('B2 to school, avenue, bridges, river and back to 026',t=>journey(saloon,'outer',t))
-test('B2 to both tolls, service area and emergency bay, across the bridges and back to 026',
-  t=>journey(saloon,'express',t))
+for(const car of driverCars){
+  test(car.id+' drives out of B2, parallel parks, reverses out of the yard and parks in 026',
+    t=>journey(car,'yard',t))
+  test(car.id+' B2 to shops, right-angle alley, S-bend, river and back to 026',t=>journey(car,'inner',t))
+  test(car.id+' B2 to school, avenue, bridges, river and back to 026',t=>journey(car,'outer',t))
+  test(car.id+' B2 to both tolls, service area and emergency bay, across the bridges and back to 026',
+    t=>journey(car,'express',t))
+}

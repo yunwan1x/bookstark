@@ -9,13 +9,19 @@ const ramp=(t,a,b)=>{
 // The two brows are parts of the same landform. Sample the ridge in
 // world space so it bends across the carriageway, independent of road grade.
 const widths=[0,4,8,11,13.6,16.4,20,25,31,38,46,56,69,85,106,132,162,198,237]
+const wingWidth=d=>13.56+d*.228
+const wingHeight=d=>11.35*Math.pow(max(0,1-d/30),1.44)
 function crossSection(road,s,start,end,side){
   const p=road.pose(s),d=min(s-start,end-s)
+  const front=s<start?-1:1
+  const mouth=d<0&&d> -54?road.pose(front<0?start:end):null
   const rockSeed=road.id==='G3'?641:179
   return widths.map((u,i)=>{
     const l=side*u
     const grain=rand(s+rockSeed,l)
-    const [x,,z]=offset(p,l,0,(grain-.5)*min(3.8,abs(d))*(i>4?1:0))
+    let [x,,z]=offset(p,l,0,(grain-.5)*min(3.8,abs(d))*(i>4?1:0))
+    // The first terrain row sits inside the stone coping, even on a grade.
+    if(d===0&&i<=4)return [x,p.y+11.53,z]
     const out=ramp(u,13.6,96)
     const spur=sin(x*.023+z*.017)+cos(z*.051-x*.013)
     const notch=sin(.082*x-.045*z)+.6*cos(.17*z+x*.094)
@@ -26,13 +32,28 @@ function crossSection(road,s,start,end,side){
     const high=cover+(contour+9-cover)*out+min(u,12)*.076*notch*rise
     const edge=1-ramp(u,119+17*spur,235)
     const approach=ramp(d+u*(1.84+.26*spur),-29,20)*ramp(d,-150,-19)
-    const y=-1+(p.y+high+1)*edge*(d>=0?1:approach)
+    let y=-1+(p.y+high+1)*edge*(d>=0?1:approach)
+    if(mouth&&i>=4){
+      // The cut follows the straight wing wall before it blends back
+      // into the curved ridge. Keep the inner edge just under the cap.
+      const k=min(-d,30),f=1-ramp(-d,30,54)
+      const weight=f*(1-ramp(u,widths[4],46))
+      const [X,,Z]=offset(mouth,side*(u+wingWidth(k)+.38-widths[4]),0,-front*d)
+      x+=(X-x)*weight;z+=(Z-z)*weight
+      if(i===4)y+=(mouth.y+wingHeight(k)-.14-y)*f
+    }
     return [x,y,z]
   })
 }
 
 const canopy=[0x92a77a,0xabb889,0x91a187,0x9fb484,0x8d9d6c]
 function fillSlope(b,a,c,s,t,side,apron){
+  if(apron){
+    // Exposed rock closes the underside on the elevated approach.
+    const l=a[4],r=c[4]
+    if(l[1]>-.99||r[1]>-.99)b.quad('cut',l,r,[r[0],-1,r[2]],[l[0],-1,l[2]],
+      0x8e8574,[s/9,l[1]/9,t/9,r[1]/9,t/9,-1/9,s/9,-1/9])
+  }
   for(let i=apron?4:0;i<widths.length-1;i++){
     const lower=a[i],upper=a[i+1],l=widths[i]*side,r=widths[i+1]*side
     const seed=s+side*i*7.31
@@ -116,14 +137,13 @@ export function portal(b,road,p,front,side){
   const [x,y,z]=at(4.86,9.41,.35)
   b.plane('boards',{x,y,z,yaw:p.yaw},5.92,2.96,0xffffff,front<0?0:Math.PI,cell(isNorth?25:24,4,7,.002))
   // A wing wall turns into the cutting, with weep holes and a cap.
-  for(let j=0;j<9;j++){
-    const h=d=>11.35*Math.pow(max(0,1-d/30),1.44)
+  for(let j=0;j<10;j++){
     const a=j*3,d=a+3
-    const wall=(s,u,v)=>at(13.56+s*.228+u,v,s)
-    const pt=(s,v)=>wall(s,0,h(s)+v)
+    const wall=(s,u,v)=>at(wingWidth(s)+u,v,s)
+    const pt=(s,v)=>wall(s,0,wingHeight(s)+v)
     b.quad('stone',wall(a,0,-1),wall(d,0,-1),pt(d,0),pt(a,0),0x827f72)
-    b.quad('stone',pt(a,0),pt(d,0),wall(d,1,h(d)),wall(a,1,h(a)),0x656b60)
-    for(let u=1;u<h(d)-.45;u+=2.1)
+    b.quad('stone',pt(a,0),pt(d,0),wall(d,1,wingHeight(d)),wall(a,1,wingHeight(a)),0x656b60)
+    for(let u=1;u<wingHeight(d)-.45;u+=2.1)
       b.quad('stone',wall(a+1,-.04,u),wall(a+1.17,-.04,u),wall(a+1.17,-.04,u+.14),wall(a+1,-.04,u+.14),0x31332e)
   }
 }

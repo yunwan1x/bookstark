@@ -4,6 +4,9 @@ import {registerHooks} from 'node:module'
 import {readFile} from 'node:fs/promises'
 import {start,pickupDuration} from '../src/scenes/city/drive.js'
 import {edge,pose} from '../src/scenes/city/route.js'
+import {updateTaxi} from '../src/scenes/city/street-traffic.js'
+import {vehicleStream} from '../src/scenes/city/flow.js'
+import {bay} from '../src/scenes/city/taxi-boarding.js'
 
 const vendor=new URL('../../../static/vendor/three/0.185.1/three.module.min.js',import.meta.url).href
 const hooks=registerHooks({resolve(name,ctx,next){
@@ -93,6 +96,35 @@ test('the taxi and the player have separate passengers who wait for a full stop'
     assert.equal(p.walk,0)
   }
 })
+test('the taxi waits for the walking driver to clear the door and passenger path before boarding',()=>{
+  for(const [s,l,delay] of [[bay-.58,5.1,.1],[bay-1.27,5.15,.1],[bay-.58,5.1,1.92]]){
+    const q=Object.assign(start(),{s:6231})
+    const c=q.homeCars.at(-1),read=()=>vehicleStream(q).find(v=>v.taxi)
+    Object.assign(c,{s:bay,v:0})
+    const tick=person=>{q.t+=1/60;updateTaxi(q,c,1/60,person)}
+    tick()
+    for(let i=0;i<Math.round(delay*60);i++)tick()
+    const at=q.starts.taxiStop,door=read().rearDoor
+    const waiting=sample(pickups,q).get(9440)
+    for(let i=0;i<900;i++)tick({s,l})
+    assert.equal(q.starts.taxiStop,at)
+    assert.equal(read().fare,false)
+    assert.ok(Math.abs(read().rearDoor-door)<1e-7)
+    const held=sample(pickups,q).get(9440)
+    assert.ok(Math.hypot(waiting.s-held.s,waiting.x-held.x)<1e-7)
+    assert.equal(held.walk,0)
+    let max=0,previous=door
+    for(let i=0;i<310;i++){
+      tick({s,l:6.9})
+      const current=read().rearDoor
+      assert.ok(Math.abs(previous-current)<.04)
+      max=Math.max(current,max);previous=current
+    }
+    assert.ok(max>1&&read().fare&&!read().rearDoor)
+    assert.equal(sample(pickups,q).get(9440),undefined)
+  }
+})
+
 test('travellers rise from the bench and board route 12 in single file',()=>{
   const q=Object.assign(start(),{s:995,busS:950,t:20}),bus=new T.Object3D()
   const bench=()=>sample(busStop,q).get(9421)

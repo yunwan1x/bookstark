@@ -2,7 +2,7 @@ import * as T from 'three'
 import {Batch,cell,label,sheet,stroke,tex} from '../city/geom.js'
 import {tollArt} from './toll-art.js'
 import {roadPose} from './highway-sim.js'
-import {outerEdge,walkway,layBy,refugeCabinets,refugeLights,refugeDirections} from './highway-stops.js'
+import {outerEdge,walkway,layBy,refugeCabinets,refugeLights,refugeDirections,refugeBoard,boardPosts} from './highway-stops.js'
 
 const white=0xf4f1df,slate=0x394854,iron=0x77858a,amber=0xffbd29,black=0x202932
 const textColor='#f4fff9',green='#086548',pine='#145854',blue='#194c87',brown='#714129'
@@ -128,8 +128,8 @@ export function stopModel(site,textures){
     panel(x,y,d,w,h,0xffffff,'letters',uv,side)
   }
   function board(n,x,d,w,h,above=1.66,side=0){
-    for(const k of w>2?[-.31,.31]:[0])
-      box(x+(side?0:k*w),above*.5,d+(side?k*w:0),.094,above+h*.6+.35,.095,iron)
+    for(const dx of boardPosts(w))
+      box(x+(side?0:dx),above*.5,d+(side?dx:0),.094,above+h*.6+.35,.095,iron)
     box(x,above+h/2,d,side?.102:w+.046,h+.046,side?w+.046:.102,slate)
     sign(n,x-side*.054,above+h/2,d-(side?0:.054),w,h,side)
   }
@@ -158,7 +158,7 @@ export function stopModel(site,textures){
     box(x,3.72,d,.144,7.39,.144,0x96a0a1)
     box(x+dir*.86,7.4,d,1.86,.092,.109,iron)
     box(x+dir*1.61,7.38,d,1.14,.152,.445,slate)
-    box(x+dir*1.61,7.29,d,1.01,.047,.368,0xf4f7ed)
+    box(x+dir*1.61,7.29,d,1.01,.047,.368,0xf4f7ed,materials.canopyLight?'canopyLight':'solid')
   }
   function buffer(x,d,dir=1){
     // Clipped nose, folded steel side panels and a reflective target.
@@ -230,7 +230,7 @@ export function emergencyBay({box,line,sign,board,arrow,lamp,buffer}){
     board(15,16.99,d,3.15,1.17,1.26,1)
     for(let i=0;i<3;i++)line(15.24+i*.22,d+1,15.24+i*.22,d-1,.064,white,.019)
   }
-  board(16,15.12,15,4.72,1.94,2.14)
+  board(16,refugeBoard.x,refugeBoard.d,refugeBoard.w,refugeBoard.h,refugeBoard.above)
   board(14,9.72,21,1.705,1.139,1.42)
   for(const k of [-1,1]){
     line(layBy+k*1.71,-16,layBy+k*1.71,16,.12,amber)

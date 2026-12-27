@@ -10,6 +10,35 @@ const eyes={...defaultEye(),height:7,seat:9,side:3,mirror:[[-1,5],[2,3],[.5,-.5]
 const custom=c=>({...c,custom:true,l:c.l+.02,steeringMap:{left:[[180,12],[c.lock,4.8]],right:[[180,11],[c.lock,4.9]]}})
 const roundtrip=x=>JSON.parse(JSON.stringify(x))
 
+test('损坏的车型档案不能把无效车身、转向曲线或座椅位置带进练习',()=>{
+  for(const base of driverCars){
+    const good=custom(base)
+    const badTables=[{left:{},right:[]},{...good.steeringMap,right:[null]},
+      {...good.steeringMap,left:[[180,12],[base.lock,0]]},
+      {left:[[180,12,3,4],[base.lock,4.8,70,30]],right:[[180,11,4,3],[base.lock,4.9,25,32]]}]
+    for(const steeringMap of badTables){
+      const saved=roundtrip({vehicleId:base.id,customCar:{...good,steeringMap},seat:500,
+        side:-100,radius:-2,mirror:[[1,2],[999,20],[2,-2]]})
+      const {car,settings}=restoreDriver(saved)
+      assert.equal(car.l,good.l)
+      assert.equal(car.steeringMap,undefined)
+      assert.ok(Number.isFinite(makeLayout(0,car).start.x))
+      assert.deepEqual([settings.seat,settings.side,settings.radius],[0,0,120])
+      assert.deepEqual(settings.mirror,[[1,2],[0,0],[2,-2]])
+    }
+    const partial={name:base.name,id:base.id,custom:true,l:good.l}
+    const restored=profileFor(base,{[base.id]:{customCar:partial}})
+    assert.equal(restored.car.l,good.l)
+    assert.equal(restored.car.wb,base.wb)
+    assert.ok(Number.isFinite(makeLayout(0,restored.car).start.x))
+    const badPose=restoreDriver({vehicleId:base.id,customCar:{...good,wb:0},seat:7})
+    assert.equal(badPose.car,base)
+    assert.equal(badPose.settings.seat,7)
+    const badOptions={...good,tireLoad:{frontK:'bad'},rearLens:{model:'pinhole'}}
+    assert.deepEqual(profileFor(base,{[base.id]:{customCar:badOptions}}).car,good)
+  }
+})
+
 test('综合训练语音单独记忆，更换车辆不改变，旧版偏好不强制改写',()=>{
   for(const coachVoice of [true,false]){
     const saved=roundtrip(driverPreferences(driverCars[0],{...eyes,coachVoice,coach:!coachVoice},{}))

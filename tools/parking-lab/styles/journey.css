@@ -16,11 +16,11 @@
 #freeMap small,#freeMap p{color:#4b666b;line-height:1.55}
 #freeTrips{display:flex;flex-wrap:wrap;gap:7px;margin-top:15px}
 #freeMap main{display:grid;grid-template-columns:minmax(0,1fr) 314px;gap:18px;margin:14px 0}
-#freeMap canvas{cursor:grab;width:100%;height:100%;touch-action:none;display:block}
+#freeMap canvas{cursor:grab;width:100%;height:100%;min-height:0;grid-column:1/-1;touch-action:none;display:block}
 #freeMap canvas:active{cursor:grabbing}
-#freeMap section{position:relative;height:clamp(340px,59dvh,610px);overflow:hidden;border-radius:13px;border:1px solid #c8dad3}
-#freeMap .mapModes{position:absolute;bottom:10px;right:10px;display:flex;gap:3px}
-#freeMap .mapTools{position:absolute;right:12px;top:12px;display:grid;gap:5px}
+#freeMap section{display:grid;grid-template-columns:auto 1fr;grid-template-rows:minmax(0,1fr) 44px;height:clamp(340px,59dvh,610px);overflow:hidden;border-radius:13px;border:1px solid #c8dad3;background:#eef5f1}
+#freeMap .mapModes{display:flex;align-items:center;justify-content:flex-end;gap:3px;padding-right:5px}
+#freeMap .mapTools{display:flex;align-items:center;gap:5px;padding-left:5px}
 #freeMap button{font:inherit;font-size:13px;border-radius:8px;color:#1d4249;background:white;border:1px solid #ccdbdb;font-weight:550;padding:9px 14px;line-height:1.3;height:auto;white-space:normal;filter:none}
 #freeMap .mapTools button{width:34px;height:34px;font-size:20px;padding:0}
 #freeMap .mapModes button{padding:8px 10px}
@@ -33,6 +33,7 @@
 #freeMap .mapKey i:nth-child(3){background:#c76222}
 #freePlaces{height:100%;overflow:auto;overscroll-behavior:contain;display:grid;grid-template-columns:1fr 1fr;gap:5px;padding-right:3px;scrollbar-width:thin;grid-column:1/-1;align-content:start}
 #freePlaces button{padding:8px 4px;background:#f0f5f3;border-color:transparent}
+#freePlaces button:disabled{color:#687473;background:#e6ebea;cursor:not-allowed}
 #freeMap button:hover,#freeMap button[aria-pressed=true],#freeMap [data-coach]{background:#e2f3eb;color:#006755;border-color:#74beae}
 #freeMap [data-go],#freeMap [data-close]{background:#007962;color:#fff;font-weight:650;border-color:#007962}
 #freeMap [data-go]:disabled{background:#dee9e6;color:#617c7b;border-color:transparent;cursor:default}
@@ -48,7 +49,8 @@
 }
 @media(max-width:700px){
  #freeMap main{grid-template-columns:minmax(0,1fr);gap:12px}
- #freeMap section{height:clamp(246px,35dvh,360px)}
+ #freeMap section{height:clamp(290px,35dvh,360px)}
+ #freeMap .mapModes button{padding:8px 6px}
  #freeMap .destinations{height:286px}
  #freeMap small{display:block}
  #freeMap .tripActions{gap:5px}
@@ -56,6 +58,8 @@
 }
 #coachPanel{position:absolute;display:flex;align-items:center;gap:4px;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:7;white-space:nowrap;font-size:13px;pointer-events:auto;color:#eef8f4;background:#0c2025ed;border:1px solid #b8d9d936;border-radius:25px;padding:4px 6px 4px 15px;box-shadow:0 4px 12px #001d2333}
 #coachPanel[hidden],.coachDuty :is(#getOut,#glance,#monitor,#interior),.hudQuiet #coachPanel,.panel #coachPanel{display:none!important}
+/* The open menu and its backdrop must receive taps before the route or doors. */
+#app.journey:has(.fly:not([hidden])) :is(#freePanel,#coachPanel){z-index:2}
 #coachPanel span{margin-right:6px;font-variant-numeric:tabular-nums}
 #coachPanel button{color:#cdf4ee;font:inherit;border-radius:20px;background:#ffffff17;padding:8px 12px;border:0;pointer-events:auto}
 #coachPanel button[aria-pressed=true]{color:#06302c;background:#83e9c3}
@@ -66,6 +70,7 @@
 }
 @media(max-width:640px){
  #coachPanel span{display:none}
+ #coachPanel[data-locked] span{display:block;position:absolute;right:0;top:calc(100% + 4px);background:#0c2025ed;border-radius:10px;margin:0;padding:5px 9px;pointer-events:none}
  #coachPanel{top:calc(57px + env(safe-area-inset-top))}
  .coachDuty #freePanel small{display:none}
  .coachDuty #freePanel{top:calc(57px + env(safe-area-inset-top))}
@@ -73,3 +78,25 @@
 #app.coachDuty.hudQuiet:not(.out) #drive{visibility:hidden}
 #app.coachDuty.hudQuiet:not(.out) #hudToggle{opacity:.24}
 #app.coachDuty.hudQuiet:not(.out) #hudToggle:hover{opacity:1}
+#freeMap .skyOptions,#freeMap .skyOptions label{display:flex;align-items:center;gap:10px}
+#freeMap .skyOptions{margin-left:auto;flex-wrap:wrap;color:#385d60;font-size:13px}
+#freeMap .skyOptions div{display:flex;padding:3px;border-radius:10px;background:#ebf1ef}
+#freeMap .skyOptions button{background:transparent;border:1px solid transparent;padding:6px 13px}
+#freeMap .skyOptions button[aria-pressed=true]{color:#005d50;background:#fff;border-color:#b9d5cb;box-shadow:0 1px 3px #18342718}
+#freeMap .skyOptions button:hover{color:#006955;border-color:#8db8ae}
+#freeMap .skyOptions select{appearance:auto;width:auto;min-width:0;color:#17373d;background:white;border:1px solid #ccdbdb;font:inherit;border-radius:8px;padding:8px}
+@media(max-width:810px){
+ #freeMap .skyOptions{order:1;margin:0;width:100%;justify-content:space-between;gap:5px}
+ #freeMap .skyOptions button{padding:6px 9px}
+ #freeMap .skyOptions label{gap:4px}
+}
+#freeMap .cabinControls{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:13px;border-top:1px solid #dde9e7;padding-top:11px}
+#freeMap .cabinControls button{padding:7px 11px}
+#freeMap .cabinControls input{flex:0 1 140px;margin:0 2px;width:110px;min-width:62px;accent-color:#037e66;height:26px;touch-action:pan-y}
+#freeMap .cabinControls output{font-size:12px;color:#45645f;min-width:32px;font-variant-numeric:tabular-nums}
+@media(max-width:540px){
+ #freeMap .cabinControls{gap:5px;margin-top:9px;padding-top:8px}
+ #freeMap .cabinControls button{font-size:12px;min-height:33px;padding:6px 9px}
+ #freeMap .cabinControls input{flex:1 0 96px;max-width:180px}
+ #freeMap #freeTrips{margin-top:9px}
+}

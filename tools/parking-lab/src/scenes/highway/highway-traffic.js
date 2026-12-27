@@ -1,8 +1,10 @@
 import {taxiDoor} from '../city/taxi-door.js'
 import * as T from 'three'
-import {makeCar,alignContact} from '../../vehicles/cars.js'
-import {trafficFleet} from '../../vehicles/fleet.js'
+import {makeCar,alignContact,vehicleContactGLSL} from '../../vehicles/cars.js'
+import {roadsideFleet as trafficFleet} from '../../vehicles/road-fleet.js'
 import {streetBody,streetFinish} from '../city/vehicle-lod.js'
+import {trafficWipers} from './traffic-wipers.js'
+import {installStopLamp} from './traffic-stop-lamp.js'
 import {trafficModel,trafficPaint} from './highway-sim.js'
 import {siding,doors,cowl,door,tyre as tyreSide,mirror,hardware,lampL,lampR,flap,cabinSkin,cargoSkin,rearFittings} from './highway-freight.js'
 import {skySample} from './highway-weather.js'
@@ -17,7 +19,20 @@ const white=0xffffff,black=0x15191c,steel=0x92999f,alloy=0xc1c6ca
 const red=0x9d1321,amber=0xac4b0b,rubber=0x202123
 const tape=20
 const tau=Math.PI*2
-const axles=[-4.35,3.22,4.64],radius=.51
+const axles=Object.freeze([-4.35,3.22,4.64]),radius=.51
+export {axles as freightAxles}
+
+// Simplification depends on the stock shell and the resolution only.
+// Keep the immutable CPU templates with the original shell. A new scene
+// owns its geometry and attributes, so disposal cannot evict a live batch.
+const silhouettes=new WeakMap()
+function distanceBody(body,base,density){
+  const shell=body.children[0].geometry
+  let templates=silhouettes.get(shell)
+  if(!templates)silhouettes.set(shell,templates=new Map())
+  if(!templates.has(density))templates.set(density,streetBody(body,base,density))
+  return templates.get(density).clone()
+}
 
 // One indexed surface per LOD. The part attribute selects the finish or
 // moving lamp in the shared shader without splitting into material groups.
@@ -240,11 +255,108 @@ function truckPanels(textures){
   return photo(sheet,4,false)
 }
 
+// Keep one value per car across the full body, wheels and reflected views.
+// A detailed vehicle owns its material. The fleet proxy shares one draw.
+function instanceLight(shader,passenger=false){
+  const varying='flat varying float vehicleExposure;\n'+(passenger?'flat varying vec3 vehicleLamp;\n':'')
+  const type=passenger?'vec4':'float'
+  const assign=passenger?'vehicleExposure=trafficLight.x;vehicleLamp=trafficLight.yzw;':'vehicleExposure=trafficLight;'
+  shader.vertexShader=varying+'attribute '+type+' trafficLight;\n'+shader.vertexShader
+    .replace(/void main\(\)\s*\{/, '$&\n '+assign)
+  shader.fragmentShader=varying+shader.fragmentShader
+}
+// Free driving already draws this panorama, with its own north and wind.
+// Glossy panels can reuse the same mip chain without another cube capture.
+// Only the upper hemisphere is sky. The lower half of the source is water.
+const streetSky=skySample+`
+  uniform sampler2D fleetSky;
+  uniform float fleetRotation;
+  vec3 streetRadiance(vec3 ray,float rough,float cloud){
+    float slope=ray.y;
+    vec3 road=mix(vec3(.068,.077,.087),vec3(.256,.241,.218),smoothstep(-.68,-.07,slope));
+    if(slope<-.08)return road;
+    // A broad diffuse return below the skyline softens the boundary
+    // between the dark road and the high-luminance overhead reflection.
+    float blur=clamp(rough*12.,.27,3.);
+    vec2 uv=atmosphereUV(ray,fleetRotation);
+    uv.y=max(uv.y,.526);
+    vec3 cloudscape=textureLod(fleetSky,uv,1.24+blur).rgb;
+    vec3 clear=cloudscape*(vec3(1.25,1.31,1.38)+.42*cloudscape*cloudscape);
+    vec3 grey=vec3(.66,.73,.79)*(.37+.47*min(dot(clear,vec3(.21,.72,.07)),1.));
+    vec3 sky=mix(clear,grey,cloud);
+    sky*=mix(vec3(.246,.32,.46),vec3(1.),smoothstep(.17,.81,vehicleExposure));
+    float rim=smoothstep(-.08,.046,slope);
+    vec3 horizon=mix(road,vec3(.124,.151,.172),rim);
+    return mix(horizon,sky,smoothstep(.022,.193+.044*blur,slope));
+  }
+`
+function passengerLight(material,instanced,panorama){
+  if(panorama){
+    Object.assign(material.uniforms,panorama)
+    material.defines.JOURNEY_SKY=1
+    material.fragmentShader=streetSky+material.fragmentShader
+  }
+  if(instanced)instanceLight(material,true)
+  else{
+    material.uniforms.vehicleExposure={value:1}
+    material.uniforms.vehicleLamp={value:new T.Vector3()}
+    material.fragmentShader='uniform float vehicleExposure;uniform vec3 vehicleLamp;\n'+material.fragmentShader
+  }
+  // This body shader includes baked sky, paint and glass reflections.
+  // Preserve plates, running lamps, brakes and the amber overlay below.
+  material.fragmentShader=material.fragmentShader.replace('gl_FragColor.a=trafficMix;',`
+    bool running=litLamp>.5&&(kind>7.5||occupied>.5);
+    if(!running&&!(kind>9.5&&kind<10.5&&brakeLamp>.5&&pos.z>.35)){
+      vec3 tint=mix(vec3(.82,1.,1.24),vec3(1.),vehicleExposure);
+      gl_FragColor.rgb*=vehicleExposure*tint;
+      // The same warm source that lights the paving travels across
+      // varnish and glass. A parked car has no self-lit paint or lamps.
+      if(kind<2.5&&vehicleLamp.y>.0001){
+        float power=length(vehicleLamp);
+        vec3 light=vehicleLamp/power;
+        float diffuse=max(dot(normalW,light),0.);
+        float glint=pow(max(dot(R,light),0.),kind<1.5?48.:96.);
+        vec3 bounce=kind<1.5?.47*base+.026:vec3(.009);
+        gl_FragColor.rgb+=vec3(1.,.715,.426)*power*(diffuse*bounce+glint*(.27+.42*gloss));
+      }
+    }
+    // Imported cars have the projector and reflector on different
+    // surface tags. Restrict the light to the existing optical inserts,
+    // leaving parked cars, brake lights and the amber overlay independent.
+    if(occupied>.5&&vehicleExposure<.76){
+      float night=1.-smoothstep(.47,.76,vehicleExposure);
+      if(pos.z<-.33&&abs(pos.x)>.22&&pos.y>.31&&pos.y<.63&&
+          (abs(kind-4.)<.5||(kind>9.5&&kind<12.5))){
+        float wing=abs(pos.x);
+        float axis=lampFamily==2.?.455:.437+.13*(wing-.31);
+        vec2 lens=vec2(wing-.357,pos.y-axis)/vec2(.053,.048);
+        float bulb=kind<4.5?.74:kind>11.5?1.12:.94*(1.-smoothstep(.12,1.42,dot(lens,lens)));
+        gl_FragColor.rgb+=vec3(.91,.974,1.)*night*(bulb+.071+.38*base.g);
+      }
+    }
+    // Leave headlamps, bumper reflectors and the later amber overlay
+    // alone. A dim marker may run across the whole car, but the outer
+    // red segments carry the conspicuous increase on a brake demand.
+    if(occupied>.5&&abs(kind-5.)<.5&&pos.z>.35&&pos.y>.40){
+      float red=smoothstep(.026,.136,base.r-base.g);
+      if(brakeLamp>.5){
+        float wing=smoothstep(.176,.33,abs(pos.x));
+        gl_FragColor.rgb+=vec3(.67,.008,.002)*red*wing;
+      }else{
+        float night=1.-smoothstep(.47,.76,vehicleExposure);
+        gl_FragColor.rgb*=1.-.37*night;
+        gl_FragColor.rgb+=vec3(.127,.003,.001)*night*red;
+      }
+    }
+    gl_FragColor.a=trafficMix;`)
+}
+
 // Fade at subpixel coverage. The coarse body is a continuous, opaque
 // backing in the transition band so there are no open checkerboard pixels
 // through either silhouette. The near model owns the contact shadow.
-function trafficFinish(plates,sky,rotation,atlas){
+function trafficFinish(plates,sky,rotation,atlas,exposureAt){
   const mat=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.52,metalness:.16})
+  if(exposureAt)mat.defines.JOURNEY_LIGHT=1
   mat.onBeforeCompile=shader=>{
     const common='flat varying float part; flat varying vec4 state;flat varying vec3 truckPaint; varying vec2 decalUV; varying float hubY;\n'
     Object.assign(shader.uniforms,atlas)
@@ -444,6 +556,17 @@ function trafficFinish(plates,sky,rotation,atlas){
           }
         }
         if(part==${paint}.)roughnessFactor=.24;`)
+    if(exposureAt){
+      instanceLight(shader)
+      // The sun and hemisphere are already live on the truck. Only the
+      // fixed daylight environment and reflected sky need attenuation.
+      shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_maps>',`
+        #include <lights_fragment_maps>
+        iblIrradiance*=vehicleExposure;
+        radiance*=vehicleExposure;
+        if(part==${glass}.||part==${mirror}.||part==${door}.||part==${underbody}.)
+          totalEmissiveRadiance*=vehicleExposure;`)
+    }
   }
   return mat
 }
@@ -452,12 +575,24 @@ function contactFinish(){
   return new T.ShaderMaterial({
     transparent:true,depthWrite:false,
     vertexShader:`varying vec2 p;
+      attribute vec4 trafficState;
+      flat varying vec4 tyres,axles;
       void main(){
         p=position.xz;
+        vec2 span=vec2(length(instanceMatrix[0].xyz),length(instanceMatrix[2].xyz));
+        axles=trafficState*span.xyxy;
+        tyres=vec4(vec2(span.x*.075),span);
         gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
       }`,
     fragmentShader:`varying vec2 p;
+      flat varying vec4 tyres,axles;
+      ${vehicleContactGLSL}
       void main(){
+        if(axles.x>0.){
+          gl_FragColor=vec4(.002,.004,.006,vehicleContact(p,tyres,axles,vec2(0.)));
+          #include <colorspace_fragment>
+          return;
+        }
         vec2 edge=max(abs(p)-vec2(.265,.355),vec2(0.));
         float occlusion=1.-smoothstep(0.,.16,length(edge*vec2(.83,1.34)));
         gl_FragColor=vec4(.025,.027,.035,.60*occlusion);
@@ -477,7 +612,7 @@ function passenger(base,color,id,environment,l,w,stockTraffic=false){
   const finish=signal&&body.children[0].material
   if(finish){
     Object.assign(finish.uniforms,environment)
-    finish.uniforms.id.value=(base.ev?32:0)+1+id%31
+    finish.uniforms.id.value=(base.ev||base.phev?32:0)+1+id%31
     finish.uniforms.trafficBlink=lamps
     finish.uniforms.trafficMix=mix
     finish.uniforms.occupied.value=1
@@ -497,7 +632,7 @@ function passenger(base,color,id,environment,l,w,stockTraffic=false){
           float door=min(abs(pos.z-.014+(pos.y-.41)*.018),min(boot,abs(pos.z+.225+.014*pos.y)));
           float size=max(.00052,fwidth(pos.z));
           float joint=(1.-smoothstep(.00018,.00065+.74*size,door))*min(1.,.0022/size);
-          float panels=sideView*smoothstep(.125,.204,pos.y)*(1.-smoothstep(.59,.686,pos.y));
+          float panels=lampFamily>=9.?0.:sideView*smoothstep(.125,.204,pos.y)*(1.-smoothstep(.59,.686,pos.y));
           L*=1.-.53*joint*panels;
           env*=1.-.67*joint*panels;
           gloss=.49+.23*sideView;
@@ -522,6 +657,7 @@ function passenger(base,color,id,environment,l,w,stockTraffic=false){
           (pos.z<-.34 && (abs(kind-4.)<.5 || (kind>9.5 && kind<13.5)))))
         gl_FragColor.rgb=vec3(2.28,.4,.003);
       #include <tonemapping_fragment>`)
+    installStopLamp(finish,base)
   }
   const wheels=[left,right,rearLeft,rearRight].filter(Boolean)
   let door
@@ -555,39 +691,55 @@ function passenger(base,color,id,environment,l,w,stockTraffic=false){
   }}
 }
 
-export function makeHighwayTraffic(sky=null,rotation=0,textures={},forest=null,skyDrift={value:new T.Vector2()},environment=sceneUniforms()){
+export function makeHighwayTraffic(sky=null,rotation=0,textures={},forest=null,skyDrift={value:new T.Vector2()},environment=sceneUniforms(),exposureAt){
   const group=new T.Group(),plates=truckPlates()
   group.name='Highway traffic'
   const maps={freightWall:photo(textures.aluminium,4,false),truckPanels:truckPanels(textures),
     chassisMap:photo(textures.chassis,8,false),tailLenses:photo(textures.lamps,4,false)}
   const atlas={...environment,skyDrift,reflectedForest:{value:forest},station:{value:0}}
+  const panorama=sky&&exposureAt?{skyDrift,fleetSky:{value:sky},fleetRotation:{value:rotation}}:null
   for(const [key,value] of Object.entries(maps))atlas[key]={value}
-  const finish=trafficFinish(plates,sky,rotation,atlas),shadow=contactFinish()
+  const finish=trafficFinish(plates,sky,rotation,atlas,exposureAt),shadow=contactFinish()
   const batches=[],nearby=new Map(),fleetModels=new Map()
   // The colour-pass coverage fade does not cut holes in opaque vehicle
   // shadows. Reuse a depth program instead of creating a private depth
   // material every time a car crosses the near-detail boundary.
   const depth=new T.MeshDepthMaterial()
-  const finishes=[]
+  let variants
+  const representatives=[]
+  // Shared by all three truck LODs. Journey mode schedules these same
+  // uniforms individually, without creating a second set of textures.
+  const freightMaps=[plates,...Object.values(maps)]
   group.userData.prepare=renderer=>{
     // Truck panels are custom shader uniforms, outside the material's
     // usual .map slot. Upload them before the first delivery vehicle.
-    for(const map of [plates,...Object.values(maps)])renderer.initTexture(map)
+    for(const map of freightMaps)renderer.initTexture(map)
+    return group.userData.prepareCars()
+  }
+  group.userData.prepareCars=()=>{
+    if(variants)return variants
     // Hold a program reference per shader variant for this trip, never
     // an extra car in the scene. Its geometry belongs to the stock cache.
-    const variants=new T.Group(),seen=new Set()
+    variants=new T.Group()
+    const seen=new Set()
     for(const base of new Set(trafficFleet)){
       const car=passenger(base,0xffffff,1,environment,base.l,base.w,true)
       const shell=car.body.children[0],key=JSON.stringify(shell.material.defines)
       if(seen.has(key)){car.dispose();continue}
+      if(exposureAt){
+        passengerLight(shell.material,false,panorama)
+        trafficWipers(shell.material)
+      }
       seen.add(key)
-      finishes.push(shell.material)
+      representatives.push(base)
       variants.add(shell)
     }
     return variants
   }
-  const root=new T.Object3D(),local=new T.Object3D(),world=new T.Matrix4()
-  const tint=new T.Color()
+  const root=new T.Object3D(),local=new T.Object3D(),world=new T.Matrix4(),lamp=new T.Vector3()
+  const palette=new Map()
+  let tint=new T.Color()
+  let exposure=1
   function batch(name,geom,count,material=finish,cast=false){
     const mesh=new T.InstancedMesh(geom,material,count)
     mesh.name=name
@@ -596,8 +748,12 @@ export function makeHighwayTraffic(sky=null,rotation=0,textures={},forest=null,s
     mesh.castShadow=cast
     mesh.receiveShadow=material===finish
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    geom.setAttribute('trafficState',new T.InstancedBufferAttribute(new Float32Array(count*4),4).setUsage(T.DynamicDrawUsage))
     if(material!==shadow){
-      geom.setAttribute('trafficState',new T.InstancedBufferAttribute(new Float32Array(count*4),4).setUsage(T.DynamicDrawUsage))
+      if(exposureAt){
+        const width=material===finish?1:4
+        geom.setAttribute('trafficLight',new T.InstancedBufferAttribute(new Float32Array(count*width),width).setUsage(T.DynamicDrawUsage))
+      }
       mesh.setColorAt(0,tint)
       mesh.instanceColor.setUsage(T.DynamicDrawUsage)
     }
@@ -611,6 +767,7 @@ export function makeHighwayTraffic(sky=null,rotation=0,textures={},forest=null,s
   wheel(wheels,0,0,0,radius,1,2)
   const tyre=batch('Truck wheel',wheels.build(),240,finish,true)
   const trucks=[0,1,2].map(i=>batch('Truck LOD '+i,truck(i),96,finish,i===2))
+  group.userData.prepareFreight=enqueue=>enqueue(trucks[0],{maps:freightMaps,priority:true})
   const shade=batch('Traffic contact',new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),192,shadow)
   // Derive every passenger silhouette from its actual body, including
   // parked cars and vehicles on other carriageways. One draw per model
@@ -621,22 +778,35 @@ export function makeHighwayTraffic(sky=null,rotation=0,textures={},forest=null,s
     if(!fleetModels.has(key)){
       const car=passenger(base,0xffffff,1,environment,base.l,base.w,true)
       const material=streetFinish(car.body.children[0].material)
+      if(exposureAt)passengerLight(material,true,panorama)
       // Align the clustering grid to each thin tail light strip. A denser
       // grid alone can bury a strip in the boot (especially on the SU7).
       const density=city?(base.id==='m03'?1.06:1)
         :far?(base.id==='et5'?.89:.61)
         :base.id==='su7'?1.14:1.236
-      const geometry=streetBody(car.body,base,density)
+      const geometry=distanceBody(car.body,base,density)
       const mesh=batch(key,geometry,96,material,!far)
       fleetModels.set(key,mesh)
     }
     return fleetModels.get(key)
+  }
+  // Instancing changes the shader key even for the same paint. Use real
+  // zero-count traffic batches. The priority queue inserts at its head.
+  group.userData.prepareStreet=enqueue=>{
+    group.userData.prepareCars()
+    for(let i=representatives.length-1;i>=0;i--)
+      enqueue(fleetModel(representatives[i],true,0),{priority:true})
   }
   function instance(mesh,mat,v,blink,coverage=0,ev=false,street=false){
     const i=mesh.count++
     mesh.setMatrixAt(i,mat)
     if(mesh.instanceColor){
       mesh.setColorAt(i,tint)
+      if(exposureAt){
+        const light=mesh.geometry.attributes.trafficLight
+        if(street)light.setXYZW(i,exposure,lamp.x,lamp.y,lamp.z)
+        else light.setX(i,exposure)
+      }
       mesh.geometry.attributes.trafficState.setXYZW(i,blink,+!!v.brake,(street?1+v.id%31:v.id%32)+(ev?32:0)+(street&&v.parked&&!v.taxi?64:0),v.visibility<1?v.visibility-1:coverage)
     }
   }
@@ -648,12 +818,30 @@ export function makeHighwayTraffic(sky=null,rotation=0,textures={},forest=null,s
     attribute.addUpdateRange(0,count*attribute.itemSize)
     attribute.needsUpdate=true
   }
-  function place(x,y,z,rx,ry,w=1,l=1){
+  function place(x,y,z,rx,ry){
     local.rotation.set(rx,ry,0,'YXZ')
     local.position.set(x,y,z)
-    local.scale.set(w,1,l)
     local.updateMatrix()
     return world.multiplyMatrices(root.matrix,local.matrix)
+  }
+  // Contact decals only scale the two horizontal axes and lift along
+  // the vehicle's local up axis. Keep its bank, grade and body scaling.
+  function contact(h,w,l,base){
+    // Normalise the axle positions before applying the instance transform.
+    // The same four floats follow a compacted mirror stream. Trucks retain
+    // their long chassis footprint and cannot inherit a previous car's row.
+    const axles=shade.geometry.attributes.trafficState
+    if(base){
+      const rear=base.l*.5-base.rear
+      axles.setXYZW(shade.count,base.track*.5/w,(rear-base.wb)/l,base.rearTrack*.5/w,rear/l)
+    }else axles.setXYZW(shade.count,0,0,0,0)
+    const e=world.copy(root.matrix).elements
+    for(let i=0;i<3;i++){
+      e[i]*=w
+      e[i+8]*=l
+      e[i+12]+=h*e[i+4]
+    }
+    return world
   }
   // In a dense parking row preserve cars within touching distance and
   // graduate the others to their instanced, model-specific silhouettes.
@@ -664,7 +852,9 @@ export function makeHighwayTraffic(sky=null,rotation=0,textures={},forest=null,s
     row.length=0
     for(const v of cars){
       if(v.type!=='car'||!v.detailRange)continue
-      const d=Math.hypot(v.x-focus.x,v.z-focus.z)
+      const dx=v.x-focus.x,dz=v.z-focus.z
+      if(Math.abs(dx)>=v.detailRange||Math.abs(dz)>=v.detailRange)continue
+      const d=Math.hypot(dx,dz)
       if(d<v.detailRange)row.push(d)
     }
     return row.length<5?Infinity:Math.max(8,row.sort((a,b)=>a-b)[4])
@@ -689,36 +879,57 @@ export function makeHighwayTraffic(sky=null,rotation=0,textures={},forest=null,s
       const blink=v.signal&&((sim.time*1.5+v.id*.37)%1)<.5?v.signal:0
       const color=trafficPaint(v.id,isTruck)
       const base=trafficModel(v.id)
+      if(exposureAt){
+        exposure=exposureAt(v,sim.day)
+        if(!isTruck){
+          lamp.set(0,0,0)
+          if(sim.day<.72&&d<95)group.userData.streetLampLight?.(v,lamp,(.72-sim.day)*Math.min(1,(95-d)/16))
+        }
+      }
       let coverage=0
       const close=v.detailRange&&v.parked?Math.min(limit,v.detailRange):v.detailRange??detail
       if(!isTruck&&d<close){
         let car=nearby.get(v.id)
         if(!car){
           car=passenger(base,color,v.id,environment,v.l,v.w,true)
+          if(exposureAt){
+            const material=car.body.children[0].material
+            passengerLight(material,false,panorama)
+            car.wipe=trafficWipers(material)
+          }
           for(const mesh of car.body.children)if(mesh.castShadow)mesh.customDepthMaterial=depth
           nearby.set(v.id,car)
           group.add(car.body)
         }
         car.body.visible=true
+        if(exposureAt){
+          const uniforms=car.body.children[0].material.uniforms
+          uniforms.vehicleExposure.value=exposure
+          uniforms.vehicleLamp.value.copy(lamp)
+          car.wipe(v,sim,d)
+        }
         const fade=v.detailRange&&v.parked?Math.min(6,Math.max(2.8,close-5.2)):sim.city||v.detailRange||v.crossing?6:Math.min(18,close*.25)
         coverage=car.canBlend?Math.min(1,(close-d)/fade):1
         car.update(v,blink,travel,coverage)
         if(coverage===1)continue
       }
-      tint.setHex(color)
+      // trafficPaint selects from a finite palette. Instance attributes
+      // copy the linear RGB values, so they never retain a mutable tint.
+      if(!palette.has(color))palette.set(color,new T.Color(color))
+      tint=palette.get(color)
       root.position.set(v.x,v.y||0,v.z)
       root.rotation.set(v.gradeAngle||0,-v.yaw,v.bankAngle||0,'YXZ')
       if(isTruck)root.scale.setScalar(1)
       else root.scale.set(v.w/base.w,(v.h??base.h)/base.h,v.l/base.l)
       root.updateMatrix()
       if(!isTruck){
-        instance(fleetModel(base,!!sim.city,d),root.matrix,v,blink,coverage,base.ev,true)
-        if(!coverage&&!(v.visibility<.5))instance(shade,place(0,.012,0,0,0,v.w*1.57,v.l*1.27),v)
+        instance(fleetModel(base,!!sim.city,d),root.matrix,v,blink,coverage,base.ev||base.phev,true)
+        if(!coverage&&!(v.visibility<.5))instance(shade,contact(.012,v.w*1.57,v.l*1.27,base),v)
         continue
       }
       const lod=d<(v.truckRange??88)?2:d<210?1:0
       instance(trucks[lod],root.matrix,v,blink)
-      if(!(v.visibility<.5))instance(shade,place(0,.005,0,0,0,v.w*1.54,v.l*1.25),v)
+      if(!(v.visibility<.5))instance(shade,contact(.005,v.w*1.54,v.l*1.25),v)
       if(lod===2)for(const z of axles)for(const dir of [-1,1]){
         const spin=x=>-dir*(travel-(v.turnTravel??0)*dir*x)/radius%tau
         const k=v.steerCurve??0
@@ -735,16 +946,18 @@ export function makeHighwayTraffic(sky=null,rotation=0,textures={},forest=null,s
       m.visible=m.count>0
       if(!m.visible)continue
       activePrefix(m.instanceMatrix,m.count)
+      activePrefix(m.geometry.attributes.trafficState,m.count)
       if(m.instanceColor){
         activePrefix(m.instanceColor,m.count)
-        activePrefix(m.geometry.attributes.trafficState,m.count)
+        if(exposureAt)activePrefix(m.geometry.attributes.trafficLight,m.count)
       }
       m.boundingSphere=null
     }
   }
   group.userData.dispose=()=>{
-    for(const material of finishes)material.dispose()
-    finishes.length=0
+    if(variants)for(const shell of variants.children)shell.material.dispose()
+    variants=null
+    representatives.length=0
     depth.dispose()
     for(const car of nearby.values())car.dispose()
     nearby.clear()

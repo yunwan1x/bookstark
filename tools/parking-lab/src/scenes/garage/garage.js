@@ -153,6 +153,46 @@ function grate(c,x,z){
   }
   c.restore()
 }
+// The free-drive layout opens an actual 7.4 m gap in the east wall. Keep
+// both the fire-door hatching and the contact shadow on the two jambs.
+function endApron(c,layout,sign){
+  c.save();c.scale(sign,1)
+  if(layout.portal&&sign>0){
+    c.beginPath()
+    for(const z of [-9.1,3.7])c.rect(21,z,2,5.4)
+    c.clip()
+  }
+  rect(c,21.06,-8.93,1.83,17.86,'#455155')
+  for(let i=-26;i<27;i++){
+    c.beginPath();c.moveTo(21.06,i*.34);c.lineTo(22.89,i*.34+.22)
+    c.lineWidth=.086;c.strokeStyle='#c2a55e';c.stroke()
+  }
+  for(let q of layout.aisle?[-5.6,layout.aisle.center]:[-doorX,doorX]){
+    rect(c,21.06,q-.88,1.83,1.76,'#315951')
+    for(let j=0;j<5;j++)rect(c,21.19+.34*j,q-.67,.19,1.34,'#c3d6cb')
+  }
+  c.restore()
+}
+function portalTracks(c){
+  const wear=seeded(7401)
+  spot(c,22.94,0,3.45,4.65,'#c1d3cc32')
+  for(const side of [-1,1]){
+    spot(c,23,side*3.7,1.53,.79,'#08131d89')
+    // Paths converge from the wider ramp into the garage aisle. A few
+    // long, broken tyre streaks carry grit back across the resin.
+    for(const tyre of [-1,1])for(let i=0;i<38;i++){
+      const x=16+wear()*5.5,u=tyre*.79+(wear()-.5)*.48
+      const z=d=>side*(1.32+u+.48*(d-16)/7)
+      c.beginPath();c.moveTo(x,z(x))
+      const end=Math.min(23,x+.65+wear()*5)
+      c.lineTo(end,z(end)+.07*(wear()-.5))
+      c.lineWidth=.018+.084*wear();c.strokeStyle='#241d1710';c.stroke()
+    }
+  }
+  rect(c,18.45,-.0575,4.55,.115,'#efb136')
+  rect(c,22.84,-3.58,.047,7.16,'#1a252b')
+  rect(c,22.89,-3.58,.021,7.16,'#bac3c3')
+}
 function floorMaterial(layout,textures,lights,deck,beams) {
   const lane=layout.aisle
   const floor=surface(4096,1620,(c,w,h)=>{
@@ -169,19 +209,7 @@ function floorMaterial(layout,textures,lights,deck,beams) {
     }
     // A shallow, flush drain runs along the wall, and rough traction paint
     // identifies the two end doors without putting props in a swept path.
-    for(const sign of [-1,1]){
-      c.save();c.scale(sign,1)
-      rect(c,21.06,-8.93,1.83,17.86,'#455155')
-      for(let i=-26;i<27;i++){
-        c.beginPath(); c.moveTo(21.06,i*.34);c.lineTo(22.89,i*.34+.22)
-        c.lineWidth=.086;c.strokeStyle='#c2a55e';c.stroke()
-      }
-      for(let q of lane?[-5.6,center]:[-4.61,4.61]){
-        rect(c,21.06,q-.88,1.83,1.76,'#315951')
-        for(let j=0;j<5;j++)rect(c,21.19+.34*j,q-.67,.19,1.34,'#c3d6cb')
-      }
-      c.restore()
-    }
+    for(const sign of [-1,1])endApron(c,layout,sign)
     for(let b of layout.bays) {
       c.save()
       const {w,l,yaw}=marking(b)
@@ -273,7 +301,14 @@ function floorMaterial(layout,textures,lights,deck,beams) {
         spot(c,x,sign*(8.24+rand()*.59),.06+rand()*.11,.04+rand()*.15,'#22160923')
       }
     }
-    for(let x of [-23,23]) rect(c,x,-9.1,-Math.sign(x)*2,18.2,gradient(c,x,0,x-Math.sign(x)*2,0,'#091321b0','#09132129','#09132100'))
+    for(let x of [-23,23]){
+      const span=-Math.sign(x)*2
+      const shade=gradient(c,x,0,x+span,0,'#091321b0','#09132129','#09132100')
+      if(x>0&&layout.portal){
+        for(const z of [-9.1,3.7])rect(c,x,z,span,5.4,shade)
+        portalTracks(c)
+      }else rect(c,x,-9.1,span,18.2,shade)
+    }
     for(let z of [-9.1,9.1]) rect(c,-23,z,46,-Math.sign(z)*2,gradient(c,0,z,0,z-Math.sign(z)*2,'#10181fbb','#10181f29','#10181f00'))
     for(const p of layout.pillars) {
       spot(c,p.x,p.z,1.7,1.8,'#0b182391')
@@ -555,6 +590,28 @@ function parallelWall(textures,bays){
     speckle(c,w,h,15)
   })
 }
+// These recessed services belong to the closed end wall, so the UV cut
+// for an actual exit removes them too. Paint the ferrules, clips and
+// contact shading on the wall itself to preserve the ranging surface.
+function riser(c,x,h,r,fire){
+  const radius=(fire?.063:.047)*r
+  const profile=(y,half,height,...colours)=>{
+    rect(c,x-half,y,2*half,height,gradient(c,x-half,0,x+half,0,...colours))
+  }
+  rect(c,x-radius*1.3,0,radius*4,h,gradient(c,x-radius*1.3,0,x+radius*2.7,0,'#06101c00','#0e12199f','#0b111900'))
+  const paint=fire?['#5b201c','#d14c37','#ec6b4e','#a23421','#521f1b']:['#3f484e','#9ba9ac','#c8d4d5','#647679','#354043']
+  profile(0,radius,h,...paint)
+  for(const y of [.146,.468,.714,.943]){
+    const v=h*y
+    rect(c,x-radius*2.04,v,4.08*radius,.054*r,'#2b3336')
+    profile(v-.009*r,1.25*radius,.048*r,'#30363b','#bec9c8','#667779','#293134')
+    for(const side of [-1,1])rect(c,x+side*1.65*radius-.009*r,v+.012*r,.018*r,.016*r,'#c9cfce')
+  }
+  for(const y of [.258,.963]){
+    profile(h*y,radius*1.23,.079*r,...paint)
+    rect(c,x-1.26*radius,h*y+2,2.52*radius,.013*r,'#1b1a1676')
+  }
+}
 function walls(w,h,end,textures,bays=[],side=0,partitions=[]) {
   return surface(w,h,(c)=>{
     const width=end?18.2:46, r=w/width
@@ -631,6 +688,7 @@ function walls(w,h,end,textures,bays=[],side=0,partitions=[]) {
       }
       for(let s of [-1,1]) {
         const x=w/2+s*r*3.05
+        riser(c,w/2+s*2.062*r,h,r,s<0)
         arrow(c,x,h*.58,s*pi/2,r*.39)
         label(c,'步行出口',x,h*.449,r*.195,'#e8f8ee')
         spot(c,x,h*.296,r*.59,r*.66,'#f5d39148')
@@ -1108,6 +1166,21 @@ export function buildGarage(scene,layout,textures={},hdr=false) {
   for(let z of [-8.31,8.31]){
     utility(0,2.913,z,46,.091)
     utility(0,3.047,z,46,.078,0,0x798690)
+  }
+  if(layout.portal){
+    // Mount one beam before the exit. On the last beam the bar would
+    // obscure the ramp sign through the windscreen. Even its collars
+    // clear the highest supported 2.35 m roof.
+    const x=17.5,y=2.486
+    utility(x,y,0,6.46,.119,2,0xe4af35)
+    for(const side of [-1,1]){
+      const z=side*2.89
+      utility(x,2.828,z,.664,.016,1,metal)
+      utility(x,3.127,z,.045,.086,1,iron)
+      utility(x,y,z,.079,.15,2,metal)
+      utility(x,y,side*3.238,.035,.13,2,iron)
+      for(let i=0;i<6;i++)utility(x,y,side*(.255+i*.51),.252,.123,2,0x262826)
+    }
   }
   // Recessed air intakes concealed in the major ceiling girders.
   for(const z of girders){

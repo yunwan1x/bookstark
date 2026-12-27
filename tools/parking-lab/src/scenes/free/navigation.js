@@ -1,15 +1,43 @@
 const bearing=(r,s,sign)=>r.pose(s).yaw+(sign<0?Math.PI:0)
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
+const divided=r=>r.divided||r.kind==='highway'&&!r.oneWay
 export const metres=m=>m<995?Math.max(0,Math.round(m))+' 米':(m/1000).toFixed(1)+' 公里'
 function section(road,a,b,sign){return {road,a,b,sign,length:Math.abs(b-a)}}
+// The road survey keeps through traffic on the main street across the mouth
+// of a side street. Once the car turns into that street, guide it from there.
+function enteringStreet(net,info,yaw){
+  const host=info.road
+  if(!host.crossings)return info
+  for(const c of host.crossings){
+    if(Math.abs(c.s-info.s)>c.half)continue
+    const p=host.pose(info.s,info.offset)
+    for(const {road,sign} of net.nodes.get(c.id).edges){
+      if(road===host)continue
+      const start=sign>0?0:road.length,edge=road.pose(start)
+      if(Math.cos(yaw-edge.yaw)*sign<.8)continue
+      const x=p.x-edge.x,z=p.z-edge.z,cos=Math.cos(edge.yaw),sin=Math.sin(edge.yaw)
+      const along=x*sin-z*cos,offset=x*cos+z*sin
+      if(along*sign>.05&&along*sign<=c.half&&Math.abs(offset)<road.width/2)
+        return {road,s:start+along,offset,yaw:edge.yaw}
+    }
+  }
+  return info
+}
 // Dijkstra over oriented ends. A divided road needs a real return ramp.
-export function routeTo(net,info,yaw,target){
+export function routeTo(net,info,yaw,target,coach=false){
   if(!info||!target)return null
+  info=enteringStreet(net,info,yaw)
   const {road,s,offset}=info,goal=net.get(target.roadId)
   if(!goal)return null
   const forward=Math.cos(yaw-info.yaw)>=0?1:-1
+  const direction=divided(road)?(Math.abs(offset)>.45?Math.sign(offset):forward):road.oneWay?1:0
+  const wrongWay=direction!==0&&direction!==forward&&road.kind!=='service'
+  const sameSide=!divided(road)||!target.offset||target.offset*direction>0
+  // The boarding island is on the right of the northbound carriageway.
+  // A bus on the other side cannot exchange passengers at this stop.
+  const boarding=coach&&target.key==='bus'
   const onSite=road===goal&&road.kind==='service'&&Math.abs(s-target.s)<100
-  if(onSite||road===goal&&Math.abs(s-target.s)<12){
+  if(onSite||road===goal&&sameSide&&!wrongWay&&Math.abs(s-target.s)<12&&(!boarding||forward>0)){
     const lateral=target.offset-offset,total=Math.hypot(target.s-s,lateral)
     const serviceBay=target.key==='charge'||target.key==='fuel'
     const close=total<(serviceBay?3:12)
@@ -20,56 +48,71 @@ export function routeTo(net,info,yaw,target){
   const queue=[],seen=new Set()
   const enqueue=(prefix,cost,r,sign,a)=>{
     const cross=sign>0?r.crossings?.find(c=>c.s>a+.001):r.crossings?.findLast(c=>c.s<a-.001)
-    const b=cross?.s??(sign>0?r.length:0),full=section(r,a,b,sign)
-    const append=part=>{
-      const prev=prefix.at(-1)
-      return prev?.road===r&&prev.sign===sign?prefix.slice(0,-1).concat(section(r,prev.a,part.b,sign)):prefix.concat(part)
+    const b=cross?.s??(sign>0?r.length:0)
+    const weight=Math.max(.35,38/(r.limit||30))
+    const extend=prefix?.part.road===r&&prefix.part.sign===sign
+    // Store only the tail of each branch. Continue through side streets
+    // as a single section and only assemble the selected path on arrival.
+    const push=(end,node,finish)=>{
+      const part=section(r,extend?prefix.part.a:a,end,sign)
+      const price=cost+Math.abs(end-a)*weight
+      // Keep cheapest last. Inserting after equal costs retains the
+      // previous stable sort + pop order at symmetric forks.
+      let i=queue.length
+      while(i&&queue[i-1].cost<price)i--
+      queue.splice(i,0,{part,node,finish,cost:price,parent:extend?prefix.parent:prefix})
     }
-    const price=length=>length*Math.max(.35,38/(r.limit||30))
-    if(r===goal&&sign*(b-target.s)>=0&&sign*(target.s-a)>=0&&(!r.divided||!target.offset||target.offset*sign>0)){
-      const last=section(r,a,target.s,sign)
-      queue.push({cost:cost+price(last.length),path:append(last),finish:true})
+    if(r===goal&&(!boarding||sign>0)&&sign*(b-target.s)>=0&&sign*(target.s-a)>=0&&(!divided(r)||!target.offset||target.offset*sign>0)){
+      push(target.s,null,true)
     }
-    queue.push({cost:cost+price(full.length),path:append(full),node:cross?.id??(sign>0?r.to:r.from)})
+    push(b,cross?.id??(sign>0?r.to:r.from),false)
   }
   for(const sign of [1,-1]){
-    if(road.oneWay&&sign<0)continue
-    if((road.divided||road.kind==='highway'&&!road.oneWay)&&sign!==(Math.abs(offset)>.45?Math.sign(offset):forward))continue
-    enqueue([],sign===forward?0:55,road,sign,s)
+    if(direction&&sign!==direction)continue
+    // Keep an 11 m bus moving through the next junction instead of
+    // asking it to turn around in the middle of a bridge or avenue.
+    if(coach&&!direction&&sign!==forward&&net.nodes.get(forward>0?road.to:road.from).edges.length>1)continue
+    enqueue(null,sign===forward?0:55,road,sign,s)
   }
   for(const c of road.crossings||[])if(Math.abs(c.s-s)<.001){
     for(const e of net.nodes.get(c.id).edges)if(e.road!==road)
-      enqueue([section(road,s,s,forward)],0,e.road,e.sign,e.sign===1?0:e.road.length)
+      enqueue({part:section(road,s,s,forward)},0,e.road,e.sign,e.sign===1?0:e.road.length)
   }
   // The road graph splits at the start of a physical taper. A car still
   // in the right lane can take the diverging lane until the gore starts.
   if(road.taper&&forward>0&&offset>0&&s<road.taper.end){
     const {branch,end}=road.taper
-    enqueue([section(road,s,end,1)],(end-s)*.38,branch,1,end)
+    enqueue({part:section(road,s,end,1)},(end-s)*.38,branch,1,end)
   }
   while(queue.length){
-    queue.sort((a,b)=>b.cost-a.cost)
-    const {finish,path,cost,node}=queue.pop()
+    const entry=queue.pop(),{finish,part:last,cost,node}=entry
     if(finish){
+      const path=[]
+      for(let link=entry;link;link=link.parent)path.push(link.part)
+      path.reverse()
       const first=path[0],next=path[1],total=path.reduce((n,k)=>n+k.length,0)
       const delta=next?wrap(bearing(next.road,next.a,next.sign)-bearing(first.road,first.b,first.sign)):0
       const behind=first.sign!==forward
       const spur=next&&['leave','returnRamp','serviceLane','emergencyLane'].includes(next.road.id)
-      const turn=behind?'前方择路掉头':spur?'靠右驶出':Math.abs(delta)<.35?'直行':delta>0?'右转':'左转'
-      const close=total<12
-      const label=close?'已到附近 · '+target.label:behind?turn:metres(first.length)+' '+(next?turn+' · '+next.road.name:'到达 '+target.label)
+      const turn=wrongWay?'逆向 · 请注意车道方向':behind?'前方择路掉头':spur?'靠右驶出':Math.abs(delta)<.35?'直行':delta>0?'右转':'左转'
+      const close=!wrongWay&&total<12
+      // Inside a taper the first interval ends where leaving becomes
+      // impossible. Its length is not the distance to the start of the exit.
+      const ahead=next&&first.road.taper?.branch===next.road?'':metres(first.length)+' '
+      const label=close?'已到附近 · '+target.label:behind?turn:ahead+(next?turn+' · '+next.road.name:'到达 '+target.label)
       return {path,total,label,turn,behind,close}
     }
-    const last=path.at(-1),key=node+'|'+last.road.id+'|'+last.sign
+    const key=node+'|'+last.road.id+'|'+last.sign
     if(seen.has(key))continue
     seen.add(key)
+    const incoming=bearing(last.road,last.b,last.sign)
     for(const e of net.nodes.get(node).edges){
       const r=e.road
       if(r===last.road&&e.sign===-last.sign)continue
       const a=e.s??(e.sign===1?0:r.length)
-      const delta=Math.abs(wrap(bearing(r,a,e.sign)-bearing(last.road,last.b,last.sign)))
+      const delta=Math.abs(wrap(bearing(r,a,e.sign)-incoming))
       if(delta>2.6&&(r.divided||last.road.divided||r.kind==='highway'||last.road.kind==='highway'))continue
-      enqueue(path,cost+delta*9,r,e.sign,a)
+      enqueue(entry,cost+delta*9,r,e.sign,a)
     }
   }
   return null
@@ -88,12 +131,19 @@ export const itineraries=[
   ['胡同停车','shops yard alley pickup base'],
   ['错过出口','highway far bridge pickup base']
 ]
-export function previewRoute(net,info,yaw,stops){
+export const coachItineraries=[
+  ['高速往返','service bridge bus'],
+  ['市区环线','depot south bridge school bus'],
+  ['滨河接人','south pickup bus'],
+  ['错过出口','highway far bridge bus']
+]
+export const garageStop=p=>p?.roadId==='garage'||p?.roadId==='ramp'
+export function previewRoute(net,info,yaw,stops,coach=false){
   if(!stops.length)return null
   const path=[]
   let total=0,label
   for(const target of stops){
-    const route=routeTo(net,info,yaw,target)
+    const route=routeTo(net,info,yaw,target,coach)
     if(!route)return null
     label??=route.label
     total+=route.total

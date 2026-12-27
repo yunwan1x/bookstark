@@ -17,6 +17,19 @@ function cone({b,point,box},x,d){
     low=high
   }
 }
+// The vehicle detector is a sealed saw cut in the existing concrete.
+// Clip the corners and route each lead out to the corresponding island.
+function inductionLoop(line,x,d,dir){
+  const rim=0x4b4c49
+  for(const side of [-1,1]){
+    const u=x+side*1.383,z=d+side*.791
+    line(u,d-.604,u,d+.604,.049,rim,.014)
+    line(x-1.196,z,x+1.196,z,.049,rim,.014)
+    for(const k of [-1,1])line(u,d+k*.604,x+side*1.196,d+k*.791,.049,rim,.014)
+  }
+  line(x-dir*1.383,d,x-dir*2.068,d,.049,rim,.014)
+}
+
 function forecourt(t){
   const {point,line,arrow,box,b,board}=t
   for(const d of [-95,95]){
@@ -79,6 +92,7 @@ function forecourt(t){
           uv(i===4?19:i>7?21:20))
         for(let j=0;j<3;j++)line(x-1.819,-57-j*1.86,x+1.819,-57-j*1.86,.287,warm)
       }
+      for(const d of [-11.27,-4.645,5.79])inductionLoop(line,x,d*dir,dir)
       line(x-2.014,dir*limitLine,x+2.014,dir*limitLine,.285)
     }
   }
@@ -97,6 +111,14 @@ function forecourt(t){
     for(let j=0;j<7;j++)box(booths[7]-1.91+j*.626,y,-22.255,.287,.21,.026,red)
   }
   for(const x of [58.68,61.815])box(x,.64,-22.134,.136,1.273,.185,steel,'alloy')
+}
+// Reuse the penumbra pass on top of the raised concrete islands. The
+// main canopy footprint is on the asphalt, below the plinths and rails.
+function contact(t,x,d,w,l){
+  if(!t.materials.canopyShade)return
+  const at=(u,v)=>t.point(x+u*w/2,.402,d+v*l/2)
+  t.b.quad('canopyShade',at(-1,-1),at(1,-1),at(1,1),at(-1,1),
+    0xffffff,[-1,-1,1,-1,1,1,-1,1])
 }
 function island(t,x,index){
   const {box,b,point,panel,sign}=t
@@ -152,6 +174,21 @@ function island(t,x,index){
     }
   }
 }
+// Plate camera and hood are fixed to the refuge, behind its painted
+// edge. The adjacent infrared emitters are unlit in daylight.
+function plateCamera({box,b,point},x,d){
+  box(x,.478,d,.411,.168,.427,rail,'alloy')
+  box(x,1.01,d,.102,1.028,.117,steel,'alloy')
+  box(x,1.479,d-.081,.306,.095,.295,ink)
+  box(x,1.631,d-.164,.384,.238,.597,light)
+  box(x,1.631,d-.463,.336,.196,.039,black)
+  box(x,1.768,d-.242,.434,.042,.777,steel,'alloy')
+  const lens=(off,y,r,col,z)=>tube(b,point(x+off,y,d-.478),point(x+off,y,d-z),r,col,8)
+  lens(-.058,1.633,.081,rail,.539)
+  lens(-.058,1.633,.058,0x092133,.544)
+  for(const y of [1.592,1.678])lens(.089,y,.03,0xbfc6bd,.498)
+}
+
 function portal({box,panel,b,point},x,i){
   const w=i===9?7.451:5.912,d=i===4?-19.11:-15.987
   for(const dir of [-1,1]){
@@ -209,6 +246,12 @@ export function tollCourt(tools){
   for(const [i,x] of booths.entries()){
     if(i===7)continue
     if(i>=4)portal(tools,x,i)
+    if(i>=4&&i<=6){
+      plateCamera(tools,islands[i+1]-.702,-7.448)
+      contact(tools,islands[i+1]-.702,-7.448,.841,.873)
+      contact(tools,islands[i],-3.599,2.276,4.25)
+      contact(tools,islands[i]+.84,2.92,.495,.903)
+    }
     booth(tools,i)
   }
 }

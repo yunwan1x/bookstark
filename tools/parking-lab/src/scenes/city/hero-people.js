@@ -2,7 +2,7 @@ import * as T from 'three'
 import {clone} from '../../../vendor-local/examples/jsm/utils/SkeletonUtils.js'
 import {clamp} from './route.js'
 import {rand} from './geom.js'
-import {joints,adjustPose,stepOver} from './hero-pose.js'
+import {joints,adjustPose,stepOver,boardStep} from './hero-pose.js'
 import {gear} from './hero-gear.js'
 import {roster,seed,coat} from './roster.js'
 
@@ -75,7 +75,7 @@ function animation(model,clips,j){
   // Mixer skips unchanged tracks. Undo our procedural layer even after a
   // paused redraw, rewind or pool reuse, before sampling the next pose.
   const modified=[j.head,j.neck,j.spine,...j.sides.flatMap(({arm,leg})=>
-    [arm.upper,arm.lower,arm.tip,...arm.fingers,leg.upper,leg.lower,leg.tip]),
+    [arm.upper,arm.lower,arm.tip,...arm.fingers,leg.upper,leg.lower,leg.tip,leg.tip.children[0]]),
     ...j.sides[0].arm.fingers.map(finger=>finger.children[0])]
   const base=modified.map(b=>b.quaternion.clone()),hip=j.hips.position.clone()
   function sample(action,seconds,weight){
@@ -160,7 +160,9 @@ function actor(key,source,props){
       const n=seed(id),offset=rand(n,47)
       const {scale=.95+.068*rand(n,7),delivery=false}=options
       const sit=clamp(+options.sit||0),screen=clamp(+options.phone||0)
-      const pickup=screen?0:clamp(+options.meal||0)
+      // A courier can check the next address with the free hand without
+      // putting the meal away. Each prop remains on its own wrist.
+      const pickup=clamp(+options.meal||0)
       const metres=options.phase??(t*(options.speed??1.25))
       cloth.dress(n,delivery)
       bag.visible=!!options.bag&&key!=='hiker'
@@ -176,12 +178,19 @@ function actor(key,source,props){
       // A rig's trouser surface can sit several centimetres below the
       // generic hip offset. Scale the furniture and clothing separately.
       const seat=(options.seatHeight??.45)/scale+(options.seatOffset??0)
-      adjustPose(j,phone,meal,sit,seat,screen,pickup,glance,t,options)
+      adjustPose(j,phone,meal,sit,seat,screen,pickup,options.look??glance,t,options)
       person.position.y=.002-cloth.ground()
-      const {shoes}=options
+      const {shoes,boarding}=options
       if(shoes)stepOver(j,shoes,scale)
+      // During the blend both soles are on the same side. Recheck the
+      // actual skinned outsole after rotating it back into the walk clip.
+      if(boarding&&boardStep(j,boarding,scale,person.position.y)<1)person.position.y=.002-cloth.ground()
       shadow.position.y=shoes?shoes.road/scale:0
-      props.ground(shadow,j,person.position.y,walk,sit,options.bag)
+      const level=boarding?(_,z)=>{
+        const x=boarding.distance-z*scale*boarding.direction
+        return ((x<.984?.364:x>=boarding.kerb?0:-.128)-boarding.lift)/scale
+      }:null
+      props.ground(shadow,j,person.position.y,walk,sit,options.bag,level)
       root.position.set(frame.x,frame.y,frame.z)
       root.rotation.y=Math.PI-frame.yaw-yaw
       root.scale.setScalar(scale)

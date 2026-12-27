@@ -31,6 +31,8 @@ export function distantPeople(scene,model){
   model.scene.traverse(o=>{
     if(!o.isMesh||o.geometry.morphAttributes.position?.length!==11)return
     const mesh=batch(root,o.geometry,material,capacity,'Distant pedestrian '+o.name)
+    // Compile the same colour variant before and after the first actor.
+    mesh.setColorAt(0,tint)
     mesh.setMorphAt(0,pose)
     mesh.castShadow=mesh.receiveShadow=true
     looks.set(o.name,{mesh,bind:o.matrixWorld,stride:o.userData.stride})

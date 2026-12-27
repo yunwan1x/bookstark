@@ -1,3 +1,4 @@
+import {cabinet,ventilators} from './express-tunnel.js'
 import {mountain,portal} from './mountain.js'
 import {offset,rand} from '../city/geom.js'
 import {foliageAt} from '../city/greenery.js'
@@ -69,35 +70,53 @@ function bore(road,start,end,put){
         const ribbon=(x,h,u,v,mat,col)=>{
           b.quad(mat,points(p,k,x,h),points(q,k,x,h),points(q,k,u,v),points(p,k,u,v),col)
         }
-        const joint=(s-start)%32===0
-        const tone=joint?0x62696d:0x747c7c
+        const bay=(s-start)/8
+        const u0=(s-start)/16,u1=(t-start)/16
+        const lining=(x,h,u,v,y,z,col)=>b.quad('lining',
+          points(p,k,x,h),points(q,k,x,h),points(q,k,u,v),points(p,k,u,v),
+          col,[u0,y,u1,y,u1,z,u0,z])
+        const tile=road.id==='G3'?0:.5
+        const colour=bay%5===0?0xe1e5e7:0xeff1f2
         for(const x of [.31,9.42]){
-          ribbon(x,0,x,.38,'stone',0x313e40)
-          ribbon(x,.38,x,1.09,'stone',0x455356)
-          ribbon(x,1.09,x,1.36,'enamel',0x447b70)
-          ribbon(x,1.36,x,3.9,'stone',tone)
-          ribbon(x,3.9,x,4.4,'stone',0x414646)
-          const inset=x<4?.092:-.092
-          for(const h of [3.55,3.72])ribbon(x+inset,h,x+inset,h+.065,'metal',0x303839)
-          // Periodic fire cabinet, recessed frame and illuminated number strip.
-          if(x>4&&joint&&s>start+8&&t<end-8){
-            for(const [h,w,l,c,mat,d] of [[1.65,1.48,1.08,0x393b38,'metal',.03],
-              [1.64,1.26,.91,0xad3c2e,'enamel',.078],[2.53,.19,1,0xd7f7e2,'light',.11]]){
-              const [X,Y,Z]=offset(p,k*(x-d),h,3)
-              b.cuboid({x:X,y:Y,z:Z,yaw:p.yaw},.068,w,l,c,mat)
-            }
+          const endTile=tile+(t-s)/16
+          b.quad('lining',points(p,k,x,0),points(q,k,x,0),points(q,k,x,4.4),points(p,k,x,4.4),
+            colour,[tile,0,endTile,0,endTile,1/3,tile,1/3])
+          const step=x<4?1:-1
+          // Angle-iron brackets hold the tray off the wall. Flush studs
+          // sit above the kerb, with different reflectors on each edge.
+          ribbon(x,3.524,x+step*.153,3.524,'metal',0x343d40)
+          ribbon(x+step*.153,3.524,x+step*.153,3.658,'metal',0x7e888a)
+          ribbon(x+step*.091,3.71,x+step*.091,3.777,'rubber',0x282e32)
+          const at=(u,h,d)=>offset(p,k*(x+step*u),h,d)
+          b.quad('metal',at(.156,3.498,.09),at(.156,3.811,.09),at(.156,3.811,.206),at(.156,3.498,.206),0x9ca098)
+          for(const side of [-1,1]){
+            b.quad('light',at(.012,.671,.65+.11*side),at(.097,.671,.65),at(.097,.789,.65),
+              at(.012,.789,.65+.11*side),x<4?0xffcc5e:0xfff6d7)
           }
-          const a=offset(p,k*x,1.9)
-          b.cuboid({...p,x:a[0],y:a[1],z:a[2]},.069,.17,.39,0xffda78,'light')
+          if(x>4&&bay%6===4&&t<end-7)cabinet(b,p,k)
         }
+        if(bay%20===10&&t<end-12)ventilators(b,road.pose(s+4),k)
         const arc=a=>[4.865-4.555*Math.cos(a),4.4+2.58*Math.sin(a)]
         for(let i=0;i<12;i++){
           const a=arc(i*Math.PI/12),u=arc((i+1)*Math.PI/12)
-          ribbon(...a,...u,'stone',i===0||i===11?tone:joint?0x363d40:0x44494c)
+          lining(...a,...u,1/3+i/18,1/3+(i+1)/18,bay%4===0?0xbdc2c4:0xd1d4d4)
         }
         for(const x of [1.5,8.23]){
-          const a=offset(p,x*k,5.73,2)
-          b.cuboid({...p,x:a[0],y:a[1],z:a[2]},.23,.079,3.22,0xffefc6,'light')
+          // A continuous mounting channel follows the same chords as
+          // the vault. Its diffuser sits just below the metal housing.
+          const l=x-.115,r=x+.115
+          ribbon(l,6.23,l,5.68,'metal',0x43484c)
+          ribbon(r,6.23,r,5.68,'metal',0x43484c)
+          ribbon(l,5.73,r,5.73,'metal',0x646b70)
+          const lens=(u,d)=>{
+            const a=points(p,k,u,5.69),z=points(q,k,u,5.69)
+            return a.map((v,i)=>v+(z[i]-v)*d/(t-s))
+          }
+          b.quad('light',lens(l,.39),lens(r,.39),lens(r,3.61),lens(l,3.61),0xffefc6)
+          if(face){
+            const at=(u,h)=>points(s===start?p:q,k,u,h)
+            b.quad('metal',at(l,5.68),at(r,5.68),at(r,6.23),at(l,6.23),0x414649)
+          }
         }
         if(face)portal(b,road,s===start?p:q,s===start?-1:1,k)
       }

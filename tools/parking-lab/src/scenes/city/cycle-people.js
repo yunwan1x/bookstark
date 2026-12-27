@@ -47,6 +47,8 @@ export function cyclePeople(scene,model){
     if(o.geometry.morphAttributes.position?.length!==2*steps+1)return
     const mesh=batch(root,o.geometry,material,nearRiders,'Cyclist '+o.name)
     const pose={morphTargetInfluences:new Float32Array(2*steps+1)}
+    // Compile the same colour variant before and after the first actor.
+    mesh.setColorAt(0,tint)
     mesh.setMorphAt(0,pose)
     mesh.castShadow=mesh.receiveShadow=true
     scene.userData.cityBatches?.add(mesh)

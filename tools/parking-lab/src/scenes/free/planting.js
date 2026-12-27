@@ -12,7 +12,7 @@ const grain=Array.from({length:9},(_,sides)=>Array.from({length:sides},(_,i)=>{
   return photoUV('bark',[a,0,z,0,z,1,a,1])
 }))
 const tones=[0x887c70,0x887363,0x766d64,0x978776]
-const sunlit=[0xdde1ca,0xe0e7d9,0xd5dcd2,0xe7e3c8]
+const sunlit=[0xc6d2c2,0xd7e6e4,0xbecdd5,0xeee5c5]
 
 function bed(b,p){
   const slab=(w,d,y,c,uv)=>b.quad('blockPhoto',offset(p,-w,y,-d),offset(p,w,y,-d),
@@ -72,11 +72,11 @@ export function shadeTree(b,p,h,street=false,narrow=false){
     for(let j=c.length-12;j<c.length-6;j++)c[j]*=dark
   }
   const hue=sunlit[Math.floor(r(12)*4)],species=r(18)>.52?0:2
-  const reach=h*(narrow?.246:.324+.077*r(14))
-  const floor=street?Math.max(3.54,h*.442):h*.307
+  const reach=h*(narrow?.22+r(7)*.06:.335+.116*r(14))
+  const floor=street?Math.max(3.54,h*(.417+.047*r(34))):h*.307
   const rise=h-floor
   for(let j=0;j<4;j++){
-    const turn=a+j*2.4
+    const turn=a+j*2.4+.56*(r(j+16)-.5)
     const d=reach*(.46+r(j+42)*.30)
     const end=point(d,floor+rise*(.074+j*.092),turn)
     const bend=fork[1]+(end[1]-fork[1])*(.37+r(j+73)*.38)
@@ -85,7 +85,7 @@ export function shadeTree(b,p,h,street=false,narrow=false){
     const elbow=ring(mid,rad*.371,4)
     join(ring(fork,rad*.48,4),elbow,ink)
     join(elbow,ring(end,rad*.13,4),ink)
-    const u=turn+PI*.5
+    const u=turn+PI*.5,foliage=r(j+67)>.42?4:12+Math.floor(3*r(j+83))
     if(j<2){
       const v=point(d*1.15,end[1]+h*.054,turn+.66)
       join(elbow,ring(v,rad*.082,4),ink)
@@ -94,8 +94,8 @@ export function shadeTree(b,p,h,street=false,narrow=false){
       spray(twig,reach*.96,rise*.43,u+.41,-reach*.35,leaf[12],hue,.36)
     }
     spray(end,reach*(1.15+.24*r(50+j)),rise*(.55+.071*r(24+j)),u,-reach*.28,
-      leaf[j%2?4:12],hue,.4)
-    spray(end,reach*.97,rise*.42,turn+.23,reach*.27,leaf[4],hue,.49)
+      leaf[foliage],hue,.32)
+    spray(end,reach*.97,rise*.42,turn+.23,reach*.27,leaf[j%2?4:13],hue,.44)
   }
   // The broad parts lie at different depths. A shallow top layer keeps
   // the crown continuous when seen from a coach or the parking camera.

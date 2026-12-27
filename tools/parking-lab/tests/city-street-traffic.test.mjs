@@ -4,7 +4,7 @@ import {registerHooks} from 'node:module'
 import {readFileSync} from 'node:fs'
 import {createCity} from '../src/scenes/city/city-sim.js'
 import {start,step,actorState,pickupDuration} from '../src/scenes/city/drive.js'
-import {cycleSignals,opens,lightTime,throughTime} from '../src/scenes/city/platoon.js'
+import {cycleSignals,opens,lightTime,throughTime,phaseTime,centreLine,cornerLine} from '../src/scenes/city/platoon.js'
 import {vehicleStream} from '../src/scenes/city/flow.js'
 import {refuge,pose,edge,kerbHeight} from '../src/scenes/city/route.js'
 import {fleet} from '../src/vehicles/fleet.js'
@@ -47,6 +47,39 @@ test('a creeping car can miss the next green, a committed car can still clear th
     cycleSignals(q)
     assert.equal(q.rounds[key].n,1)
     assert.ok(!opens(q,key))
+  }
+})
+
+test('the demonstration pauses to look at the stop sign even after cross traffic clears',()=>{
+  const q=start(0,true)
+  let seconds=0
+  while(q.s<512&&q.t<120){
+    step(q)
+    if(q.s>506&&q.s<511.6&&!q.v)seconds+=1/60
+  }
+  assert.ok(seconds>=1.3&&seconds<3)
+  assert.ok(q.s>=512&&q.stopped&&!actorState(q).stopWait)
+})
+
+test('traffic held at the zebra waits through the next red without rewinding departing cars',()=>{
+  for(const [key,line,l] of [['centre',centreLine,7.2],['home',cornerLine,0]]){
+    const q=Object.assign(start(),{s:line-42})
+    const person={s:line+3.8,l}
+    const cars=key==='home'?q.homeCars:q.platoon
+    const row=key==='home'?cars:cars.filter(c=>c.lane===2)
+    let secondRed=false
+    for(let i=0;i<12000;i++){
+      const before=new Map(cars.map(c=>[c.id,c.s]))
+      const released=q.rounds[key]&&phaseTime(q,key)>2
+      step(q,1/60,true,released?null:person)
+      for(const c of cars)assert.ok(c.s>=(before.get(c.id)??0),key+' '+c.id)
+      if(!released||!opens(q,key)){
+        if(released)secondRed=true
+        assert.ok(row.every(c=>c.s<=line),key)
+      }
+      if(secondRed&&row.every(c=>c.s>line))break
+    }
+    assert.ok(secondRed&&opens(q,key)&&row.every(c=>c.s>line))
   }
 })
 

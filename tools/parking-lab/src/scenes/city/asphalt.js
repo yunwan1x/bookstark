@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {standingWater} from '../free/road-water.js'
 import {photo,surfaceMap,relief} from '../highway/highway-texture.js'
 
 // City wear is a linear three-channel texture: a wide aerial road scan,
@@ -7,18 +8,35 @@ import {photo,surfaceMap,relief} from '../highway/highway-texture.js'
 export function asphalt(textures,journey=false){
   const mat=new T.MeshStandardMaterial({side:T.DoubleSide,vertexColors:true,
     map:photo(textures.motorway,8),roughnessMap:surfaceMap(textures.motorwaySurface),metalness:0})
-  if(journey)mat.defines={...mat.defines,JOURNEY_TRACKS:1}
+  if(journey){
+    mat.defines={...mat.defines,JOURNEY_TRACKS:1}
+    mat.userData.rainFilm={value:0}
+  }
   const wearMap=surfaceMap(textures.city_wear)
+  // The scan is a two metre square. Only the shoulder has trapped litter.
+  // Preserve the neutral base colour in traffic lanes and in tunnels.
+  const gutter=photo(textures.city_gutter,2)
+  mat.userData.gutter=gutter
   mat.userData.wear=wearMap
-  mat.addEventListener('dispose',()=>wearMap.dispose())
+  mat.addEventListener('dispose',()=>{wearMap.dispose();gutter.dispose()})
   mat.onBeforeCompile=shader=>{
     shader.uniforms.cityWear={value:wearMap}
+    shader.uniforms.kerbPhoto={value:gutter}
+    shader.vertexShader='attribute vec2 roadSides; varying vec2 kerbMetres;\n'+shader.vertexShader.replace('#include <uv_vertex>',`
+      #include <uv_vertex>
+      kerbMetres=roadSides;
+    `)
+    shader.fragmentShader='uniform sampler2D kerbPhoto; varying vec2 kerbMetres;\n'+shader.fragmentShader
     if(journey){
-      shader.vertexShader='attribute float level; varying float laneWidth;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      shader.uniforms.rainFilm=mat.userData.rainFilm
+      shader.vertexShader='attribute float level,roadRoof; varying float laneWidth,skyAccess;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
-        laneWidth=level;
+        laneWidth=level;skyAccess=1.-roadRoof;
       `)
-      shader.fragmentShader='varying float laneWidth;\n'+shader.fragmentShader
+      shader.fragmentShader=standingWater+'\nuniform float rainFilm; varying float laneWidth,skyAccess;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+        #include <opaque_fragment>
+        gl_FragColor.a=1.-water;
+      `)
     }
     shader.fragmentShader='uniform sampler2D cityWear;\n'+shader.fragmentShader
       .replace('void main() {',relief+'void main() {')
@@ -49,9 +67,47 @@ export function asphalt(textures,journey=false){
           float faded=clamp(.79+tyre*.83+(pores.b-.5)*.41,.18,1.08);
           float rut=(.169*rubber+.121*strip)*faded*cover*step(.5,width);
           float seal=smoothstep(.53,.78,scatter.y+.28*tyre)*cover;
-          bitumen*=1.-rut-.14*seal;
+          // A thin film follows wheel paths, irregular depressions and kerbs.
+          float pool=smoothstep(.36,.74,scatter.x+.68*tyre+.14*pores.b);
+          float water=rainFilm*skyAccess*clamp(.30+.55*pool+.23*rubber+.16*pores.g,.0,.94);
+          float standing=0.;
+          if(rainFilm>.0&&skyAccess>.99&&cover>.0){
+            float grain=.84*(pores.g-.5)+.82*(scatter.y-.44)+.71*tyre;
+            standing=standingWater(m,laneWidth,grain)*cover;
+            water=mix(water,.904+.094*rainFilm,standing);
+          }
+          bitumen*=1.-rut-.14*seal-.19*standing;
+          bitumen*=1.-water*vec3(.55,.49,.43);
           bitumen+=vec3(.014,.011,.007)*smoothstep(.65,.95,pores.b+tyre)*cover;
         #endif
+        // A brushed concrete drainage course with intermittent bitumen
+        // pointing. Both edges follow the surveyed road width into bays.
+        float vergeDistance=min(kerbMetres.x,kerbMetres.y);
+        float bounded=step(.5,kerbMetres.x+kerbMetres.y);
+        float shoulder=bounded*cover*(1.-smoothstep(.27,.99,vergeDistance));
+        float dampEdge=0.;
+        if(shoulder>.001){
+          #ifdef JOURNEY_TRACKS
+            vec2 survey=uv*6.2;
+          #else
+            vec2 survey=uv*5.2;
+          #endif
+          vec3 litter=texture2D(kerbPhoto,survey*.5+.32*vec2(tyre,scatter.x)).rgb;
+          float channel=.19+.04*(pores.g-.5)+.02*tyre;
+          float cement=1.-smoothstep(channel-.018,channel+.018,vergeDistance);
+          float gap=1.-smoothstep(.006,.031,abs(fract(survey.y*.63)-.5));
+          float seam=1.-smoothstep(.012,.049,abs(vergeDistance-channel));
+          float toe=1.-smoothstep(.0,.125,vergeDistance);
+          dampEdge=clamp(.34+.62*scatter.y+.41*tyre,.09,.97)*shoulder;
+          vec3 drain=mix(bitumen,vec3(.155,.148,.128)*(.51+pores.g),cement);
+          float swept=smoothstep(.22,.72,scatter.x+.39*tyre);
+          drain=mix(drain,litter*1.45,clamp(.14+swept*.81,0.,1.));
+          drain*=max(.18,1.-.49*seam-.54*toe-.52*gap*cement-.19*dampEdge);
+          bitumen=mix(bitumen,drain,shoulder);
+          #ifdef JOURNEY_TRACKS
+            water=mix(water,rainFilm*skyAccess*(.55+.32*swept),shoulder);
+          #endif
+        }
         diffuseColor.rgb*=bitumen*mix(1.,surface.a,cover*.41);
       `)
       .replace('#include <roughnessmap_fragment>',`
@@ -59,14 +115,25 @@ export function asphalt(textures,journey=false){
         #ifdef JOURNEY_TRACKS
           roughnessFactor=clamp(roughnessFactor-.36*rut-.076*seal,.47,.995);
         #endif
+        roughnessFactor=max(.42,roughnessFactor-.19*dampEdge);
+        #ifdef JOURNEY_TRACKS
+          roughnessFactor=mix(roughnessFactor,.235-.126*standing,water);
+        #endif
       `)
       .replace('#include <normal_fragment_maps>',`
         #include <normal_fragment_maps>
-        normal=reliefNormal(normal,uv,surface.rg,.37*cover);
+        float reliefDepth=.37*cover;
+        #ifdef JOURNEY_TRACKS
+          reliefDepth*=1.-.95*standing;
+        #endif
+        normal=reliefNormal(normal,uv,surface.rg,reliefDepth);
       `)
       .replace('#include <lights_fragment_end>',`
         #include <lights_fragment_end>
         reflectedLight.indirectSpecular*=.67;
+        #ifdef JOURNEY_TRACKS
+          reflectedLight.indirectSpecular*=1.-.64*water;
+        #endif
       `)
   }
   return mat

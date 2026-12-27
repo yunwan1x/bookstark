@@ -30,6 +30,10 @@
 
 本项目按原作对应许可发布三份改编网格。mods/su7.bin 采用 CC BY-NC-SA 4.0，mods/b17.bin 与 mods/golf.bin 采用 CC BY 4.0。已做尺寸归一、车身减面、删除原轮组、简化内饰与部分装饰、重设表面材质与车色，并配上适用于模拟的可转向轮组和虚构车牌。三辆车的外观均非厂家工程模型。小米模型仅供非商业用途。使用作品时保留作者、作品链接、改编说明及相应许可。上述许可未表示车辆制造商认可本项目。
 
+## 道路车流
+
+秦 PLUS DM-i、元 PLUS、海鸥和宋 PLUS DM-i 由程序按车辆截面生成，外观为近似。尺寸参考 [秦 PLUS DM-i](https://www.17vin.com/gonggao/40333/BYD7152WT6HEVC.html)、[元 PLUS](https://www.17vin.com/gonggao/40112/BYD7003BEVA3.html)、[海鸥](https://en.17vin.com/gonggao/447205/BYD7001BEVA3.html)、[宋 PLUS DM-i](https://www.17vin.com/gonggao/39969/BYD6483ST6HEV7.html)的车辆公告资料。实车照片用于对照车身比例，未随游戏分发。轮组沿用工具的轮胎与轮辋系统。
+
 ## 高速场景
 
 天空使用 Greg Zaal 原摄、Jarod Guest 处理的 [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky)。已转为 WebP，依 [CC0](https://polyhaven.com/license) 内嵌。
@@ -87,6 +91,7 @@
   https://polyhaven.com/a/aerial_asphalt_01
   https://polyhaven.com/a/asphalt_04
   https://polyhaven.com/a/road_damaged
+- 道路边缘的树叶、碎石和沥青表面来自 Amal Kumar 的 [Worn Asphalt](https://polyhaven.com/a/worn_asphalt)，由 Poly Haven 以 CC0 1.0 发布。漫反射纹理以 1024 × 1024 WebP 收录，按路缘距离与原路面混合。
   https://polyhaven.com/license
   https://creativecommons.org/publicdomain/zero/1.0/
 

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {offset,cell,label,sheet,tex} from '../city/geom.js'
 import {busStation,schoolGate} from './traffic-path.js'
+import {island,islandFence} from './boarding.js'
 
 const white=0xe7e6da,amber=0xe8ac39
 const directions={
@@ -55,14 +56,38 @@ function diamond(b,p){
     b.quad('paint',pt(0,i*1.55),pt(.595*j,0),pt(.449*j,0),pt(0,i*1.15),white)
 }
 function platform(b,r){
-  const slab=(s,x,w,l,h,c,id='solid')=>b.cuboid({...r.pose(s,x),y:h},w,.016,l,c,id)
-  // The two gaps match the actual bus doors. A raised waiting island
-  // separates the queue from bicycles passing behind the passengers.
-  slab(busStation,8.32,1.61,23.95,.12,0xb9b4a9,'pave')
-  for(const x of [7.68,9.03])slab(busStation,x,.097,23.96,.138,amber)
-  for(const [s,i] of [[busStation+4.555,4],[busStation-.865,5]]){
-    for(const d of [-1,1])slab(s+d*.817,8.37,1.17,.075,.14,white)
-    const p=r.pose(s,8.38)
+  const box=(s,x,w,l,h,high,c,id='solid')=>{
+    const p=r.pose(s,x)
+    p.y+=h
+    b.cuboid(p,w,high,l,c,id)
+  }
+  const slab=(s,x,w,l,h,c,id)=>box(s,x,w,l,h,.016,c,id)
+  const {centre,width,length,top,front,rear}=island
+  const low=centre-width/2,high=centre+width/2,a=busStation-length/2,z=a+length
+  // Fill the full kerb depth. Continue the pavement at its actual texel
+  // density and mark both sides without extruding paint into passengers.
+  box(busStation,centre,width,length,top/2-.003,top,0xa59e90,'stone')
+  const point=(s,x,h=top)=>offset(r.pose(s,x),0,h)
+  b.quad('pavers',point(a,low),point(a,high),point(z,high),point(z,low),
+    0xe0dccc,[low/4,a/4,high/4,a/4,high/4,z/4,low/4,z/4])
+  for(const x of [low+.152,high-.102]){
+    const p=(s,d)=>point(s,x+d,top+.004)
+    b.quad('paint',p(a,-.048),p(a,.048),p(z,.048),p(z,-.048),amber)
+  }
+  // Protect the cycle-facing edge, leaving an unobstructed opening at
+  // each zebra even if the bus stops a little short of the painted line.
+  for(const [from,to] of islandFence.sections){
+    const x=islandFence.x,n=Math.ceil((to-from)/2.34)
+    for(let j=0;j<=n;j++){
+      const s=busStation+from+(to-from)*j/n
+      box(s,x,.074,.075,top+.422,.844,0x52635e,'metal')
+      box(s,x,.083,.084,top+.747,.104,0xe6c073,'foil')
+    }
+    for(const y of [.356,islandFence.top])box(busStation+(from+to)/2,x,.066,to-from+islandFence.cap,top+y,.057,0x94a29e,'metal')
+  }
+  for(const [s,i] of [[busStation+front,4],[busStation+rear,5]]){
+    for(const d of [-1,1])slab(s+d*.817,island.exit,1.17,.075,top+.009,white)
+    const p=r.pose(s,island.exit)
     p.yaw+=Math.PI/2
     stencil(b,p,i,1.06,.64,.15,0x3f4b47)
     for(let k=-2;k<=2;k++)slab(s+k*.395,10.03,1.58,.202,.021,white,'paint')

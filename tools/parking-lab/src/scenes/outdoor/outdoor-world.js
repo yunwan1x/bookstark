@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {buildScooter} from './parked-scooters.js'
 import {makeCornerMirror} from '../../mirrors/corner-mirror.js'
 import {courtyard} from './courtyard.js'
 import {streetGarden} from './street-garden.js'
@@ -67,71 +68,6 @@ function makeTargetOverlay(layout) {
   mesh.rotation.x = -PI / 2
   mesh.position.set(b.x, 0.018, b.z)
   return mesh
-}
-
-function buildScooter(d, group) {
-  const root = new T.Group()
-  root.position.set(d.x, 0, d.z)
-  root.rotation.y = -(d.yaw || 0)
-  const bodyMat = new T.MeshStandardMaterial({color: 0x3b4d5c, roughness: 0.28, metalness: 0.25})
-  const accentMat = new T.MeshStandardMaterial({color: 0xe2e7ea, roughness: 0.24, metalness: 0.15})
-  const rubberMat = new T.MeshStandardMaterial({color: 0x1a1e22, roughness: 0.88, metalness: 0.04})
-  const chromeMat = new T.MeshStandardMaterial({color: 0xd0d6dc, roughness: 0.16, metalness: 0.90})
-  const seatMat = new T.MeshStandardMaterial({color: 0x262321, roughness: 0.72, metalness: 0.05})
-  const lampMat = new T.MeshStandardMaterial({color: 0xf4f8ff, roughness: 0.10, metalness: 0.1, emissive: 0x222a30})
-  const tailMat = new T.MeshStandardMaterial({color: 0xb81d18, roughness: 0.22, metalness: 0.1})
-
-  const cluster = d.w > 1.8 && d.l > 1.0
-  const slots = cluster ? [[-0.65, 0], [0.55, 0.08]] : [[0, 0]]
-  for (const [sx, sz] of slots) {
-    const s = new T.Group()
-    s.position.set(sx, 0, sz)
-    if (cluster) s.rotation.y = 0.14 * (sx < 0 ? 1 : -1)
-    // Wheels + alloy hubs
-    for (const wz of [-0.52, 0.52]) {
-      const wh = new T.Mesh(new T.CylinderGeometry(0.22, 0.22, 0.10, 16), rubberMat)
-      wh.rotation.z = PI / 2; wh.position.set(0, 0.22, wz); s.add(wh)
-      const hub = new T.Mesh(new T.CylinderGeometry(0.11, 0.11, 0.105, 12), chromeMat)
-      hub.rotation.z = PI / 2; hub.position.set(0, 0.22, wz); s.add(hub)
-    }
-    // Lower deck, rear fairing, leather saddle, front apron & mudguard
-    const deck = new T.Mesh(new T.BoxGeometry(0.36, 0.16, 0.96), bodyMat)
-    deck.position.set(0, 0.28, 0); s.add(deck)
-    const rear = new T.Mesh(new T.BoxGeometry(0.42, 0.34, 0.58), accentMat)
-    rear.position.set(0, 0.52, 0.30); s.add(rear)
-    const saddle = new T.Mesh(new T.BoxGeometry(0.34, 0.11, 0.48), seatMat)
-    saddle.position.set(0, 0.72, 0.22); s.add(saddle)
-    const shield = new T.Mesh(new T.BoxGeometry(0.40, 0.62, 0.22), accentMat)
-    shield.position.set(0, 0.62, -0.42); s.add(shield)
-    const lamp = new T.Mesh(new T.BoxGeometry(0.20, 0.10, 0.04), lampMat)
-    lamp.position.set(0, 0.84, -0.53); s.add(lamp)
-    const tail = new T.Mesh(new T.BoxGeometry(0.18, 0.08, 0.04), tailMat)
-    tail.position.set(0, 0.60, 0.60); s.add(tail)
-    // Chrome forks + handlebars + mirror stalks
-    for (const fx of [-0.10, 0.10]) {
-      const fork = new T.Mesh(new T.CylinderGeometry(0.018, 0.018, 0.44, 8), chromeMat)
-      fork.position.set(fx, 0.38, -0.49); fork.rotation.x = 0.22; s.add(fork)
-    }
-    const bar = new T.Mesh(new T.CylinderGeometry(0.022, 0.022, 0.64, 10), rubberMat)
-    bar.rotation.z = PI / 2; bar.position.set(0, 0.98, -0.43); s.add(bar)
-    for (const mx of [-0.24, 0.24]) {
-      const stalk = new T.Mesh(new T.CylinderGeometry(0.008, 0.008, 0.16, 6), chromeMat)
-      stalk.position.set(mx, 1.06, -0.43); stalk.rotation.z = -mx * 0.7; s.add(stalk)
-      const mir = new T.Mesh(new T.BoxGeometry(0.09, 0.055, 0.025), rubberMat)
-      mir.position.set(mx * 1.22, 1.13, -0.43); s.add(mir)
-    }
-    // Top box
-    const box = new T.Mesh(new T.BoxGeometry(0.36, 0.28, 0.34), bodyMat)
-    box.position.set(0, 0.86, 0.58); s.add(box)
-    root.add(s)
-  }
-  root.traverse(o => {
-    if (o.isMesh) {
-      o.castShadow = true; o.receiveShadow = true
-      o.userData.sensorLabel = d.name
-    }
-  })
-  group.add(root)
 }
 
 function buildStreetLamp(x, z, armDir, metalMat, parent) {

@@ -10,6 +10,16 @@ const routes={
 }
 const sides=[-1,1],axles=[-3.255,3.42]
 export const doors=[-4.555,.865]
+// Just ahead of the upper projector faces, clear of the lens covers.
+export const coachLightSource=Object.freeze([.949,.793,-5.54])
+export function coachLampPoints(p){
+  const [x,y,z]=coachLightSource
+  const attitude=new T.Euler(p.gradeAngle||0,-p.yaw,p.bankAngle||0,'YXZ')
+  return sides.map(d=>{
+    const v=new T.Vector3(d*x,y,z).applyEuler(attitude)
+    return [p.x+v.x,(p.y||0)+v.y,p.z+v.z]
+  })
+}
 const tyre=.493,hub=.482,black=0x1b2125,trim=0x343c43,pale=0xe9eeec,rail=0xe4af38
 const paint=new T.MeshPhongMaterial({vertexColors:true,specular:0x34404a,shininess:38})
 const rubber=new T.MeshLambertMaterial({color:0x1c1d21,side:T.DoubleSide})
@@ -366,6 +376,27 @@ function lights(kit){
   red.box(0,2.823,5.421,.692,.053,.026,0xff3224)
   return {blink,red:bright(red),running:bright(running)}
 }
+// Only a coach taken over by the player needs these controls. The second
+// pair of projectors joins the first at high beam, in the same draw.
+function controlledLamps(kit,base){
+  const front=kit(),reverse=kit(),fog=kit()
+  const [x,h]=coachLightSource
+  for(const y of [h,.585])for(const d of sides)
+    front.egg(x*d,y,-5.496,.047,.047,.023,0xe7f6ff)
+  for(const d of sides){
+    reverse.box(d*1.025,.723,5.457,.119,.087,.006,0xfff8eb)
+    fog.box(d*1.025,.432,5.448,.149,.054,.006,0xff2314)
+  }
+  const material=new T.MeshBasicMaterial({vertexColors:true})
+  const [beam,white,red]=[front,reverse,fog].map(b=>new T.Mesh(b.geometry(),material))
+  base.add(beam,white,red)
+  return (level,rearFog,reversing)=>{
+    beam.visible=level>0
+    beam.geometry.setDrawRange(0,beam.geometry.index.count*(level===2?1:.5))
+    white.visible=!!reversing
+    red.visible=beam.visible&&!!rearFog
+  }
+}
 export function cityBus(kit,number,photo,id,upholstery,polymer){
   const base=new T.Group(),[color,accent,dest,serial]=routes[number]
   const fleetNumber=(Number(serial.slice(0,5))+id*113)%100000
@@ -383,6 +414,12 @@ export function cityBus(kit,number,photo,id,upholstery,polymer){
   const {tyres,rims,spin}=busWheels(photo),leaves=entranceDoors(kit)
   const lightsSet=lights(kit),wheel=busWheel(kit),wipers=coachWipers(kit)
   base.add(wheel.axis,...wipers)
+  let lamps
+  base.userData.headlampLevel=(level,fog,reversing)=>{
+    if(!lamps&&!level&&!reversing)return
+    lamps??=controlledLamps(kit,base)
+    lamps(level,fog,reversing)
+  }
   base.userData.instruments=(degrees,stroke=0,bits)=>{
     wheel.rim.rotation.z=-degrees*Math.PI/180
     for(const arm of wipers)arm.children[0].rotation.z=.021+stroke*1.23

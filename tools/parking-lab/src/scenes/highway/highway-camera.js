@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {nearestStructure} from './highway-route.js'
+import {wetReflection} from '../free/wet-road.js'
 import {overpass} from './highway-junction.js'
 import {roadPose} from './highway-sim.js'
 
@@ -45,6 +46,10 @@ float distanceZ(vec2 uv){
   float z=texture2D(depthImage,uv).r;
   return 1./max(.0001,inverseProjection[2][3]*(z*2.-1.)+inverseProjection[3][3]);
 }
+#ifdef STREET_LENS
+uniform bool wet;
+${wetReflection}
+#endif
 // Depth-paired horizon test. Reject disocclusions across the sky, lettering
 // and distant objects, and avoid darkening a planar wall viewed obliquely.
 float contact(vec2 uv,vec2 delta,float z,float r){
@@ -84,7 +89,11 @@ void main(){
   float depth=texture2D(depthImage,coord).r;
   vec3 eye=reconstruct(coord,depth);
   float z=-eye.z;
-  vec3 col=texture2D(image,coord).rgb;
+  vec4 pixel=texture2D(image,coord);
+  vec3 col=pixel.rgb;
+  #ifdef STREET_LENS
+    if(wet)col=wetRoad(col,eye,z,1.-pixel.a);
+  #endif
   // Without MSAA smooth geometric edges of the wheel, pillars and glass.
   // Leave coplanar instrument lettering and the road markings alone.
   float contour=smoothstep(.014,.086,fwidth(z)/max(z,.05));
@@ -224,7 +233,7 @@ export function sampleCount(renderer,hdr,preferred=4){
   if(best)return best
   return choices.includes(4)?4:0
 }
-export function drivingCamera(renderer,car,highPrecision,parking=false){
+export function drivingCamera(renderer,car,highPrecision,parking=false,journey=null){
   const type=highPrecision?T.HalfFloatType:T.UnsignedByteType
   const depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType)
   const samples=sampleCount(renderer,highPrecision)
@@ -250,6 +259,11 @@ export function drivingCamera(renderer,car,highPrecision,parking=false){
   // A parking lens always uses zero shutter travel and no overpass.
   // Specialise the program once, keeping contact, glare and colour intact.
   if(parking)view.material.defines.PARKING_LENS=1
+  if(journey){
+    view.material.defines.STREET_LENS=1
+    uniforms.wet={value:false}
+    uniforms.wetHaze={value:new T.Color()}
+  }
   function vehicle(i,v,w,l,h){
     uniforms.vertical.value[i].set(v.y||0,Math.tan(v.gradeAngle||0),Math.tan(v.bankAngle||0)/Math.cos(v.gradeAngle||0))
     uniforms.vehicles.value[i].set(v.x,v.z,v.yaw,v.v)
@@ -266,6 +280,10 @@ export function drivingCamera(renderer,car,highPrecision,parking=false){
     uniforms.depthImage.value=target.depthTexture
     uniforms.stepUV.value.set(1/w,1/h)
     uniforms.practice.value=practice
+    if(journey){
+      uniforms.wet.value=!!scene.fog&&(journey.weather==='wet'||journey.weather==='rain')
+      if(scene.fog)uniforms.wetHaze.value.copy(scene.fog.color)
+    }
     uniforms.duration.value=stopped||practice?0:1/800
     if(!practice){
       vehicle(0,sim.ego,car.w,car.l,car.h)

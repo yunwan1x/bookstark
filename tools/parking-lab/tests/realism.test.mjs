@@ -413,3 +413,24 @@ test('地坪反射沿地面翻转眼点，即使渲染失败也还原可见性�
   assert.equal(rendered,2)
   floor.dispose()
 })
+
+test('自由行驶的车身倒影沿用街景雾效，离开反射绘制后还原原视图',()=>{
+  const fog={},scene=new Group(),originFog=scene.fog={}
+  const layout={freeDrive:true,outdoor:true,parked:[],start:origin,session:{day:1}}
+  let current,draws=0
+  const renderer={
+    xr:{enabled:false},shadowMap:{},capabilities:{maxSamples:0},coordinateSystem:WebGLCoordinateSystem,
+    initRenderTarget(){},getRenderTarget:()=>current,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
+    setRenderTarget(rt){current=rt},
+    render(view){assert.equal(view.fog,fog);draws++}
+  }
+  const light=parkingLight(renderer,scene,layout,driverCars[0],new Group(),new Group(),new Group(),new Group(),new Group(),[],true,fog)
+  light.capture(origin,{},true)
+  assert.equal(scene.fog,originFog)
+  const first=draws
+  assert.equal(first,12)
+  light.capture({...origin,x:35},{},true)
+  assert.equal(draws-first,2)
+  assert.equal(scene.fog,originFog)
+  light.dispose()
+})

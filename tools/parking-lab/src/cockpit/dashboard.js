@@ -10,7 +10,7 @@ import {thumbControls} from './steering-detail.js'
 import {wheelImage,wheelSkin} from '../controls/wheel-input.js'
 import {litSignals,LEFT,RIGHT} from '../vehicles/turn-indicators.js'
 import {blocked,movementText} from '../vehicles/drive-status.js'
-import {dmiCluster,dmiStatus,dmiBands,dmiRoadPower} from '../vehicles/sealdmi-display.js'
+import {dmiCluster,dmiFace,dmiStatus,dmiBands,dmiRoadPower} from '../vehicles/sealdmi-display.js'
 
 export function gaugeText(s,cfg){
   if(s.highway)return s.highway.status
@@ -134,6 +134,14 @@ export function opaqueSpoke(point,{a,b,c},car){
   const {x,y,z}=weights
   return opaqueUV(a.u*x+b.u*y+c.u*z,a.v*x+b.v*y+c.v*z,car)
 }
+// Thin screens sit only 0.4 mm above the bezel. Match the frame's CPU-combined
+// model-view transform even kilometres from the origin, then rotate the eye
+// vector back into world space for reflections without subtracting large floats.
+const cockpitVertex=`
+        vec4 eye=modelViewMatrix*vec4(position,1.);
+        nw=normalize(mat3(modelMatrix)*normal);
+        vw=-eye.xyz*mat3(viewMatrix);
+        gl_Position=projectionMatrix*eye;`
 function wheelLeatherMat(color,rough=0.52,tinted=false){
   return new T.ShaderMaterial({
     vertexColors:tinted,
@@ -142,16 +150,14 @@ function wheelLeatherMat(color,rough=0.52,tinted=false){
       rough:{value:rough},
       outdoorEnv:worldLight.outdoorEnv,
       sunDirW:worldLight.sunDirW,
-      alleyShade:worldLight.alleyShade,
+      alleyShade:worldLight.alleyShade,cabinLight:worldLight.cabinLight,
     },
     vertexShader:`varying vec3 nw,vw,wp,pigment;
       void main(){
         pigment=${tinted?'color':'vec3(1.)'};
-        vec4 w=modelMatrix*vec4(position,1.);
-        wp=position; nw=normalize(mat3(modelMatrix)*normal); vw=cameraPosition-w.xyz;
-        gl_Position=projectionMatrix*viewMatrix*w;
+        wp=position;${cockpitVertex}
       }`,
-    fragmentShader:`uniform vec3 base,sunDirW; uniform float rough,outdoorEnv,alleyShade;
+    fragmentShader:`uniform vec3 base,sunDirW,cabinLight; uniform float rough,outdoorEnv,alleyShade;
       varying vec3 nw,vw,wp,pigment;
       float hash(vec3 p){ p=fract(p*vec3(.1031,.11369,.13787)); p+=dot(p,p.yzx+19.19); return fract((p.x+p.y)*p.z)-.5; }
       void main(){
@@ -163,10 +169,10 @@ function wheelLeatherMat(color,rough=0.52,tinted=false){
         vec3 c=base*pigment*(.78+.22*max(N.y,0.)+grain);
         if(outdoorEnv>.5){
           vec3 sDir=normalize(sunDirW);
-          float sDiff=max(dot(N,sDir),0.)*(1.-alleyShade*.40);
+          float sDiff=cabinLight.x*max(dot(N,sDir),0.)*(1.-alleyShade*.40);
           float nh=max(dot(N,normalize(V+sDir)),0.);
           c=base*pigment*(.48+.30*max(N.y,0.)+.68*sDiff+grain);
-          c+=vec3(.68,.78,.92)*fres*(.16-rough*.10)+vec3(1.,.94,.82)*pow(nh,mix(64.,16.,rough))*(.12+.22*sDiff);
+          c+=vec3(.68,.78,.92)*fres*(.16-rough*.10)+vec3(1.,.94,.82)*cabinLight.x*pow(nh,mix(64.,16.,rough))*(.12+.22*sDiff);
         }else{
           c+=vec3(.55,.62,.70)*fres*.10;
           float brushed=smoothstep(.05,.36,pigment.r*base.r);
@@ -182,7 +188,7 @@ function wheelLeatherMat(color,rough=0.52,tinted=false){
         float shelf=smoothstep(.13,.69,bounced.y);
         c+=vec3(.86,.93,1.)*(.0023+.0056*shelf+.012*lightBand)*(.65+.5*satin);
         `:''}
-        gl_FragColor=vec4(c,1.);
+        gl_FragColor=vec4(c*cabinLight.y,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
@@ -196,16 +202,14 @@ function wheelFaceMat(tex,isSport){
       cutoff:{value:cutoff},
       outdoorEnv:worldLight.outdoorEnv,
       sunDirW:worldLight.sunDirW,
-      alleyShade:worldLight.alleyShade,
+      alleyShade:worldLight.alleyShade,cabinLight:worldLight.cabinLight,
     },
     vertexShader:`varying vec2 vUv; varying vec3 nw,vw;
       void main(){
         vUv=uv;
-        vec4 w=modelMatrix*vec4(position,1.);
-        nw=normalize(mat3(modelMatrix)*normal); vw=cameraPosition-w.xyz;
-        gl_Position=projectionMatrix*viewMatrix*w;
+        ${cockpitVertex}
       }`,
-    fragmentShader:`uniform sampler2D map; uniform vec3 sunDirW; uniform float cutoff,outdoorEnv,alleyShade;
+    fragmentShader:`uniform sampler2D map; uniform vec3 sunDirW,cabinLight; uniform float cutoff,outdoorEnv,alleyShade;
       varying vec2 vUv; varying vec3 nw,vw;
       void main(){
         vec4 samp=texture2D(map,vUv);
@@ -239,18 +243,18 @@ function wheelFaceMat(tex,isSport){
         vec3 c;
         if(outdoorEnv>.5){
           vec3 sDir=normalize(sunDirW);
-          float sDiff=max(dot(N,sDir),0.)*(1.-alleyShade*.42);
+          float sDiff=cabinLight.x*max(dot(N,sDir),0.)*(1.-alleyShade*.42);
           float nh=max(dot(N,normalize(V+sDir)),0.);
           // Subtle sky reflection + crisp sunlit sheen on leather rim and brushed aluminum spokes
           float topLit=.68+.32*max(N.y,0.);
           c=texLin*(.62*topLit+.58*sDiff);
           vec3 specCol=mix(vec3(.88,.93,1.),vec3(1.,.95,.86),metal);
-          c+=specCol*(pow(nh,mix(24.,72.,metal))*(.10+.30*metal)*(.4+.6*sDiff)+fres*vec3(.55,.68,.84)*(.07+.10*metal));
+          c+=specCol*(cabinLight.x*pow(nh,mix(24.,72.,metal))*(.10+.30*metal)*(.4+.6*sDiff)+fres*vec3(.55,.68,.84)*(.07+.10*metal));
         }else{
           // Keep indoor B2 garage wheel brightness faithful while adding gentle 3D rim relief
           c=texLin*(.92+.14*max(N.y,0.))+vec3(.35,.40,.46)*fres*(.03+.04*metal);
         }
-        gl_FragColor=vec4(c,1.);
+        gl_FragColor=vec4(c*cabinLight.y,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
@@ -481,7 +485,8 @@ export function makeDashboard(car,feeds,highway=false,prepareWheel){
   displayCover(cluster,car,clusterWidth,clusterHeight,true)
   displayCover(center,car,width,height,false)
   const dmi=car.id==='sealdmi'
-  const bands=height>videoHeight?screenBands(attach,center,width,height,videoHeight,dmi):null
+  const backlight=new T.Color()
+  const bands=height>videoHeight?screenBands(attach,center,width,height,videoHeight,dmi,backlight):null
   const monitor=[]
   for(const [i,span,x] of screenPanes(car)){
     const mat=new T.ShaderMaterial({
@@ -581,15 +586,13 @@ export function makeDashboard(car,feeds,highway=false,prepareWheel){
     statusMap.needsUpdate=true
   }
   const standbyGlass=attach(center,new T.PlaneGeometry(width-.002,videoHeight-.001),new T.ShaderMaterial({
-    uniforms:{laneMap,cruising:{value:false},portrait:{value:portrait?.texture??null},digits:{value:statusMap},outdoorEnv:worldLight.outdoorEnv,sunDirW:worldLight.sunDirW},
+    uniforms:{laneMap,cabinLight:worldLight.cabinLight,cruising:{value:false},portrait:{value:portrait?.texture??null},digits:{value:statusMap},outdoorEnv:worldLight.outdoorEnv,sunDirW:worldLight.sunDirW},
     vertexShader:`varying vec2 vUv; varying vec3 nw,vw;
       void main(){
         vUv=uv;
-        vec4 w=modelMatrix*vec4(position,1.);
-        nw=normalize(mat3(modelMatrix)*normal); vw=cameraPosition-w.xyz;
-        gl_Position=projectionMatrix*viewMatrix*w;
+        ${cockpitVertex}
       }`,
-    fragmentShader:`uniform sampler2D portrait,digits,laneMap; uniform bool cruising; uniform float outdoorEnv; uniform vec3 sunDirW;
+    fragmentShader:`uniform sampler2D portrait,digits,laneMap; uniform bool cruising; uniform float outdoorEnv; uniform vec3 sunDirW,cabinLight;
       varying vec2 vUv; varying vec3 nw,vw;
       void main(){
         vec3 N=normalize(nw), V=normalize(vw), R=reflect(-V,N);
@@ -605,10 +608,10 @@ export function makeDashboard(car,feeds,highway=false,prepareWheel){
         }`:''}
         float streak=smoothstep(.15,.85,vUv.y*.75+vUv.x*.35);
         vec3 env=outdoorEnv>.5?mix(vec3(.08,.12,.17),vec3(.42,.56,.72),smoothstep(.0,.75,R.y)):vec3(.07,.09,.11);
-        vec3 c=base+env*(.05+.32*fres)*(0.6+0.4*streak);
+        vec3 c=base+env*cabinLight.y*(.05+.32*fres)*(0.6+0.4*streak);
         if(outdoorEnv>.5){
           float nh=max(dot(N,normalize(V+normalize(sunDirW))),0.);
-          c+=vec3(.9,.88,.84)*pow(nh,90.)*.18;
+          c+=vec3(.9,.88,.84)*cabinLight.x*pow(nh,90.)*.18;
         }
         if(cruising){
           float glare=smoothstep(.20,.86,R.y)*smoothstep(.30,.79,vUv.y+.3*vUv.x);
@@ -629,7 +632,7 @@ export function makeDashboard(car,feeds,highway=false,prepareWheel){
           c=mix(c,car.rgb*.77+.009,car.a);
           if(abs(px.x-362.)<1.3&&abs(px.y-165.)<110.)c+=vec3(.044,.078,.088);
         }
-        gl_FragColor=vec4(c,1.);
+        gl_FragColor=vec4(c*cabinLight.z,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
@@ -645,7 +648,8 @@ export function makeDashboard(car,feeds,highway=false,prepareWheel){
   const ctx=canvas.getContext('2d',{willReadFrequently:true}),map=new T.CanvasTexture(canvas)
   map.colorSpace=T.SRGBColorSpace
   const panel=attach(cluster,new T.PlaneGeometry(clusterWidth,clusterHeight),new T.MeshBasicMaterial({map}),0,0,.001)
-  let last,lastStatus,lastCluster
+  panel.material.color=backlight
+  let last,lastStatus,lastCluster,face
   function gauges(s,cfg){
     const speed=(Math.abs(s.v)*3.6).toFixed(s.highway?0:1)
     const info=gaugeText(s,cfg),signals=litSignals(s),power=dmi?dmiRoadPower(s):null
@@ -674,7 +678,12 @@ export function makeDashboard(car,feeds,highway=false,prepareWheel){
     if(clusterKey===lastCluster)return
     lastCluster=clusterKey
     if(dmi&&ctx.roundRect){
-      dmiCluster(ctx,s,speed,info)
+      if(!face){
+        face=document.createElement('canvas')
+        face.width=canvas.width;face.height=canvas.height
+        dmiFace(face.getContext('2d',{willReadFrequently:true}))
+      }
+      dmiCluster(ctx,s,speed,info,face)
       drawBeamTelltale(ctx,s.headlampMode,395,40,.55,true)
       if(s.rearFog)drawRearFogTelltale(ctx,505,40,1.18)
       panel.material.map.needsUpdate=true
@@ -739,7 +748,20 @@ export function makeDashboard(car,feeds,highway=false,prepareWheel){
     }
     for(const m of covers)m.visible=off
   }
-  return {group,monitor,rim,spokes,captureCar,mediaFace:media?.mesh,update(s,cfg,reuseDigits=false){
+  // The windscreen renders the cabin alone into a linear target. Link both
+  // screen programs while loading, before the first speed-based switch.
+  function prepareScreens(renderer,cabin,eye,target){
+    const previous=renderer.getRenderTarget(),face=renderer.getActiveCubeFace(),mip=renderer.getActiveMipmapLevel()
+    try{
+      renderer.setRenderTarget(target)
+      renderer.compile(standbyGlass,eye,cabin)
+      renderer.compile(monitor[0],eye,cabin)
+    }finally{
+      renderer.setRenderTarget(previous,face,mip)
+    }
+  }
+  return {group,monitor,rim,spokes,captureCar,prepareScreens,mediaFace:media?.mesh,update(s,cfg,reuseDigits=false){
+    backlight.setScalar(worldLight.cabinLight.value.z)
     mount.position.y=columnY(car,cfg)
     const opt=cfg.occupant
     power(opt?.power===false)
@@ -777,7 +799,7 @@ export function makeDashboard(car,feeds,highway=false,prepareWheel){
 
 // The top and bottom of the physical screen are reserved for vehicle
 // status. No invented range, charge, temperature or navigation map.
-function screenBands(attach,group,w,h,picture,dmi){
+function screenBands(attach,group,w,h,picture,dmi,backlight){
   const band=(h-picture)*.5
   const rows=[1,-1].map(sign=>{
     const c=document.createElement('canvas')
@@ -785,6 +807,7 @@ function screenBands(attach,group,w,h,picture,dmi){
     const map=new T.CanvasTexture(c)
     map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
     const mat=new T.MeshBasicMaterial({map})
+    mat.color=backlight
     const bandMesh=attach(group,new T.PlaneGeometry(w-.002,band),mat,0,sign*(picture+band)*.5,.00045)
     if(dmi&&sign===1)bandMesh.userData.controlAt=(_p,hit)=>hit.uv?.x<.32?{id:'media'}:null
     return {ctx:c.getContext('2d',{willReadFrequently:true}),map}
