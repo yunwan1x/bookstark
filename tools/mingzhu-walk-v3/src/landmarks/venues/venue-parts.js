@@ -1,6 +1,12 @@
 import {prop} from '../../world/city-props.js';
 import {printBoard} from '../landmark-kit.js';
 
+export function venueChairProfile(B,u,z,shade,black='#222c32'){
+ B(u,.27,z,.16,.52,.26,black);B(u,.51,z,.69,.14,.66,shade);
+ B(u,.87,z+.31,.68,.76,.14,shade,0,.1);
+ for(const d of [-1,1])B(u+d*.354,.67,z,.065,.14,.57,black);
+}
+
 // Fixtures have a local origin. Furniture, signage and the floor plan are
 // generated from the same extents so the centre aisle is always clear.
 export function venueParts(v,k,style,plan,state){
@@ -15,9 +21,7 @@ export function venueParts(v,k,style,plan,state){
  function chairs(x,z,n,shade=tone){
   for(let i=0;i<n;i++){
    const u=x+(i-(n-1)/2)*.82;
-   B(u,.27,z,.16,.52,.26,black);B(u,.51,z,.69,.14,.66,shade);
-   B(u,.87,z+.31,.68,.76,.14,shade,0,.1);
-   for(const d of [-1,1])B(u+d*.354,.67,z,.065,.14,.57,black);
+   venueChairProfile(B,u,z,shade,black);
   }
  }
  function casework(x,z,w,books,produce=false){

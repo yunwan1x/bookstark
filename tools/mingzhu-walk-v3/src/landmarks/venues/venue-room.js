@@ -12,6 +12,7 @@ import {landmarkKit,printBoard} from '../landmark-kit.js';
 import {interiorContact,interiorFinish,interiorLight,shopFloorFinish} from '../../buildings/interior-finishes.js';
 import {entryFixtures,entryFrame,entryLayout} from '../../commerce/shop-layout.js';
 import {venueScene,venueWalker,venueMap} from './venue-walk.js';
+import {venueChairProfile} from './venue-parts.js';
 
 // Public entrances in the game's street network. Interiors are playable interpretations of each venue.
 export const venues=[
@@ -390,6 +391,20 @@ function timesStreetSampleRoom(T,materials,entry){
  };
 }
 
+// Only the existing generated generic salon's three decorative chairs.
+function genericSalonChairs(bay,kind){
+ return kind==='salon'&&bay?.type==='infill'&&bay.surveyedBay===true&&!bay.district&&
+   bay.surveyedTheme==null&&!bay.publicRoom&&bay.theme?.category==='salon'&&(bay.themeId===25||bay.themeId===26);
+}
+function salonChairProfile(k,x,z,shade){
+ let part=0;
+ venueChairProfile((u,y,v,w,h,d,paint,yaw=0,pitch=0)=>{
+  const index=part++,localY=index===0?-.01:index>=3?-.024:0,baseY=index===0?-.0101:0;
+  // The original solid remains: contact the existing floor and join the seat.
+  k.box(x+.88*v,(y+localY)*.84+baseY,z-.88*u,w*.88,h*.84,d*.88,paint,Math.PI/2+yaw,pitch);
+ },0,0,shade);
+}
+
 const spines=['#a05043','#91955d','#d2b77b','#577789','#dfd6c4','#715c4b','#496a5a','#a9969b'];
 export {spines as bookSpinePalette};
 export function bookSpineRow(k,x,z,w,step,row,index,y,alignLabel=false){
@@ -758,7 +773,14 @@ export function visitRoom(T,materials,entry,actors,media,foodAccess,streetView){
    plaque.polygonOffset=true;plaque.polygonOffsetFactor=-1;plaque.polygonOffsetUnits=-2;
   }else board(shelfX-.344,1.42,3.55,.72,.28,returnBoard,-Math.PI/2);
  }else if(kind==='salon'){
-  feature='服务项目';for(let j=-1;j<=1;j++){const z=j*2.8;b(-wide+.15,1.68,z,.08,1.21,1.77,'#9bb3ae');plinth(-wide+1.12,z,.82,.85,.52,accent);b(-wide+1.55,.81,z,.13,.55,.83,accent);}
+  feature='服务项目';const dress=genericSalonChairs(bay,kind);
+  for(let j=-1;j<=1;j++){
+   const z=j*2.8;b(-wide+.15,1.68,z,.08,1.21,1.77,'#9bb3ae');
+   if(dress){
+    const x=-wide+1.12;
+    salonChairProfile(k,x,z,accent);solid(x,z,.82,.85);shadow(x,z,1.21*.82,1.38*.85);
+   }else{plinth(-wide+1.12,z,.82,.85,.52,accent);b(-wide+1.55,.81,z,.13,.55,.83,accent);}
+  }
   k.bench(wide-1.5,1.2,1.9);
  }else{
   feature=kind==='market'?'摊位导览':'店内服务';for(const s of [-1,1])for(const z of [-.47,.16,.66])shelf(s*wide*.64,deep*z,wide*.51,kind==='market'?'grocery':kind,3);
