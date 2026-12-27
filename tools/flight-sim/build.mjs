@@ -1,4 +1,6 @@
 import { build } from 'esbuild'
+import {deflateRawSync} from 'node:zlib'
+import {pack} from './asset-codec.mjs'
 import { mkdir, readFile, writeFile, copyFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -12,6 +14,16 @@ await mkdir(dest,{recursive:true})
 const result=await build({
   bundle:true,entryPoints:['src/main.js'],write:false,format:'iife',minify:true,target:'es2020',
   alias:{three:engine+'/three.module.min.js'},loader:{'.svg':'text','.webp':'dataurl','.bin':'binary','.glb':'binary'},
+  plugins:[{name:'compact-binary',setup(api){
+    api.onLoad({filter:/\.(bin|webp)$/},async({path})=>{
+      const raw=await readFile(path)
+      const terrain=/(?:^|[\\/])(?:chart-)?(?:hk|tokyo)\.bin$/.test(path)
+      const bytes=terrain?deflateRawSync(raw,{level:9}):raw
+      const decoder=terrain?'mapArchive':path.endsWith('.webp')?'webpURL':'unpack'
+      return {resolveDir:process.cwd(),loader:'js',contents:
+        "import {"+decoder+"} from './asset-codec.mjs'; export default "+decoder+"('"+pack(bytes,true)+"',"+bytes.length+",true)"}
+    })
+  }}],
   legalComments:'none'
 })
 const [html,css,license,credit]=await Promise.all(['index.html','style.css',engine+'/LICENSE','NOTICE.md'].map(p=>readFile(p,'utf8')))

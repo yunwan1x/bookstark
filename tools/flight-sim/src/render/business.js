@@ -1,3 +1,4 @@
+import {seats} from '../sim/passengers.js'
 import {screen,placard} from './cabin-finishes.js'
 import {upholsteryBatch} from './upholstery.js'
 
@@ -37,7 +38,9 @@ export function business(deck,finish,rows,blocks,shades,add,textiles){
       seat('head',u,1.26,z+.029,.56,.298,.198,.158,0x86837e,angle)
       seat('cover',u,1.26,z+.029,.308,.298,.198,.158,0xfff9ec,angle)
       seat('arm',u+side*d*.298,.742,z-.254,.091,.061,.716,0,0x504f4d,angle)
-      seat('pillow',u+.043*jitter,.729,z-.235,.433,.366,.16,.277+.11*jitter,0xfffbf2,angle,-.125*jitter)
+      // Keep the aisle seats reserved for the boarding party free of loose cushions.
+      if(upper||!seats.some(s=>s.row===z&&Math.abs(s.x-u)<.01))
+        seat('pillow',u+.043*jitter,.729,z-.235,.433,.366,.16,.277+.11*jitter,0xfffbf2,angle,-.125*jitter)
       add(u,.259,z-.176,.563,.329,.576,dark)
       add(u+side*d*.294,.513,z-.196,.072,.412,.818,0x939591,angle)
       add(u,.82,z+.312,.532,.545,.087,0xd3cebf)

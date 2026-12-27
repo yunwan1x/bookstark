@@ -1,0 +1,184 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {build} from 'esbuild'
+import {resolve} from 'node:path'
+import {trucks,wheelRadius} from '../src/sim/runway.js'
+import {jet} from '../src/sim/aero.js'
+import {createFlight} from '../src/sim/flight.js'
+
+const bundle=await build({
+  stdin:{contents:`
+    export * as T from 'three'
+    export {fuselage} from './src/render/fuselage.js'
+    export {aircraftMaterials} from './src/render/skin.js'
+    export {makeTurbofan} from './src/render/turbofan.js'
+    export {makeGear} from './src/render/undercarriage.js'
+    export {makeWing,bending} from './src/render/wings.js'
+    export {airframe} from './src/render/aircraft.js'`,resolveDir:resolve('.')},
+  alias:{three:resolve('../../static/vendor/three/0.185.1/three.module.min.js')},
+  bundle:true,write:false,format:'esm',platform:'node',loader:{'.webp':'empty','.svg':'empty'}
+})
+const {T,fuselage,aircraftMaterials,makeTurbofan,makeGear,makeWing,bending,airframe}=
+  await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
+const mats=new Proxy({},{get:(o,key)=>o[key]??=new T.MeshBasicMaterial()})
+const points=mesh=>Array.from({length:mesh.geometry.attributes.position.count},(_,i)=>
+  new T.Vector3().fromBufferAttribute(mesh.geometry.attributes.position,i))
+
+test('windshield wipers follow both front panes without entering the glass',()=>{
+  const body=fuselage(new T.Group(),mats)
+  const glass=body.children.find(o=>o.material===mats.glass)
+  const carbon=body.children.find(o=>o.material===mats.carbon)
+  const ray=new T.Raycaster()
+  const gaps=[]
+  for(const p of points(carbon)){
+    if(p.y<3.02||p.y>3.18||Math.abs(p.x)>1.03||p.z> -33.9)continue
+    ray.set(new T.Vector3(p.x,p.y,-40),new T.Vector3(0,0,1))
+    const hit=ray.intersectObject(glass)[0]
+    if(hit)gaps.push(hit.point.z-p.z)
+  }
+  assert.ok(gaps.length>40&&Math.min(...gaps)>0&&Math.max(...gaps)<.07)
+})
+
+function canvasStub(t){
+  t.mock.method(T.ImageLoader.prototype,'loadAsync',async()=>({}))
+  t.mock.method(T.TextureLoader.prototype,'loadAsync',async()=>new T.Texture())
+  const old=globalThis.document
+  t.after(()=>{if(old)globalThis.document=old;else delete globalThis.document})
+  globalThis.document={createElement(){
+    const lines=[],panels=[]
+    let start
+    const grad=()=>({addColorStop(){}})
+    const ctx=new Proxy({createLinearGradient:grad,createRadialGradient:grad,
+      moveTo(x,y){start=[x,y]},lineTo(x,y){lines.push([...start,x,y])},
+      roundRect(...args){panels.push(args)}
+    },{get:(o,k)=>o[k]??(()=>{})})
+    return {getContext:()=>ctx,lines,panels}
+  }}
+}
+
+test('longitudinal seams stop at the radome gasket',async t=>{
+  canvasStub(t)
+  const m=aircraftMaterials()
+  await m.ready
+  const lines=m.body.map.image.lines.filter(([x,y,u,v])=>u===4096&&y===v)
+  assert.equal(lines.length,7)
+  for(const [x] of lines)assert.ok(Math.abs((x/4096-.5)*jet.length+36.43)<.001)
+})
+
+test('main-deck apertures align with cabin bays and stop before the galley',async t=>{
+  canvasStub(t)
+  const m=aircraftMaterials()
+  await m.ready
+  const panes=m.body.map.image.panels.filter(([,y,w,h])=>w===15&&h===23)
+  const stations=panes.map(([x])=>((x+7.5)/4096-.5)*jet.length)
+  assert.equal(stations.length,77)
+  for(const z of stations){
+    const index=z< -29.3?(z+35.08)/.68:(z+26.617)/.666
+    assert.ok(Math.abs(index-Math.round(index))<1e-6&&z<24)
+    assert.ok([-27.7,-13.94,.82,13.54,25.31].every(d=>Math.abs(d-z)>.97))
+  }
+})
+
+test('the full blade root sits on a continuous rotating hub and clears the duct',()=>{
+  const {blades,assembly}=makeTurbofan(mats)(new T.Group(),0,0,0)
+  const group=material=>points(blades.children.find(o=>o.material===material))
+  const blade=group(mats.fan),hub=group(mats.spin)
+  assert.equal(blade.length,18*8*17)
+  const r=p=>Math.hypot(p.x,p.y)
+  const roots=blade.filter(p=>r(p)<.36)
+  assert.ok(Math.max(...blade.map(r))<1.4)
+  const vanes=points(assembly.children.find(o=>o.material===mats.titanium)).filter(p=>p.z>-.95&&p.z<-.74&&r(p)<1.401)
+  assert.equal(vanes.length,36*12)
+  assert.ok(Math.min(...vanes.map(p=>p.z))>blades.position.z+Math.max(...blade.map(p=>p.z)))
+  assert.ok(Math.max(...hub.filter(p=>r(p)>.36).map(p=>p.z))>=Math.max(...roots.map(p=>p.z)))
+})
+
+test('auxiliary oleo rods move with their truck and stay inside their glands',()=>{
+  const make=makeGear(mats),a=createFlight()
+  for(const [i,[x,z]] of trucks.entries()){
+    const root=new T.Group(),update=make(root,x,z,!x)
+    const rods=[]
+    root.traverse(o=>{if(o.material===mats.chrome)rods.push(o)})
+    const dx=x?.203:.129
+    for(const extension of [-.15,0,.18]){
+      update(a,i,extension)
+      root.updateMatrixWorld(true)
+      const base=-5.5+wheelRadius(!x)
+      for(const s of [-1,1]){
+        const rod=rods.flatMap(o=>points(o).map(p=>o.localToWorld(p)))
+          .filter(p=>Math.abs(p.x-x-s*dx)<.046&&Math.abs(p.z-z-.129)<.046)
+        assert.ok(Math.max(...rod.map(p=>p.y))>base+.831)
+        assert.ok(Math.abs(Math.min(...rod.map(p=>p.y))-(base+.523-extension))<1e-5)
+      }
+    }
+  }
+})
+
+test('deployed spoilers have a closed tapered rim with one mesh per panel',()=>{
+  for(const side of [-1,1]){
+    const root=new T.Group(),update=makeWing(root,mats,side),a=createFlight()
+    a.system.spoiler=1
+    update(a,1.96)
+    root.updateMatrixWorld()
+    let count=0
+    root.traverse(o=>{
+      if(o.material!==mats.spoiler)return
+      count++
+      const p=points(o),index=o.geometry.index.array,edges=new Map()
+      const key=i=>p[i].toArray().join(',')
+      for(let j=0;j<index.length;j++){
+        const edge=[key(index[j]),key(index[j%3===2?j-2:j+1])].sort().join('/')
+        edges.set(edge,(edges.get(edge)||0)+1)
+      }
+      assert.ok([...edges.values()].every(n=>n===2))
+      const depth=i=>p[i].y-Math.min(...p.filter(v=>v.x===p[i].x&&v.z===p[i].z).map(v=>v.y))
+      assert.ok(Math.abs(depth(0)-.053)<1e-5&&Math.abs(depth(4)-.014)<1e-5)
+    })
+    assert.equal(count,6)
+  }
+})
+
+test('beacons meet the shell and the aft light reappears on reversing the view',async t=>{
+  canvasStub(t)
+  const previous=globalThis.DOMParser
+  globalThis.DOMParser=class {parseFromString(){return {querySelectorAll:()=>[]}}}
+  t.after(()=>{if(previous)globalThis.DOMParser=previous;else delete globalThis.DOMParser})
+  const model=airframe({}),a=createFlight(),camera=new T.PerspectiveCamera()
+  await model.ready
+  const skin=model.hull.children.find(o=>o.material?.isMeshPhysicalMaterial&&o.material.map)
+  const lamps=model.root.children.filter(o=>o.geometry?.type==='SphereGeometry')
+  assert.equal(lamps.length,3)
+  for(const lamp of lamps){
+    const {y,z}=lamp.position,side=Math.sign(y)
+    const ray=new T.Raycaster(new T.Vector3(.001,side*10,z),new T.Vector3(0,-side,0))
+    const hit=ray.intersectObject(skin)[0]
+    const exposed=side*(y-hit.point.y)
+    assert.ok(exposed>0&&exposed<lamp.geometry.parameters.radius)
+  }
+  a.system.bus=a.system.nav=true
+  model.update(a,false,false)
+  const tail=lamps.find(o=>o.position.z>30)
+  for(const sign of [-1,1]){
+    camera.position.copy(model.root.localToWorld(new T.Vector3(0,0,sign*85)))
+    model.view(camera)
+    assert.equal(tail.visible,sign>0)
+  }
+})
+
+test('tip position lights clear the outer rib and follow the flexed tip',()=>{
+  for(const side of [-1,1]){
+    const root=new T.Group(),update=makeWing(root,mats,side),a=createFlight()
+    a.system.bus=a.system.nav=true
+    const lamps=root.children[0].children.find(o=>o.isGroup&&o.position.x>34)
+    const nav=lamps.children[0],base=lamps.position.y
+    assert.ok(lamps.position.x+nav.children[0].geometry.parameters.radius>jet.span/2)
+    for(const load of [-.5,1.96,3.23]){
+      update(a,load)
+      assert.ok(Math.abs(lamps.position.y-base-load*bending(lamps.position.x))<.001)
+      update.view({x:-side,z:0})
+      assert.equal(nav.visible,false)
+      update.view({x:side,z:0})
+      assert.equal(nav.visible,true)
+    }
+  }
+})

@@ -2,10 +2,14 @@ export function controls(container,onAction) {
   const active=new Set(), pointers=new Map()
   const tiller=container.querySelector('#tiller')
   function center(){tiller.value=0}
-  for(const type of ['pointerup','pointercancel','lostpointercapture','keyup','blur'])tiller.addEventListener(type,center)
+  for(const type of ['pointerup','pointercancel','lostpointercapture','blur'])tiller.addEventListener(type,center)
+  tiller.addEventListener('keyup',e=>{
+    if(['Home','End','PageUp','PageDown'].includes(e.code))center()
+  })
   const hold=new Set(['Comma','Period','KeyW','KeyS','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyQ','KeyE','Space','BracketLeft','BracketRight'])
   const stride=new Set(['KeyW','KeyS','KeyA','KeyD','ShiftLeft','ShiftRight','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'])
-  let enabled=false,walking=false
+  const survey=new Set([...stride,'KeyQ','KeyE'])
+  let enabled=false,walking=false,observing=false
   const buttons=[...container.querySelectorAll('[data-code]')]
   const held=code=>+(active.has(code)||[...pointers.values()].includes(code))
   function clear(){
@@ -21,16 +25,17 @@ export function controls(container,onAction) {
       return
     }
     if(e.code==='Space'&&e.target.matches?.('#deckHits button:focus-visible,#servicePanel button:focus-visible'))return
-    if((walking?stride:hold).has(e.code)){
+    if((observing?survey:walking?stride:hold).has(e.code)){
       e.preventDefault()
-      active.add(e.code)
+      // A repeat can outlive blur, pause, or a switch from walking to flying.
+      if(!e.repeat)active.add(e.code)
     }else if(!e.repeat && onAction(e.code))e.preventDefault()
   })
   window.addEventListener('keyup',e=>active.delete(e.code))
   window.addEventListener('blur',clear)
   for (const el of buttons) {
     el.onpointerdown=e=>{
-      if(!enabled)return
+      if(!enabled||e.button!==0)return
       e.preventDefault()
       el.setPointerCapture(e.pointerId)
       pointers.set(e.pointerId,el.dataset.code)
@@ -38,12 +43,15 @@ export function controls(container,onAction) {
     }
     el.onlostpointercapture=e=>{
       pointers.delete(e.pointerId)
-      el.classList.remove('held')
+      if(![...pointers.values()].includes(el.dataset.code))el.classList.remove('held')
     }
     el.oncontextmenu=e=>e.preventDefault()
   }
   return {
-    set(on,onFoot=false){clear();enabled=on;walking=onFoot},
+    set(on,onFoot=false,inWorld=false){clear();enabled=on;walking=onFoot;observing=inWorld},
+    survey(){return {ahead:held('KeyW')-held('KeyS'),across:held('KeyD')-held('KeyA'),
+      turn:held('ArrowRight')-held('ArrowLeft'),tilt:held('ArrowDown')-held('ArrowUp'),
+      lift:held('KeyE')-held('KeyQ'),run:held('ShiftLeft')||held('ShiftRight')}},
     walk(){return {ahead:held('KeyW')-held('KeyS')+held('ArrowUp')-held('ArrowDown'),
       across:held('KeyD')-held('KeyA'),look:held('ArrowRight')-held('ArrowLeft'),
       run:held('ShiftLeft')||held('ShiftRight')}},

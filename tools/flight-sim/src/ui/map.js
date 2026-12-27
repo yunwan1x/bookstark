@@ -4,7 +4,7 @@ import {readTiles} from '../render/terrain.js'
 
 // Chart axes are (s,x) in metres. Keep the geometry in sync with airfield,
 // airport and concourse, including the displaced 07R threshold.
-function airfieldChart(c,r) {
+export function airfieldChart(c,r,a) {
   const hk=r.id==='hk',side=hk?-1:1,n=countLinks(r),L=r.length
   function strip(s,x,l,w,color) {
     c.fillStyle=color
@@ -45,14 +45,20 @@ function airfieldChart(c,r) {
       }
     }
   }
-  for(const path of taxiLines(r)){
+  for(const path of taxiLines(r,a)){
     c.beginPath()
     for(const [x,s] of path)c.lineTo(s,x)
     c.lineWidth=2;c.strokeStyle=gold;c.stroke()
   }
   c.save()
   c.fillStyle=gold;c.font='bold 38px sans-serif';c.textAlign='center'
-  for(const {s,id} of stands)c.fillText(id,s,side*382+12)
+  for(const {s,id} of stands){
+    c.save()
+    c.translate(s,side*382)
+    c.rotate((90-r.bearing)*rad)
+    c.fillText(id,0,12)
+    c.restore()
+  }
   c.restore()
   for(let s=r.threshold+118;s<L-109;s+=60)strip(s-15,0,30,2.5,paint)
 }
@@ -69,12 +75,18 @@ export function planner(el) {
     const c=el.getContext('2d'),proj=projection(region)
     c.scale(density,density)
     const inbound=!!departure.descent,airborne=!!departure.h
-    const x=airborne?departure.x:-555
-    const s=inbound?(departure.s+region.length)/2:airborne?departure.s:region.length*.5
+    // Keep the selected aircraft in view when zooming in.
+    const focus=1/Math.max(1,zoom)
+    const x=airborne?departure.x:departure.x+(-555-departure.x)*focus
+    const s=departure.s+(inbound?(region.length-departure.s)/2:airborne?0:region.length*.5-departure.s)*focus
     const [u,v]=proj.uv(x,s)
-    const scale=zoom*(inbound?Math.min(width/4800,height/6800):airborne?
-      Math.min(width/11780,height/8570):Math.min(width/5190,height/3830))
     const rotation=(region.bearing-90)*rad
+    // Fit the approach along its actual bearing, including label margins.
+    const span=region.length-departure.s
+    const scale=zoom*(inbound?Math.min(width/4800,height/6800,
+      Math.max(width*.5,width-200)/(span*Math.abs(Math.cos(rotation))),
+      Math.max(height*.5,height*.96-110)/(span*Math.abs(Math.sin(rotation)))):airborne?
+      Math.min(width/11780,height/8570):Math.min(width/5190,height/3830))
     c.save()
     c.translate(width/2,height*.52)
     c.scale(scale,scale)
@@ -83,7 +95,7 @@ export function planner(el) {
     c.fillStyle='rgba(10,24,37,.22)'
     c.fillRect(-width/scale,-height/scale,2*width/scale,2*height/scale)
     c.rotate(rotation);c.translate(-s,-x)
-    airfieldChart(c,region)
+    airfieldChart(c,region,departure)
     c.translate(departure.s,departure.x)
     c.rotate((departure.yaw||0)*rad)
     c.scale(1/scale,1/scale)
@@ -94,10 +106,11 @@ export function planner(el) {
     const label=airborne?departure.name:region.airport+' · '+region.runway
     c.textAlign='center';c.font='bold 13px monospace'
     const w=c.measureText(label).width+22
-    if(airborne)c.rotate(-rotation-(departure.yaw||0)*rad)
+    c.save()
+    c.rotate(-rotation-(departure.yaw||0)*rad)
     c.fillStyle='#10202be8';c.beginPath();c.roundRect(-w/2,-47,w,27,4);c.fill()
     c.fillStyle='white';c.fillText(label,0,-29)
-    if(airborne)c.rotate(rotation+(departure.yaw||0)*rad)
+    c.restore()
     c.font='34px sans-serif';c.fillStyle='#ffb617';c.fillText('✈︎',0,11)
     c.restore()
     c.fillStyle='#10202bcf';c.beginPath();c.roundRect(width-58,16,40,126,8);c.fill()

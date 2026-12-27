@@ -31,3 +31,12 @@ export function projection(r) {
     }
   }
 }
+
+// The overview covers the outer part of a full circuit. Derive its bounds
+// from the detailed atlas to keep both layers on the same Mercator grid.
+export function chartRegion(r){
+  const zoom=10,ratio=2**(r.zoom-zoom)
+  const col=Math.round((r.col+r.cols/2)/ratio)-2
+  const row=Math.round((r.row+r.rows/2)/ratio)-2
+  return {...r,zoom,col,row,cols:4,rows:4}
+}

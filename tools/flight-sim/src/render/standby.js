@@ -7,11 +7,12 @@ import {attach,mat,line,label,pad} from './deck-parts.js'
 
 // Compact attitude and magnetic heading repeaters use the same attitude
 // and magnetic reference as the live primary displays.
-export function standby(root,wide){
+export function standby(root,wide,bind){
   const ink='#e7f1ff',orange='#ffba49'
   const draws=[0,1].map(i=>{
     const dial=attach(root,wide?700:i?1100:1096,wide?437+59*i:631+107*i,wide?12:70)
     const size=wide?45:86
+    bind?.(dial,0,0,0,size,size,i?'screen:compass':'screen:attitude',i?'备用航向仪':'备用姿态仪')
     mesh(dial,rounded(size,size,5,2.4),mat(0x292729,.54,.19),0,0,-2.6)
     const canvas=document.createElement('canvas')
     canvas.width=canvas.height=256
@@ -36,7 +37,7 @@ export function standby(root,wide){
     return (a,light)=>{
       const hdg=headingOf(a)
       const stamp=i?Math.round(hdg*4):Math.round(a.pitch*700)+','+Math.round(a.bank*600)
-      surface.color.setScalar(a.system.bus?.35+.65*light:.05)
+      surface.color.setScalar(a.system.bus?(.35+.65*light)*a.system.instruments.dimStandby:.018)
       if(stamp===previous)return
       previous=stamp
       reset()

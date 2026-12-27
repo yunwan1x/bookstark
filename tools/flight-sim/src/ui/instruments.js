@@ -1,16 +1,36 @@
-import { feet,knots,jet,clamp } from '../sim/aero.js'
+import {drawEngineDisplays} from './engine-display.js'
+export {engineGauge,systemRows,fuelFlow} from './engine-display.js'
+import {drawAirMap,drawRose,airFrame,windData} from './air-map.js'
+import {drawSurface} from './surface-map.js'
+import { feet,knots,jet,atmosphere,calibratedSpeed,clamp } from '../sim/aero.js'
 import {takeoffSpeeds} from '../sim/runway.js'
-import {approaching,deviation,annunciations,manualFlare} from '../sim/guidance.js'
+import {headingOf,headingText,approaching,deviation,annunciations,manualFlare} from '../sim/guidance.js'
 import {rad} from '../sim/regions.js'
 
 const round=Math.round
-const digits=(n)=>String(round(n)).padStart(3,'0')
-const degrees=a=>((a/rad)%360+360)%360
-export const heading=a=>digits(degrees(a.yaw+a.region.magnetic*rad)%360)
+export const heading=a=>headingText(headingOf(a))
 
+// Three-column training display. Airbus order puts vertical before lateral.
+export function flightModes(a){
+  const f=annunciations(a)
+  if(a.model!=='a380')return f
+  const names={'THR REF':'TOGA','TO/GA':'TOGA',VS:'V/S',SPD:'SPEED'}
+  const order=row=>[row[0],row[2],row[1]].map(mode=>names[mode]??mode)
+  return {active:order(f.active),armed:order(f.armed)}
+}
+
+// Relative QNH adjustment at the local reference atmosphere. Radio height
+// and the path computer continue to use physical height above the runway.
+export const baroAltitude=a=>(a.h+a.region.elevation)*feet+((a.system.instruments?.baro??1013)-1013)*27
 export function instruments(canvas) {
+  // Keep the original logical hit coordinates, supersample the occupied
+  // part of the display atlas only. UVs are defined by panelScreens.
+  canvas.width=2130
+  canvas.height=404
   const c=canvas.getContext('2d')
-  const white='#edf4f9', green='#74df94', cyan='#8bddfa', violet='#f86eef', black='#080e1a'
+  c.setTransform(2,0,0,2,-1148,-1240)
+  const white='#f1f5fe',green='#62f196',cyan='#74dff9',violet='#fc73f1',black='#040913'
+  const yellow='#ffda4e',amber='#ffb54d'
   function text(str,x,y,size=14,color=white,align='center') {
     c.font='600 '+size+'px monospace'
     c.fillStyle=color
@@ -24,137 +44,240 @@ export function instruments(canvas) {
   function ring(x,y,r,from=0,to=Math.PI*2,color=white) {
     c.beginPath();c.arc(x,y,r,from,to);c.strokeStyle=color;c.lineWidth=1.4;c.stroke()
   }
-  function tape(x,y,w,h,value,unit) {
-    c.save()
-    c.beginPath();c.rect(x,y,w,h);c.clip()
-    rect(x,y,w,h,'#162742')
-    const mid=y+h/2
-    for (let j=-4;j<=4;j++) {
-      const tick = Math.floor(value/unit)+j
-      if (unit===20 && tick<0)continue
-      const yy=mid+(value/unit-tick)*32
-      const right=unit===20
-      const edge=right?x+w:x
-      text(tick*unit,x+w/2+(right?-2:2),yy+3,11)
-      line(edge,yy,edge+(right?-5:5),yy)
-      line(edge,yy+16,edge+(right?-3:3),yy+16)
+  function outline(points,fill,stroke,width=1){
+    c.beginPath()
+    for(const [x,y] of points)c.lineTo(x,y)
+    c.closePath()
+    if(fill){c.fillStyle=fill;c.fill()}
+    if(stroke){c.strokeStyle=stroke;c.lineWidth=width;c.stroke()}
+  }
+
+  // Each tape is anchored to its actual value. Selected values never
+  // displace live digits and retain an edge pointer while in range.
+  function tape(a,speed,airbus){
+    const x=speed?579:742,w=speed?42:40,edge=speed?x+w:x,sign=speed?-1:1
+    const unit=speed?20:100,value=speed?a.air.ias:baroAltitude(a)
+    const selected=speed?a.ap.speed:a.ap.altitude
+    const top=667,mid=724,bottom=790,step=32
+    const marker=airbus?cyan:violet
+    const offset=n=>mid+(value-n)*step/unit
+    const face=airbus?'#364249':'#212e3c'
+    rect(x,top,w,bottom-top,face)
+    text(selected,x+w/2,662,12,marker)
+    line(edge,top,edge,bottom,white,1.25)
+    line(x,top,x+w,top,white)
+    line(x,bottom,x+w,bottom,white)
+    c.save();c.beginPath();c.rect(x,top,w,bottom-top);c.clip()
+    const count=speed?2:5
+    for(let i=-3;i<=3;i++){
+      const n=(Math.floor(value/unit)+i)*unit
+      if(speed&&n<0)continue
+      const yy=offset(n)
+      if(yy>=top+6&&yy<=bottom-6&&Math.abs(yy-mid)>16)
+        text(n,edge+sign*7,yy+3.5,speed?12:10,white,speed?'right':'left')
+      for(let j=0;j<count;j++){
+        const y=yy-j*step/count
+        line(edge,y,edge+sign*(j?3:6),y,white,j?1:1.35)
+      }
+      if(!speed&&n%500===0)line(x+9,yy+6,x+w-1,yy+6,white,1.25)
     }
-    rect(x,mid-12,w,24,black)
-    c.strokeStyle=white;c.strokeRect(x+.5,mid-12,w-1,24)
-    text(round(value),x+w/2,mid+5,14)
+    if(speed){
+      // The two upper warnings in checkEnvelope are IAS and Mach, so
+      // convert the latter to indicated knots in the local atmosphere.
+      const limit=Math.min(360,calibratedSpeed(atmosphere(a.h+a.region.elevation).pressure,.9))
+      const start=clamp(offset(limit),top,bottom)
+      if(start>top){
+        rect(edge-5,top,5,start-top,black)
+        for(let y=start;y>top;y-=8)rect(edge-5,y-4,5,4,'#fd5043')
+      }
+    }
+    c.restore()
+    const left=speed?x-1:x+3,right=speed?x+w-3:x+w+1
+    const tip=edge-sign*3,inner=edge+sign*3
+    outline([[left,mid-11],[right,mid-11],...(speed?[[inner,mid-6],[tip,mid],[inner,mid+6]]:[]),
+      [right,mid+11],[left,mid+11],...(!speed?[[inner,mid+6],[tip,mid],[inner,mid-6]]:[])],black,white,1.3)
+    const digits=String(round(value))
+    text(digits,(left+right)/2,mid+5,digits.length>=5?11.7:14,airbus?green:white)
+    const bug=offset(selected)
+    if(bug>top+4&&bug<bottom-4){
+      const p=edge-sign*5
+      line(p,bug-5,edge,bug,marker,2);line(edge,bug,p,bug+5,marker,2)
+    }
+  }
+
+  function headingScale(a,airbus){
+    const h=headingOf(a),target=a.ap.heading
+    const delta=((target-h+540)%360)-180
+    c.save();c.beginPath();c.rect(628,781,105,17);c.clip()
+    rect(628,781,105,17,airbus?'#303f48':'#112033')
+    for(let i=-3;i<=3;i++){
+      const tick=Math.floor(h/5)*5+i*5,x=682+(tick-h)*4.3
+      line(x,781,x,tick%10?784:787,white)
+      if(tick%10===0)text(headingText(tick).slice(0,2),x,796,10)
+    }
+    const x=682+delta*4.3,color=airbus?cyan:violet
+    outline([[x-4,781],[x+4,781],[x,787]],color)
+    line(682,781,682,790,yellow,2)
     c.restore()
   }
+
   function attitude(a) {
-    c.save()
-    c.translate(684,724)
-    c.beginPath();c.rect(-57,-72,114,144);c.clip()
-    c.rotate(-a.bank)
-    c.translate(0,a.pitch/rad*3.2)
-    rect(-230,-260,460,260,'#146bd3')
-    rect(-230,0,460,260,'#854127')
-    for(let i=-6;i<=6;i++){
-      const y=16*i, len=i===0?200:i%2?12:23
-      line(-len,y,len,y,white,i?1:2)
-      if(i&&i%2===0)text(Math.abs(5*i),32,y+4,10)
-    }
-    c.restore()
-    for(const d of [-45,-30,-20,-10,0,10,20,30,45]){
-      c.save();c.translate(684,724);c.rotate(d*rad)
-      line(0,-66,0,d%30?-62:-59,white,1.5)
-      c.restore()
-    }
-    c.save();c.translate(684,724);c.rotate(-a.bank)
-    c.beginPath();c.moveTo(0,-59);c.lineTo(4,-52);c.lineTo(-4,-52)
-    c.fillStyle=white;c.fill();c.restore()
-    line(641,724,669,724,'#ffcb3e',3)
-    line(699,724,727,724,'#ffcb3e',3)
-    rect(681,721,6,6,'#ffca31')
-    tape(580,652,43,144,a.air.ias,20)
-    tape(742,652,48,144,(a.h+a.region.elevation)*feet,100)
-    if(a.ap.fd&&!a.grounded){
-      const cueX=clamp((a.ap.cmdBank-a.bank/rad)*1.3,-44,44)
-      const cueY=clamp(-(a.ap.cmdPitch-a.pitch/rad)*3.2,-49,49)
-      if(!manualFlare(a))line(653,724+cueY,715,724+cueY,violet,2)
-      line(684+cueX,696,684+cueX,752,violet,2)
-    }
-    if(approaching(a)){
-      const off=clamp(deviation(a)*1.9,-55,55)
-      for(let i=-2;i<=2;i++)ring(736,724+23*i,1.6)
-      rect(733,721+off,6,6,violet)
-      const along=clamp(a.x*1.41,-43,43)
-      for(let i=-2;i<=2;i++)ring(684+20*i,790,1.6)
-      rect(681-along,787,6,6,violet)
-    }
-    const fma=annunciations(a)
+    const airbus=a.model==='a380',cue=airbus?green:violet,app=approaching(a)
+    const p=a.ap,fma=flightModes(a)
     for(const [i,x] of [611,684,758].entries()){
       text(fma.active[i],x,633,12,green)
-      text(fma.armed[i],x,646,10,white)
-      if(i<2)line(x+36,624,x+36,648,'#74808e')
+      text(fma.armed[i],x,646,10,airbus?cyan:white)
+      if(i<2)line(x+36,624,x+36,648,'#84949d')
     }
-    if(a.ap.cmd||a.ap.fd)text(a.ap.cmd?'CMD':'FD',684,669,11,green)
+    if(!airbus)line(580,648,789,648,'#677a90',.8)
+    if(p.cmd||p.fd)text(p.cmd?airbus?'AP 1':'CMD':'FD',640,661,11,airbus?white:green)
+    c.save()
+    c.translate(684,724)
+    c.beginPath()
+    if(airbus)c.arc(0,0,55,0,Math.PI*2)
+    else c.rect(-57,-57,114,112)
+    c.clip()
+    c.save();c.rotate(-a.bank);c.translate(0,a.pitch/rad*3.2)
+    rect(-370,-370,740,370,airbus?'#167ec0':'#1c60bd')
+    rect(-370,0,740,370,airbus?'#a76f40':'#964927')
+    line(-290,0,290,0,white,1.7)
+    c.restore()
+    c.beginPath();c.rect(-49,-40,98,82);c.clip()
+    c.rotate(-a.bank);c.translate(0,a.pitch/rad*3.2)
+    for(let i=-32;i<=32;i++){
+      const pitch=i*2.5,y=-8*i
+      if(!i||Math.abs(a.pitch/rad-pitch)>22)continue
+      const major=i%4===0,len=major?21:i%2===0?11:5
+      if(!major&&Math.abs(pitch)>30)continue
+      line(-len,y,len,y,white,major?1.35:1)
+      if(major)for(const sign of [-1,1]){
+        text(Math.abs(pitch),sign*30,y+3.5,10)
+        if(!airbus)line(len*sign,y,len*sign,y+Math.sign(i)*3,white)
+      }
+    }
+    c.restore()
+
+    // The bank pointer rotates with the horizon. Its base shifts
+    // independently to report aerodynamic sideslip.
+    c.save();c.translate(684,724)
+    for(const d of [-60,-45,-30,-20,-10,0,10,20,30,45,60]){
+      c.save();c.rotate(d*rad)
+      if(!d)outline([[-4,-65],[4,-65],[0,-58]],airbus?yellow:white)
+      else if(Math.abs(d)===45)outline([[-2.3,-58],[2.3,-58],[0,-62]],white)
+      else line(0,Math.abs(d)%30?-61:-65,0,-56,white,1.5)
+      c.restore()
+    }
+    c.rotate(-a.bank)
+    outline([[0,-56],[4,-49],[-4,-49]],black,airbus?yellow:white,1.5)
+    const slip=clamp(-a.air.beta/rad*2,-16,16)
+    rect(slip-5,-47,10,2.3,Math.abs(slip)>12?amber:white)
+    c.restore()
+    tape(a,true,airbus);tape(a,false,airbus)
+
+    // Independently commanded pitch and bank axes. Suppress the pitch bar
+    // only on manual flare, maintaining the lateral reference.
+    if(p.fd&&!a.grounded){
+      const dx=clamp((p.cmdBank-a.bank/rad)*1.3,-39,39)
+      const dy=clamp(-(p.cmdPitch-a.pitch/rad)*3.2,-39,39)
+      for(const [color,width] of [[black,3.6],[cue,2.1]]){
+        if(!manualFlare(a))line(651,724+dy,717,724+dy,color,width)
+        line(684+dx,694,684+dx,754,color,width)
+      }
+    }
+    const ref=airbus?yellow:white
+    for(const sign of [-1,1]){
+      const out=684+sign*43,elbow=684+sign*(airbus?18:14)
+      outline([[out,722],[elbow,722],[elbow,731],[elbow+sign*3,731],[elbow+sign*3,726],[out,726]],black,ref,1.35)
+    }
+    outline([[681,721],[687,721],[687,727],[681,727]],black,yellow,1.4)
+    if(app){
+      const off=clamp(deviation(a)*1.9,-50,50),along=clamp(a.x*1.41,-43,43)
+      for(let i=-2;i<=2;i++){
+        if(i){ring(735,724+22*i,1.65);ring(684+20*i,789,1.65)}
+      }
+      line(730,724,740,724,yellow,1.5);line(684,784,684,794,yellow,1.5)
+      for(const [x,y] of [[735,724+off],[684-along,789]])
+        outline([[x,y-5],[x+4,y],[x,y+5],[x-4,y]],violet,black,.7)
+    }else headingScale(a,airbus)
     if(a.grounded&&!a.touch&&!a.ground.rejected&&a.flaps>=9.99){
       const v=takeoffSpeeds(a)
       for(const [name,kn] of [['1',v.v1],['R',v.vr],['2',v.v2]]){
         const y=724+(a.air.ias-kn)*1.6
-        if(y<655||y>790)continue
-        line(619,y,625,y,green,2)
-        text(name,631,y+3,10,green)
+        if(y<671||y>787)continue
+        line(617,y,623,y,green,2)
+        text(name,627,y+3,10,green)
       }
     }
-    if(!a.grounded&&a.h*feet<2500)text('RA '+round(a.h*feet),684,778,11,white)
-    text(round(a.vh*60*feet)+' FT/MIN',704,809,12,cyan)
-    if(a.air.stall)text('STALL',611,809,12,'#ff5544')
+    if(!a.grounded&&a.h*feet<2500){
+      const ra=round(a.h*feet)
+      rect(658,765,52,14,'#06121bd9')
+      text('RA '+ra,684,776,11,airbus?green:white)
+    }
+    // Expanded near zero for fine control on final approach.
+    const rate=round(a.vh*60*feet)
+    const vsY=n=>724-Math.sign(n)*Math.min(53,Math.log2(1+Math.abs(n)/1000)*19)
+    for(const n of [-6000,-4000,-2000,-1000,-500,0,500,1000,2000,4000,6000]){
+      const y=vsY(n)
+      line(784,y,n%1000?787:n?789:792,y,n?white:yellow,1.2)
+    }
+    line(793,724,784,vsY(rate),airbus?green:white,1.9)
+    text(a.air.stall?'STALL':'M '+a.air.mach.toFixed(2),601,814,11,a.air.stall?'#ff5544':green)
+    text('V/S',645,814,10,cyan)
+    text((rate>0?'+':'')+rate,713,814,12,white,'right')
+    text((a.system.instruments?.baro??1013)+' hPa',760,814,11,airbus?cyan:green)
   }
   function compass(a) {
     c.save();c.translate(924,781)
-    c.beginPath();c.rect(-103,-157,206,177);c.clip()
-    for(let d of [44,85,120])ring(0,0,d,-2.95,-.19,d===120?white:'#58677f')
-    const hdg=degrees(a.yaw+a.region.magnetic*rad)
-    for(let i=0;i<360;i+=5){
-      c.save();c.rotate((i-hdg)*rad)
-      line(0,-120,0,i%10?-115:-110)
-      if(i%30===0)text(i/10,0,-96,13)
-      c.restore()
+    c.beginPath();c.rect(-104,-158,208,195);c.clip()
+    const nd=a.system.instruments?.nd,airbus=a.model==='a380'
+    if(nd===1||nd===2)drawRose(c,a,text,line,nd===2)
+    else if(a.grounded)drawSurface(c,a,text)
+    else{
+      const {range}=airFrame(a)
+      c.setLineDash([4,4])
+      for(const d of [118/3,236/3]){
+        ring(0,0,d,-2.98,-.16,airbus?'#7296a8':'#748098')
+        text(round(range*d/118*10)/10,-.80*d,-.6*d+3,10,cyan)
+      }
+      c.setLineDash([])
+      ring(0,0,118,-2.95,-.19,white)
+      const hdg=headingOf(a)
+      for(let i=-12;i<=12;i++){
+        const mark=(Math.floor(hdg/5)*5+i*5+360)%360
+        c.save();c.rotate((mark-hdg)*rad)
+        line(0,-118,0,mark%10?-113:-109)
+        if(mark%30===0)text(mark/10||36,0,-96,13)
+        c.restore()
+      }
+      drawAirMap(c,a,text,line)
     }
-    c.save();c.rotate(-a.yaw)
-    const cross=clamp(-a.x/18,-83,83)
-    line(cross,21,cross,-123,violet,2)
-    c.restore()
-    line(-11,6,0,-7);line(0,-7,11,6);line(0,-7,0,10)
-    text(heading(a)+'°',0,-138,18)
-    text(a.region.airport+' '+a.region.runway,-91,-132,11,green,'left')
-    text(round(Math.hypot(a.vs,a.vx)*knots)+' KT',92,-132,11,green,'right')
+    const mag=airbus?white:green,gs=round(Math.hypot(a.vs,a.vx)*knots)
+    text(a.region.airport,-100,-145,12,mag,'left')
+    text('RW '+a.region.runway,-100,-131,11,cyan,'left')
+    text('GS',44,-145,10,white,'left')
+    text(gs+' KT',100,-145,11,mag,'right')
+    text('TAS '+round(a.air.airspeed*knots),100,-131,11,white,'right')
+    if(airbus)line(-24,-133,24,-133,white)
+    else outline([[-23,-155],[-23,-133],[-6,-133],[0,-127],[6,-133],[23,-133],[23,-155]],null,white)
+    text(heading(a)+'°',0,-138,17,airbus?green:white)
+    if(airbus)outline([[0,-126],[-4,-132],[4,-132]],yellow)
+    const wind=windData(a)
+    text(wind.speed?wind.from+'°/'+wind.speed+' KT':'---°/0 KT',-100,34,10,white,'left')
+    if(wind.speed){
+      c.save();c.translate(-25,30);c.rotate(wind.relative)
+      line(0,-6,0,6,white,1.4)
+      line(0,6,-3,2,white,1.4);line(0,6,3,2,white,1.4);c.restore()
+    }
+    text('MAG',6,34,10,green)
+    text('HDG '+headingText(a.ap.heading),100,34,11,airbus?cyan:violet,'right')
     c.restore()
   }
-  function engines(a) {
-    text('N1  %',1201,645,14,cyan,'left')
-    const mode=a.system.reversePower>0?(a.system.reversePower===1?'REV':'TRANS'):a.ap.at?(a.ap.thrust||'SPD'):a.throttle>.93?'TO':a.throttle<.01?'IDLE':'MAN'
-    text(mode,1388,645,13,green)
-    a.spool.forEach((n,i)=>{
-      const x=1214+i*54
-      const on=a.system.idle[i]>0&&a.system.feed[i]&&a.system.tank[i]>0
-      const n1=(on?21*a.system.idle[i]:0)+n*79
-      rect(x-4,675,8,69,'#1a3646')
-      for(let j=0;j<=5;j++)line(x+5,744-j*13.6,x+9,744-j*13.6,j===5?'#ff6969':white)
-      text(i+1,x,756,10,cyan)
-      rect(x-4,744-n1*.68,8,n1*.68,green)
-      const target=a.system.levers[i]
-      line(x-13,744-target*54-14,x+13,744-target*54-14,violet,2)
-      text(on?n1.toFixed(1):'OFF',x,668,14,on?white:'#ff9739')
-      text(round(a.air.engines[i]/1000),x,772,14)
-    })
-    text('THRUST    kN',1300,795,13,cyan)
-    const labels=[['GEAR',a.gear>=.999?'DOWN':a.gear<=.01?'UP':'TRANSIT'],['FLAPS',round(a.flaps)+'°'],
-      ['THR',round(a.throttle*100)+'%'],['BRAKE',a.system.parking?'PARK':a.system.rto?'RTO':a.brake?'ON':a.system.autobrake?'ARM '+a.system.autobrake:'OFF'],['MACH',a.air.mach.toFixed(3)],['MASS',(a.mass/1000).toFixed(1)+' t']]
-    labels.forEach(([name,val],i)=>{
-      text(name,1453,647+i*30,14,cyan,'left')
-      text(val,1630,647+i*30,15,green,'right')
-    })
-  }
+  const draw={c,rect,line,text,ring,outline,white,green,cyan,violet,black,amber,yellow}
   return a=>{
-    c.clearRect(0,0,1672,941)
+    c.clearRect(574,620,1065,202)
     if(!a.system.bus)return
-    attitude(a);compass(a);engines(a)
+    rect(574,620,1065,202,a.model==='a380'?'#020c12':'#060a10')
+    attitude(a);compass(a);drawEngineDisplays(a,draw)
   }
 }
 

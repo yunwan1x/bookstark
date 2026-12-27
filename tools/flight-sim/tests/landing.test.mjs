@@ -129,3 +129,17 @@ test('flight computer validates targets and retains direct mode after engaging C
   setTarget(b,'altitude',4567)
   assert.equal(b.ap.altitude,4600)
 })
+
+test('editing or rejecting a second FMC entry invalidates the earlier selection',()=>{
+  const a=createFlight('cruise'),speed=a.ap.speed
+  for(const key of ['PERF','1','1','0','L1'])enter(a,key)
+  assert.deepEqual(a.fmc.pending,['speed',110])
+  for(const key of ['1','6','6'])enter(a,key)
+  assert.match(enter(a,'L2'),/165/)
+  assert.match(enter(a,'EXEC'),/选择/)
+  assert.equal(a.ap.speed,speed)
+  for(const key of ['CLR','DIR','2'])enter(a,key)
+  assert.match(enter(a,'EXEC'),/选择/)
+  for(const key of ['CLR','1','5','1','L2','EXEC'])enter(a,key)
+  assert.equal(a.ap.vref,151)
+})

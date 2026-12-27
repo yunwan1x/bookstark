@@ -1,22 +1,36 @@
+import {a380} from './models.js'
 import {clamp, jet} from './aero.js'
-import {onPavement,sideOf,nosePosition,routePoint,lookAhead,taxiRoute,stands,apronX} from './taxiways.js'
+import {onPavement,sideOf,noseArmFor,nosePosition,routePoint,lookAhead,taxiRoute,stands,apronX} from './taxiways.js'
 export {onPavement,countLinks,linkAt} from './taxiways.js'
 import {rad} from './regions.js'
 
 // Local coordinates follow the model. Positive x is starboard, positive z aft.
 export const trucks=[[-5.5,1.12],[-1.92,4.19],[5.5,1.12],[1.92,4.19],[0,-27]]
-export const wheelRadius=nose=>nose?.635:.6604
+export const trucksFor=a=>a?.model==='a380'?a380.trucks:trucks
+export const wheelRadius=(nose,a)=>a?.model==='a380'?(nose?a380.noseRadius:a380.mainRadius):nose?.635:.6604
+const twinAxles=[-.718,.718],noseAxles=[0]
+export function axlesFor(a,x){
+  if(!x)return noseAxles
+  if(a.model!=='a380')return twinAxles
+  return Math.abs(x)<4?a380.bodyAxles:a380.wingAxles
+}
 // The simulation origin is close to the centre of mass. A wheel can be
 // outside the strip while this origin is still over its centre portion.
 export function boundary(a,landing=false){
   const r=a.region, sy=Math.sin(a.yaw),cy=Math.cos(a.yaw)
   const taxi=!landing&&(a.ground.taxi||a.ground.afterLanding||!a.touch&&!a.ground.rejected)&&Math.hypot(a.vs,a.vx)<18
-  for(const [x,z] of trucks){
+  for(const [x,z] of trucksFor(a)){
     if(!x&&!a.ground.nose)continue
-    const half=x?.8617:.7112
-    for(const dx of [-half,half])for(const dz of x?[-.718,.718]:[0]){
-      const station=a.s-(z+dz)*cy-(x+dx)*sy
-      const across=a.x+(x+dx)*cy-(z+dz)*sy
+    const wide=a.model==='a380'
+    const half=wide?(x?a380.mainHalfTrack+a380.mainHalfWidth:a380.noseHalfTrack+a380.noseHalfWidth):x?.8617:.7112
+    // Each tyre rotates around its truck, not around the aircraft origin.
+    const s=a.s-z*cy-x*sy,u=a.x+x*cy-z*sy
+    for(const dx of [-half,half])for(const dz of axlesFor(a,x)){
+      // A380 body steering moves the rear axle, not the entire bogie.
+      const steer=!x?a.ground.steer:Math.abs(x)<4&&(!wide||dz>0)?a.ground.bodySteer:0
+      const sin=steer?Math.sin(a.yaw+steer):sy,cos=steer?Math.cos(a.yaw+steer):cy
+      const station=s-dz*(wide?cy:cos)-dx*sin
+      const across=u+dx*cos-dz*(wide?sy:sin)
       if(taxi&&onPavement(r,across,station))continue
       if(station>r.length)return landing?'越过跑道末端':'冲出跑道末端'
       if(station<0)return landing?'未到跑道即接地':'驶离道面'
@@ -38,8 +52,8 @@ export function groundState(a){
 export function suspension(a){
   const g=a.ground,sp=Math.sin(a.pitch),cp=Math.cos(a.pitch),sb=Math.sin(a.bank),cb=Math.cos(a.bank)
   const up=cp*cb
-  const offsets=trucks.map(([x,z])=>{
-    const radius=wheelRadius(!x)
+  const offsets=trucksFor(a).map(([x,z])=>{
+    const radius=wheelRadius(!x,a)
     return radius+(5.5-radius)*up+x*sb*cp+z*sp
   })
   const lowest=Math.max(...offsets)
@@ -49,13 +63,13 @@ export function suspension(a){
 }
 
 export function wheels(a,dt){
-  const g=a.ground
+  const g=a.ground,trucks=trucksFor(a)
   // Damped strut response to changing lift plus the touchdown impulse.
   const load=a.grounded?clamp(1-a.air.fh/(a.mass*jet.g),0,1.4):0
   g.compressionRate+=(165*(.18*load-g.compression)-19*g.compressionRate)*dt
   g.compression=clamp(g.compression+g.compressionRate*dt,0,.33)
   const {extension}=suspension(a)
-  const forces=extension.map((ext,i)=>a.grounded?Math.max(0,.18-ext)*(i===4?.52:1):0)
+  const forces=extension.map((ext,i)=>a.grounded?Math.max(0,.18-ext)*(i===4?.52:a.model==='a380'&&i%2?1.5:1):0)
   const transfer=clamp(a.yawRate*Math.hypot(a.vs,a.vx)*.043,-.23,.23)
   for(let i=0;i<4;i++)forces[i]*=1-Math.sign(trucks[i][0])*transfer
   const sum=forces.reduce((total,n)=>total+n,0)
@@ -64,7 +78,7 @@ export function wheels(a,dt){
   if(g.nose&&a.touch&&g.noseTime===null)g.noseTime=a.time
   const speed=Math.hypot(a.vs,a.vx)
   for(let i=0;i<5;i++){
-    const radius=wheelRadius(i===4)
+    const radius=wheelRadius(i===4,a)
     const rolling=g.loads[i]>.0001
     const rollingSpeed=g.tug?-g.tug.speed*Math.cos(g.steer):speed
     const target=rolling?((rollingSpeed-trucks[i][0]*a.yawRate)/radius)/(i===4?Math.max(.33,Math.cos(g.steer)):1):0
@@ -89,11 +103,11 @@ export function friction(a,dt){
   const roll=.016*normal
   const pedal=(g.brake[0]+g.brake[1])/2
   const brake=Math.min(remaining,locked?limit:(a.wet?.225:.385)*normal*pedal)
-  if(!locked&&pedal>0)for(let i=0;i<2;i++){
-    // Work absorbed by each bank of eight main wheel brakes, in joules.
-    g.temps[i]+=brake*Math.max(0,longitudinal)*a.mass*dt*g.brake[i]/(2*pedal*3.6e6)
-  }
   const speed=Math.max(0,longitudinal-(roll+brake)*dt)
+  if(!locked&&pedal>0)for(let i=0;i<2;i++){
+    // Use the distance actually rolled this step. Static braking does no work.
+    g.temps[i]+=brake*speed*a.mass*dt*g.brake[i]/(2*pedal*3.6e6)
+  }
   const slip=lateral-corner*dt
   g.grip=limit?Math.hypot(corner,Math.min(Math.abs(longitudinal)/dt,brake))/limit:0
   a.vs=speed*cos-slip*sin
@@ -104,7 +118,8 @@ export function friction(a,dt){
 // Blend the effective pivot from all four fixed trucks to the wing trucks
 // as the inner body trucks counter-steer. Angles are illustrative.
 const bodyRatio=a=>clamp((Math.abs(a.ground.steer)/rad-13)/14,0,1)*clamp(1.6-Math.hypot(a.vs,a.vx)/9,0,1)
-const pivot=a=>2.65-1.53*bodyRatio(a)
+const pivot=a=>a.model==='a380'?4.147-.817*bodyRatio(a):2.65-1.53*bodyRatio(a)
+export const bodyAngle=(a,steer)=>-Math.atan(Math.tan(steer)*(a.model==='a380'?4.97/33.58:3.07/28.12))
 function steeringLimit(speed){return (3+67/(1+(speed/8.4)**3))*rad}
 export function steering(a,input,dt){
   const g=a.ground
@@ -114,22 +129,24 @@ export function steering(a,input,dt){
   const hydraulic=clamp(a.system.hyd*1.7,0,1)
   g.tiller=tiller
   g.steer+=clamp((g.nose?clamp(angle,-70*rad,70*rad)*hydraulic:0)-g.steer,-.76*dt,.76*dt)
-  g.bodySteer=-Math.atan(Math.tan(g.steer)*3.07/28.12)*bodyRatio(a)
-  const aero=clamp(a.air.q/3200,0,1)*(.045*pedal+.02*(input.turn||0))
+  g.bodySteer=bodyAngle(a,g.steer)*bodyRatio(a)
+  const aero=clamp(a.air.q/3200,0,1)*hydraulic*(.045*pedal+.02*(input.turn||0))
   const split=(g.brake[1]-g.brake[0])*.083*clamp(speed/3,0,1)
-  const yaw=g.nose?speed*Math.tan(g.steer)/(27+pivot(a)):0
+  const yaw=g.nose?speed*Math.tan(g.steer)/(noseArmFor(a)+pivot(a)):0
   const grip=Math.min(.32,(a.wet?2.95:4.7)/Math.max(speed,.1))
   return clamp(yaw+aero+split,-grip,grip)
 }
 
 export function takeoffSpeeds(a){
   // Reference speeds for this model only. These are not dispatch data.
-  const vr=Math.round(155*Math.sqrt(a.mass/318000)*(1+.005*(20-a.flaps)))
+  const loading=a.model==='a380'?jet.area/a380.area:1
+  const vr=Math.round(155*Math.sqrt(a.mass*loading/318000)*(1+.005*(20-a.flaps)))
   return {v1:vr-(a.wet?14:8),vr,v2:vr+10}
 }
 export function departureWarning(a){
   if(!a.system.bus)return '电源断开'
   if(a.system.parking)return '驻车制动未解除'
+  if(a.system.manualBrake)return '请先松开持续制动'
   if(a.system.idle.some(v=>v<.99))return '等待四台发动机稳定'
   if(a.system.hyd<.6)return '液压低'
   if(a.gear<.999||a.flaps<9.95||a.flaps>20.05||Math.abs(a.flaps-a.flapTarget)>.05)return '检查起落架和起飞襟翼'
@@ -147,19 +164,33 @@ export function atStand(a){
 export function beginTaxi(a,inbound=false){
   const g=a.ground
   g.route=taxiRoute(a,inbound,inbound?g.exit:0,g.stand)
+  g.remaining=routePoint(g.route,...nosePosition(a)).remaining
   g.guide=g.taxi=true
   Object.assign(a.system,{parking:false,manualBrake:false,linked:true})
+}
+
+// Clear the taxi controller's thrust demand before handing the levers back.
+// Actual fan speed still follows the spool-down model.
+export function endTaxiGuide(a){
+  if(!a.ground.guide)return
+  a.ground.guide=false
+  a.throttle=0
+  a.system.levers.fill(0)
 }
 
 export function pilotOverride(input){
   return !input.auto&&(input.turn||input.rudder||input.tiller||input.leftBrake||input.rightBrake||input.power||
     input.brake||input.pull||input.trim||input.throttle!=null)
 }
+export const leversIdle=s=>s.levers.every(t=>t<=.02)
+export function taxiPowered(s){
+  return s.bus&&s.hydPump&&s.hyd>=.5&&s.idle.every((v,i)=>v===1&&s.feed[i]&&s.tank[i]>0)
+}
 export function taxiGuide(a,input){
   const g=a.ground,s=a.system
   if(!g.guide)return input
-  if(!a.grounded||s.parking||pilotOverride(input)||s.manualBrake||s.hyd<.5||!s.bus||!g.route){
-    g.guide=false
+  if(!a.grounded||!s.linked||s.parking||pilotOverride(input)||s.manualBrake||!taxiPowered(s)||!g.route){
+    endTaxiGuide(a)
     return input
   }
   const speed=Math.hypot(a.vs,a.vx)
@@ -179,5 +210,7 @@ export function taxiGuide(a,input){
     g.guide=false
     g.taxi=!!g.afterLanding
   }
-  return {turn,throttle,brake,taxiBrake:brake,auto:true}
+  // Nose-wheel guidance drives the tiller. Deflecting the control wheel
+  // here would also roll the ailerons and mask the ND in every taxi turn.
+  return {tiller:turn,throttle,brake,taxiBrake:brake,auto:true}
 }

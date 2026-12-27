@@ -19,7 +19,12 @@ const palette={
   walnut: [3,0,1.07,.72,.37,0],
   polymer:[-1,244,1,.95,.64,.02],
   alloy:  [-2,247,1,.76,.36,.64],
-  rubber: [-1,224,1,1.36,.8,.01]
+  rubber: [-1,224,1,1.36,.8,.01],
+  // Independent second atlas. Contact shading is applied in the terminal shader.
+  oak:      [0,0,1.055,.61,.48,.015],
+  terrazzo: [1,0,1.08,.14,.39,.025],
+  linen:    [2,224,.91,1.18,.87,.002],
+  brushed:  [3,237,1.21,.92,.328,.70]
 }
 
 function field(bytes,n,color=false){
@@ -57,7 +62,7 @@ function scan(source,name){
       heights[i]=relief
       for(let j=0;j<3;j++){
         const value=base?base+relief:pixels[k+j]*gain
-        color[k+j]=byte(tile===2?value*1.24+9:value)
+        color[k+j]=byte(name==='carpet'?value*1.24+9:value)
       }
       color[k+3]=255
       orm[k]=byte(253+Math.min(0,relief)*1.15)
@@ -80,7 +85,7 @@ function scan(source,name){
   const packed=field(orm,n)
   return {map:field(color,n,true),normalMap:field(normals,n),roughnessMap:packed,aoMap:packed}
 }
-function finishLibrary(source){
+export function finishLibrary(source){
   const maps=new Map()
   return (name,options={})=>{
     if(!maps.has(name))maps.set(name,scan(source,name))

@@ -1,5 +1,11 @@
 // Only tests/review.mjs includes this file. It is excluded from the product.
+window.fleetReview=(model,id)=>{
+  fleet.model=model
+  if(id)fleet[model]=id
+  if(page==='hangar'&&a.model===model)render.repaint(a.livery=paintFor(fleet))
+}
 window.stopClock=()=>cancelAnimationFrame(frameID)
+window.showHome=()=>{if(page!=='home')navigate('home')}
 window.showPlan=async ()=>{
   navigate('plan')
   await showMap(scenarios[config.id])
@@ -36,6 +42,8 @@ window.review=async (camera,action)=>{
   if(action==='land')until(()=>a.touch && a.time-a.touch.time>.48,()=>({brake:!!a.touch}))
   setView(camera)
   cancelAnimationFrame(frameID)
+  if(action==='broadside')render.drag(137,-3)
+  if(action==='port')render.drag(-307,-3)
   if(action==='gates'){render.drag(25,-22);render.zoom(.346)}
   if(action==='aero'){
     onAction('KeyA')
@@ -54,6 +62,15 @@ window.review=async (camera,action)=>{
   return {view,time:+a.time.toFixed(2),ias:Math.round(a.air.ias),feet:Math.round(a.h*feet),bank:Math.round(a.bank*180/Math.PI),station:Math.round(a.s)}
 }
 
+// Keep the world, camera and instruments fixed. Advance only the clock
+// observed by the flight deck so windscreen motion can be checked in isolation.
+window.glassFrame=offset=>{
+  const draw=deck.draw
+  deck.draw=(renderer,state)=>draw(renderer,{...state,time:state.time+offset})
+  try{render.frame(a,view,false,false,false)}
+  finally{deck.draw=draw}
+}
+window.reviewAxes=()=>deckKeys.axes()
 window.simulate=(seconds=0,paint=true)=>{
   for(let i=0;i<Math.round(seconds*120)&&!a.ended;i++){
     step(a,{...input.read(),...deckKeys.axes()},world.surface)
@@ -64,7 +81,7 @@ window.simulate=(seconds=0,paint=true)=>{
     render.frame(a,view,false,false,false)
     if(a.ended){logFlight();pause(true)}
   }
-  return {time:a.time,ap:a.ap,mode:seat,system:a.system,fmc:a.fmc,gear:a.gear,flaps:a.flapTarget,
+  return {model:a.model,livery:a.livery.id,time:a.time,ap:a.ap,mode:seat,direct:a.direct,trim:a.trim,system:a.system,fmc:a.fmc,gear:a.gear,flaps:a.flapTarget,
     throttle:a.throttle,pitch:a.pitchTarget,rate:a.vh,h:a.h,x:a.x,s:a.s,touch:a.touch,ended:a.ended}
 }
 
@@ -95,6 +112,7 @@ window.tripFrame=(goal='',camera='',clean=false)=>{
   for(let i=0;goal&&i<1500*120&&!a.ended;i++){
     const phase=a.journey.phase
     if(phase===goal||(goal==='tug'&&a.ground.tug?.travel>42)||
+      (goal==='taxiing'&&phase==='taxi'&&a.ground.guide&&a.ground.remaining>0&&a.ground.remaining<335)||
       (goal==='exit'&&phase==='return'&&Math.abs(a.x)>26)||
       (goal==='stand-in'&&phase==='return'&&Math.abs(a.x)>269))break
     step(a,{},world.surface)
@@ -105,4 +123,48 @@ window.tripFrame=(goal='',camera='',clean=false)=>{
   render.frame(a,view,false,false,false,walk)
   return {phase:a.journey.phase,ended:a.ended,station:a.s,x:a.x,time:a.time,
     reason:a.journey.note,automatic:a.journey.auto,landing:a.landing,zone:walk?.zone}
+}
+
+window.boardingScene=async(model,airport,weather)=>{
+  window.showHome()
+  window.fleetReview(model,model==='a380'?'chinasouthernairlines':'cola')
+  Object.assign(config,{id:airport,stand:0,weather,mobile:false,audio:false})
+  await begin(false,false,false,true)
+  cancelAnimationFrame(frameID)
+  if(!walk?.jetway)throw Error('Unable to start a connected gate')
+  await new Promise(r=>setTimeout(r,300))
+}
+window.boardingFrame=async([place,x,z,tx,tz,angle=0,boardTime=0,clean=true,first=true,follow=false])=>{
+  app.classList.toggle('clean',clean)
+  const yaw=Math.atan2(tx-x,z-tz)
+  const height=place==='gate'?5.6:place==='bridge'?4.96+.64*Math.min(1,Math.max(0,(-30.2-z)/23.8)):
+    place==='entrance'?5.6*Math.min(1,Math.max(0,(-42.9-z)/9.6)):place==='apron'?0:4.96
+  const {walk:w}=await window.walkFrame(place,0,{jetway:true,first,x,z,yaw,facing:yaw,height,pitch:angle,boardTime,follow})
+  return {zone:w.zone,x:w.x,z:w.z,boardTime:w.boardTime,boarded:boardingCount(w.boardTime),camera:follow?trackingView(boardTime,w.distance):undefined}
+}
+
+window.gateTrip=async()=>{
+  cancelAnimationFrame(frameID)
+  const zones=[]
+  const go=(target)=>{
+    const action=walkAction(walk)
+    walkInteract()
+    for(let i=0;walk?.auto&&i<13000;i++){
+      walkStep(walk,a,{},1/120,world.barriers)
+      cabinStep(a,1/120)
+    }
+    if((walk?.zone||view)!==target)throw Error(action+' stalled '+JSON.stringify(walk))
+    zones.push(target)
+  }
+  walk.follow=false
+  placeAt(a,walk,'entrance')
+  go('gate')
+  go('cabin')
+  go('upper')
+  go('cockpit')
+  if(!a.launch.boarding)throw Error('boarding mode lost on flight deck')
+  hud()
+  display(a)
+  render.frame(a,view,false,false,false)
+  return {zones,view,airport:a.region.id,model:a.model}
 }

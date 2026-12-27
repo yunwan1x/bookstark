@@ -1,11 +1,11 @@
 import { autopilot, guidance, armApproach, disconnect } from './guidance.js'
-import { groundState, taxiGuide, steering, friction, wheels, boundary } from './runway.js'
-import {initJourney,journeyInput,updateJourney,taxiAfterLanding} from './journey.js'
+import { groundState, taxiGuide, steering, friction, wheels, boundary, leversIdle } from './runway.js'
+import {initJourney,journeyInput,updateJourney,taxiAfterLanding,releasePilot} from './journey.js'
 import {towStep} from './pushback.js'
 import { initFmc } from './fmc.js'
 import { systems, actuators, command, electrical } from './systems.js'
 import { regions, rad } from './regions.js'
-import { jet, clamp, forces, controlMoments, checkEnvelope, atmosphere, polar, maxThrust } from './aero.js'
+import { jet, jetFor, clamp, forces, controlMoments, checkEnvelope, atmosphere, polar, maxThrust } from './aero.js'
 
 export const scenarios = {
   circuit:{name:'香港 · 全程飞行',region:regions.hk,s:226,x:-325,h:0,v:0,yaw:-90,flaps:0,gear:1,mass:286000,cold:true,full:true},
@@ -27,6 +27,9 @@ export function createFlight(id='takeoff', options={}) {
     grounded:p.h===0, overloadTime:0,warning:'',ended:'', touch:null, gearTarget:p.gear, flapTarget:p.flaps,
     spool:[0,0,0,0], vs:0,vx:0,vh:0, distance:0, brake:false, maxHeight:p.h }
   a.arrival=!!p.descent
+  a.model=options.model==='a380'?'a380':'b748'
+  const model=jetFor(a)
+  if(model.masses)a.mass=model.masses[id]
   if(options.parked)a.cold=true
   if (p.h) {
     if(p.descent){
@@ -41,12 +44,18 @@ export function createFlight(id='takeoff', options={}) {
     const gamma=Math.asin(planar*Math.sin(gamma0)/p.v)
     if(p.descent)a.yaw=Math.atan2(-a.crosswind,planar*Math.cos(gamma0))
     const {density,sound}=atmosphere(p.h+p.region.elevation)
-    const scale = .5*density*p.v*p.v*jet.area
+    const scale = .5*density*p.v*p.v*model.area
     const weight = a.mass*jet.g
-    const cl = weight*Math.cos(gamma)/scale
-    const alpha = (cl-.16-.023*p.flaps)/5.2
-    const drag = scale * polar(alpha,p.flaps,p.gear,p.v/sound,p.h+5).cd
-    const power = (drag+weight*Math.sin(gamma))/(4*maxThrust(density,p.v/sound))
+    // Thrust follows the fuselage. Balance its components both along and
+    // normal to the airflow when trimming the initial flight path.
+    let alpha=0,thrust=0
+    for(let i=0;i<6;i++){
+      const cl=(weight*Math.cos(gamma)-thrust*Math.sin(alpha))/scale
+      alpha=(cl-.16-.023*p.flaps)/5.2
+      const drag=scale*polar(alpha,p.flaps,p.gear,p.v/sound,p.h+5,model).cd
+      thrust=(drag+weight*Math.sin(gamma))/Math.cos(alpha)
+    }
+    const power = thrust/(4*maxThrust(density,p.v/sound,model))
     a.throttle = clamp((power-.02)/.98,0,1)**(1/1.6)
     a.spool.fill(a.throttle)
     a.pitch = a.pitchTarget = gamma+alpha
@@ -113,6 +122,7 @@ function actuate(a,input,dt) {
   electrical(a)
   input=guidance(a,taxiGuide(a,input),dt)
   const {turn,pull}=actuators(a,input,dt)
+  const model=jetFor(a)
   const manual=a.direct&&!a.ap.cmd
   const moments=manual?controlMoments(a):null
   if(manual){
@@ -124,20 +134,22 @@ function actuate(a,input,dt) {
   if(!manual)a.pitchTarget = clamp(a.pitchTarget + pull*5*rad*dt,a.grounded ? 0 : -17*rad,limit*rad)
   if(a.grounded && (a.touch&&a.throttle<.5 || a.brake)) a.pitchTarget = Math.max(0,a.pitchTarget-4*rad*dt)
   const pitchMoment = manual?moments.pitch:5.1e8*(a.pitchTarget-a.pitch)*authority - 5.6e8*a.pitchRate
-  a.pitchRate += pitchMoment/jet.pitchInertia*dt
+  a.pitchRate += pitchMoment/model.pitchInertia*dt
   a.pitch += a.pitchRate*dt
   if(a.grounded&&a.pitch<0){a.pitch=0;a.pitchRate=0}
   const bankDemand = a.grounded ? 0 : turn*38*rad*(.26+.74*a.system.hyd)
   const rollMoment = manual&&!a.grounded?moments.roll:1.05e8*(bankDemand-a.bank)*authority - 2.1e8*a.rollRate
-  a.rollRate += rollMoment/jet.rollInertia*dt
+  a.rollRate += rollMoment/model.rollInertia*dt
   a.bank += a.rollRate*dt
   const [l2,l1,r1,r2] = a.air.engines
-  const asymmetry = (l2-r2)*21+(l1-r1)*11
+  const asymmetry = (l2-r2)*model.engineArms[0]+(l1-r1)*model.engineArms[1]
   const steer = a.grounded?steering(a,input,dt):0
   const coordinated = jet.g*Math.tan(a.bank)/Math.max(45,a.air.airspeed)
-  const rate = a.grounded ? steer : coordinated+.55*a.air.beta + (input.rudder||0)*.06
+  // Keep passive sideslip stability when the rudder loses hydraulic authority.
+  const rudder=(input.rudder||0)*clamp(a.system.hyd*1.7,0,1)
+  const rate = a.grounded ? steer : coordinated+.55*a.air.beta + rudder*.06
   const yawMoment = (a.grounded?1.4e9:6.4e8)*(rate-a.yawRate)+asymmetry
-  a.yawRate += yawMoment/jet.yawInertia*dt
+  a.yawRate += yawMoment/model.yawInertia*dt
   if(a.grounded){
     a.yawRate*=clamp(Math.hypot(a.vs,a.vx)*5,0,1)
   }
@@ -145,13 +157,15 @@ function actuate(a,input,dt) {
   if(Math.abs(a.yaw)>Math.PI)a.yaw=Math.atan2(Math.sin(a.yaw),Math.cos(a.yaw))
 }
 
+const tailLimit=11.5*rad
 function touchdown(a){
   const g=a.ground
   const automatic=a.ap.managed
+  g.airborneSince=null
   if(!a.touch){
     g.rollout=automatic
     a.touch = {rate:a.vh,s:a.s,x:a.x,time:a.time,pitch:a.pitch/rad,bank:a.bank/rad,
-      speed:a.air.ias,auto:automatic,power:a.throttle}
+      speed:a.air.ias,auto:automatic,assisted:a.ap.assisted,power:a.throttle}
     disconnect(a,true)
     a.ap.fd=false
   }
@@ -160,6 +174,7 @@ function touchdown(a){
   else if(a.vh<(a.challenge?-3.45:-5))a.ended='接地下降率过大'
   else if(a.challenge&&Math.abs(a.x)>13)a.ended='接地偏离中线'
   else a.ended=boundary(a,true)
+  if(!a.ended&&a.pitch>tailLimit)a.ended='机尾擦地'
   g.compressionRate=Math.max(0,-a.vh*.94)
   // Hard arrivals can rebound before the main trucks accept full load.
   if(!a.ended&&a.vh< -3.25&&!g.rebounds){
@@ -174,7 +189,15 @@ function touchdown(a){
 export function step(a, input={}, terrain) {
   if (a.ended) return
   const dt = stepSize
-  if(!a.ground.tug)input=journeyInput(a,input)
+  // Engine cutoff is a shutdown, even when the fault input lasts one tick.
+  if(Number.isInteger(input.cut)&&input.cut>=0&&input.cut<4){
+    releasePilot(a)
+    a.ground.sequence=false
+    a.system.start[input.cut]=false
+    a.system.idle[input.cut]=0
+    electrical(a)
+  }
+  input=journeyInput(a,input)
   if(a.ground.tug){
     actuators(a,{},dt)
     towStep(a,input,dt)
@@ -211,9 +234,11 @@ export function step(a, input={}, terrain) {
     a.grounded=true
     wheels(a,dt)
     if(!g.afterLanding&&!g.guide&&g.taxi&&(speed>17||Math.abs(a.x)<10&&Math.abs(a.yaw)<.12))g.taxi=false
-    if(!a.ended&&a.pitch>11.5*rad)a.ended='机尾擦地'
+    if(!a.ended&&a.pitch>tailLimit)a.ended='机尾擦地'
     if(!a.ended)a.ended=boundary(a,!wasGrounded)
-    if(!a.ended&&(a.touch||g.rejected)&&speed<.15&&a.throttle<.025&&a.brake&&a.system.reversePower===0&&a.system.spoiler<.01){
+    // A powerless spoiler remains extended, even after the wheels stop.
+    const spoilerSettled=a.system.spoiler<.01||a.system.hyd===0
+    if(!a.ended&&(a.touch||g.rejected)&&speed<.15&&leversIdle(a.system)&&a.brake&&a.system.reversePower===0&&spoilerSettled){
       a.vs=a.vx=a.yawRate=a.pitch=a.pitchTarget=a.pitchRate=0
       g.spin.fill(0)
       a.air=forces(a)
@@ -228,7 +253,13 @@ export function step(a, input={}, terrain) {
       if(a.ap.thrust==='ARM'){a.ap.at=false;a.ap.thrust=''}
     }
     wheels(a,dt)
-    if(a.touch&&a.h>1.5&&a.throttle>.5){
+    if(a.touch)g.airborneSince??=a.time
+    // Separate a short rebound from a sustained climb after a touch-and-go.
+    if(a.touch&&a.h>1.5&&(a.throttle>.5||a.time-g.airborneSince>1&&a.vh>0&&a.h>3)){
+      g.airborneSince=null
+      g.rollout=g.exitArmed=false
+      a.system.autobrake=0
+      a.system.manualBrake=false
       a.touch=null
       a.missed=true
       a.arrival=false

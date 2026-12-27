@@ -1,8 +1,9 @@
 import {clamp,feet} from './aero.js'
-import {disconnect,wrap,approaching,armApproach,takeoff,unavailable} from './guidance.js'
+import {disconnect,wrap,approaching,armApproach,takeoff,brakeTakeoff,unavailable} from './guidance.js'
 import {rad} from './regions.js'
-import {atStand,beginTaxi,pilotOverride,takeoffSpeeds} from './runway.js'
-import {sideOf,exitIndex,canChangeStand,stands,nosePosition,routePoint,taxiRoute} from './taxiways.js'
+import {atStand,beginTaxi,endTaxiGuide,pilotOverride,takeoffSpeeds,leversIdle} from './runway.js'
+import {sideOf,exitIndex,manualExit,canChangeStand,stands,nosePosition,routePoint,taxiRoute} from './taxiways.js'
+import {endCabinService} from './cabin.js'
 import {connectTug} from './pushback.js'
 
 export function initJourney(a,options){
@@ -18,12 +19,21 @@ export function releasePilot(a,disconnectAll=true){
     a.journey.auto=false
     a.direct=a.journey.direct
     if(a.direct)a.trim=a.air.alpha
-    g.guide=g.rollout=g.exitArmed=g.sequence=false
+    endTaxiGuide(a)
+    g.rollout=g.exitArmed=g.sequence=false
     if(disconnectAll)disconnect(a,true)
   }
 }
+// Keep the recorded arrival and return stand when restarting at the gate.
+export function beginEngineStart(a){
+  if(a.journey?.phase==='off'||a.journey?.phase==='done')a.journey.phase='park'
+  if(a.system.cabin.external)endCabinService(a)
+}
 export function startSequence(a){
+  beginEngineStart(a)
   Object.assign(a.system,{battery:true,nav:true,beacon:true,gen:true,apu:true,hydPump:true})
+  Object.assign(a.system.overhead,{apuGen:true,apuBleed:true,crossfeed:true})
+  a.system.overhead.generators.fill(true)
   a.system.feed.fill(true)
   a.ground.sequence=true
 }
@@ -31,6 +41,7 @@ function park(a){
   if(!atStand(a)||!a.system.parking||a.throttle>.01||Math.hypot(a.vs,a.vx)>.15)return '先在指定机位停稳、收油并驻车'
   const s=a.system
   disconnect(a,true)
+  s.overhead.external=false
   s.cabin.external=true
   s.idle.fill(0)
   s.start.fill(false)
@@ -53,15 +64,23 @@ export function taxiAfterLanding(a){
 }
 function taxiAssist(a){
   const g=a.ground,s=a.system
-  if(g.guide){g.guide=false;releasePilot(a);return '已接管滑行'}
+  if(g.guide){endTaxiGuide(a);releasePilot(a);return '已接管滑行'}
   if(!a.grounded||!g.taxi||g.tug||g.rejected||a.touch)return '请在滑行道上接通'
   if(s.idle.some(v=>v<1)||s.hyd<.6||unavailable(a))return '检查四台发动机及液压、电源'
-  if(g.afterLanding&&Math.abs(a.x)<14)g.exit=exitIndex(a)
-  if(g.afterLanding&&g.exit<1)return '前方无可用出口，请手动滑行'
-  const route=taxiRoute(a,!!g.afterLanding,g.afterLanding?g.exit:0,g.stand)
-  const [x,z]=nosePosition(a),hit=routePoint(route,x,z)
+  const [x,z]=nosePosition(a)
+  let exit=g.exit
+  if(g.afterLanding&&Math.abs(a.x)<14){
+    // The nose can already be following the exit arc while the main gear
+    // is still on the centreline. Replan only if the runway is closer.
+    const previous=exit>0&&routePoint(taxiRoute(a,true,exit,g.stand),x,z)
+    if(!previous||Math.hypot(previous.px-x,previous.ps-z)>=Math.abs(x))exit=exitIndex(a)
+  }
+  if(g.afterLanding&&exit<1)return '前方无可用出口，请手动滑行'
+  const route=taxiRoute(a,!!g.afterLanding,g.afterLanding?exit:0,g.stand)
+  const hit=routePoint(route,x,z)
   if(Math.hypot(hit.px-x,hit.ps-z)>9||Math.cos(hit.heading-a.yaw)<.8)
     return g.afterLanding?'请对正出口至机位的黄色引导线':'请对正 A1 或先完成推出'
+  g.exit=exit
   beginTaxi(a,!!g.afterLanding)
   return ''
 }
@@ -79,7 +98,12 @@ export function groundCommand(a,key){
     startSequence(a)
     return ''
   }
-  if(key==='push')return connectTug(a)
+  if(key==='push'){
+    const s=a.system,o=s.overhead
+    if(o.external&&!s.battery&&!o.online.includes(true)&&!(s.apu&&s.apuSpeed===1&&o.apuGen))
+      return '外接电源将在推出时断开，请先接通电瓶或机载发电机'
+    return connectTug(a)
+  }
   if(g.tug)return '请等待牵引车撤离'
   if(key==='shutdown')return park(a)
   if(key==='taxi')return taxiAssist(a)
@@ -92,7 +116,7 @@ export function groundCommand(a,key){
   if(key==='exitTaxi'){
     if(!a.touch||!a.grounded)return '请先接地'
     if(g.exitArmed){g.exitArmed=false;releasePilot(a);return '已取消自动脱离'}
-    if(a.throttle>.02||unavailable(a))return '请先收油、检查发动机与液压'
+    if(!leversIdle(s)||unavailable(a))return '请先收油、检查发动机与液压'
     g.exitArmed=true
     s.autobrake ||= 2
     s.manualBrake=false
@@ -102,7 +126,8 @@ export function groundCommand(a,key){
 
 // Local practice circuit. Feed forward the bank required by a coordinated
 // turn, with a wind correction on each straight and curved segment.
-const radius=4800,start=9200,end=-15400
+export const circuitGeometry=Object.freeze({radius:4800,start:9200,end:-15400})
+const {radius,start,end}=circuitGeometry
 function navigate(a,j){
   const p=a.ap,side=sideOf(a.region),x=side*a.x
   if(j.leg==='out'&&a.s>=start)j.leg='first'
@@ -154,21 +179,24 @@ function navigate(a,j){
 
 export function journeyInput(a,input){
   const g=a.ground,s=a.system,p=a.ap,j=a.journey
+  if(input.brake||input.leftBrake||input.rightBrake)brakeTakeoff(a)
   if(pilotOverride(input)){
     g.exitArmed=false
     releasePilot(a)
   }
+  // A pilot takeover cancels automatic taxi after towbar release.
+  if(g.tug)return input
   if(a.touch&&a.grounded){
     const speed=Math.hypot(a.vx,a.vs)
-    if(s.manualBrake||a.throttle>.02&&!s.reverse)g.exitArmed=false
+    if(s.manualBrake||!leversIdle(s)&&!s.reverse)g.exitArmed=false
     if(j?.auto){
       g.exitArmed=true
-      if(speed>32&&s.levers.every(t=>t<.02)&&s.hyd>.5)s.reverse=true
+      if(speed>32&&leversIdle(s)&&s.hyd>.5)s.reverse=true
       if(speed<29)s.reverse=false
     }
-    const steering=input.turn||input.tiller||input.leftBrake||input.rightBrake||input.rudder
-    if(g.nose&&!s.reversePower&&!s.reverse&&speed<17&&steering){
-      g.exit=exitIndex(a)
+    const exit=g.nose&&!s.reversePower&&!s.reverse&&speed<17?manualExit(a):null
+    if(exit!==null){
+      g.exit=exit
       taxiAfterLanding(a)
     }else if(g.nose&&g.exitArmed&&speed<10&&!s.reversePower&&!s.reverse){
       g.exit=exitIndex(a)
@@ -186,10 +214,15 @@ export function journeyInput(a,input){
     }else if(g.taxi)beginTaxi(a)
     else{
       if(p.mode!=='TO'){
+        const parked=s.parking
         s.parking=false
         p.at=true
         takeoff(a)
-        if(p.mode!=='TO'){releasePilot(a);return input}
+        if(p.mode!=='TO'){
+          s.parking=parked
+          releasePilot(a)
+          return input
+        }
       }
       return {auto:true,rudder:clamp(-5*a.yaw-.03*a.x-.08*a.vx,-1,1),
         pull:a.air.ias>=takeoffSpeeds(a).vr&&a.pitchTarget<.174?1:0}

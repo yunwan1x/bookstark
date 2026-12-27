@@ -1,52 +1,64 @@
 import * as T from 'three'
 import {clamp} from '../sim/aero.js'
-import {doorZ,footX,headX,floorHeight,hallFloor,hallEntrance,worldPoint,steps} from '../sim/walk.js'
+import {undercarriage,upperOpen,upperCrossing,doorZ,footX,headX,floorHeight,hallFloor,hallEntrance,hallPost,worldPoint,steps} from '../sim/walk.js'
 import {group,boxes,mesh,box,paint} from './primitives.js'
 import {structural,surfaceBatch,tubing} from './structures.js'
 import {pools} from './apron.js'
+import {gateOpen,bridgeOpen,entranceOpen,boardingHeight} from '../sim/boarding.js'
+import {gateReflection} from './gate-reflection.js'
+import {gateHall} from './gate-hall.js'
+import {gateStairs} from './gate-stairs.js'
+import {jetway} from './jetway.js'
+import {terminal} from './terminal.js'
+import {terminalOpen} from '../sim/terminal.js'
+import {travellers} from './travellers.js'
 import {captain} from './captain.js'
 import {placard,wood,textile,cushions,rect} from './cabin-finishes.js'
 
-function airstairs(root){
+export function airstairs(root,wide=false,doorOnly=false){
   const flight=group(root,0,0,doorZ),parts=[],bars=[]
+  const shift=wide?.296:0
   const grey=0xa4a6a3,white=0xdad9d2,steel=0x647078,yellow=0xf0b437
-  const rise=floorHeight/steps,run=(headX-footX)/steps
-  for(let i=1;i<=steps;i++){
-    const x=footX+run*(i-.5),y=i*rise
-    parts.push([x,y-.033,0,run+.026,.063,1.56,0x676e72],
-      [x+run*.5,y-rise*.5,0,.035,rise,1.56,grey],[x-run*.5,y-.013,0,.05,.025,1.56,yellow])
-  }
-  parts.push([(headX-3.06)*.5,floorHeight-.089,0,-3.06-headX,.178,1.64,grey],
-    [-7.66,.48,0,7.36,.31,1.92,white],[-7.66,.709,0,7.35,.133,1.96,steel])
-  for(const sign of [-1,1]){
-    const z=sign*.798
-    const beam=(x,y,u,v,w,col)=>bars.push([[x,y,z],[u,v,z],w,col])
-    for(let j=0;j<=steps;j+=2){
-      const x=footX+j*run,y=j*rise
-      beam(x,y,x,y+1.02,.043,white)
+  if(!doorOnly){
+    const rise=floorHeight/steps,run=(headX-footX)/steps
+    for(let i=1;i<=steps;i++){
+      const x=footX+run*(i-.5),y=i*rise
+      parts.push([x,y-.033,0,run+.026,.063,1.56,0x676e72],
+        [x+run*.5,y-rise*.5,0,.035,rise,1.56,grey],[x-run*.5,y-.013,0,.05,.025,1.56,yellow])
     }
-    for(const h of [-.02,.23,.64,1.024]){
-      beam(footX,h+.05,headX,h+floorHeight+.05,h<0?.207:.056,h===1.024?steel:white)
-      beam(headX,h+floorHeight+.05,-3.13,h+floorHeight+.05,h<0?.157:.056,white)
-    }
-    beam(-4.16,.62,-4.16,5.99,.111,steel)
-    beam(-4.26,.64,-8.2,2.96,.106,white)
-    beam(-8.2,.64,-4.64,4.78,.096,steel)
-    beam(-9.6,.64,-9.6,2.3,.094,steel)
-    for(const x of [-10.34,-4.94]){
-      for(const [radius,width,tint] of [[.389,.24,0x242528],[.198,.27,grey]]){
-        const m=mesh(flight,new T.CylinderGeometry(radius,radius,width,20),paint(tint),x,.389,z)
-        m.rotation.x=Math.PI/2
-        structural(m)
+    parts.push([(headX-3.06)*.5,floorHeight-.089,0,-3.06-headX,.178,1.64,grey],
+      [-7.66,.48,0,7.36,.31,1.92,white],[-7.66,.709,0,7.35,.133,1.96,steel])
+    for(const sign of [-1,1]){
+      const z=sign*.798
+      const beam=(x,y,u,v,w,col)=>bars.push([[x,y,z],[u,v,z],w,col])
+      for(let j=0;j<=steps;j+=2){
+        const x=footX+j*run,y=j*rise
+        beam(x,y,x,y+1.02,.043,white)
       }
+      for(const h of [-.02,.23,.64,1.024]){
+        beam(footX,h+.05,headX,h+floorHeight+.05,h<0?.207:.056,h===1.024?steel:white)
+        beam(headX,h+floorHeight+.05,-3.13,h+floorHeight+.05,h<0?.157:.056,white)
+      }
+      beam(-4.16,.62,-4.16,5.99,.111,steel)
+      beam(-4.26,.64,-8.2,2.96,.106,white)
+      beam(-8.2,.64,-4.64,4.78,.096,steel)
+      beam(-9.6,.64,-9.6,2.3,.094,steel)
+      for(const x of [-10.34,-4.94]){
+        for(const [radius,width,tint] of [[.389,.24,0x242528],[.198,.27,grey]]){
+          const m=mesh(flight,new T.CylinderGeometry(radius,radius,width,20),paint(tint),x,.389,z)
+          m.rotation.x=Math.PI/2
+          structural(m)
+        }
+      }
+      for(const x of [-9.81,-5.62]){
+        parts.push([x,.311,z,.16,.61,.159,steel],[x,.062,z,.46,.09,.39,0x383833])
+      }
+      parts.push([-3.23-shift,floorHeight+1.06,sign*.631,.138,2.19,.111,white])
     }
-    for(const x of [-9.81,-5.62]){
-      parts.push([x,.311,z,.16,.61,.159,steel],[x,.062,z,.46,.09,.39,0x383833])
-    }
-    parts.push([-3.23,floorHeight+1.06,sign*.631,.138,2.19,.111,white])
   }
   // Entry sill, gasket, overhead jamb and the open plug door against the hull.
   const h=floorHeight
+  const jambStart=parts.length
   parts.push([-3.165,h+2.132,0,.259,.106,1.41,0xbabbb7],
     [-3.16,h+.018,0,.337,.036,1.37,steel],[-3.291,h+2.043,0,.04,.06,1.29,0x282523])
   for(const sign of [-1,1]){
@@ -60,16 +72,28 @@ function airstairs(root){
     [-3.522,h+.352,z,.24,.639,1.133,0xc6bfae],[-3.638,h+.419,z,.036,.378,.871,0xa69d90],
     [-3.523,h+1.066,z,.09,.25,.282,0x8b8277],[-3.602,h+1.069,z-.131,.069,.064,.466,0xbc392b])
   for(const y of [.179,.883,1.807])parts.push([-3.388,h+y,-.746,.124,.082,.394,steel])
-  const pane=mesh(flight,new T.SphereGeometry(1,20,12),paint(0x3a5261),-3.49,h+1.475,z)
+  // The A380 shell is wider at the L1 opening. Bring the jamb and open
+  // plug door out as a unit, leaving the landing flush with both floors.
+  if(wide){
+    for(let i=jambStart;i<parts.length;i++)parts[i][0]-=shift
+    for(const side of [-1,1])
+      parts.push([-3.236,h+1.035,side*.619,.503,2.07,.061,white])
+    parts.push([-3.267,h+2.106,0,.557,.086,1.27,white])
+    // Bridge the offset between the wider A380 jamb and the carpet edge.
+    parts.push([-3.16,h-.026,0,.384,.061,1.29,steel])
+    for(let i=0;i<6;i++)parts.push([-3.062-i*.039,h+.006,0,.016,.004,1.18,grey])
+  }
+  const pane=mesh(flight,new T.SphereGeometry(1,20,12),paint(0x3a5261),-3.49-shift,h+1.475,z)
   pane.scale.set(.06,.147,.114)
-  placard(flight,'EXIT',-3.505,h+1.874,z,.397,.126,-Math.PI/2,'#fbf4e8','#972717')
+  placard(flight,'EXIT',-3.505-shift,h+1.874,z,.397,.126,-Math.PI/2,'#fbf4e8','#972717')
   structural(boxes(flight,new T.MeshStandardMaterial({roughness:.53,metalness:.23}),parts))
+  if(doorOnly)return
   tubing(flight,new T.MeshStandardMaterial({roughness:.39,metalness:.35}),bars)
   pools(flight,[[-7.81,0,13,3.63],[-10.34,0,2.87,3.35],[-4.94,0,2.87,3.35]])
 }
 
 // A walkable section behind the opening in the first terminal's end wall.
-function waitingHall(scene,a,maps){
+export function waitingHall(scene,a,maps){
   const {side,z}=hallEntrance(a)
   const hall=group(scene,331*side,hallFloor,z)
   const sill=box(hall,paint(0x787b79),0,-.07,-.268,3.72,.054,.673)
@@ -100,6 +124,27 @@ function waitingHall(scene,a,maps){
   const floor=textile(maps[2],.11)
   floor.roughness=.36
   floor.envMapIntensity=.52
+  // Trace only the five ceiling strips and the continuous counter light
+  // on the polished stone, without another camera or reflection texture.
+  floor.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec3 tilePoint,hallRay;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+      #include <project_vertex>
+      tilePoint=position;
+      hallRay=(-mvPosition.xyz)*mat3(modelViewMatrix);`)
+    shader.fragmentShader='varying vec3 tilePoint,hallRay;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      vec2 slope=hallRay.xz/max(.05,hallRay.y);
+      vec2 roofHit=tilePoint.xz-slope*6.425;
+      float lampX=abs(mod(roofHit.x+4.,8.)-4.);
+      float streak=(1.-smoothstep(.045,.86,lampX))*
+        (1.-smoothstep(15.6,16.9,abs(roofHit.x)))*
+        (1.-smoothstep(12.3,13.5,abs(roofHit.y-13.5)));
+      vec2 deskHit=tilePoint.xz-slope*.985;
+      float footlight=(1.-smoothstep(.02,.63,abs(deskHit.y-21.46)))*
+        (1.-smoothstep(13.7,14.1,abs(deskHit.x)))*step(tilePoint.z,21.46);
+      float stone=clamp(diffuseColor.r*2.1,.23,1.);
+      outgoingLight+=stone*(vec3(.093,.079,.058)*streak+vec3(.17,.111,.051)*footlight);
+      #include <opaque_fragment>`)
+  }
   mesh(hall,paving.geometry(),floor)
   mesh(hall,room.geometry(),textile(maps[2],.44))
   const white=0xe1dfdb,silver=0xaab3bd,trim=0x383f46
@@ -111,7 +156,7 @@ function waitingHall(scene,a,maps){
     [0,2.731,22.51,28.44,.124,.58,0x30383e])
   for(const s of [-1,1]){
     parts.push([s*21.91,3.34,13.5,.27,6.67,27,white],
-      [s*1.956,1.745,0,.137,3.49,.561,trim],[s*1.5,1.52,.061,.061,3.04,.13,silver])
+      [s*1.956,1.745,0,.137,3.49,.561,trim],[s*hallPost.offset,1.52,.061,hallPost.width,3.04,.13,silver])
   }
   parts.push([0,3.326,0,4.34,.33,.64,trim])
   for(let i=-5;i<=5;i++){
@@ -125,6 +170,12 @@ function waitingHall(scene,a,maps){
       [x-.31,1.151,21.75,.393,.077,.304,trim],[x+.12,1.134,21.94,.29,.052,.127,0xb6b5b4],
       [x,5.009,22.51,.071,3.008,.081,trim],[x,3.867,22.51,3.85,.052,.191,silver])
     const shut=i===2||i===-3
+    // Passport reader on the passenger edge and a monitor on a swivel foot.
+    parts.push([x-.31,1.193,21.75,.327,.009,.232,0x202b31],
+      [x+.81,1.117,22.13,.316,.018,.193,silver],
+      [x+.81,1.394,22.09,.452,.169,.025,0x2b3034],
+      [x+.12,1.164,21.94,.201,.009,.023,trim])
+    if(!shut)lights.push([x-.31,1.182,21.594,.119,.011,.012,0x92d7bc])
     placard(hall,'B'+(15-i)+'     |     '+(shut?'CLOSED':'DEPARTURES'),x,3.346,22.442,3.75,.998,Math.PI,
       shut?'#132334':'#0b243a',shut?'#b5baba':'#f8f9fc')
     finish.quad([x+2,.033,21.485],[x-2,.033,21.485],[x-2,1.032,21.485],[x+2,1.032,21.485],0xffffff,wood)
@@ -135,7 +186,14 @@ function waitingHall(scene,a,maps){
     for(let j=0;j<18;j++){
       const u=k*(5.31+j*.667)
       seats.push([u,.459,d,.578,.135,.612,0,0xa2afc6],[u,.845,d+.289,.586,.693,.136,.14,0xb0bace])
-      parts.push([u+.306,.59,d,.036,.35,.604,silver])
+      // A shared open armrest between cushions and a matching end pair.
+      for(const direction of j?[1]:[-1,1]){
+        const x=u+k*direction*.3335
+        parts.push([x,.512,d+.159,.044,.368,.074,silver],
+          [x,.676,d-.041,.046,.044,.469,silver],
+          [x,.712,d-.063,.059,.034,.427,trim],
+          [x,.389,d+.079,.036,.135,.195,trim])
+      }
       if(j%3===0)parts.push([u,.176,d,.187,.354,.51,trim])
     }
   }
@@ -153,17 +211,55 @@ function waitingHall(scene,a,maps){
   return hall
 }
 
+export function apronLens(wide,x,z,side,along,pitch,length){
+  if(Math.abs(x)>29+length||Math.abs(z)>36+length)return length
+  for(let k=.1;k<length;k+=.12){
+    const r=x+side*k,s=z+along*k,h=1.71-Math.sin(pitch)*k
+    if(undercarriage(wide,r,s)||
+       (Math.abs(r)<(wide?3.57:3.32)&&Math.abs(s)<(wide?35.6:34)&&h>1.96)||
+       (Math.abs(s-doorZ)<.95&&r>footX&&r< -3.16))return Math.max(0,k-.22)
+  }
+  return length
+}
+
 export async function walkScene(scene,a,plane,disc,cabin,maps) {
   const pilot=await captain()
   const root=group(scene,a.x,0,-a.s)
   root.rotation.y=-a.yaw
   const hall=waitingHall(scene,a,maps)
-  airstairs(root)
+  const wide=a.model==='a380'
+  const mobile=group(root),connected=group(root)
+  airstairs(mobile,wide)
+  // The building stays at the stand during pushback. The bridge is only
+  // deployed while parked, and the people can subsequently move with the cabin.
+  const station=group(scene,a.x,0,-a.s),people=group(scene)
+  station.rotation.y=-a.yaw
+  let board,reflection,building,usedGate=false
+  if(a.full){
+    const concourse=gateHall(station,a,maps)
+    gateStairs(station)
+    jetway(connected,a,maps)
+    airstairs(connected,wide,true)
+    board=await travellers(people,disc)
+    reflection=gateReflection(scene,concourse,people,pilot.model,!!a.wet)
+    building=terminal(scene,station,concourse,pilot.model,board.sources,disc,a,maps[3])
+    await building.ready
+  }
+  // Looking in through L1 only requires the cross-aisle. Keep the upper
+  // cabin and aft partitions inside the tapering outside shell.
+  const vestibule=wide&&boxes(root,new T.MeshLambertMaterial(),[
+    [-.07,floorHeight-.04,doorZ,6,.08,2.94,0x40495b],
+    [0,floorHeight+2.17,doorZ,5.98,.12,2.94,0xebe4d8],
+    [2.91,floorHeight+1.046,doorZ,.12,2.092,2.94,0xdbd7ce],
+    [2.826,floorHeight+1.05,doorZ,.075,.054,.435,0x646667],
+    ...[-1,1].map(side=>[0,floorHeight+1.04,doorZ+side*1.42,5.95,2.08,.08,0xd2cabd])
+  ])
   const {model}=pilot
   root.add(model)
   const shade=mesh(root,new T.PlaneGeometry(1.12,.9),new T.MeshBasicMaterial({
     color:0x0a0e18,transparent:true,depthWrite:false,map:disc,opacity:.79,polygonOffset:true,polygonOffsetFactor:-1}))
   shade.rotation.x=-Math.PI/2
+  shade.layers.enable(5)
   const ray=new T.Vector3()
   // Sliver triangles on markings can get an unbounded slope bias with a
   // near plane of a few centimetres. Keep only the constant depth offset.
@@ -172,7 +268,9 @@ export async function walkScene(scene,a,plane,disc,cabin,maps) {
     if(material?.polygonOffset&&material.polygonOffsetFactor)biases.set(material,material.polygonOffsetFactor)
   })
   let previous=0,elapsed=0
-  function show(on){
+  function show(on,guest){
+    people.visible=false
+    station.visible=usedGate
     if(on){
       root.position.set(a.x,0,-a.s)
       root.rotation.y=-a.yaw
@@ -183,17 +281,37 @@ export async function walkScene(scene,a,plane,disc,cabin,maps) {
     if(on){
       cabin.position.copy(root.position);cabin.position.y+=floorHeight
       cabin.quaternion.copy(root.quaternion)
+    }else if(guest&&usedGate){
+      people.visible=true
+      people.quaternion.copy(plane.root.quaternion)
+      people.position.set(0,-5.5,0).applyQuaternion(people.quaternion).add(plane.root.position)
+      board({airborne:true,boardTime:72+a.time,x:0,z:0})
     }
   }
   function frame(camera,w){
     const {x,z,yaw,pitch,first,zone}=w
     const upper=zone==='upper',seated=zone==='cabin'||upper||zone==='internal',stairs=zone==='stairs'
+    const bridge=zone==='bridge',gate=zone==='gate',entrance=zone==='entrance'
     const height=w.height
+    mobile.visible=!w.jetway
+    connected.visible=!!w.jetway
+    station.visible=people.visible=usedGate=connected.visible
+    if(usedGate){
+      // Retain the actual parked alignment when reattaching after taxi.
+      station.position.copy(root.position)
+      station.quaternion.copy(root.quaternion)
+      people.position.copy(root.position)
+      people.quaternion.copy(root.quaternion)
+      board(w)
+      building.frame(camera,w)
+    }
     model.position.set(x,height,z)
     model.rotation.y=Math.PI-w.facing
     shade.position.set(x,height+.016,z)
-    cabin.visible=seated||stairs||Math.hypot(x+3,z-doorZ)<28
-    cabin.userData.fill.visible=seated||stairs
+    const atDoor=bridge&&x> -10&&z> -30
+    cabin.visible=seated||atDoor||!wide&&(stairs||Math.hypot(x+3,z-doorZ)<28)
+    if(vestibule)vestibule.visible=!seated&&!atDoor
+    cabin.userData.fill.visible=seated||stairs||atDoor
     // The wing-root fairing and sealant lines sit inside the visual shell.
     // From the aisle, keep the wings, engines and real exterior beyond the liners.
     plane.hull.visible=!seated
@@ -209,9 +327,24 @@ export async function walkScene(scene,a,plane,disc,cabin,maps) {
       if(seated){
         for(let k=.06;k<=length;k+=.055){
           const u=x+side*k,v=z+along*k
-          if(upper?(Math.abs(u)>.32||v< -29.84||v> -11.93):Math.abs(u)>2.84||v< -35.08||v>24.1||((v> -26.27||v< -28.41)&&v<23.94&&Math.abs(Math.abs(u)-1.24)>.28)){
+          if(upper?(wide?!upperOpen(u,v):Math.abs(u)>.32&&!upperCrossing(u,v)||v< -29.84||v> -11.93):Math.abs(u)>2.84||v<(wide?-32.26:-35.08)||v>(wide?20.1:24.1)||((v> -26.27||v< -28.41)&&v<23.94&&Math.abs(Math.abs(u)-1.24)>.28)){
             length=Math.max(0,k-.12);break
           }
+        }
+      }else if(bridge||gate||entrance){
+        const open=gate?gateOpen:bridge?bridgeOpen:entranceOpen
+        for(let k=.03;k<=length;k+=.06){
+          const v=z+along*k
+          const h=height+1.71-Math.sin(pitch)*k-boardingHeight(zone,v)
+          if(!open(x+side*k,v)||h<.23||bridge&&h>2.26){
+            length=Math.max(0,k-.08)
+            break
+          }
+        }
+      }else if(zone==='terminal'){
+        if(w.ramp||w.ride)length=0
+        for(let k=.03;k<=length;k+=.06){
+          if(!terminalOpen(w.level,x+12+side*k,-92-z-along*k)){length=Math.max(0,k-.08);break}
         }
       }else if(zone==='hall'){
         const gate=hallEntrance(a)
@@ -219,7 +352,10 @@ export async function walkScene(scene,a,plane,disc,cabin,maps) {
           const u=(eye.x-ray.x*k)*gate.side-331,t=eye.z-ray.z*k-gate.z
           if(u<.28||u>26.15||Math.abs(t)>21.45){length=Math.max(0,k-.12);break}
         }
-      }else if(stairs&&side>0&&x+side*length> -3.47)length=Math.max(0,(-3.47-x)/side)
+      }else if(stairs&&side>0){
+        const sill=wide?-3.79:-3.47
+        length=Math.min(length,Math.max(0,(sill-x)/side))
+      }
       if(zone==='apron'){
         // Clip the view ray to building, wheel, lamp and vehicle footprints.
         for(const [cx,cz,hx,hz] of scene.userData.barriers||[]){
@@ -231,13 +367,7 @@ export async function walkScene(scene,a,plane,disc,cabin,maps) {
           const t=Math.max(Math.min(left,right),Math.min(front,back))
           if(t>=0&&t<length&&t<=Math.min(Math.max(left,right),Math.max(front,back)))length=t
         }
-        if(Math.abs(x)<12&&Math.abs(z)<47)for(let k=.1;k<length;k+=.12){
-          const r=x+side*k,s=z+along*k,h=1.71-Math.sin(pitch)*k
-          if((Math.abs(r)<3.32&&Math.abs(s)<34&&h>1.96)||
-             (Math.abs(s-doorZ)<.95&&r>footX&&r< -3.16)){
-            length=Math.max(0,k-.22);break
-          }
-        }
+        length=apronLens(wide,x,z,side,along,pitch,length)
       }
       if(w.time>elapsed)length=Math.min(length,previous+6*(w.time-elapsed))
       if(length<.65)length=0
@@ -251,7 +381,18 @@ export async function walkScene(scene,a,plane,disc,cabin,maps) {
       camera.position.y=clamp(camera.position.y+(seated?.36:stairs?.48:.64)+bob*.026,w.height+.41,seated?w.height+2.22:25)
       camera.rotateX(seated?-.117:stairs?-.065:-.149)
     }else camera.position.y=w.height+1.643+bob*.029
-    camera.fov=(seated?68:stairs?61:56)+(camera.aspect<1?12:0)
+    camera.fov=(seated?68:bridge?69:gate||zone==='terminal'?63:stairs?61:56)+(camera.aspect<1?12:0)
   }
-  return {frame,show}
+  function exterior(w){
+    // Keep the ramp, crew and bridge in their parked positions. The cabin
+    // cutaway, layer 5 and indoor reflections belong to the walking camera.
+    station.visible=false
+    if(w){
+      mobile.visible=!w.jetway
+      connected.visible=!!w.jetway
+      model.visible=shade.visible=w.zone==='apron'||w.zone==='stairs'
+    }
+    return (w?w.jetway:usedGate)?station:null
+  }
+  return {frame,show,exterior,reflection,terminal:building}
 }

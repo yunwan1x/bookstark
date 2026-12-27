@@ -1,9 +1,14 @@
+import {a380} from './models.js'
 import { rad } from './regions.js'
 
 export const jet = Object.freeze({
+  zeroFuel:221000,engineArms:[21,11],
   area: 554, span: 68.4, length: 76.3, thrust: 296000, g: 9.80665,
   pitchInertia: 1.9e8, rollInertia: 1.1e8, yawInertia: 2.8e8
 })
+export const jetFor=a=>a.model==='a380'?a380:jet
+// Only engines 2 and 3 have thrust reversers on the A380.
+export const hasReverser=(a,i)=>a.model!=='a380'||i===1||i===2
 export const clamp = (v,lo,hi) => Math.max(lo, Math.min(hi,v))
 export const knots = 1.9438445
 export const feet = 3.28084
@@ -24,29 +29,30 @@ export function calibratedSpeed(pressure,mach) {
 
 // Approximate FAA AFH ch. 6 drag reductions at 0.1 and 0.25 span.
 // Height is measured from the wing, not the wheels.
-export function inducedFactor(height) {
-  const ratio=Math.max(0,height)/jet.span
+export function inducedFactor(height,span=jet.span) {
+  const ratio=Math.max(0,height)/span
   return 1-1/(1+(10*ratio)**1.2)
 }
 
 // Smooth engineering approximations, not a measured aerodynamic database.
-export function polar(alpha, flaps, gear, mach, height=Infinity) {
+export function polar(alpha, flaps, gear, mach, height=Infinity,model=jet) {
   const stall = (15.5 - flaps*.09) * rad
   const peak = .16 + .023 * flaps
   const excess = Math.max(0, Math.abs(alpha) - stall)
   const cl = (peak + 5.2 * clamp(alpha,-stall,stall)) * Math.exp(-3.3*excess)
-  const cd = .019 + .043*cl*cl*inducedFactor(height) + .021*gear + .025*(flaps/30)**2 +
+  const cd = .019 + .043*cl*cl*inducedFactor(height,model.span) + .021*gear + .025*(flaps/30)**2 +
     .85*Math.sin(excess)**2 + .65*Math.max(0,mach-.82)**2
   return {cl,cd,stall:excess>0}
 }
 
-export function maxThrust(density, mach) {
-  return jet.thrust * (density/1.225)**.78 * clamp(1-.26*mach,.5,1)
+export function maxThrust(density, mach,model=jet) {
+  return model.thrust * (density/1.225)**.78 * clamp(1-.26*mach,.5,1)
 }
 
 // Optional manual control model. Coefficients are estimated for the
 // simulator. Rates and accelerations use radians and SI moments of inertia.
 export function controlMoments(a){
+  const jet=jetFor(a)
   const s=a.system,f=a.air,span=jet.span,chord=jet.area/span
   const dynamic=f.q*jet.area
   const v=Math.max(35,f.airspeed)
@@ -60,6 +66,7 @@ export function controlMoments(a){
 }
 
 export function forces(a) {
+  const jet=jetFor(a)
   const {sin,cos,atan2,hypot} = Math
   const {density,sound,pressure} = atmosphere(a.h+a.region.elevation)
   const f = a.vs + a.wind, r = a.vx-(a.crosswind||0), u = a.vh
@@ -71,17 +78,17 @@ export function forces(a) {
   const along = forward*cp + u*sp, normal = u*cp-forward*sp
   const alpha = atan2(-normal*cb-across*sb,Math.max(.01,along))
   const beta = Math.asin(clamp((across*cb-normal*sb)/safeSpeed,-1,1))
-  const {cl,cd,stall} = polar(alpha,a.flaps,a.gear,mach,a.h+5)
+  const {cl,cd,stall} = polar(alpha,a.flaps,a.gear,mach,a.h+5,jet)
   const spoiler=a.system.spoiler
   const lift=q*jet.area*cl*(1-.67*spoiler), drag=q*jet.area*(cd+.105*spoiler)
   const side = -q*jet.area*.85*beta
-  const perEngine = maxThrust(density,mach)
+  const perEngine = maxThrust(density,mach,jet)
   const engines=a.spool.map((n,i)=>{
-    const idle=a.system.feed[i]&&a.system.tank[i]>0?.02*a.system.idle[i]:0
+    const idle=a.system.idle[i]===1&&a.system.feed[i]&&a.system.tank[i]>0?.02:0
     const forward=idle+.98*n**1.6
     // The sleeve stays open while reverse power winds down. Block the
     // positive fan term until the sleeve has returned to its forward stop.
-    const reverse=a.system.reversePower
+    const reverse=hasReverser(a,i)?a.system.reversePower:0
     if(reverse>0)return perEngine*(idle*(1-reverse)-(a.grounded?.38*n*reverse:0))
     return perEngine*forward
   })

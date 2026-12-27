@@ -105,3 +105,55 @@ test('the stairs use alternating locked foot contacts and finite knee angles',()
     }
   }
 })
+
+test('resume disembarkation from the centre of first class via a side aisle',()=>{
+  for(const scene of ['circuit','circuitJP']){
+    const a=createFlight(scene)
+    a.journey.phase='off'
+    a.landing={time:430}
+    const w=walkState(a,'first')
+    advance(a,w,3,{ahead:1})
+    advance(a,w,1,{across:1})
+    assert.ok(Math.abs(w.x)<.2&&w.z< -31)
+    assert.equal(walkAction(w),'继续下机')
+    interact(w,a)
+    advance(a,w,36)
+    assert.equal(w.zone,'apron')
+    assert.equal(a.journey.phase,'done')
+    assert.equal(w.auto,null)
+  }
+})
+
+test('guidance can leave either edge of the narrow stair foot in both directions',()=>{
+  for(const across of [-1,1])for(const leaving of [false,true]){
+    const a=createFlight(across<0?'circuit':'circuitJP')
+    if(leaving){a.journey.phase='off';a.landing={time:180}}
+    const w=walkState(a,'landing')
+    advance(a,w,32*stepSize,{across})
+    advance(a,w,55*stepSize,{ahead:1})
+    assert.ok(Math.abs(w.x)>.35&&w.z< -7)
+    assert.equal(walkAction(w),leaving?'继续下机':'沿内梯上楼')
+    interact(w,a)
+    advance(a,w,55)
+    assert.equal(w.auto,null)
+    assert.equal(w.zone,leaving?'apron':'upper')
+    if(leaving)assert.equal(a.journey.phase,'done')
+    else assert.equal(walkAction(w),'进入驾驶舱')
+  }
+})
+
+test('the two terminal door posts stop a walker while the open passage remains usable',()=>{
+  for(const id of ['circuit','circuitJP'])for(const across of [-1,1]){
+    const a=createFlight(id),w=walkState(a,'hall'),gate=hallEntrance(a)
+    const barriers=[[gate.side*487,gate.z+33,156,115]]
+    advance(a,w,110*stepSize,{across},barriers)
+    advance(a,w,3,{ahead:-1},barriers)
+    assert.equal(w.zone,'hall')
+    assert.ok(worldPoint(a,w.x,w.z).x*gate.side>331.4)
+    advance(a,w,.25,{across:-across},barriers)
+    advance(a,w,1,{ahead:-1},barriers)
+    assert.equal(w.zone,'apron')
+    advance(a,w,1,{ahead:1},barriers)
+    assert.equal(w.zone,'hall')
+  }
+})

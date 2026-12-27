@@ -1,11 +1,12 @@
 import * as T from 'three'
 import {randomSequence,mesh} from './primitives.js'
-import {trucks} from '../sim/runway.js'
+import {trucksFor} from '../sim/runway.js'
 import {clamp} from '../sim/aero.js'
 
 // A fan of droplets thrown from each main gear truck. Particle age controls
 // spreading and settling so the plume ends at the actual touchdown station.
-export function wheelSpray(scene) {
+export function wheelSpray(scene,a) {
+  const trucks=trucksFor(a)
   const rand=randomSequence(20),samples=[]
   for(const [wheel] of trucks.slice(0,4)){
     for(let i=0;i<1240;i++)samples.push(wheel,rand(),rand(),rand())

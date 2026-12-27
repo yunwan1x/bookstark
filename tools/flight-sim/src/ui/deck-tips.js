@@ -1,14 +1,18 @@
 import {describeControl,describeDisplay} from './explain.js'
+import {panelInfo} from '../sim/panel.js'
 import {clamp} from '../sim/aero.js'
 
 const views={
   pilot:'机长前视，查看跑道、主飞行仪表和自动驾驶面板。',
-  wide:'双座驾驶舱全景。可操作驾驶盘、顶板、油门杆和飞管。',
+  wide:'双座驾驶舱全景。可操作飞行操纵器、顶板、油门杆和飞管。',
   modes:'放大自动驾驶面板，调整空速、航向、高度及升降率。',
   power:'放大中央操纵台，控制推力、扰流板、襟翼和制动。',
-  ceiling:'放大驾驶舱顶板，控制电源、液压、供油、灯光与客舱信号。',
+  ceiling:'抬头查看顶板。上部控制供电、引气、空调和增压，下部操作液压、供油、灯光与客舱信号。',
   fmc:'放大飞管计算机，输入目标数值或查看航程。',
-  passenger:'查看主舱、头等舱及上层商务舱。区分驾驶舱信号和乘务员的分区控制。'
+  radios:'放大双无线电、音频、内话与通讯测试面板。',
+  left:'放大机长侧仪表、照明、通风、温控与雨刷。',
+  right:'放大副驾驶侧的设备与操纵面板。',
+  passenger:'查看主舱、头等舱及上层客舱。区分驾驶舱信号和乘务员的分区控制。'
 }
 const shortcuts={
   inspectDeck:['驾驶舱只读说明','开启后，点击立体按钮只查看说明。再按一次恢复操作。'],
@@ -31,34 +35,29 @@ const axes={Comma:['左刹车','按住制动左侧主轮，低速时帮助向左
   ArrowLeft:['向左','向左压杆，地面向左转向。','←'],ArrowRight:['向右','向右压杆，地面向右转向。','→'],
   Space:['刹车','按住施加人工制动。','空格'],BracketLeft:shortcuts.trimLeft,BracketRight:shortcuts.trimRight}
 
-const staticDetails={
-  驾驶员肩部加热:'调节驾驶员肩部附近的局部加热。',
-  驾驶员脚部加热:'调节驾驶员脚部的局部加热。',
-  地图灯:'为图表和纸面资料提供局部照明。',
-  备用姿态仪:'用于备份显示俯仰和坡度。',
-  备用航向仪:'用于备份显示航向。',
-  前风挡雨刷:'用于清除风挡表面的雨水。',
-  主警告灯:'提醒飞行员检查警告信息。',
-  无线电调谐面板:'选择通信频道和备用频率。',
-  音频与无线电控制:'选择通信音源并调整收听音量。',
-  显示器模式与范围选择:'选择导航显示器的显示方式和地图范围。',
-  侧台通讯设备:'用于机组通话。'
-}
-function decorative(title){
-  const detail=staticDetails[title]||(/调光|亮度/.test(title)?'用于调节面板或仪表的亮度。':'')
-  return [title,detail+'此处为固定贴图，不能独立操作。','仅展示']
+export function tipFor(a,code){
+  const [action,key]=code.split(':')
+  if(action==='rot'||action==='aux')return panelInfo(a,key)
+  if(action==='control')return ['配平模式','切换姿态辅助和手动配平。切换时会断开自动驾驶。',a.direct?'手动配平':'姿态辅助']
+  if(action==='pedal')return [+key?'右脚蹬':'左脚蹬','按住踩刹车，上推踏板操纵方向舵。',Math.round(a.ground.brake[+key]*100)+'%']
+  if(action==='screen'){
+    const body=describeDisplay(a,key)
+    const title=({attitude:'备用姿态仪',compass:'备用航向仪'})[key]||body?.[0]||'飞行仪表'
+    return [title,(body?.[1]||'独立显示当前飞行状态。')+' 点击切换近景。',body?.[2]||'放大']
+  }
+  return describeControl(a,code)
 }
 
 function buttonHelp(a,button){
   const d=button.dataset,id=button.id
   if(d.seat)return [button.textContent,views[d.seat]]
-  if(d.zone)return [button.textContent,(d.zone==='3'?'上层商务舱独立调光，与前舱共用乘务呼叫。':d.zone==='4'?'机鼻头等舱，与前舱共用照明和呼叫。':'')+'拖动环顾，重选可回正视角。']
+  if(d.zone)return [button.textContent,(d.zone==='3'?(a.model==='a380'?'上层客舱独立调光，呼叫按前、中、后区响应。':'上层客舱独立调光，与前舱共用乘务呼叫。'):d.zone==='4'?'机鼻头等舱，与前舱共用照明和呼叫。':'')+'拖动环顾，重选可回正视角。']
   if(d.station)return [button.textContent,d.station==='pilot'?'全舱指示、应急灯、广播和乘务呼叫。':'在乘务面板调整分区照明、应答呼叫或开启应急灯。']
   if(d.code)return axes[d.code]
   if(id==='assistLand'&&a.touch)return describeControl(a,'brake')
   if(id==='assistLand'&&a.ap.cmd)return describeControl(a,'manual')
   if(id==='goAround')return describeControl(a,a.touch?'reverse':'ga')
-  return describeControl(a,d.control||d.cabin||d.ground||id)||shortcuts[id]
+  return tipFor(a,d.control||d.cabin||d.ground||id)||shortcuts[id]
 }
 
 export function deckTips(tip,app,get,locate){
@@ -84,12 +83,19 @@ export function deckTips(tip,app,get,locate){
       }
     }
     let info
-    if(button)info=buttonHelp(a,button)
+    if(button){
+      const detail=button.dataset.control?.startsWith('screen:')&&!keyboard&&locate(x,y)
+      if(detail?.code?.startsWith('info:')){
+        info=describeDisplay(a,detail.code.slice(5))
+        if(info)info=[info[0],info[1]+' 点击切换近景。',info[2]]
+      }
+      info??=buttonHelp(a,button)
+    }
     else if(item.code.startsWith('info:')){
-      info=describeDisplay(a,item.code.slice(5))||decorative(item.title)
-    }else info=describeControl(a,item.code)
+      info=describeDisplay(a,item.code.slice(5))
+    }else info=tipFor(a,item.code)
     if(!info)return clear()
-    const readonly=app.dataset.page==='hangar'&&info[2]!=='仅展示'
+    const readonly=app.dataset.page==='hangar'
     const status=readonly?'机库预览':info[2]||''
     const detail=readonly&&item&&!item.code.startsWith('info:')?info[1]+' 开始飞行后可操作。':info[1]
     const key=info[0]+status+detail

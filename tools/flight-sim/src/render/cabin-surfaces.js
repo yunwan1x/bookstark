@@ -42,7 +42,12 @@ export function headliner(deck,finish,arches,lining,trim){
   mesh(deck,lining.geometry(),panelDetail(locker,6))
 }
 
-export function cabinWindows(deck,batch,trim){
+// Both the glazing and opaque finishes read the same three dimmer channels.
+export const zoneLight=`
+  float level=mix(zoneLevels.x,zoneLevels.y,smoothstep(-10.9,-9.1,roomPoint.z));
+  level=mix(level,zoneLevels.z,smoothstep(3.,5.,roomPoint.z));`
+
+export function cabinWindows(deck,batch,trim,levels,daylight){
   // The cut-out and inner pane use exactly the same rounded aperture.
   // Keeping the pane transparent preserves the moving world and wing.
   const aperture=`
@@ -63,23 +68,36 @@ export function cabinWindows(deck,batch,trim){
   const pane=new T.MeshBasicMaterial({map:trim,side:T.DoubleSide,transparent:true,depthWrite:false})
   pane.forceSinglePass=true
   pane.onBeforeCompile=shader=>{
-    shader.vertexShader='varying vec3 viewRay, paneNormal;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+    shader.uniforms.zoneLevels={value:levels}
+    shader.uniforms.windowDay={value:daylight}
+    shader.vertexShader='varying vec3 roomPoint, viewRay, paneNormal;\n'+shader.vertexShader.replace('#include <project_vertex>',`
       #include <project_vertex>
-      viewRay=-mvPosition.xyz;
-      paneNormal=normalMatrix*normal;
+      // Undo the camera rotation so looking up does not move the reflection
+      // of a fixed light strip. Window batches have unit scale on both decks.
+      roomPoint=position;
+      viewRay=(-mvPosition.xyz)*mat3(modelViewMatrix);
+      paneNormal=normal;
     `)
-    shader.fragmentShader='varying vec3 viewRay, paneNormal;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.fragmentShader='varying vec3 roomPoint, viewRay, paneNormal; uniform vec3 zoneLevels; uniform float windowDay;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       ${aperture}
       if(rim>=0.)discard;
-      vec3 ray=normalize(viewRay);
-      float fresnel=pow(1.-abs(dot(ray,normalize(paneNormal))),3.);
-      float ribbon=abs(p.y+.126*p.x+.88*ray.y-.61);
+      ${zoneLight}
+      vec3 ray=normalize(viewRay),axis=normalize(paneNormal);
+      float fresnel=pow(max(0.,1.-abs(dot(ray,axis))),3.);
+      vec3 reflected=reflect(-ray,axis);
+      float ribbon=abs(p.y+1.92*reflected.y-.69);
       float strip=exp(-10.*ribbon)+.4*exp(-48.*abs(ribbon-.083));
       float glint=exp(-74.*abs(rim+.037))+.48*exp(-68.*abs(rim+.09));
       float dust=fract(sin(dot(floor(p*378.),vec2(13.19,47.28)))*843.53);
       float scratch=smoothstep(.994,1.,dust)*.05;
-      diffuseColor=vec4(mix(vec3(.32,.55,.69),vec3(.98,.95,.9),clamp(strip+glint,0.,1.)),
-        .062+.24*fresnel+.115*strip+.32*glint+scratch);
+      // At night a dark cabin leaves the exterior clear. The lamp and
+      // its secondary reflection on the inner pane follow the zone dimmer.
+      float ambient=.075+.925*windowDay;
+      float lamp=strip*level*(1.45-.78*windowDay);
+      float rimLight=glint*(.61*ambient+.39*level);
+      vec3 tint=mix(vec3(.08,.13,.23),vec3(.32,.55,.69),windowDay);
+      diffuseColor=vec4(mix(tint,vec3(.98,.9,.77),clamp(lamp+rimLight,0.,1.)),
+        (.055+.21*fresnel+scratch)*ambient+.16*lamp+.29*rimLight);
     `)
   }
   mesh(deck,geo,pane)

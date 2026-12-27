@@ -6,7 +6,7 @@ import {concourse} from './concourse.js'
 import {airfield,wetReflections} from './airfield.js'
 import {canvas} from './terrain.js'
 
-function markings(root,r) {
+export function markings(root,r) {
   const marks=surfaceBatch()
   function stripe(x,s,w,l){
     const n=Math.ceil(l/60),left=x-w/2,right=x+w/2
@@ -16,6 +16,20 @@ function markings(root,r) {
     }
   }
   for(const sign of [-1,1])stripe(sign*29.3,r.length/2,.63,r.length)
+  // Displaced threshold lead-in arrows end before the threshold bar.
+  if(r.threshold>=50){
+    const arrow=(x,s,stem)=>{
+      if(stem)stripe(x,s-16,.62,24)
+      for(const sign of [-1,1]){
+        const a=x+sign*4.4
+        const q=[[x,-s],[a,10-s],[a-sign*1.02,10-s],[x,2.31-s]]
+        if(sign>0)q.reverse()
+        marks.quad(...q.map(([u,z])=>[u,.031,z]))
+      }
+    }
+    for(let s=r.threshold-43;s>30;s-=40)arrow(0,s,true)
+    for(const x of [-22,-11,0,11,22])arrow(x,r.threshold-5,false)
+  }
   for(const reverse of [false,true]) {
     const station=s=>reverse?r.length-s:r.threshold+s
     for(const sign of [-1,1]){
@@ -45,10 +59,12 @@ function markings(root,r) {
   for(let i=r.threshold+118;i<r.length-109;i+=60)stripe(0,i,.9,30)
   const mat=new T.MeshStandardMaterial({color:0xe9e6d7,roughness:.76,
     polygonOffset:true,polygonOffsetUnits:-7,polygonOffsetFactor:-.34})
-  mesh(root,marks.geometry(),mat).receiveShadow=true
+  const paint=mesh(root,marks.geometry(),mat)
+  paint.name='Runway markings'
+  paint.receiveShadow=true
 }
 
-function airfieldLights(root,r,dusk,bulbs) {
+export function airfieldLights(root,r,dusk,bulbs) {
   const posts=[]
   for(let s=0;s<=r.length;s+=15){
     if(s%60===0)for(const sign of [-1,1]){
@@ -60,17 +76,39 @@ function airfieldLights(root,r,dusk,bulbs) {
       bulbs.push([30.6*sign,.54,s,s>r.length-610?0xffbe4b:0xfff6dc,1.13])
       posts.push([30.6*sign,.2,-s,.24,.4,.24,0xc59d44],[30.6*sign,.43,-s,.35,.17,.35,0xfff9ec])
     }
-    const c=s<r.threshold?0x81ff84:s>r.length-300?0xff3020:s>r.length-900&&s%30?0xff4322:0xfff1cc
+    if(s<=r.threshold||s===r.length)continue
+    const c=s>r.length-300?0xff3020:s>r.length-900&&s%30?0xff4322:0xfff1cc
     bulbs.push([0,.074,s,c,.72])
     posts.push([0,.034,-s,.44,.045,.36,0x78797a])
   }
   for(let x=-30;x<=30;x+=2) {
-    bulbs.push([x,.19,r.threshold,0x1de578,dusk?1.39:1],[x,.19,r.length,0xe83025,.93])
+    for(const [s,tint,power] of [[r.threshold,0x1de578,dusk?1.39:1],[r.length,0xe83025,.93]]){
+      posts.push([x,.022,-s,.48,.054,.39,0x595c5c],[x,.055,-s,.29,.034,.16,tint])
+      bulbs.push([x,.074,s,tint,power])
+    }
   }
   for(let s=30;s<=900;s+=30){
     const span=s%150===0?16:2,station=r.threshold-s
-    for(let x=-span;x<=span;x+=2)bulbs.push([x,.42,station,0xffeacf,dusk?.73:.55])
-    if(s<=270)for(const sign of [-1,1])for(let j=0;j<3;j++)bulbs.push([sign*(9+j*1.4),.34,station,0xff4229,.9])
+    const approachLamp=(x,tint,power)=>{
+      // Inset over the displaced threshold, raised on the approach piers.
+      const h=station>=0?.073:.42
+      posts.push([x,h-.042,-station,.41,.10,.28,tint])
+      if(station>=0)posts.push([x,.019,-station,.54,.044,.42,0x666864])
+      else if(station>=-90)
+        posts.push([x,.114,-station,.15,.49,.15,0xb49456])
+      bulbs.push([x,h,station,tint,power])
+    }
+    for(let x=-span;x<=span;x+=2){
+      if(s<=270&&Math.abs(x)>=9&&Math.abs(x)<=12)continue
+      approachLamp(x,0xffeacf,dusk?.73:.55)
+    }
+    if(s<=270)for(const sign of [-1,1]){
+      if(station< -90){
+        posts.push([sign*10.4,.18,-station,3.52,.3,.43,0x858480],
+          [sign*10.4,-6,-station,.35,12.46,.35,0xbb9581])
+      }
+      for(let j=0;j<3;j++)approachLamp(sign*(9+j*1.4),0xff4229,.9)
+    }
     if(station<-90){
       posts.push([0,.18,-station,span*2+.9,.3,.43,0x858480])
       if(r.id==='tokyo'){
@@ -85,7 +123,9 @@ function airfieldLights(root,r,dusk,bulbs) {
     posts.push([x,.42,-r.threshold-320,1.6,.85,1.55,0xb3312e])
     bulbs.push([x,.85,r.threshold+319.1,i<2?0xff2c13:0xfff3de,1.42])
   }
-  boxes(root,new T.MeshLambertMaterial(),posts).castShadow=true
+  const fixtures=boxes(root,new T.MeshLambertMaterial(),posts)
+  fixtures.name='Runway light fixtures'
+  fixtures.castShadow=fixtures.receiveShadow=true
   const positions=[],colors=[],powers=[]
   for(const [x,h,s,color,power] of bulbs) {
     positions.push(x,h,-s)
@@ -117,11 +157,11 @@ function airfieldLights(root,r,dusk,bulbs) {
   root.add(new T.Points(g,m))
 }
 
-export function airport(root,r,tarmac,dusk,wet,materials) {
+export function airport(root,r,tarmac,dusk,wet,materials,a) {
   const side=r.id==='hk'?-1:1,bulbs=[]
-  const strip=airfield(root,r,side,tarmac,wet,bulbs)
+  const strip=airfield(root,r,side,tarmac,wet,bulbs,a)
   markings(root,r)
-  concourse(root,r,side,dusk,bulbs,materials)
+  concourse(root,r,side,dusk,bulbs,materials,a)
   airfieldLights(root,r,dusk,bulbs)
   wetReflections(root,bulbs,wet)
   return strip

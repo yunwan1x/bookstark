@@ -1,3 +1,4 @@
+import {wideUpper} from './a380-cabin.js'
 import * as T from 'three'
 import fittingsUrl from '../../assets/cabin-fittings.webp'
 import loungeUrl from '../../assets/terminal-lounge.webp'
@@ -7,7 +8,7 @@ import {cabinRows,doorZ,floorHeight,exits,businessRows,premiumRows,seatColumns,s
 import {rect,screen,galley,air,glass,wood,placard,textile} from './cabin-finishes.js'
 import {loadFinishes} from './interior-materials.js'
 import {upholsteryBatch} from './upholstery.js'
-import {floorCovering,hardwareBatch,headliner as ceiling,cabinWindows} from './cabin-surfaces.js'
+import {floorCovering,hardwareBatch,headliner as ceiling,cabinWindows,zoneLight} from './cabin-surfaces.js'
 import {business} from './business.js'
 import {firstClass} from './first-class.js'
 import {upperCabin} from './upper-deck.js'
@@ -43,8 +44,7 @@ function zoned(material,levels,daylight,lamp,upper=false){
       #include <project_vertex>`)
     shader.fragmentShader='varying vec3 roomPoint; uniform vec3 zoneLevels; uniform float windowDay;\n'+
       shader.fragmentShader.replace('#include <opaque_fragment>',`
-      float level=mix(zoneLevels.x,zoneLevels.y,smoothstep(-10.9,-9.1,roomPoint.z));
-      level=mix(level,zoneLevels.z,smoothstep(3.,5.,roomPoint.z));
+      ${zoneLight}
       ${lamp?`outgoingLight*=mix(vec3(.028,.033,.05),vec3(1.),level);`:`
       // Light from each window falls onto the outboard seat. The lower
       // footwells and the join under each bin receive much less sky.
@@ -59,7 +59,12 @@ function zoned(material,levels,daylight,lamp,upper=false){
       float storage=smoothstep(1.7,1.96,edgeX)*(1.-smoothstep(.54,.68,hY));
       outgoingLight*=1.-.47*storage;
       `:''}
-      float lobe=pow(.5+.5*cos(9.434*(roomPoint.z+.28*hY)),2.);
+      // Align the daylight pools with the actual first window centre on
+      // each deck. The projection shifts around the window centre height.
+      float phase=${upper?'(roomPoint.z+29.897+.28*(hY-1.0525))/.666':`
+        roomPoint.z< -29.3?(roomPoint.z+35.08+.28*(hY-1.15))/.68:
+        (roomPoint.z+26.617+.28*(hY-1.15))/.666`};
+      float lobe=pow(.5+.5*cos(6.2831853*phase),2.);
       float wash=smoothstep(.32,2.32,edgeX)*(.14+.7*lobe)*windowDay;
       float shadow=mix(.63,1.,smoothstep(.02,.92,hY));
       float floorWash=mix(1.,.76,smoothstep(.12,.4,hY)*(1.-smoothstep(.4,.65,hY)));
@@ -85,8 +90,8 @@ function zoned(material,levels,daylight,lamp,upper=false){
   }
 }
 
-function cabinLighting(inside,stripMaterial,daylight,exitSigns){
-  const levels=new T.Vector3(1,1,1),seen=new Set()
+function cabinLighting(inside,stripMaterial,daylight,exitSigns,levels,rear){
+  const seen=new Set()
   inside.traverse(({material:m})=>{
     if(!m||seen.has(m)||(!m.isMeshStandardMaterial&&!m.isMeshLambertMaterial&&m!==stripMaterial))return
     seen.add(m)
@@ -110,7 +115,7 @@ function cabinLighting(inside,stripMaterial,daylight,exitSigns){
   })
   boxes(inside,new T.MeshLambertMaterial(),rims)
   for(const s of [-1,1])for(const x of [.922,1.561]){
-    for(let i=0;i<62;i++)paths.push([s*x,.024,-26.98+i*.801,.023,.01,.59,0xffdb94])
+    for(let i=0;i<62&&-26.98+i*.801<rear-.32;i++)paths.push([s*x,.024,-26.98+i*.801,.023,.01,.59,0xffdb94])
   }
   const path=boxes(inside,new T.MeshBasicMaterial({toneMapped:false}),paths)
   const entry=boxes(inside,new T.MeshLambertMaterial(),[
@@ -130,7 +135,10 @@ function cabinLighting(inside,stripMaterial,daylight,exitSigns){
   }
 }
 
-export function passengerCabin(root,maps,daylight){
+export function passengerCabin(root,maps,daylight,model='b748'){
+  daylight=T.MathUtils.clamp(daylight,0,1)
+  const wide=model==='a380'
+  const rear=wide?20.474:24.47,cut=24.47-rear
   const [fabric,trim,,finish]=maps
   const inside=group(root,0,floorHeight,0),exitSigns=[]
   const eye=new T.Vector3()
@@ -151,23 +159,35 @@ export function passengerCabin(root,maps,daylight){
   // The near wall has a physical opening for the boarding stairs.
   for(const sign of [-1,1]){
     const x=sign*2.975
-    for(let i=0;i<77;i++){
+    for(let i=0;i<(wide?71:77);i++){
       const z=-26.95+i*.666
-      windows.quad([x,.72,z],[x,.72,z+.666],[x,1.582,z+.666],[x,1.582,z],0xffffff,glass)
+      const shell=wide&&exits.some(exit=>Math.abs(z+.333-exit)<.57)?arches:windows
+      shell.quad([x,.72,z],[x,.72,z+.666],[x,1.582,z+.666],[x,1.582,z],0xffffff,glass)
     }
-    add(x+sign*.056,.345,-1.27,.124,.763,51.42,sidewall)
-    add(x,.114,-1.27,.146,.175,51.42,0x878887)
+    add(x+sign*.056,.345,-1.27-cut/2,.124,.763,51.42-cut,sidewall)
+    add(x,.114,-1.27-cut/2,.146,.175,51.42-cut,0x878887)
     // Sloping shoulder under the crown, with an open floor-to-frame
     // passage at L1. Keep it inside the narrower aft fuselage stations.
     const side=[[2.976,1.57],[2.923,1.747],[2.782,1.962],[2.64,2.177],[2.409,2.358],[2.197,2.463]]
+    // Close the tapered first-class liner against the wider L1 ceiling.
+    // This annular trim joins the two cross sections without covering a window.
+    const fore=[[2.842,1.58],[2.654,1.825],[2.366,2.17],[1.978,2.452]]
+    const join=(radius,y)=>[sign*radius,y,-29.3]
+    const section=y=>{
+      const k=fore.findIndex((p,i)=>i>0&&p[1]>=y)
+      if(k<0)return 1.978
+      const [l,b]=fore[k-1],[r,t]=fore[k]
+      return T.MathUtils.lerp(l,r,(y-b)/(t-b))
+    }
     for(let i=1;i<side.length;i++){
       const [a,h]=side[i-1],[b,t]=side[i]
-      for(const [from,to] of sign===1?[[-29.3,24.53]]:[[-29.3,-28.31],[-27.09,24.53]]){
+      arches.quad(join(a,h),join(b,t),join(section(t),t),join(section(h),h),0xd3cbbb)
+      for(const [from,to] of sign===1?[[-29.3,24.53-cut]]:[[-29.3,-28.31],[-27.09,24.53-cut]]){
         arches.quad([sign*a,h,from],[sign*a,h,to],[sign*b,t,to],[sign*b,t,from],
           [0,0xd4cdc4,0xcac4bb,0xccc8bd,0xe4dcd0,0xefe8df][i])
       }
     }
-    add(x,.79,24.421,.069,1.58,.27,pearl)
+    add(x,.79,24.421-cut,.069,1.58,.27,pearl)
     add(x,.79,-28.89,.069,1.58,1.17,pearl)
     if(sign>0)add(x,.79,doorZ,.075,1.58,1.66,pearl)
     else{
@@ -182,7 +202,7 @@ export function passengerCabin(root,maps,daylight){
     for(const side of [1,-1]){
       const outer=side===1
       const u=sign*(outer?1.721:.80),dir=sign*side
-      for(const [start,stop] of [[-26.06,-14.65],...(outer?[[-13.24,.095]]:[[-6.0,.095]]),[1.55,12.847],[14.25,24.093]]){
+      for(const [start,stop] of [[-26.06,-14.65],...(outer?[[-13.24,.095]]:[[-6.0,.095]]),[1.55,12.847],[14.25,24.093-cut]]){
         const n=Math.round((stop-start)/1.41),size=(stop-start)/n
         const f=t=>[u+dir*(.27*t*t-.034*Math.sin(t*Math.PI)),1.847+t*.573]
         for(let i=0;i<n;i++){
@@ -209,22 +229,23 @@ export function passengerCabin(root,maps,daylight){
         lamps.push([u+dir*.102,1.842,mid,.054,.026,length,0xffe4bb])
       }
     }
-    lamps.push([sign*1.247,2.393,-2.237,.205,.034,53.31,0xfff3df])
-    add(sign*1.254,2.421,-2.237,.285,.036,53.31,0x82817b)
-    for(const c of [.922,1.561])add(sign*c,.011,-1.16,.018,.011,51.064,0xbab29b)
+    lamps.push([sign*1.247,2.393,-2.237-cut/2,.205,.034,53.31-cut,0xfff3df])
+    add(sign*1.254,2.421,-2.237-cut/2,.285,.036,53.31-cut,0x82817b)
+    for(const c of [.922,1.561])add(sign*c,.011,-1.16-cut/2,.018,.011,51.064-cut,0xbab29b)
   }
-  for(const [start,end] of [[-29.31,stairTop],[stairFoot,24.543]])add(0,2.526,(start+end)/2,4.46,.149,end-start,pearl)
+  for(const [start,end] of [[-29.31,stairTop],[stairFoot,24.543-cut]])add(0,2.526,(start+end)/2,4.46,.149,end-start,pearl)
   for(const s of [-1,1])add(1.435*s,2.526,(stairTop+stairFoot)/2,1.61,.149,stairFoot-stairTop,pearl)
   for(let i=0;i<36;i++){
     const z=-29.08+i*1.452
-    if(z<stairTop||z>stairFoot)add(0,2.448,z,4.47,.015,.018,0xb9b8b6)
+    if(z<rear&&(z<stairTop||z>stairFoot))add(0,2.448,z,4.47,.015,.018,0xb9b8b6)
   }
+  const carpetRun=wide?(rear+29.3)/28:1.963
   for(let j=0;j<28;j++)for(let i=0;i<3;i++){
-    const x=-3.04+2.03*i,z=-29.30+j*1.963
-    carpet.quad([x,0,z],[x+2.031,0,z],[x+2.031,0,z+1.966],[x,0,z+1.966],0xe0e8f9)
+    const x=-3.04+2.03*i,z=-29.30+j*carpetRun
+    carpet.quad([x,0,z],[x+2.031,0,z],[x+2.031,0,z+carpetRun+.003],[x,0,z+carpetRun+.003],0xe0e8f9)
   }
 
-  firstClass(inside,finish,add,lamps,arches,windows,upholstery,carpet,shades)
+  firstClass(inside,finish,add,lamps,arches,windows,upholstery,carpet,shades,wide)
   business(inside,finish,businessRows,[-2.245,0,2.245],shades,add,upholstery)
   // Enclosed service carts against the walls beside the staircase.
   for(const side of [-1,1])for(let i=0;i<4;i++){
@@ -232,10 +253,24 @@ export function passengerCabin(root,maps,daylight){
     add(side*2.262,.939,z,1.278,1.874,1.421,pearl)
     upholstery.quad([side*1.619,.041,z-.707],[side*1.619,.041,z+.707],[side*1.619,1.838,z+.707],[side*1.619,1.838,z-.707],0xffffff,galley)
     add(side*1.609,.909,z,.046,.043,1.429,steel)
-    lamps.push([side*1.596,1.28,z,.028,.019,1.362,0xffead2])
+    // Alternate closed catering cabinets with the open beverage stations.
+    // Keep the service light under the cabinet rather than across its doors.
+    if((i%2===0)===(side<0)){
+      add(side*1.606,1.422,z,.032,.834,1.403,steel)
+      for(const k of [-1,1]){
+        const u=z+k*.349
+        add(side*1.577,1.423,u,.041,.813,.685,0xc9c8c1)
+        add(side*1.552,1.285,u,.016,.106,.221,0x3d4349)
+        add(side*1.543,1.301,u,.011,.051,.174,0xb5b8b6)
+        add(side*1.539,1.301,u+k*.062,.007,.016,.031,0xa24535)
+        for(const y of [1.136,1.687])add(side*1.552,y,u+k*.319,.019,.101,.022,0xb5b3ad)
+      }
+      lamps.push([side*1.584,.994,z,.028,.012,1.354,0xffead2])
+    }else lamps.push([side*1.596,1.28,z,.028,.019,1.362,0xffead2])
   }
   floorCovering(inside,finish,carpet)
   for(const [i,z] of cabinRows.entries()){
+    if(wide&&z>rear-.58)continue
     const premium=premiumRows.includes(z)
     shades.push([0,z-.04,2.92,1.51])
     for(const sign of [-1,1])shades.push([sign*2.325,z-.04,2.3,1.55])
@@ -257,9 +292,26 @@ export function passengerCabin(root,maps,daylight){
           .054,.014,side>0?.071:.042,side>0?0x9f9fa4:0xbdbdc4,yaw)
       }
       const back=(u,v)=>[x+u,.564+v,z+.144+v*.127]
-      upholstery.quad(back(-.204,0),back(.204,0),back(.204,.658),back(-.204,.658),0xece8df,screen)
+      upholstery.quad(back(-.204,0),back(.204,0),back(.204,.658),back(-.204,.658),0xc3c3bb,screen)
+      // Return the screen surround into the upholstered shell. The monitor
+      // and stowed tray share the original atlas on the sloping rear face.
+      const lip=(s,v)=>back(s*.204,v)
+      const rim=(s,v)=>[x+s*.207,.564+v,z+.135+v*.127]
+      const inset=(s,v)=>[x+s*.19,.564+v,z+.071+v*.127]
+      for(const s of [-1,1]){
+        arches.quad(lip(s,0),lip(s,.658),rim(s,.658),rim(s,0),0x767f87)
+        arches.quad(rim(s,0),rim(s,.658),inset(s,.658),inset(s,0),0x5a636d)
+      }
+      arches.quad(lip(-1,.658),lip(1,.658),rim(1,.658),rim(-1,.658),0x929ca5)
+      arches.quad(rim(-1,.658),rim(1,.658),inset(1,.658),inset(-1,.658),0x797f8a)
       add(x,.241,z+.015,.107,.4,.144,steel)
       add(x,.091,z-.091,.115,.073,.45,steel)
+      // Captive feet bridge the gap from the crossmember to the floor.
+      for(const end of [-1,1]){
+        const foot=z-.091+end*.168
+        add(x,.029,foot,.094,.058,.091,0x484f5c)
+        add(x,.013,foot,.115,.024,.109,steel)
+      }
       add(x,.371,z-.121,.459,.077,.39,0x484f5c)
       for(const edge of k===1.796||k===1.949?[1,-1]:[1]){
         const sx=x+(wide?.269:.223)*sign*edge
@@ -271,7 +323,11 @@ export function passengerCabin(root,maps,daylight){
       // Fabric literature pocket under the tray.
       add(x,.576,z+.187,.375,.119,.036,0x27334a)
       add(x,.636,z+.193,.381,.013,.042,0x4a5059)
-      if((i+Math.round(k*100))%3===0)add(x,.652,z+.165,.189,.072,.014,0xf8efd9)
+      // Vary the exposed top of the safety card, keeping the bottom
+      // behind the pocket seam and the striped edge clear of the tray.
+      const cardX=x-.048+.026*variation,cardY=.656+.006*variation
+      add(cardX,cardY,z+.165,.179,.071,.009,0xede6ce)
+      add(cardX,cardY+.023,z+.171,.171,.012,.004,0xb84536)
     }
   }
   pools(inside,shades)
@@ -298,7 +354,7 @@ export function passengerCabin(root,maps,daylight){
   }
   // Aft galley and crew access.
   {
-    const z=24.47
+    const z=rear
     add(0,.794,z,5.973,1.588,.171,pearl)
     add(0,1.766,z,5.7,.402,.171,pearl)
     add(0,2.055,z,5.36,.247,.171,pearl)
@@ -321,12 +377,13 @@ export function passengerCabin(root,maps,daylight){
   const strips=boxes(inside,new T.MeshBasicMaterial({toneMapped:false}),lamps)
   mesh(inside,upholstery.geometry(),textile(fabric,.24))
   ceiling(inside,finish,arches,headliner,trim)
-  cabinWindows(inside,windows,trim)
+  const levels=new T.Vector3(1,1,1)
+  cabinWindows(inside,windows,trim,levels,daylight)
   const strip=new T.HemisphereLight(0xfff5de,0xe2c9bb,.99)
   inside.userData.fill=strip
   inside.add(strip)
-  const main=cabinLighting(inside,strips.material,daylight,exitSigns)
-  const upper=upperCabin(inside,maps,daylight,zoned)
+  const main=cabinLighting(inside,strips.material,daylight,exitSigns,levels,rear)
+  const upper=(model==='a380'?wideUpper:upperCabin)(inside,maps,daylight,zoned)
   inside.userData.sync=(a,walking)=>{main(a,walking);upper(a)}
   return inside
 }

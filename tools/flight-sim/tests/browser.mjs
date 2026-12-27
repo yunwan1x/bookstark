@@ -6,10 +6,12 @@ const browser=await chromium.launch({executablePath:process.env.CHROMIUM,headles
 const base=new URL('../../../artifacts/flight-sim/',import.meta.url)
 try {
   const page=await browser.newPage({viewport:{width:960,height:540}})
-  const errors=[]
+  const errors=[],external=[]
+  await page.context().setOffline(true)
+  page.on('request',r=>{if(/^https?:/.test(r.url()))external.push(r.url())})
   page.on('pageerror',e=>{errors.push(e.message);console.log(e.message)})
   page.on('console',msg=>{if(msg.type()==='error'){errors.push(msg.text());console.log(msg.text())}})
-  page.setDefaultTimeout(75000)
+  page.setDefaultTimeout(Number(process.env.FLIGHT_TIMEOUT||75000))
   const click=async s=>{
     const element=page.locator(s)
     await element.waitFor({state:'visible'})
@@ -27,6 +29,28 @@ try {
   }
   await page.goto(new URL('index.html',base).href)
   await snap('home')
+  assert.deepEqual(await page.locator('.places>div b').allTextContents(),['VHHH','07R'])
+  // Exercise old settings and partially damaged logs in the offline build.
+  await page.evaluate(()=>{
+    localStorage.setItem('flightSim.settings',JSON.stringify({id:'inbound',weather:'cloudy',quality:'0.75'}))
+    localStorage.setItem('flightSim.history',JSON.stringify([null,{name:'测试航段',seconds:'84'}]))
+  })
+  await page.reload()
+  assert.equal(await page.locator('#skyName').innerText(),'多云')
+  assert.equal(await page.locator('#quality').inputValue(),'0.75')
+  await click('nav [data-page="record"]')
+  assert.equal(await page.locator('#history p').count(),1)
+  assert.match(await page.locator('#history').textContent(),/测试航段/)
+  await click('nav [data-page="home"]')
+  await click('[data-page="plan"]')
+  assert.equal(await page.locator('#stage').inputValue(),'inbound')
+  await page.waitForFunction(()=>document.querySelector('#map').width>300)
+  await snap('inbound-map')
+  await page.evaluate(()=>{
+    localStorage.removeItem('flightSim.settings')
+    localStorage.removeItem('flightSim.history')
+  })
+  await page.reload()
   await click('nav [data-page="settings"]')
   await page.selectOption('#quality','0.75')
   await click('nav [data-page="home"]')
@@ -35,6 +59,9 @@ try {
   await snap('runway')
   await page.keyboard.press('p')
   assert.ok(await page.locator('#overlay').isVisible())
+  const speed=await page.locator('#speed').innerText()
+  await page.locator('#speed').evaluate(el=>el.click())
+  assert.equal(await page.locator('#speed').innerText(),speed)
   await page.keyboard.press('p')
   assert.ok(await page.locator('#overlay').isHidden())
   await page.keyboard.down('w')
@@ -76,6 +103,7 @@ try {
   await click('nav [data-page="home"]')
   await click('[data-page="plan"]')
   await page.selectOption('#stage','final')
+  assert.match(await page.locator('.itinerary').textContent(),/RJTT[\s\S]*34L/)
   await click('#accept')
   await click('#start')
   await load()
@@ -94,6 +122,7 @@ try {
   await click('nav [data-page="record"]')
   assert.ok(await page.locator('#history p').count()>0)
   assert.deepEqual(errors,[])
-  console.log('Browser checks passed')
+  assert.deepEqual(external,[])
+  console.log('Browser checks passed, offline with zero network requests')
   await page.close()
 }finally{await browser.close()}

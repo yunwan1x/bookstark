@@ -1,0 +1,168 @@
+import {worldView,worldPin} from '../sim/world-view.js'
+import {rad} from '../sim/regions.js'
+
+const metres=m=>Math.round(m).toLocaleString('en-US')+' m'
+const degrees=d=>String(Math.round(d)%360).padStart(3,'0')+'°'
+
+// A small north-up locator. It reuses the terrain atlas already decoded in RAM.
+function locator(canvas,geo,a,cam){
+  const {width:w,height:h}=canvas,c=canvas.getContext('2d')
+  const base=document.createElement('canvas')
+  base.width=w;base.height=h
+  const b=base.getContext('2d')
+  b.imageSmoothingQuality='high'
+  b.drawImage(geo.photo,0,0,w,h)
+  b.fillStyle='rgba(7,22,33,.25)'
+  b.fillRect(0,0,w,h)
+  const point=({x,s})=>{
+    const [u,v]=geo.proj.uv(x,s)
+    return [u*w,v*h]
+  }
+  const runway=[point({x:0,s:0}),point({x:0,s:a.region.length})]
+  b.beginPath()
+  b.moveTo(...runway[0]);b.lineTo(...runway[1])
+  b.lineCap='round';b.strokeStyle='#0c1c29';b.lineWidth=9;b.stroke()
+  b.strokeStyle='white';b.lineWidth=5;b.stroke()
+  b.fillStyle='white';b.font='bold 23px sans-serif';b.fillText('N',14,29)
+  canvas.onclick=e=>{
+    const rect=canvas.getBoundingClientRect()
+    const q=geo.proj.local((e.clientX-rect.left)/rect.width,(e.clientY-rect.top)/rect.height)
+    cam.locate(q.x,q.s)
+  }
+  return pose=>{
+    c.drawImage(base,0,0)
+    const [x,y]=point(cam.state)
+    c.save()
+    c.translate(x,y)
+    const t=pose.heading*rad
+    // Atlas pixels can be rectangular on the in-game locator.
+    c.rotate(Math.atan2(Math.sin(t)*w/geo.proj.width,Math.cos(t)*h/geo.proj.height))
+    c.beginPath();c.moveTo(0,0);c.lineTo(-29,-52);c.lineTo(29,-52);c.closePath()
+    const g=c.createLinearGradient(0,0,0,-52)
+    g.addColorStop(0,'#a3f5ffba');g.addColorStop(1,'#9ef5ff19')
+    c.fillStyle=g;c.fill()
+    c.beginPath();c.arc(0,0,12,0,Math.PI*2)
+    c.lineWidth=4;c.strokeStyle='#bff6ff';c.stroke()
+    c.restore()
+    c.save()
+    c.translate(...point(cam.state.plane))
+    c.rotate(a.yaw+a.region.bearing*rad)
+    c.beginPath();c.moveTo(0,-13);c.lineTo(9,9);c.lineTo(0,5);c.lineTo(-9,9);c.closePath()
+    c.strokeStyle='#30200d';c.lineWidth=3;c.stroke();c.fillStyle='#ffbe37';c.fill()
+    c.restore()
+  }
+}
+
+export function worldPanel($,close){
+  const panel=$('worldPanel'),stage=$('scene'),touches=new Map()
+  const buttons=[...panel.querySelectorAll('[data-world]')]
+  let cam,drawMap,orbit=false,clean=false
+  const aspect=()=>stage.clientWidth/stage.clientHeight
+  function pick(name){cam.preset(name,aspect())}
+  function mode(turn){
+    orbit=turn
+    $('worldTurn').setAttribute('aria-pressed',String(turn))
+    $('worldTurn').textContent=turn?'环绕':'平移'
+  }
+  for(const button of buttons)button.onclick=()=>pick(button.dataset.world)
+  $('worldReturn').onclick=close
+  $('worldTurn').onclick=()=>mode(!orbit)
+  $('worldNorth').onclick=()=>cam.north(aspect())
+  // After a fast drag Chromium may suppress the next synthetic click.
+  // The compass can respond directly to a tap without toggling twice.
+  $('worldNorth').addEventListener('touchend',e=>{
+    if(!cam||e.touches.length)return
+    const t=e.changedTouches[0]
+    if(!$('worldNorth').contains(document.elementFromPoint(t.clientX,t.clientY)))return
+    e.preventDefault()
+    cam.north(aspect())
+  },{passive:false})
+  $('worldPlus').onclick=()=>cam.zoom(.68)
+  $('worldMinus').onclick=()=>cam.zoom(1/.68)
+  const changed=()=>{
+    if(!cam)return
+    if(cam.state.fit&&cam.state.id)pick(cam.state.id)
+    cam.state.dirty=true
+  }
+  new ResizeObserver(changed).observe(stage)
+  function reset(){
+    for(const id of touches.keys())if(stage.hasPointerCapture(id))stage.releasePointerCapture(id)
+    touches.clear()
+  }
+  window.addEventListener('blur',reset)
+  function release(e){touches.delete(e.pointerId)}
+  for(const name of ['pointerup','pointercancel','lostpointercapture'])stage.addEventListener(name,release)
+  stage.addEventListener('contextmenu',e=>{if(cam)e.preventDefault()})
+  function down(e){
+    if(touches.size>=2)return
+    stage.setPointerCapture(e.pointerId)
+    touches.set(e.pointerId,{x:e.clientX,y:e.clientY,turn:orbit!==!!(e.button||e.shiftKey)})
+  }
+  function move(e){
+    const p=touches.get(e.pointerId)
+    if(!p)return
+    const dx=e.clientX-p.x,dy=e.clientY-p.y
+    if(touches.size===2){
+      const other=[...touches.values()].find(v=>v!==p)
+      const a=Math.hypot(other.x-p.x,other.y-p.y),b=Math.hypot(other.x-e.clientX,other.y-e.clientY)
+      if(a>8&&b>8)cam.zoom(a/b)
+      cam.drag(dx*.5,dy*.5,stage.clientHeight,!p.turn)
+    }else cam.drag(dx,dy,stage.clientHeight,p.turn)
+    p.x=e.clientX;p.y=e.clientY
+  }
+  function pin(el,q){
+    el.hidden=!q||q.u<.055||q.u>.945||q.v<.15||q.v>.97
+    if(el.hidden)return
+    el.style.left=q.u*100+'%'
+    el.style.top=q.v*100+'%'
+  }
+  function draw(pose){
+    const {plane,person,id}=cam.state
+    const here=person&&worldPin(pose,person,aspect())
+    const jet=worldPin(pose,plane,aspect())
+    const near=here&&jet&&Math.abs(here.u-jet.u)*stage.clientWidth<85&&Math.abs(here.v-jet.v)*stage.clientHeight<59
+    pin($('worldPerson'),here)
+    pin($('worldJet'),!near&&jet?.depth>340&&jet)
+    $('worldHeight').textContent=metres(pose.y+cam.state.region.elevation)
+    $('worldHeading').textContent=degrees(pose.heading)
+    $('worldNeedle').style.transform='rotate('+-pose.heading+'deg)'
+    for(const button of buttons)button.classList.toggle('current',id===button.dataset.world)
+    drawMap(pose)
+    cam.state.dirty=false
+  }
+  return {
+    get active(){return !!cam},
+    enter(a,w,geo){
+      clean=$('app').classList.contains('clean')
+      $('app').classList.remove('clean')
+      $('app').classList.add('survey')
+      panel.hidden=false
+      mode(false)
+      cam=worldView(a,w,geo)
+      pick(cam.state.id)
+      $('worldHere').hidden=!w
+      $('worldAirport').textContent=a.region.airport+' · '+a.region.runway
+      $('worldReturn').textContent=w?'返回步行':'返回飞行'
+      drawMap=locator($('worldMap'),geo,a,cam)
+      $('worldReturn').focus({preventScroll:true})
+    },
+    leave(){
+      reset()
+      cam=drawMap=null
+      $('worldMap').onclick=null
+      panel.hidden=true
+      $('app').classList.remove('survey')
+      $('app').classList.toggle('clean',clean)
+    },
+    tick(dt,keys,render,a,walk){
+      cam.step(dt,keys)
+      if(cam.state.dirty&&render.available()){
+        const pose=cam.pose()
+        render.frame(a,'world',false,false,false,walk,pose)
+        draw(pose)
+      }
+    },
+    down,move,
+    wheel(e){cam.zoom(Math.exp(e.deltaY*(e.deltaMode?.035:.00125)))}
+  }
+}

@@ -2,7 +2,7 @@
 
 ## 数据流
 
-浏览器入口是 `src/main.js`。页面控制器准备区域资源、选择初始状态、安排帧循环和保存最近 30 次摘要。每帧依次读取操纵输入，累积时间并执行物理步，然后用同一状态更新三维场景、飞行仪表、分析面板和声音。
+浏览器入口是 `src/main.js`。页面控制器准备区域资源、选择初始状态、安排帧循环和保存最近 30 次摘要及采样航迹。每帧依次读取操纵输入，累积时间并执行物理步，然后用同一状态更新三维场景、飞行仪表、分析面板和声音。
 
 ```text
 ui/input → main → sim/flight → sim/aero
@@ -12,6 +12,32 @@ ui/input → main → sim/flight → sim/aero
              ├── render/view → 机体、环境、灯光、机位
              └── ui → 仪表、声音、航段地图和记录
 ```
+
+### 世界视角
+
+- `sim/world-view.js` 只读取飞机和步行者坐标。相机位置、朝向和视距独立保存，水平移动沿用跑道局部坐标，指北和卫星图使用 `sim/regions.js` 的投影。
+- `ui/world-view.js` 管理机位、定位图、鼠标和双指操作。`main.js` 在观察期间暂停步行、飞行与记录步进，切换时清空按键和拖动状态。返回后恢复原机位并重设帧时间。
+- `render/world-scenery.js` 在首次打开时建立外景。屋面与廊桥共用停机位变换，航站楼室内窗外的背景立面在空中隐藏。远景复用本地高程和卫星底图，按镜头高度混合。
+- `node --test tests/world-view.test.mjs tests/terminal.test.mjs` 检查坐标、取景和两款飞机的第一人称手动步行路线。构建后运行 `node tests/world-browser.mjs` 可在 Chromium 离线检查世界视角。
+
+### 双机型与涂装
+
+- `sim/models.js` 集中维护 A380-800 的尺寸、惯量、示范载重与轮组位置。`sim/aero.js` 的 `jetFor(a)` 和 `sim/runway.js` 的 `trucksFor(a)` 供飞行、导航、轮胎与着陆判断共用。没有机型记录时沿用 747-8。主循环在新建航程时选定机型，空中没有换机入口。
+- `render/aircraft.js` 装配机体和四个发动机。A380 用 `a380-body.js`、`a380-wing.js` 生成双层截面和主翼，复用活动面、涡扇及支柱逻辑。观察客舱与走动共用 `render/a380-cabin.js` 和 `sim/a380-cabin.js` 的上层座排和出口坐标。驾驶舱按机型切换操纵器、仪表次序和中文说明。
+- `sim/brands.js` 定义品牌目录、配色和存档校验。`ui/fleet.js` 处理机型独立选择、搜索、预览、图片解码及本地持久化。仅图片缩略数据通过存档边界。用户输入以文本或画布绘制。内置矢量图案由 `render/brand-marks.js` 提供，来源见 NOTICE。
+- `render/livery.js` 分开生成大字标与垂尾标志。`render/skin.js` 在机身和短舱纹理上重绘，并保留原有铆钉、接缝与舷窗。`render/finish.js` 按模型局部坐标、左右侧与机型采样图案。换涂装复用画布和材质，切换机型仅替换机库内的机体和轮组投影，离开机库时统一释放场景。
+
+### 驾驶舱设备
+
+- `sim/panel.js` 管理每架飞机的操作状态。频率使用整数千赫，告警在飞行时钟上确认，气压只改变指示高度。通风、加热和除雾使用逐步变化的局部模型。关电不会重建驾驶舱，也不会把控制状态带到下一次飞行。
+- `render/flightdeck.js` 提供前视与双座两种相机布局。`render/avionics.js` 建立控制板、双收音机、调节旋钮和告警灯。`render/wipers.js` 按每侧的扫掠历史清理玻璃水膜及雨珠。
+- `ui/deck-input.js` 投影每个控制件的三维位置，维护指针捕获、踏板和只读状态。`ui/deck-tips.js` 使用与操作相同的设备标识读取说明，包含屏内刻度和值。`ui/instruments.js` 将仪表区绘制成 2130 × 404 的动态纹理。不同座位与仪表近景使用同一份状态和刻度。
+- `tests/panel-access.mjs` 跳过颜色渲染，在真实 Chromium 页面中检查投影和按钮层。`tests/panel-interaction.mjs` 使用完整三维渲染与鼠标事件检查状态变化。`tests/visual-audit.mjs` 仅在对比截图时注入固定相机。
+
+### 记录和回放
+
+- `sim/recorder.js` 按飞机对象隔离缓冲区，时间以 120 Hz 物理步记数，位置以跑道为原点、单位为分米。常规每秒取样，阶段改变时补点。多次抽稀保留端点，单条最多 768 点。`ui/preferences.js` 保存、校验和恢复航迹，旧版摘要无航迹时不显示回放入口。
+- `ui/debrief.js` 使用独立回放时钟在样本间插值，磁航向按短弧过零。不修改飞行状态。图层由离线卫星图、机场平面图、航线、飞机和高度空速曲线组成。地图使用 `sim/regions.js` 中同一投影将两档分辨率对齐。可通过 `node terrain.mjs --charts` 单独重新采集两场周边影像，常规构建直接读取已打包的 `chart-*.bin`。
 
 ### 仿真域
 
@@ -35,7 +61,12 @@ ui/input → main → sim/flight → sim/aero
 - `aircraft.js` 装配飞机。机身、机翼、发动机和轮组分别位于 `fuselage.js`、`wings.js`、`turbofan.js` 和 `undercarriage.js`。曲面构造与合并位于 `airframe-geometry.js`，蒙皮、舷窗和灯光贴图位于 `skin.js`。`livery.js` 沿机身绘制飘带，复用一张矢量字标生成的透明纹理，按机身、垂尾和发动机的局部坐标定位，分别校正两侧阅读方向。
 - `finish.js` 为漆面和金属分开设置纹理与粗糙度。着色器按模型坐标计算接缝附近的遮蔽，按视线和表面法线近似天空与地面反光。跑道条纹和灯光使用简化投影。香港低空的白天远山由全景纹理按方位和高度混入天空。
 - `render/airport-walk.js` 在首次离座时装配客梯、候机厅和机长。出入口的几何和碰撞约束使用相同的参数。登梯与进入候机厅时缩短跟随距离，近墙时切到眼高。客梯与机舱跟随本次停机位置重新定位。
-- `render/captain.js` 只读取随包机长 GLB 使用的单网格、索引和三张内嵌纹理。按关节位置和手部网格连通关系计算蒙皮权重，绑定 13 根骨骼。随场景一同释放骨骼缓冲与纹理。
+- `people.mjs` 把九个静态 GLB 的索引、位置、法线、UV 和三张材质图打成 `assets/people.bin`。常规构建直接读包。重新导入时，按 NOTICE 的 Mint 页面名准备八个 GLB，机长来自 assets/captain.glb。使用 Node 与 FFmpeg 运行 `node people.mjs 模型目录`。浏览器按人解压，贴图从内存 URL 加载后撤销 URL。
+- `render/captain.js` 拆分粘连的袖口、补内衬，沿三角网格计算蒙皮权重，绑定 13 根骨骼。脚底和伸手按姿势求解。等候者共用贴图，骨骼和衣料染色独立。卸载场景时释放骨骼、材质和几何缓冲。
+- `sim/gate-layout.js` 为候机厅几何、碰撞和路径搜索提供同一组障碍轮廓。`sim/boarding.js` 管理候机区、廊桥转角、地面和楼梯的交界面，采用玩家当前楼层区分桥上和桥下。`render/gate-hall.js`、`gate-stairs.js` 与 `jetway.js` 构建场景。推出后建筑留在机坪，廊桥退出显示。
+- `render/gate-envelope.js` 和 `gate-envelope-shops.js` 分开生成楼体与零售空间。`gate-fittings.js` 批量合并家具与设备，`gate-signs.js` 提供随航班改变的标识图集。`bridge-finishes.js` 处理廊桥顶棚、钢材、地毯等表面。
+- `render/gate-floor.js` 叠加水磨石、铺装分缝、接触阴影与绒毯。`gate-reflection.js` 使用第 3 层的虚拟相机和斜裁剪面绘制室内倒影，复用主镜头的日照阴影。两扇出入口外保留短距离渐隐区。离开场景时释放离屏缓冲。
+- `sim/passengers.js` 根据步行时钟、行进距离、验票停顿和固定座位计算旅客姿态。暂停时冻结，跟拍只改变观察相机。`render/travellers.js` 把姿态映射到模型、拉杆箱、票证、感应灯和接触阴影。乘客视角下人物随客舱变换。
 - `render/interior-materials.js` 解码内饰图集。驾驶舱与客舱分别持有 GPU 纹理，切换航段时客舱资源可单独释放。颜色使用 sRGB，法线和环境遮蔽、粗糙度通道在线性空间计算。相同表面的多个材质复用贴图。
 - `render/upholstery.js` 为每类座椅部件生成实例，沿过道每半米更新一次近排和远排的分组。`render/cabin-surfaces.js` 管理地毯、舱壁、分层玻璃和五金件。舷窗沿内框裁切，保留外部实时画面。反射高光根据观察角度近似计算。
 - `render/standby.js` 从飞行状态读取俯仰、滚转和磁航向，驱动备用仪表。主仪表、键帽和面板保留原来的操纵接口及中文提示投影。
@@ -45,7 +76,15 @@ ui/input → main → sim/flight → sim/aero
 - `airport.js` 装配机场，`airfield.js` 管理道面和灯光反射，`concourse.js` 管理航站楼，`tower.js` 管理塔台。`apron.js` 管理廊桥、投影、标志和停机位分配，`ground-fleet.js` 与 `ramp-jets.js` 分别管理地勤车和停场机。机库在 `hangar.js`。环境反射探针、平面反射、湿跑道轮胎喷雾分别由 `probe.js`、`reflection.js`、`spray.js` 实现。
 - `primitives.js` 提供通用几何体与场景资源释放。切换航段时回收纹理、缓冲区、阴影与反射渲染目标，继续使用同一个 WebGL 上下文。
 
+- `service-lots.js` 共享维修区的楼体尺寸、静态投影和步行边界。`height-grid.js` 只在海岸交界处细分网格，两侧单元共用采样点。
+- `rain.js` 根据模拟时钟与动压更新水珠。`flightdeck.js` 复用实例缓冲和风挡覆盖范围。回放检查锁定外景，同一时刻重复渲染应得到相同的雨滴分布。
+
 ### 显示与构建
+
+- `ui/surface-map.js` 读取前轮位置、候选出口、拖车路径和滑行轨迹，不在显示层推算操纵。开始滑行当帧即计算里程。自动滑行只驱动独立前轮转向输入。
+- `ui/air-map.js` 读取 `journey.js` 导出的绕飞半径与转弯点，投影至航向向上的导航屏。航向预选、实时直飞方位和当前航向分别存取。采用 `guidance.js` 中生效的横向模式，捕获前不会提前绘制已接通的航向道。
+- `ui/preferences.js` 逐项恢复旧设置，按航班更新记录。暂停、继续滑行和重新登机保留同一架飞机的累计数据。
+- `tests/input-browser.mjs` 用 Chromium 的触控和键鼠事件验证接管、只读说明、暂停和失焦。`tests/audit.test.mjs`、`tests/systems-audit.test.mjs` 和 `tests/ground-audit.test.mjs` 保存本次审查的复现场景。
 
 - `render/flightdeck.js` 共用世界渲染器，单独设驾驶舱相机。绘制完室外后清理深度缓冲，叠加座舱内衬、仪表和立体部件。前视和全舱有各自的内衬网格，自动驾驶面板、中央操纵台、顶板和飞管是全舱的局部取景。材质和机构分在 `deck-parts.js`、`deck-equipment.js`、`cdu.js`。
 - `ui/deck-input.js` 以手柄和旋钮的局部矩形四角投影更新可点击区域。按钮捕获指针，在松开或取消时释放。驾驶盘产生与键盘同类的控制输入。所有控件共享仿真状态，换机位不改动输入目标值。
@@ -54,4 +93,18 @@ ui/input → main → sim/flight → sim/aero
 - `ui/instruments.js` 将主仪表和飞行指引绘制到共享纹理。双座与机长视角直接读取同一张纹理。 `ui/cabin.js` 准备双座内衬和风挡遮罩。气动面板读取仿真数据，翼上流线和力箭头用于解释趋势。声音由 `ui/sound.js` 实时合成。
 - `ui/map.js` 按跑道参数在卫星底图上绘制起点、滑行道和方向，支持缩放。显示地图与渲染地形共用底图，程序化街区仅在三维场景叠加。
 - `build.mjs` 从仓库 `static/vendor/three/0.185.1` 引用 Three.js，用 esbuild 将代码、图片和区域数据嵌入一个 HTML。ZIP 额外带工具清单和许可。常规构建读取已有的数据档案，只有手动运行 `terrain.mjs` 会尝试从数据源导入瓦片。
+- `station-lens.js` 只处理航站楼步行相机。主画面绘入线性半浮点缓冲区，深度用于半分辨率环境遮蔽和边缘加权还原。四分之一分辨率亮部纹理扩散条灯的高光，最后做一次色调映射。渲染路径切换时保留原有遮挡、反射和碰撞逻辑。未开启相机处理时直接绘制。
+- `terminal-curb.js` 共用跑道的沥青纹理，附加轮迹、排水口和积水遮罩。酒店、停车楼和玻璃幕墙按楼层映射同一张立面图集。实心楼体、前后错层的窗面与树池分开绘制。
+- `asset-codec.mjs` 保留通用的 4 字节转 5 字符格式。独立页面的内联脚本把 13 位编码成 2 个字符，排除小于号、引号和反斜线，按原始长度还原尾段。测试逐个比较归档内容。WebP 进入浏览器时恢复为 data URL，保留原始字节。生成的单文件上限为 20 MiB。
 - `tests/flight.test.mjs`、`tests/procedures.test.mjs` 和 `tests/landing.test.mjs` 检查物理趋势、回放一致性、接管、触地和系统联动，`tests/geometry.test.mjs` 用真实 Three.js 网格检查翼面铰接、轮胎高度和扭力连杆，`tests/terrain.test.mjs` 检查高程和离散海岸，`tests/walk.test.mjs` 检查步行碰撞、双向上下机、坐标与踏步，`tests/browser.mjs` 使用打包版。视觉回放由 `tests/review.mjs` 临时装入 `tests/replay.js`，调用产品的步进函数和渲染器。`tests/interactive.mjs` 通过浏览器派发实际鼠标和键盘事件，按指定模拟时间步进。测试入口不会打入产品。
+
+## 三层航站楼
+
+- `sim/terminal.js` 用米表示局部平面坐标 u、d，原点是原登机厅商铺之间的连廊。u = x + 12，d = −92 − z，正 d 指向陆侧。楼层高度依次为 −4.8、0、5.6 米。旧登机口与 L2 同高，登机厅仍由 `sim/boarding.js` 处理。
+- `render/terminal-{departures,airside,arrivals,transport}.js` 同时定义各自的静态占地表和用注入的绘制函数构造设施的逻辑。建立占地表时不访问 DOM、纹理加载器或渲染上下文。`sim/terminal.js` 与 `ui/terminal-map.js` 共用同一批碰撞边界。人物、坐席和轨道的区域检查在相应的单元测试中。
+- `sim/walk.js` 以固定步长推进手动行走和自动路径。导航先测直线，再在半米网格上广度优先搜索，以精确碰撞边界简化折线。跨楼层路径在扶梯两端连接，手动进入扶梯时被步级输送。电梯按进厢、关门、升降、开门和出厢分段，摄像机与轿厢共用高度。
+- `render/terminal-traffic.js` 定义路面、停放车辆和交通循环。车辆与驾驶员使用相同的运动函数。`road-car.js` 按车身和表面类型生成网格批次，静止车辆复用矩阵。驾驶员复用扫描人物并使用独立骨架。`terminal-coach.js` 处理巴士，`terminal-curb.js` 处理路面和绿化，`terminal-underground.js` 管理车库标记和列车风挡。
+- `build.mjs` 在打包时无损压缩两地的地形和图表文件，首次请求相应数据时解压一次。图像和人物资源保持自己的编码。完整 HTML 仍受 20 MiB 限制。
+- `render/terminal.js` 按需创建楼层。只在扶梯附近保留相邻楼层。共享显示器图集与静态图集在增加新设备时更新。材质由 `terminal-kit.js` 复用机舱材质库，`terminal-shell.js` 管理建筑、门和石材接触阴影。几何体按形状和材质实例化，细小物件再按区域分组。主相机进入楼内用第 5 层，地面倒影用第 4 层，登机厅仍使用原来的第 3 层倒影。镜面相机使用实际楼层高度裁切。
+- `render/terminal-movers.js` 控制扶梯和步道。`terminal-people.js` 从登机旅客扫描网格池中复用角色，近景最多 20 个。场内角色沿预设路线移动，或在指定柜台、座位和队列活动。原廊桥登机的进度在新楼内保留，避免长距离步行到达时登机已结束。
+- `tests/terminal.test.mjs` 覆盖地图中的全部点位和上下机衔接。`tests/terminal-browser.mjs` 在断网的浏览器中操作实际构建产物。设置 `REVIEW_DIR` 并执行 `node tests/review.mjs terminal-review` 能以相同的相机参数重拍三层场景。

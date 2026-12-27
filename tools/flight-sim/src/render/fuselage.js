@@ -21,7 +21,7 @@ const stations=[
   [jet.length/2,.342,2.285,1.61,1.948]
 ]
 
-function station(z) {
+export function loftStation(z,stations) {
   let j=1
   while(j<stations.length-1&&z>stations[j][0])j++
   const a=stations[Math.max(0,j-2)],b=stations[j-1],c=stations[j],d=stations[Math.min(j+1,stations.length-1)]
@@ -35,6 +35,8 @@ function station(z) {
     return mix(b[i],c[i],f*f*(3-2*f))+dz*f*(1-f)*mix(from,-to,f)
   })
 }
+
+const station=z=>loftStation(z,stations)
 
 function hull(z,angle,section=station(z)) {
   const [w,top,low,mid]=section

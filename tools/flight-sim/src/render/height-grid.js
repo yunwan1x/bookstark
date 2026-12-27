@@ -41,3 +41,28 @@ export function removeSpecks(land,grid,width,height){
     if(!retain&&connected.length<=28)for(const p of connected){land[p]=0;grid[p]=-4}
   }
 }
+
+// Refine only cells that cross sea level. Both neighbours share the same
+// midpoint on a crossing edge, leaving adjacent dry/wet quads untouched.
+export function terrainFaces(cols,rows,isLand,midpoint){
+  const faces=[],edges=new Map()
+  const stride=cols+1
+  for(let j=1;j<=rows;j++)for(let i=1;i<=cols;i++){
+    const c=j*stride+i,b=c-1,d=c-stride,a=d-1
+    const land=isLand(a)
+    if(land===isLand(b)&&land===isLand(c)&&land===isLand(d)){
+      faces.push(a,b,c,a,c,d)
+      continue
+    }
+    const center=midpoint(a,c),corners=[a,b,c,d,a]
+    for(let k=0;k<4;k++){
+      const p=corners[k],q=corners[k+1]
+      if(isLand(p)===isLand(q)){faces.push(p,q,center);continue}
+      const key=Math.min(p,q)*2+Number(Math.abs(p-q)===stride)
+      if(!edges.has(key))edges.set(key,midpoint(p,q))
+      const m=edges.get(key)
+      faces.push(p,m,center,m,q,center)
+    }
+  }
+  return faces
+}

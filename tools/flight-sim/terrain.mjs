@@ -3,7 +3,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { regions } from './src/sim/regions.js'
+import { regions,chartRegion } from './src/sim/regions.js'
 const run = promisify(execFile)
 const cache = '../../artifacts/flight-747-visuals/tiles'
 await mkdir(cache, {recursive:true})
@@ -27,9 +27,11 @@ async function tile({kind,z,x,y}) {
   header.writeUInt32LE(buf.length)
   return Buffer.concat([header,buf])
 }
-for (const region of Object.values(regions)) {
+const chart=process.argv.includes('--charts')
+for (const field of Object.values(regions)) {
+  const region=chart?chartRegion(field):field
   const queue = []
-  for (const scale of [region.demScale,1]) {
+  for (const scale of chart?[1]:[region.demScale,1]) {
     for(let j=0;j<region.rows/scale;j++) for(let i=0;i<region.cols/scale;i++) {
       queue.push({kind:scale===1?'rgb':'dem', z:region.zoom-Math.log2(scale),
         x:region.col/scale+i,y:region.row/scale+j})
@@ -43,6 +45,6 @@ for (const region of Object.values(regions)) {
       data[current] = await tile(queue[current])
     }
   }))
-  await writeFile('assets/'+region.id+'.bin',Buffer.concat(data))
+  await writeFile('assets/'+(chart?'chart-':'')+region.id+'.bin',Buffer.concat(data))
   console.log(region.id, data.length+' tiles')
 }

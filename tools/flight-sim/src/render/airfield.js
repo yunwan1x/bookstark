@@ -1,4 +1,6 @@
-import {countLinks,linkAt,taxiLines,stands,apronX,noseArm} from '../sim/taxiways.js'
+import {countLinks,linkAt,taxiLines,stands,apronX,noseArmFor} from '../sim/taxiways.js'
+import {trucksFor} from '../sim/runway.js'
+import {projection} from '../sim/regions.js'
 import * as T from 'three'
 import pavementUrl from '../../assets/apron-pavement.webp'
 import grassUrl from '../../assets/grass.webp'
@@ -37,7 +39,7 @@ function pavement(root,material,tile,y) {
   return {quad,strip,finish}
 }
 
-function turf(root,map,r,side) {
+export function turf(root,map,r,side) {
   const width=1090,length=r.length+180
   const geo=new T.PlaneGeometry(width,length,60,155)
   const color=[],rand=randomSequence(963),pos=geo.attributes.position
@@ -49,12 +51,72 @@ function turf(root,map,r,side) {
   }
   geo.setAttribute('color',new T.Float32BufferAttribute(color,3))
   map.repeat.set(width/41,length/41)
-  const grass=mesh(root,geo,new T.MeshLambertMaterial({map,vertexColors:true}),side*365,-.115,-r.length/2)
+  const land=root.children.find(m=>m.userData.landHeight)
+  // Rotate a second cut of the same grass and vary the dry patches over
+  // several tiles. The gravel verge follows the actual paved strip widths.
+  const material=new T.MeshLambertMaterial({map,vertexColors:true})
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.turfOrigin={value:new T.Vector3(365*side-width/2,r.length/2-length/2,side)}
+    shader.fragmentShader='uniform vec3 turfOrigin;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+      #include <map_fragment>
+      vec2 groundMetres=vMapUv*41.+turfOrigin.xy;
+      float edgeX=abs(groundMetres.x);
+      float shoulder=min(abs(edgeX-39.215),abs(abs(edgeX-116.)-17.));
+      if(groundMetres.x*turfOrigin.z>133.)shoulder=min(shoulder,abs(edgeX-154.));
+      vec2 cut=mat2(.61,.83,-.83,.61)*vMapUv;
+      float soil=texture2D(map,cut*.214+vec2(.26,.53)).g;
+      vec3 crossCut=texture2D(map,cut*1.37+vec2(.11,.23)).rgb;
+      float swath=.5+.5*sin(groundMetres.x*.52+.14*sin(groundMetres.y*.023));
+      vec3 grassColor=mix(diffuseColor.rgb,crossCut*vColor.rgb,clamp(.27+soil,.32,.76));
+      grassColor*=mix(.94,1.04,swath)*clamp(.77+1.45*soil,.8,1.2);
+      float verge=1.-smoothstep(.08,.75+4.1*crossCut.g,shoulder);
+      vec3 dirt=vec3(.24,.177,.102)*(.52+crossCut.g*2.3);
+      diffuseColor.rgb=mix(grassColor,dirt,.78*verge);
+    `)
+    // The edge of the mown strip blends into the georeferenced shoreline
+    // on a high overview. Keep its full contrast at walking and taxi height.
+    if(land?.material.userData.atlasMix){
+      const proj=projection(r)
+      const uv=(x,s)=>{const [a,b]=proj.uv(x,s);return new T.Vector2(a,1-b)}
+      const origin=uv(0,0)
+      shader.uniforms.atlasMix=land.material.userData.atlasMix
+      shader.uniforms.atlas={value:land.material.map}
+      shader.uniforms.atlasOrigin={value:origin}
+      shader.uniforms.atlasX={value:uv(1,0).sub(origin)}
+      shader.uniforms.atlasS={value:uv(0,1).sub(origin)}
+      shader.fragmentShader='uniform sampler2D atlas;uniform float atlasMix;uniform vec2 atlasOrigin,atlasX,atlasS;\n'+shader.fragmentShader.replace(
+        '#include <color_fragment>',`
+        #include <color_fragment>
+        vec2 photoUV=atlasOrigin+atlasX*groundMetres.x+atlasS*groundMetres.y;
+        vec3 satellite=texture2D(atlas,photoUV).rgb;
+        float side=groundMetres.x*turfOrigin.z;
+        float endDistance=min(groundMetres.y,${r.length.toFixed(1)}-groundMetres.y);
+        if(atlasMix>.15&&side>203.&&side<906.&&endDistance>58.5)discard;
+        float border=min(endDistance+90.,min(side+180.,910.-side));
+        float feather=1.-smoothstep(0.,131.,border);
+        diffuseColor.rgb=mix(diffuseColor.rgb,satellite*vec3(.78,.87,.93),feather*atlasMix);`)
+    }
+  }
+  const grass=mesh(root,geo,material,side*365,-.115,-r.length/2)
   grass.rotation.x=-Math.PI/2
   grass.receiveShadow=true
 }
 
-function taxiway(root,r,side,map,bulbs,wet) {
+// Share the transverse edge at each joint so the outside of a bend
+// cannot open between adjacent paint quads.
+export function lineRibbon(path,half){
+  const pts=path.filter(([x,s],i)=>!i||Math.hypot(x-path[i-1][0],s-path[i-1][1])>.01)
+  const angles=pts.slice(1).map(([x,s],i)=>Math.atan2(s-pts[i][1],x-pts[i][0]))
+  const edges=pts.map(([x,s],i)=>{
+    const a=angles[i-1]??angles[0],b=angles[i]??a
+    const delta=Math.atan2(Math.sin(b-a),Math.cos(b-a))*.5
+    const d=half/Math.cos(delta),dx=Math.sin(a+delta)*d,ds=Math.cos(a+delta)*d
+    return [[x-dx,s+ds],[x+dx,s-ds]]
+  })
+  return edges.slice(1).map(([a,b],i)=>[...edges[i],b,a])
+}
+
+export function taxiway(root,r,side,map,bulbs,wet,a) {
   const length=r.length
   const count=countLinks(r)
   const paving=new T.MeshStandardMaterial({map,vertexColors:true,side:T.DoubleSide,
@@ -72,52 +134,89 @@ function taxiway(root,r,side,map,bulbs,wet) {
       float stain=texture2D(map,vMapUv*.183+vec2(.31,.76)).r;
       vec2 cell=floor(block);
       float slabTint=fract(sin(dot(cell,vec2(36.8,72.1)))*2452.6);
-      diffuseColor.rgb*=clamp(.73+.63*stain+.13*slabTint,.61,1.24)*(1.-joint);
+      float highView=smoothstep(18.,175.,cameraPosition.y);
+      float patina=texture2D(map,vMapUv*.049+vec2(.57,.29)).g;
+      float slabBatch=fract(sin(dot(floor(block/vec2(5.,7.)),vec2(93.1,47.3)))*3721.9);
+      diffuseColor.rgb*=clamp(.73+.63*stain+.13*slabTint,.61,1.24)*(1.-joint*(1.-.73*highView));
+      diffuseColor.rgb*=mix(vec3(1.),vec3(.84,.88,.92)*(.77+.47*patina+.135*slabBatch),highView);
       `)
   }
-  const concrete=pavement(root,paving,19,-.048)
+  const concrete=pavement(root,paving,19,0)
   const paint=pavement(root,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,
     polygonOffset:true,polygonOffsetUnits:-6,polygonOffsetFactor:-.28}),12,.002)
-  const golden=0xefbc45,white=0xe5e4d6
+  const backing=pavement(root,new T.MeshLambertMaterial({color:0x383633,side:T.DoubleSide,
+    polygonOffset:true,polygonOffsetUnits:-4,polygonOffsetFactor:-.19}),12,.001)
+  const golden=0xffc633,white=0xe5e4d6
+  function guideStrip(x,s,w,d){
+    backing.strip(x,s,w+.22,d+.16)
+    paint.strip(x,s,w,d,golden)
+  }
   const signs=[]
-  const labels=surfaceBatch(),sheet=canvas(384,count*96),ctx=sheet.getContext('2d')
+  // One atlas for the holding-position boards and both exit directions.
+  // Row numbers follow linkAt; only the A links lead to the passenger apron.
+  const labels=surfaceBatch(),sheet=canvas(896,count*2*96),ctx=sheet.getContext('2d')
   ctx.font='bold 71px sans-serif'
   ctx.textAlign='center'
-  for(let i=0;i<count;i++) {
-    const y=i*96
+  for(let row=0;row<2*count;row++){
+    const y=row*96,id=(row<count?'A':'B')+(row%count+1)
     ctx.fillStyle='#ffce24'
     ctx.fillRect(0,y,178,96)
+    ctx.fillRect(384,y,512,96)
     ctx.fillStyle='#121419'
-    ctx.fillText('A'+(i+1),86,y+74)
-    ctx.fillStyle='#aa2420'
-    ctx.fillRect(180,y,204,96)
+    ctx.fillRect(5,y+5,168,86)
+    ctx.fillText('← '+id,512,y+74,234)
+    ctx.fillText(id+' →',768,y+74,234)
+    ctx.fillStyle='#ffce24'
+    ctx.fillText(id,89,y+74)
+    ctx.fillStyle='#b21819'
+    ctx.fillRect(178,y,206,96)
     ctx.fillStyle='#fffaf2'
-    ctx.fillText(r.runway,282,y+74)
+    ctx.fillText(r.runway,281,y+74,192)
   }
-  for(const path of taxiLines(r)){
-    for(let i=1;i<path.length;i++){
-      const [x,s]=path[i-1],[x2,s2]=path[i]
-      if(Math.hypot(x-x2,s-s2)<.01)continue
-      const theta=Math.atan2(s2-s,x2-x),dx=.18*Math.sin(theta),ds=.18*Math.cos(theta)
-      paint.quad([[x-dx,s+ds],[x+dx,s-ds],[x2+dx,s2-ds],[x2-dx,s2+ds]],golden)
-      if(i%6===0&&Math.abs(x)>33)bulbs.push([x,.08,s,0x35cf91,.72])
+  function board(row,x,z,nx,nz,u,width){
+    const w=width/96*.64
+    const yaw=Math.atan2(nx,nz)
+    const part=(offset,h,depth,dx,dy,dz,color)=>signs.push([
+      x+nx*depth+nz*offset,h,z+nz*depth-nx*offset,dx,dy,dz,color,yaw])
+    part(0,1,0,2*w+.16,1.42,.42,0x41464a)
+    // A dull aluminium service cover faces traffic leaving the runway.
+    part(0,1,-.226,2*w-.04,1.24,.05,0x989d99)
+    part(0,1.71,0,2*w+.22,.064,.54,0xb1b4ad)
+    for(const sign of [-1,1]){
+      const u=w*.67*sign
+      part(u,.158,0,.14,.46,.15,0x53595b)
+      part(u,-.044,0,.54,.154,.59,0xaca99c)
+      part(u,1,-.26,.068,1.23,.064,0x666d6c)
+    }
+    const point=(dx,y)=>[x+nx*.23+nz*dx,y,z+nz*.23-nx*dx]
+    const hi=1-(row*96+1)/sheet.height,lo=hi-94/sheet.height
+    const left=(u+1)/sheet.width,right=(u+width-1)/sheet.width
+    labels.quad(point(-w,.36),point(w,.36),point(w,1.64),point(-w,1.64),
+      0xffffff,[left,lo,right,lo,right,hi,left,hi])
+  }
+  for(const path of taxiLines(r,a)){
+    for(const corners of lineRibbon(path,.30))backing.quad(corners)
+    for(const corners of lineRibbon(path,.19))paint.quad(corners,golden)
+    for(let i=5;i<path.length-1;i+=6){
+      const [x,s]=path[i]
+      if(Math.abs(x)>33)bulbs.push([x,.08,s,0x35cf91,.72])
     }
   }
   concrete.strip(side*173.5,length/2,39,length-117,0xb3b4b3)
   concrete.strip(side*198,length/2,10,length-117,0x7c8185)
   concrete.strip(side*554.5,length/2,703,length-117,0xd4d5d4)
-  paint.strip(side*173.5,length/2,.32,length-146,golden)
+  guideStrip(side*173.5,length/2,.36,length-146)
   paint.strip(side*193,length/2,.29,length-146,white)
   paint.strip(side*203,length/2,.29,length-146,white)
   for(const [x,w,color] of [[230,.56,0xc44935],[231,.39,white]]){
     paint.strip(side*x,(length+402)/2,w,length-548,color)
   }
   for(const [i,stand] of stands.entries()){
-    const stop=apronX+noseArm
-    paint.strip(side*stop,stand.s,.44,5.5,golden)
+    const stop=apronX+noseArmFor(a)
+    guideStrip(side*stop,stand.s,.44,5.5)
     for(const off of [-1,1]){
       paint.strip(side*307,stand.s+off*41,113,.31,0xba4634)
-      for(let k=0;k<5;k++)paint.strip(side*(stop-8-9*k),stand.s+off*2,.22,1.65,golden)
+      for(let k=0;k<5;k++)guideStrip(side*(stop-8-9*k),stand.s+off*2,.22,1.65)
     }
     const c=canvas(256,192),p=c.getContext('2d')
     p.fillStyle='#333334';p.fillRect(0,0,256,192)
@@ -133,6 +232,7 @@ function taxiway(root,r,side,map,bulbs,wet) {
   for(const sign of [-1,1]) {
     const towardGates=side===sign
     concrete.strip(sign*116,length/2,34,length-89,0xa9abad)
+    backing.strip(sign*116,length/2,.51,length-106)
     for(const delta of [-14.4,-13.8,0,13.8,14.4]) {
       paint.strip(sign*(116+delta),length/2,delta?.16:.29,length-106,golden)
     }
@@ -148,7 +248,10 @@ function taxiway(root,r,side,map,bulbs,wet) {
         const a=points[j],b=points[(j+1)%points.length]
         concrete.quad([[68*sign,s],[a[0]*sign,a[1]],[b[0]*sign,b[1]],[68*sign,s]],0xb6b7b6)
       }
-      for(const x of [71,72,73.5])paint.strip(sign*x,s,.28,29,golden)
+      // Approach the solid pair from the taxiway and dashes from the runway.
+      for(const x of [72.5,73.1])paint.strip(sign*x,s,.3,29,golden)
+      for(const x of [71.3,71.9])for(let k=-8;k<=8;k++)
+        paint.strip(sign*x,s+k*1.7,.3,.91,golden)
       if(towardGates) {
         for(const offset of [-1,1]){
           const a=143.5*sign,b=(143.5+offset*10.5)*sign
@@ -156,49 +259,66 @@ function taxiway(root,r,side,map,bulbs,wet) {
         }
       }
       for(const off of [-1,1]){
-        const x=sign*65,z=-s+off*24
-        signs.push([x,.86,z,4.66,1.37,.56,0x252425])
-        for(const face of [-1,1]){
-          const a=x-face*2.23,b=x+face*2.23,f=z+face*.32
-          const hi=1-i/count,lo=hi-1/count
-          labels.quad([a,.3,f],[b,.3,f],[b,1.42,f],[a,1.42,f],0xffffff,[0,lo,1,lo,1,hi,0,hi])
+        const row=i+(towardGates?0:count)
+        board(row,sign*72,-s+off*24,sign,0,0,384)
+        // The exit sign faces approaching traffic just before the turn.
+        if(off>0?i>0:i<count-1)
+          board(row,sign*46,-s+off*64,0,off,sign*off<0?384:640,256)
+        for(const d of [62,80,98]){
+          const x=sign*d,z=-s-off*17
+          signs.push([x,.07,z,.117,.39,.117,0xe4ab38],[x,.287,z,.186,.11,.186,0x4867c8])
+          bulbs.push([x,.32,-z,0x546bff,.66])
         }
-        for(const x of [62,80,98])bulbs.push([sign*x,.32,s+off*17,0x546bff,.66])
       }
     }
   }
   concrete.finish()
+  backing.finish()
   paint.finish()
-  boxes(root,new T.MeshLambertMaterial(),signs).castShadow=true
+  const hardware=boxes(root,new T.MeshLambertMaterial(),signs)
+  hardware.castShadow=hardware.receiveShadow=true
+  hardware.name='Taxiway signs and edge lights'
   const atlas=new T.CanvasTexture(sheet)
   atlas.colorSpace=T.SRGBColorSpace
+  atlas.anisotropy=4
   mesh(root,labels.geometry(),new T.MeshBasicMaterial({map:atlas,color:wet?0xb9ab85:0xffffff}))
 }
 
 // A single feathered decal, mirrored at the opposite end. The darkest
 // deposits occur in paired tracks at the first part of each touchdown zone.
-function tireWear(root,r) {
+function tireWear(root,r,a) {
   const paper=canvas(768,2048),ctx=paper.getContext('2d')
   const rand=randomSequence(372)
   ctx.scale(32,2)
-  for(let i=0;i<1970;i++) {
-    const sign=rand()>.5?1:-1
-    const x=12+(i%4===0?0:sign*(1.4+(rand()+rand()+rand())*1.53))+(rand()-.5)*2.4
-    const s=(rand()**1.77)*782+rand()*75,h=16+rand()**2*210,w=.06+rand()*.36
+  // The four main trucks share the same crosswind drift on each landing.
+  // Keep the paired tyre spacing even as touchdown station and yaw vary.
+  function trail(x,s,h,w,slope,opacity){
     const grad=ctx.createLinearGradient(0,s,0,s+h)
-    const opacity=(.016+rand()*.057)*(sign>0?.93:1.1)
     grad.addColorStop(0,'rgba(17,19,21,0)')
     grad.addColorStop(.13,'rgba(17,19,21,'+opacity+')')
     grad.addColorStop(1,'rgba(17,19,21,0)')
     ctx.fillStyle=grad
     ctx.save()
     ctx.translate(x,s)
-    ctx.transform(1,0,(rand()-.5)*.013,1,0,0)
+    ctx.transform(1,0,slope,1,0,0)
     ctx.translate(-x,-s)
-    ctx.fillRect(x,s,w,h)
+    ctx.fillRect(x-w/2,s,w,h)
     ctx.restore()
   }
-  const map=tiled(new T.CanvasTexture(paper))
+  for(let i=0;i<210;i++){
+    const center=12+(rand()+rand()+rand()-1.5)*2.1
+    const start=rand()**1.51*704+rand()*76
+    const slope=(rand()-.5)*.012
+    for(const [x,z] of trucksFor(a)){
+      if(!x)continue
+      const s=start+z+rand()*9
+      for(const side of [-1,1])
+        trail(center+x+side*.595,s,18+rand()**2*205,.17+rand()*.22,slope,.029+rand()*.075)
+    }
+  }
+  const map=new T.CanvasTexture(paper)
+  map.anisotropy=8
+  map.colorSpace=T.SRGBColorSpace
   const mat=new T.MeshBasicMaterial({map,opacity:.8,transparent:true,depthWrite:false,
     polygonOffset:true,polygonOffsetUnits:-9,polygonOffsetFactor:-.42})
   const geometry=new T.PlaneGeometry(24,1024).rotateX(-Math.PI/2)
@@ -208,7 +328,7 @@ function tireWear(root,r) {
   }
 }
 
-export function airfield(root,r,side,road,wet,bulbs) {
+export function airfield(root,r,side,road,wet,bulbs,a) {
   const loader=new T.TextureLoader()
   if(r.id==='tokyo'){
     // Ground the approach lights on a quay with a sharp waterline. Its face is
@@ -257,7 +377,7 @@ export function airfield(root,r,side,road,wet,bulbs) {
     boxes(root,new T.MeshLambertMaterial(),quay)
   }
   turf(root,tiled(loader.load(grassUrl)),r,side)
-  taxiway(root,r,side,tiled(loader.load(pavementUrl)),bulbs,wet)
+  taxiway(root,r,side,tiled(loader.load(pavementUrl)),bulbs,wet,a)
   const tarmac=tiled(road)
   const runway=pavement(root,new T.MeshStandardMaterial({map:tarmac,vertexColors:true,
     polygonOffset:true,polygonOffsetUnits:-4,polygonOffsetFactor:-.16,
@@ -269,8 +389,24 @@ export function airfield(root,r,side,road,wet,bulbs) {
     runway.strip(x+2.5,length/2,5,length,color)
   }
   for(const sign of [-1,1]) {
-    runway.strip(sign*33.7,length/2,7.4,length,0xb6b8b9)
-    runway.strip(sign*38.3,length/2,1.83,length,0xf0e4cd)
+    // Follow the same 45-degree flare as the concrete at each turn-off.
+    // Terminate the shoulders at the mouth instead of paving over the exit.
+    for(const [inner,outer,color] of [[30,37.4,0xb6b8b9],[37.4,39.215,0xf0e4cd]]){
+      const w=outer-inner
+      let start=0
+      for(let i=0;i<=countLinks(r);i++){
+        const s=i===countLinks(r)?length+(78-inner):linkAt(r,i,sign),end=s-(78-inner)
+        runway.strip(sign*(inner+outer)/2,(start+end)/2,w,end-start,color)
+        if(i===countLinks(r))break
+        for(const off of [-1,1]){
+          const a=s+off*(78-inner)
+          const tri=[[inner*sign,a],[outer*sign,a],[outer*sign,a-off*w]]
+          if(sign===off)tri.reverse()
+          runway.quad([...tri,tri[0]],color)
+        }
+        start=s+(78-inner)
+      }
+    }
   }
   const strip=runway.finish()
   if(!wet){
@@ -289,7 +425,7 @@ export function airfield(root,r,side,road,wet,bulbs) {
         roughnessFactor=clamp(.62+.53*mineral,.64,.81);`)
     }
   }
-  tireWear(root,r)
+  tireWear(root,r,a)
   return strip
 }
 

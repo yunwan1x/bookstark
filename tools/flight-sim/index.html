@@ -19,19 +19,20 @@
     </div>
   </header>
   <section id="home" class="page">
-    <div class="type"><small>BOEING</small><h1>747-8</h1><div>Intercontinental</div></div>
+    <div class="type"><small id="maker">BOEING</small><h1 id="typeName">747-8</h1><button id="homePaint" type="button" title="进入机库更换机型和涂装"></button></div>
     <div class="depart">
-      <div class="places"><div><b>VHHH</b><span>香港国际</span></div><span class="route"><i>✈︎</i></span><div><b>RJTT</b><span>东京羽田</span></div></div>
+      <div class="places"><div><b>VHHH</b><span>香港国际</span></div><span class="route"><i>✈︎</i></span><div><b>07R</b><span>本场跑道</span></div></div>
       <div class="weather"><svg viewBox="0 0 36 28"><path d="M8 25a6 6 0 0 1 0-12 9 9 0 0 1 17 2 5 5 0 0 1 0 10Z"/><path stroke="var(--gold)" d="M20 7a6 6 0 0 1 10 6M25 1v2m7 2 2-2M32 11h3"/></svg><span id="skyName"></span><span id="clockName"></span></div>
     </div>
-    <div class="launch"><div id="selected"></div><button id="start" class="primary">开始飞行 <span>→</span></button><button id="circuit" class="outline">全程飞行</button><button data-page="plan" class="outline">飞行计划</button><button id="practice" class="outline">降落练习</button><button id="explore" class="outline">机场漫步</button></div>
+    <div class="launch"><div id="selected"></div><button id="start" class="primary">开始飞行 <span>→</span></button><button id="circuit" class="outline">全程飞行</button><button data-page="plan" class="outline">飞行计划</button><button id="practice" class="outline">降落练习</button><button id="terminalStart" class="outline">航站楼</button><button id="boarding" class="outline">廊桥登机</button><button id="explore" class="outline">机场漫步</button></div>
   </section>
   <section id="plan" class="page" hidden>
     <canvas id="map" aria-label="机场卫星图"></canvas>
     <div class="sidebar">
       <button class="back" data-page="home">‹　飞行计划</button>
-      <div class="flight-name"><small>机型</small> Boeing 747-8</div>
-      <div class="itinerary"><div>VHHH <small>香港国际 · 07R</small></div><div>RJTT <small>东京羽田 · 34L</small></div></div>
+      <label class="flight-name" for="planModel"><small>机型</small><span id="planPaint"></span></label>
+      <select id="planModel"><option value="b748">波音 747-8</option><option value="a380">空客 A380-800</option></select>
+      <div class="itinerary"><div>VHHH <small>香港国际</small></div><div>07R <small>本场跑道</small></div></div>
       <label for="stage">开始位置</label><select id="stage"></select>
       <label id="standLabel" for="standChoice" hidden>出发机位</label>
       <select id="standChoice" hidden><option value="0">P1 · 近端停机坪</option><option value="1">P2 · 远端停机坪</option></select>
@@ -46,15 +47,48 @@
       <button id="accept" class="primary">确认计划　✓</button>
     </div>
   </section>
+  <div id="fleetDock" hidden>
+    <div class="bar" id="models" aria-label="选择机型">
+      <button data-model="b748" title="波音 747-8">747-8</button><button data-model="a380" title="空客 A380-800">A380-800</button>
+    </div>
+    <div class="bar" id="paintDock">
+      <button id="previousPaint" aria-label="上一款涂装">‹</button>
+      <button id="openPaint" aria-expanded="false" aria-controls="paintPanel"><i class="swatch"></i><span id="paintName"></span>涂装库</button>
+      <button id="nextPaint" aria-label="下一款涂装">›</button>
+    </div>
+  </div>
+  <aside id="paintPanel" aria-label="飞机涂装库" hidden>
+    <div class="paintTitle"><b>涂装库</b><span id="paintCount"></span><button id="closePaint" aria-label="关闭涂装库">完成 ✓</button></div>
+    <div class="paintFilters">
+      <input id="searchPaint" autocomplete="off" type="search" maxlength="40" aria-label="搜索品牌" placeholder="中文 / 英文品牌">
+      <select id="paintGroup" aria-label="筛选行业"><option value="">全部行业</option></select>
+    </div>
+    <div id="paintList"></div>
+    <form id="customPaint" hidden>
+      <label>涂装名称<input id="brandName" required maxlength="12" placeholder="最多 12 个字"></label>
+      <label>副标题<input id="brandSub" maxlength="30" placeholder="可选 · 例如品牌英文名"></label>
+      <div class="enamel"><label>主色<input id="brandColor" type="color" value="#006b69"></label><label>饰带<input id="brandTrim" type="color" value="#dfb25a"></label>
+      <label>图案<select id="brandDesign"></select></label></div>
+      <label class="filePicker">本地标志 · 可选<input type="file" id="brandFile" accept="image/png,image/webp,image/jpeg"></label>
+      <div id="badgePreview" hidden><img id="badgeImage" alt="标志预览"><button id="clearBadge" type="button">移除标志</button></div>
+      <small>PNG、WebP 或 JPEG，最大 5 MB。推荐透明背景。图片只保存在本机。</small>
+    </form>
+    <footer>
+      <button id="editBrand">＋ 自定义涂装</button>
+      <small id="conceptTag">概念设计 · 选中即应用</small>
+      <button id="applyBrand" form="customPaint" type="submit" class="primary" hidden>保存并应用</button>
+    </footer>
+  </aside>
   <section class="page bar" id="hangar" hidden>
     <button data-camera="external">整机</button><button data-camera="engine">发动机</button>
-    <button data-camera="cockpit">驾驶舱</button><button data-camera="wing">机翼</button>
+    <button data-camera="profile">侧面</button><button data-camera="cockpit">驾驶舱</button><button data-camera="wing">机翼</button>
     <button id="launchHangar">起飞 →</button>
   </section>
   <section class="page sidebar" id="record" hidden>
     <button class="back" data-page="home">‹　飞行记录</button>
     <div id="history"></div>
   </section>
+  <div id="debrief" hidden></div>
   <section class="page sidebar" id="settings" hidden>
     <button class="back" data-page="home">‹　设置</button>
     <label for="quality">渲染精度</label>
@@ -64,7 +98,7 @@
     <small>开启后松杆不会自动平翼。飞行中按 M 切换，用 [ 和 ] 调整配平参考迎角。</small>
     <label><input type="checkbox" id="assist"> 显示操作提示</label>
     <label><input type="checkbox" id="mobile"> 显示触控按键</label>
-    <p>模拟飞行 0.5.1 · 实验版<br>局部地景和本场绕飞，气动系数为估算。仅供体验，不用于实际驾驶或导航。</p>
+    <p>模拟飞行 0.5.11 · 实验版<br>局部地景和本场绕飞，气动系数为估算。仅供体验，不用于实际驾驶或导航。</p>
     <small id="credits"></small>
   </section>
   <div id="rain" hidden></div>
@@ -73,14 +107,14 @@
   <section class="page" id="flight" hidden>
     <div id="deckHits" hidden></div>
     <div id="controls" class="bar">
-      <button id="pause">暂停</button><button id="camera">机长视角</button><button id="aero">气动</button><button id="speed">1×</button><button id="help">操作</button>
+      <button id="pause">暂停</button><button id="camera">机长视角</button><button id="worldFlight" title="世界视角 (O)">世界视角</button><button id="aero">气动</button><button id="speed">1×</button><button id="help">操作</button>
     </div>
     <div class="bar" id="actions">
       <button id="leave" hidden>离座</button><button id="gear">轮 ↓</button><button id="flaps">襟翼 20</button><button id="reset">重来</button><button id="exit">退出</button>
     </div>
     <div class="bar" id="seats" hidden>
       <button data-seat="pilot">前视</button><button data-seat="wide">全舱</button><button data-seat="modes">自动驾驶</button>
-      <button data-seat="power">油门台</button><button data-seat="ceiling">顶板</button><button data-seat="fmc">飞管</button><button data-seat="passenger">客舱</button><button id="inspectDeck" aria-pressed="false">说明</button>
+      <button data-seat="power">油门台</button><button data-seat="ceiling">顶板</button><button data-seat="fmc">飞管</button><button data-seat="radios">通信</button><button data-seat="left">机长侧</button><button data-seat="right">副驾侧</button><button data-seat="passenger">客舱</button><button id="inspectDeck" aria-pressed="false">说明</button>
     </div>
     <aside id="servicePanel" aria-label="客舱控制" hidden></aside>
     <div id="modeLine" hidden></div>
@@ -131,9 +165,19 @@
       <div class="stick"><button data-code="ArrowUp">推杆</button><button data-code="ArrowLeft">左</button><button data-code="ArrowRight">右</button><button data-code="ArrowDown">拉杆</button></div>
     </div>
     <section id="walkPanel" hidden>
+      <dialog id="terminalGuide" aria-labelledby="terminalTitle">
+        <div id="guideHeader"><div><small id="terminalCode"></small><strong id="terminalTitle">航站楼导览</strong></div><button id="closeGuide" aria-label="关闭地图">×</button></div>
+        <div id="terminalLevels"><button data-floor="2">L2　出发</button><button data-floor="1">L1　到达</button><button data-floor="0">B1　交通</button></div>
+        <div id="terminalBody">
+          <div><canvas id="floorPlan" width="928" height="872" aria-label="楼层平面图，点选目的地"></canvas><div id="guideLegend">● 当前位置　<span>● 目的地</span>　✓ 已办理</div></div>
+          <div><div id="destinations"></div><p id="routeNote" role="status"></p></div>
+        </div>
+        <div id="routeActions"><strong id="routeName"></strong><button id="jumpTo">直接到达</button><button id="walkTo">步行前往 →</button></div>
+      </dialog>
+      <div id="terminalNotice" role="status" hidden></div>
       <div id="walkTools" class="bar">
-        <button id="person">第三人称</button><button data-place="stairs">客梯</button>
-        <button data-place="cabin">主舱</button><button data-place="first">头等舱</button><button data-place="landing">内梯</button><button data-place="upper">上层</button><button data-place="hall">航站楼</button>
+        <button id="terminalMap" hidden>航站楼地图</button><button id="person">第三人称</button><button id="worldWalk" title="世界视角 (O)">世界视角</button><button data-place="gate">登机口</button><button data-place="bridge">廊桥</button><button id="followGuest" hidden>跟拍旅客</button><button data-place="entrance">航站楼入口</button><button id="reboard" hidden>重新登机</button><button data-place="stairs">客梯</button>
+        <button data-place="cabin">主舱</button><button data-place="first">头等舱</button><button data-place="landing">内梯</button><button data-place="upper">上层</button><button data-place="hall">候机厅</button>
         <button data-place="apron">绕机</button><button data-place="captain">机长</button>
       </div>
       <div id="walkInfo" class="bar"><strong id="where"></strong><span id="meters"></span><button id="walkPause">暂停</button><button id="walkExit">退出</button></div>
@@ -143,13 +187,35 @@
         <button data-code="KeyW">↑</button><button data-code="KeyA">←</button><button data-code="KeyS">↓</button><button data-code="KeyD">→</button><button data-code="ShiftLeft">快走</button>
       </div>
     </section>
+    <section id="worldPanel" aria-label="世界视角" hidden>
+      <div class="bar" id="worldBar">
+        <strong>世界视角</strong>
+        <button id="worldHere" data-world="here">我的位置</button>
+        <button data-world="plane">本机</button><button data-world="airport">机场</button><button data-world="region">周边</button>
+      </div>
+      <div class="bar" id="worldExit"><span>模拟已暂停</span><button id="worldReturn" title="返回原视角 (O / Esc)">返回</button></div>
+      <div class="bar" id="worldTools">
+        <button id="worldNorth" title="正北朝上，垂直俯瞰" aria-label="正北俯视">
+          <span id="worldNeedle"><b>N</b><svg width="16" height="25" viewBox="0 0 16 25" aria-hidden="true"><path fill="#ffc053" d="M8 0L1 15L8 12L15 15Z"/><path fill="#dae4ec" d="M8 25L1 15L8 12L15 15Z"/></svg></span>
+        </button>
+        <span id="worldHeading"></span>
+        <button id="worldPlus" aria-label="拉近">＋</button><button id="worldMinus" aria-label="拉远">−</button>
+        <button id="worldTurn" title="切换拖动方式" aria-pressed="false">平移</button>
+      </div>
+      <div class="bar" id="worldChart">
+        <canvas id="worldMap" width="480" height="320" title="点选卫星图移动镜头" aria-label="区域卫星图，点选位置移动镜头"></canvas>
+        <div><strong id="worldAirport"></strong><span>海拔 <b id="worldHeight"></b></span></div>
+      </div>
+      <span class="worldPin" id="worldPerson" hidden>我的位置</span><span class="worldPin" id="worldJet" hidden>本机</span>
+      <div class="bar" id="worldHint"><span>拖动平移 · 右键环绕 · 滚轮缩放</span><span>WASD 移动 · Q / E 升降 · H 隐藏</span></div>
+    </section>
     <div id="overlay" hidden><div class="window">
       <h2 id="status"></h2><p id="event"></p><div id="landingStats" hidden></div>
-      <div id="keys"><p>W / S　加减油门　　 空格　刹车<br>↓ / ↑　拉杆 / 推杆　 ← / →　左右转向<br>逗号 / 句号　左右独立刹车<br>Q / E　方向舵　　　 G　起落架　 F　襟翼<br>C　切换视角　　 A　气动分析　　 P　暂停<br>H　隐藏界面　 V　全舱 / 前视<br>L　辅助着陆　 R　反推　 B　自动刹车<br>U　起飞 / 复飞　 X　断开自动驾驶<br>T　自动油门　 I　慢车　 K　驻车制动<br>J　停稳离座　 E　步行交互<br>M　切换操纵方式　 [ / ]　调配平</p><p>默认松杆保持俯仰目标并逐渐平翼。手动配平模式下，升降舵和副翼受动压与阻尼影响，平翼需要反向压杆。拖动驾驶盘和油门杆，滚轮调旋钮。点击飞管数字、行选键和 EXEC 改目标值。</p>
+      <div id="keys"><p id="a380Note" hidden>空客 A380-800 · 拖动侧杆控制俯仰与横滚。反推只在 2、3 号内侧发动机工作。驾驶舱保留本模拟器通用的飞管和自动驾驶操作。</p><p>W / S　加减油门　　 空格　刹车<br>↓ / ↑　拉杆 / 推杆　 ← / →　左右转向<br>逗号 / 句号　左右独立刹车<br>Q / E　方向舵　　　 G　起落架　 F　襟翼<br>C　切换视角　 O　世界视角<br>A　气动分析　　 P　暂停<br>H　隐藏界面　 V　全舱 / 前视<br>L　辅助着陆　 R　反推　 B　自动刹车<br>U　起飞 / 复飞　 X　断开自动驾驶<br>T　<span data-label>自动油门</span>　 I　慢车　 K　驻车制动<br>J　停稳离座　 E　步行交互<br>M　切换操纵方式　 [ / ]　调配平</p><p>默认松杆保持俯仰目标并逐渐平翼。手动配平模式下，升降舵和副翼受动压与阻尼影响，平翼需要反向压杆。点仪表屏放大，再点返回。滚轮调节旋钮，按住脚蹬刹车，上推脚蹬转向。「通信」可收听离线通报，「机长侧」和「副驾侧」可调气压、导航与雨刷。点击飞管数字、行选键和 <span data-label>EXEC</span> 改目标值。</p>
       <p>全程飞行从停机位登机，按 E 依次登机、上楼、就座。可用全程辅助，X 接管。推出后用手轮转向，Q / E 微调。接地后可选自动脱离，滑回机位关车再按 J 下机。</p>
-      <p>从飞行计划选择「香港 · 启动与滑行」。电瓶供电后启动 APU，等转速到 100% 后逐台启动发动机。可用辅助启动及滑行。对正后检查襟翼，解除驻车，预位 RTO 和 A/T，按 TO/GA。速度标记是本模拟的估算值。</p>
+      <p>从飞行计划选择「香港 · 启动与滑行」。电瓶供电后启动 APU，等转速到 100% 后逐台启动发动机。可用辅助启动及滑行。对正后检查襟翼，解除驻车，预位 RTO 和自动推力，按 <span data-label>TO/GA</span>。速度标记是本模拟的估算值。</p>
       <p>降落练习已预设起落架和襟翼。保持对正，提示拉平时按 S 收油、短按 ↓ 抬头，提示松杆时松开。接地后按住空格，或点「保持刹车」，可用 R 开反推。</p></div>
-      <p id="walkHelp" hidden>WASD 行走，方向键转向，按住 Shift 加速。拖动环顾，滚轮调整跟随距离，C 切换人称，H 隐藏界面。按 E 回到客梯、登机或沿内梯前往上层驾驶位。顶部地点按钮可以快速移动。</p>
+      <p id="walkHelp" hidden>WASD 行走，方向键转向，按住 Shift 加速。拖动环顾，滚轮调整跟随距离，C 切换人称，O 开关世界视角，H 隐藏界面。按 E 回到客梯、登机或沿内梯前往上层驾驶位。选择廊桥登机时，可从航站楼经闸机和玻璃廊桥进入前舱。顶部地点按钮可以快速移动。</p>
       <div><button id="continueTaxi" hidden>继续滑行</button><button class="primary" id="leaveAfter" hidden>停机下机</button><button class="primary" id="resume">继续飞行</button><button id="restart">重新开始</button><button id="restartFinal">降落练习</button><button id="quit">返回菜单</button></div>
     </div></div>
   </section>

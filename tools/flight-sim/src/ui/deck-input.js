@@ -1,25 +1,32 @@
 import * as T from 'three'
 import { clamp } from '../sim/aero.js'
-import { command, setThrottle, setTarget, ranges } from '../sim/systems.js'
+import { cockpitText, command, setThrottle, setTarget, ranges } from '../sim/systems.js'
 import { deckTips } from './deck-tips.js'
+import {movePanel} from '../sim/panel.js'
 import { enter } from '../sim/fmc.js'
 
-export function deckInput(layer,tip,get,notify,refresh,inDeck){
+export function deckInput(layer,tip,get,notify,refresh,inDeck,focusDisplay){
   const controls=[],point=new T.Vector3()
-  let pilot=null
+  let pilot=null,owner=null,model
+  const throttleDrags=new Set(), pedals=new Map()
   const inspecting=()=>layer.classList.contains('inspecting')
   const tips=deckTips(tip,document.getElementById('app'),get,(x,y)=>{
     if(!inDeck())return
     return controls.findLast(item=>item.active&&x>=item.left&&x<=item.right&&y>=item.top&&y<=item.bottom)
   })
+  function cancelDrags(){
+    throttleDrags.clear()
+    pedals.clear()
+    for(const item of controls)item.cancel?.()
+    pilot=owner=null
+  }
   function hide(){
+    cancelDrags()
     for(const item of controls){
       item.active=false
       if(item.button)item.button.hidden=true
-      item.cancel?.()
     }
     tips.clear()
-    pilot=null
   }
   function adjust(a,name,delta){
     if(name==='brightness')command(a,'brightness',a.system.lamps+.05*delta)
@@ -28,7 +35,9 @@ export function deckInput(layer,tip,get,notify,refresh,inDeck){
   }
   function register(wide){
     return (root,x,y,z,w,h,code,title)=>{
-      const item={wide,root,x,y,z,w,h,code,title,active:false}
+      let part=root
+      while(part&&!part.userData?.model)part=part.parent
+      const item={wide,root,x,y,z,w,h,code,title,active:false,model:part?.userData.model}
       controls.push(item)
       if(code.startsWith('info:'))return
       const button=document.createElement('button')
@@ -43,21 +52,36 @@ export function deckInput(layer,tip,get,notify,refresh,inDeck){
       button.oncontextmenu=e=>e.preventDefault()
       button.onpointerdown=e=>{
         const a=get()
-        if(!a||e.button!==0)return
+        if(!a||e.button!==0||drag)return
         e.preventDefault()
         if(inspecting())return tips.inspect(e)
+        if(action==='power'&&a.system.linked&&throttleDrags.size)return
+        if(action==='yoke'){
+          if(owner)return
+          owner=item
+        }
         const rect=button.getBoundingClientRect()
-        drag={room:Math.max(16,(window.innerHeight-e.clientY)*.84),threshold:e.pointerType==='touch'?10:3,x:e.clientX,y:e.clientY,d:0,step:0,scale:rect.width/w,half:e.clientX<rect.left+rect.width/2?-1:1,
+        drag={id:e.pointerId,room:Math.max(16,(window.innerHeight-e.clientY)*.84),threshold:e.pointerType==='touch'?10:3,x:e.clientX,y:e.clientY,d:0,step:0,scale:rect.width/w,half:e.clientX<rect.left+rect.width/2?-1:1,
           power:a.system.levers[key],flaps:a.flapTarget}
         button.setPointerCapture(e.pointerId)
+        if(action==='pedal')pedals.set(item,{side:Number(key),rudder:0,toe:true})
         if(e.pointerType==='touch')tips.inspect(e)
       }
       button.onpointermove=e=>{
         const a=get()
-        if(!a||inspecting()||!drag||!button.hasPointerCapture(e.pointerId))return
+        if(!a||inspecting()||drag?.id!==e.pointerId||!button.hasPointerCapture(e.pointerId))return
         const dx=e.clientX-drag.x,dy=e.clientY-drag.y
         drag.d=Math.max(drag.d,Math.hypot(dx,dy))
         if(drag.d<drag.threshold)return
+        // A sideways swipe on a lever cancels its click without taking control.
+        if((action==='power'||action==='flaps')&&!drag.engaged){
+          if(Math.abs(dy)<drag.threshold)return
+          if(action==='power'){
+            if(a.system.linked&&throttleDrags.size)return
+            throttleDrags.add(item)
+          }
+          drag.engaged=true
+        }
         if(action==='yoke'){
           const size=Math.max(50,Math.min(123,94*drag.scale))
           pilot={turn:clamp(dx/size,-1,1),pull:clamp(dy/(dy>0?Math.min(drag.room,size):size),-1,1)}
@@ -67,9 +91,18 @@ export function deckInput(layer,tip,get,notify,refresh,inDeck){
         }else if(action==='flaps'){
           const delta=Math.round(dy/Math.max(16,34*drag.scale))
           command(a,'flaps',clamp(drag.flaps+10*delta,0,30))
-        }else if(action==='dial'){
+        }else if(action==='pedal'){
+          const r=clamp(-dy/Math.max(22,62*drag.scale),-1,1)
+          pedals.set(item,{side:Number(key),rudder:(Number(key)?1:-1)*r,toe:Math.abs(dy)<drag.threshold})
+        }else if(action==='dial'||action==='rot'){
           const step=Math.trunc((dx-dy)/5)
-          if(step!==drag.step)adjust(a,key,step-drag.step)
+          if(step!==drag.step){
+            if(action==='rot'){
+              const message=movePanel(a,key,step-drag.step)
+              if(message&&message!==drag.message)notify(message)
+              drag.message=message
+            }else adjust(a,key,step-drag.step)
+          }
           drag.step=step
         }
         tips.draw()
@@ -79,30 +112,43 @@ export function deckInput(layer,tip,get,notify,refresh,inDeck){
         const a=get()
         if(!a||inspecting())return
         let msg
-        if(action==='dial')adjust(a,key,half)
+        if(action==='pedal')return
+        if(action==='screen')return focusDisplay?.(key)
+        if(action==='aux'||action==='rot')msg=movePanel(a,key,action==='rot'?half:1)
+        else if(action==='dial')adjust(a,key,half)
         else if(action==='fmc')msg=enter(a,key)
         else if(action==='power'||action==='yoke')msg=title
         else msg=command(a,action,key===undefined?undefined:Number(key))
-        if(msg)notify(msg)
+        if(msg)notify(cockpitText(a,msg))
         refresh()
       }
       button.onpointerup=e=>{
-        if(!drag||!button.hasPointerCapture(e.pointerId))return
+        if(drag?.id!==e.pointerId||!button.hasPointerCapture(e.pointerId))return
+        pedals.delete(item)
         if(drag.d<drag.threshold)apply(drag.half)
         tips.draw()
       }
-      button.onpointercancel=button.onlostpointercapture=()=>{
+      button.onpointercancel=button.onlostpointercapture=e=>{
+        if(drag?.id!==e.pointerId)return
         drag=null
-        if(action==='yoke')pilot=null
+        throttleDrags.delete(item)
+        pedals.delete(item)
+        if(owner===item)pilot=owner=null
       }
       button.onclick=e=>{if(!e.detail)apply()}
       button.onwheel=e=>{
         if(!get())return
         e.preventDefault()
-        if(inspecting())return
+        if(inspecting()||drag||e.ctrlKey||e.metaKey||Math.abs(e.deltaX)>Math.abs(e.deltaY))return
         const a=get()
+        if(action==='power'&&a.system.linked&&throttleDrags.size)return
         const sign=Math.sign(-e.deltaY)
-        if(action==='dial')adjust(a,key,sign*(e.shiftKey?10:1))
+        if(!sign)return
+        if(action==='rot'){
+          const msg=movePanel(a,key,sign*(e.shiftKey?5:1))
+          if(msg)notify(msg)
+        }
+        else if(action==='dial')adjust(a,key,sign*(e.shiftKey?10:1))
         else if(action==='power')setThrottle(a,a.system.levers[key]+.03*sign,Number(key))
         else if(action==='flaps')command(a,'flaps',clamp(a.flapTarget-sign*10,0,30))
         else return
@@ -111,11 +157,21 @@ export function deckInput(layer,tip,get,notify,refresh,inDeck){
       item.dragging=()=>!!drag
     }
   }
+  function showing(node){
+    for(let part=node;part;part=part.parent)if(part.visible===false)return false
+    return true
+  }
   function project(camera,wide,width,height){
     const live=get()
+    if(live?.model!==model){
+      hide()
+      model=live?.model
+      if(live)for(const item of controls)if(item.button)
+        item.button.setAttribute('aria-label',cockpitText(live,item.title))
+    }
     for(const item of controls){
       const {button,root,x,y,z,w,h}=item
-      if(!live||wide!==item.wide){item.active=false;if(button)button.hidden=true;continue}
+      if(!live||wide!==item.wide||item.model&&item.model!==live.model||!showing(root)){item.active=false;if(button)button.hidden=true;continue}
       if(item.dragging?.())continue
       let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity
       for(const dx of [-.5,.5])for(const dy of [-.5,.5]){
@@ -123,6 +179,18 @@ export function deckInput(layer,tip,get,notify,refresh,inDeck){
         const px=(point.x+1)*width*.5,py=(1-point.y)*height*.5
         left=Math.min(left,px);top=Math.min(top,py)
         right=Math.max(right,px);bottom=Math.max(bottom,py)
+      }
+      // The red cap is much smaller than a fingertip in the two-seat view.
+      // Grow its pick area outwards. Leave the stick centre available to drag
+      // and keep the upper edge below the 747 ventilation controls.
+      if(item.code==='disconnect'&&right>0&&left<width&&bottom>0&&top<height){
+        const dx=Math.max(0,24-(right-left)),dy=Math.max(0,24-(bottom-top))
+        const out=left+right<width?.65:.35
+        const up=model==='a380'?.8:.18
+        left=clamp(left-dx*out,0,Math.max(0,width-24))
+        top=clamp(top-dy*up,0,Math.max(0,height-24))
+        right=Math.max(right,left+24)
+        bottom=Math.max(bottom,top+24)
       }
       const rw=right-left,rh=bottom-top
       Object.assign(item,{left,top,right,bottom,active:right>=0&&bottom>=0&&left<width&&top<height})
@@ -133,6 +201,16 @@ export function deckInput(layer,tip,get,notify,refresh,inDeck){
       if(css!==item.css){button.style.cssText=css;item.css=css}
     }
   }
-  window.addEventListener('blur',()=>{pilot=null})
-  return {hide,project,register,update:tips.draw,axes:()=>pilot}
+  window.addEventListener('blur',cancelDrags)
+  function axes(){
+    if(!pedals.size&&!throttleDrags.size)return pilot
+    const active={...pilot}
+    if(throttleDrags.size)active.power=0
+    for(const {side,rudder,toe} of pedals.values()){
+      if(toe)active[side?'rightBrake':'leftBrake']=1
+      if(rudder)active.rudder=clamp((active.rudder||0)+rudder,-1,1)
+    }
+    return active
+  }
+  return {hide,cancelDrags,project,register,update:tips.draw,axes}
 }

@@ -7,13 +7,15 @@ import tails from '../../assets/tails.webp'
 import operations from '../../assets/operations.webp'
 import {floorReflection} from './reflection.js'
 import servicewall from '../../assets/servicewall.webp'
+import workshopAtlas from '../../assets/workshop.webp'
+import {gantry,workshop,wallLight} from './maintenance.js'
 import roof from '../../assets/hangarceiling.webp'
 import ribs from '../../assets/metal.webp'
 import glass from '../../assets/terminal.webp'
 
 export async function hangarTextures(loader) {
   const maps={}
-  await Promise.all(Object.entries({servicewall,roof,ribs,glass,airside,operations,tails}).map(async ([name,url])=>{
+  await Promise.all(Object.entries({servicewall,roof,ribs,glass,airside,operations,tails,workshopAtlas}).map(async ([name,url])=>{
     const tex=await loader.loadAsync(url)
     tex.colorSpace=T.SRGBColorSpace
     tex.anisotropy=8
@@ -61,7 +63,7 @@ function frame(root,{servicewall,roof,ribs}) {
   const bay=36,half=108,height=34
   roof.repeat.set(6,6)
   const deck=mesh(root,new T.PlaneGeometry(218,218),new T.MeshStandardMaterial({
-    map:roof,emissiveMap:roof,emissive:0xc1d2e0,emissiveIntensity:.95,
+    map:roof,emissiveMap:roof,emissive:0xc1d2e0,emissiveIntensity:.34,
     roughness:.57,metalness:.18
   }),0,height,0)
   deck.rotation.x=Math.PI/2
@@ -96,10 +98,10 @@ function frame(root,{servicewall,roof,ribs}) {
         trusses.push([position(l,y,.2),position(l,y,1.2),.6,0xb7babe])
     }
   }
-  mesh(root,skins.geometry(),new T.MeshStandardMaterial({
+  mesh(root,skins.geometry(),wallLight(new T.MeshStandardMaterial({
     map:servicewall,vertexColors:true,emissiveMap:servicewall,emissive:0xd3e2eb,emissiveIntensity:.45,
     roughness:.47,metalness:.31,side:T.DoubleSide
-  }))
+  })))
   mesh(root,shutters.geometry(),new T.MeshStandardMaterial({map:ribs,vertexColors:true,roughness:.53,metalness:.32,side:T.DoubleSide}))
   for(let j=-5;j<=5;j++){
     const z=j*18
@@ -132,11 +134,13 @@ export function hangarBuilding(scene,station,road,software,materials) {
   road.wrapS=road.wrapT=T.RepeatWrapping
   road.anisotropy=8
   const floor=mesh(root,new T.PlaneGeometry(217,217),new T.MeshStandardMaterial({
-    map:road,bumpMap:road,bumpScale:.018,roughness:.4,metalness:.062,color:0xb7b4b0
+    map:road,bumpMap:road,bumpScale:.018,roughness:.4,metalness:.062,color:0xa19e99
   }))
   floor.receiveShadow=true
   floor.rotation.x=-Math.PI/2
   frame(root,materials)
+  gantry(root)
+  workshop(root,materials.workshopAtlas)
   apron(root,materials,road)
   const lines=[]
   for(const x of [-37,0,37])lines.push([x,.007,0,.147,.011,178])

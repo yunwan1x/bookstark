@@ -1,15 +1,26 @@
+import {terminalMap} from './ui/terminal-map.js'
+import {worldPanel} from './ui/world-view.js'
+import {stops,terminalLabel,deckNames} from './sim/terminal.js'
+import {boardingCount,passengerCount,trackingView} from './sim/passengers.js'
+import {atStand} from './sim/runway.js'
+import {paintRain} from './render/rain.js'
+import {fleetPanel} from './ui/fleet.js'
+import {replayPanel} from './ui/debrief.js'
+import {restoreFleet,paintFor,airliners} from './sim/brands.js'
+import {recordStep} from './sim/recorder.js'
+import {restoreSettings,restoreHistory,weatherNames,flightLogger,planLabels,launchFlight} from './ui/preferences.js'
 import {loadFinishes} from './render/interior-materials.js'
 import { servicePanel,showPA } from './ui/service-panel.js'
 import { cabinStep,endCabinService } from './sim/cabin.js'
 import { canLeave,walkState,walkStep,walkAction,interiorRoute,interact,placeAt,doorZ,footX } from './sim/walk.js'
 import { deckInput } from './ui/deck-input.js'
 import { flightdeck } from './render/flightdeck.js'
-import { command } from './sim/systems.js'
+import { command,cockpitText } from './sim/systems.js'
 import {journeyHUD,departureHUD,departureCue,climbCue} from './ui/departure.js'
 import { cues, landingHUD, landingReport } from './ui/landing.js'
 import { renderer } from './render/view.js'
-import { createFlight, clock, scenarios, step, parkedResult, continueTaxi, secureAircraft } from './sim/flight.js'
-import { feet, knots } from './sim/aero.js'
+import { clock, scenarios, step as advanceFlight, parkedResult, continueTaxi, secureAircraft } from './sim/flight.js'
+import { feet } from './sim/aero.js'
 import { instruments, analysisPanel, heading } from './ui/instruments.js'
 import { controls } from './ui/input.js'
 import { cabinOverview } from './ui/cabin.js'
@@ -21,32 +32,56 @@ import panel from '../assets/panel.webp'
 const $=id=>document.getElementById(id)
 const app=$('app'), display=instruments($('gauges')), showMap=planner($('map')), audio=sound()
 const cabin=cabinOverview($('cabin'))
-const defaults={stand:0,lesson:'manual',id:'takeoff',weather:'day',wind:0,crosswind:0,direct:false,quality:1,view:'cockpit',assist:true,mobile:matchMedia('(pointer:coarse)').matches,audio:true}
 function load(key,fallback){
   try{return JSON.parse(localStorage.getItem('flightSim.'+key))??fallback}catch{return fallback}
 }
 function store(key,data) {
   try{localStorage.setItem('flightSim.'+key,JSON.stringify(data))}catch{message('本次记录仅在当前窗口保留')}
 }
-let config={...defaults,...load('settings',{})}
-if(!Object.hasOwn(scenarios,config.id))config={...defaults}
-let logs=load('history',[])
-if(!Array.isArray(logs))logs=[]
+const config=restoreSettings(load('settings',{}),matchMedia('(pointer:coarse)').matches)
+const fleet=restoreFleet(load('fleet',{}))
+const logs=restoreHistory(load('history',[]))
 let deck,seat='pilot',walk=null
 let a,world,render,stats,view,advance,frameID,lastTime,lastUI,noticeTimer
-let page='home',paused=false,ratio=1,busy=false,analysis=false,logged=false
+let page='home',paused=false,ratio=1,busy=false,analysis=false
 const input=controls($('flight'),onAction)
+const survey=worldPanel($,toggleWorld)
+const guide=$('terminalGuide'),openMap=terminalMap($,hud)
+$('terminalMap').onclick=()=>{
+  if(!walk||paused||guide.open||$('terminalMap').hidden)return
+  app.classList.remove('clean')
+  input.set(true,true)
+  openMap(a,walk)
+}
+guide.onclose=()=>{lastTime=performance.now();input.set(page==='flight'&&!paused&&!busy,!!walk)}
 const services=servicePanel($('servicePanel'),operate,zone=>{deck.guest=zone;render.centerCabin()})
 const deckKeys=deckInput($('deckHits'),$('deckTip'),()=>page==='flight'&&!paused&&!walk||page==='hangar'?a:null,
-  message,()=>{if(!busy)hud()},()=>view==='cockpit'&&seat!=='passenger')
-const names={walk:'步行',external:'外部跟随',cockpit:'机长视角',wing:'机翼视角',engine:'发动机',side:'跑道侧拍',tail:'机尾低机位',terminal:'机场观察'}
-const weatherNames={day:['多云','16:20'],sunset:['黄昏','18:10'],night:['雨夜','20:40']}
+  message,()=>{if(!busy)hud()},()=>view==='cockpit'&&seat!=='passenger',focusDisplay)
+const names={profile:'侧面',walk:'步行',external:'外部跟随',cockpit:'机长视角',wing:'机翼视角',engine:'发动机',side:'跑道侧拍',tail:'机尾低机位',terminal:'机场观察'}
 const credit='<a href="https://cloudless.eox.at" target="_blank" rel="noopener">EOxCloudless</a> · EOX IT Services GmbH · Copernicus 2016 · USGS'
 $('credits').innerHTML=credit+' · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a><br>Contains modified Copernicus Sentinel data 2016. Mapzen Terrain Tiles · SRTM / GMTED2010 · NOAA'
 $('credits').innerHTML+='<br>机长模型　<a href="https://mint.gg/free-3d-models/airline-pilot-character" target="_blank" rel="noopener">Mint · Airline Pilot Character</a> · CC0'
 $('source').innerHTML=credit
 $('landing').style.setProperty('--apron','url("'+apron+'")')
 $('panel').src=panel
+const replay=replayPanel($('debrief'))
+const keyLabels=[...document.querySelectorAll('#keys [data-label],#departControls [data-ground]')].map(el=>[el,el.textContent])
+function persistFleet(){store('fleet',fleet)}
+const showroom=fleetPanel(fleet,{
+  persist:persistFleet,active:()=>page==='hangar'&&!busy,
+  model(id){fleet.model=id;persistFleet();showroom.summary();begin(true)},
+  paint(d){
+    a.livery=d
+    render.repaint(d)
+    if(!['external','profile','engine'].includes(view))setView('external')
+    redrawHangar()
+  },
+  resize(){
+    if(page==='hangar'&&!busy){render.resize();redrawHangar()}
+  },
+  notice:message
+})
+$('homePaint').onclick=()=>navigate('hangar')
 for(const [key,p] of Object.entries(scenarios))$('stage').add(new Option(p.name,key))
 
 function message(text) {
@@ -56,15 +91,16 @@ function message(text) {
   noticeTimer=setTimeout(()=>$('notice').hidden=true,4000)
 }
 function summary(){
+  showroom.summary()
   const [name,time]=weatherNames[config.weather]
   $('skyName').textContent=name
   $('clockName').textContent='◷　'+time
   const start=scenarios[config.id]
+  const labels=planLabels(start)
   const points=document.querySelectorAll('.places>div')
   for(const [i,point] of points.entries()){
-    const jp=start.full?start.region.id==='tokyo':i===1
-    point.querySelector('b').textContent=jp?'RJTT':'VHHH'
-    point.querySelector('span').textContent=jp?'东京羽田':'香港国际'
+    point.querySelector('b').textContent=labels[i][0]
+    point.querySelector('span').textContent=labels[i][1]
   }
   $('circuit').hidden=!!start.full
   $('selected').textContent=start.name+'　·　'+(start.descent?({manual:'手动',auto:'辅助着陆',challenge:'偏航挑战'})[config.lesson]:start.h?Math.round(start.h*feet)+' ft':start.region.runway)
@@ -104,19 +140,24 @@ function map(){
   $('lessonLabel').hidden=$('lesson').hidden=!scenarios[$('stage').value].descent
   const p=scenarios[$('stage').value]
   $('standLabel').hidden=$('standChoice').hidden=!p.full
+  const labels=planLabels(p)
   const airports=document.querySelectorAll('.itinerary>div')
   for(const [i,el] of airports.entries()){
-    const jp=p.full?p.region.id==='tokyo':i===1
-    el.innerHTML=(jp?'RJTT <small>东京羽田 · 34L':'VHHH <small>香港国际 · 07R')+(p.full?i?' · 返回':' · 出发':'')+'</small>'
+    const [code,name]=labels[i]
+    el.innerHTML=code+' <small>'+name+(p.full?' · '+p.region.runway+(i?' · 返回':' · 出发'):'')+'</small>'
   }
-  showMap(p.full?{...p,s:Number($('standChoice').value)?366:226}:p).catch(()=>message('卫星图不可用'))
+  const model=$('planModel').value
+  $('planPaint').textContent=paintFor(fleet,model).name
+  showMap({...p,model,s:p.full?(Number($('standChoice').value)?366:226):p.s}).catch(()=>message('卫星图不可用'))
 }
-$('standChoice').onchange=map
+$('planModel').onchange=$('standChoice').onchange=map
 $('stage').onchange=()=>{
   $('weather').value=({cruise:'sunset',final:'night'})[$('stage').value]||'day'
   map()
 }
 $('accept').onclick=()=>{
+  fleet.model=$('planModel').value
+  persistFleet()
   config.stand=Number($('standChoice').value)
   config.lesson=$('lesson').value
   config.id=$('stage').value
@@ -126,15 +167,7 @@ $('accept').onclick=()=>{
   store('settings',config)
   navigate('home')
 }
-function logFlight(){
-  if(logged||!a||a.time<1)return
-  logged=true
-  logs.unshift({date:new Date().toLocaleString('zh-CN'),name:a.name,seconds:Math.floor(a.time),
-    height:Math.round(a.maxHeight*feet),distance:(a.distance/1000).toFixed(1),result:a.ended||(a.journey?.phase==='done'?'航程完成':a.landing?'已着陆':'结束飞行'),
-    details:a.touch||a.landing?landingReport(a).stats.map(pair=>pair.join(' ')).join(' · '):''})
-  logs=logs.slice(0,30)
-  store('history',logs)
-}
+const logFlight=flightLogger(logs,()=>store('history',logs))
 function history(){
   $('history').replaceChildren()
   if(!logs.length)$('history').textContent='还没有飞行记录。结束飞行后会保存最近 30 次摘要。'
@@ -143,13 +176,21 @@ function history(){
     b.textContent=l.name+'　'+l.result
     p.append(b,document.createElement('br'),l.date,document.createElement('br'),l.seconds+' 秒 · '+l.distance+' km · 最高 '+l.height+' ft')
     if(l.details)p.append(document.createElement('br'),l.details)
+    if(l.aircraft)p.append(document.createElement('br'),l.aircraft)
+    if(l.track){
+      const link=document.createElement('button')
+      link.textContent='航迹回放　›'
+      link.onclick=()=>replay.open(l)
+      p.append(link)
+    }
     $('history').append(p)
   }
 }
 function navigate(next) {
   if(busy)return
+  replay.close()
   if(next==='hangar')return begin(true)
-  if(page==='flight')logFlight()
+  if(page==='flight')logFlight(a)
   cancelAnimationFrame(frameID)
   input.set(false)
   audio.update(a,false)
@@ -171,11 +212,14 @@ function navigate(next) {
   if(next==='record')history()
 }
 function show(next) {
+  if(survey.active)survey.leave()
+  guide.close()
   walk=null
   $('servicePanel').hidden=$('paCaption').hidden=true
   app.classList.remove('walking')
   $('walkPanel').hidden=true
   page=app.dataset.page=next
+  showroom.show(page==='hangar')
   app.classList.remove('clean')
   document.querySelectorAll('.page').forEach(el=>el.hidden=el.id!==page)
   document.querySelectorAll('nav button').forEach(btn=>btn.classList.toggle('current',btn.dataset.page===page||(page==='plan'&&btn.dataset.page==='home')))
@@ -189,6 +233,7 @@ function show(next) {
 document.querySelectorAll('button[data-page]').forEach(btn=>btn.onclick=()=>navigate(btn.dataset.page))
 
 function inspectDeck(active){
+  if(active)deckKeys.cancelDrags()
   $('inspectDeck').textContent=active?'只读':'说明'
   $('inspectDeck').classList.toggle('current',active)
   $('inspectDeck').setAttribute('aria-pressed',String(active))
@@ -200,8 +245,17 @@ $('inspectDeck').onclick=()=>{
   if(active)message('只读已开启 · 点驾驶舱部件只看说明，飞行继续')
   else if($('notice').textContent.startsWith('只读已开启'))$('notice').hidden=true
 }
+let previousSeat='wide'
+function focusDisplay(screen){
+  if(page!=='flight'||busy||paused||walk||view!=='cockpit'||seat==='passenger')return
+  const target=({attitude:'standby',compass:'standby',cdu:'fmc'})[screen]||screen
+  if(['pilot','wide','modes','power','left','right','radios'].includes(seat))previousSeat=seat
+  chooseSeat(seat===target?previousSeat:target)
+  hud()
+}
 function chooseSeat(id){
   seat=app.dataset.seat=id
+  if(['pilot','wide'].includes(id))previousSeat=id
   const guest=id==='passenger'
   if(guest||view!=='cockpit'||page!=='flight')inspectDeck(false)
   $('inspectDeck').hidden=guest
@@ -220,7 +274,7 @@ async function visitSeat(id){
   if(id==='passenger'){
     busy=true
     $('loading').hidden=false
-    try{await render.prepareCabin()}
+    try{await render.prepareCabin(a)}
     catch(error){console.error(error);message('客舱加载失败');return}
     finally{busy=false;$('loading').hidden=true}
     if(a.ended)return
@@ -251,41 +305,33 @@ function rain() {
   if(rain.ready)return
   const el=document.createElement('canvas')
   el.width=1440;el.height=840
-  const c=el.getContext('2d')
-  for(let i=0;i<4500;i++){
-    const x=Math.random()*1440,y=Math.random()*840, r=Math.random()**4*3.25+.43
-    const drop=c.createRadialGradient(x+.2*r,y-.4*r,r*.02,x,y,r)
-    drop.addColorStop(0,'#19253154');drop.addColorStop(.51,'#09112082')
-    drop.addColorStop(.83,'#aac9e3b9');drop.addColorStop(1,'#cedcf000')
-    c.save()
-    c.translate(x,y)
-    c.rotate((x-720)*-.0008)
-    c.scale(1,1+Math.random()**4*3.2)
-    c.translate(-x,-y)
-    c.fillStyle=drop;c.fillRect(x-r,y-r,r*2,r*2)
-    c.fillStyle='#ffe4cbd6';c.beginPath();c.arc(x+r*.27,y+r*.47,r*.32,0,Math.PI*2);c.fill()
-    c.restore()
-  }
+  paintRain(el)
   deck.rain(el)
   rain.ready=true
 }
 
-async function begin(hangar=false,practice=false,explore=false) {
+async function begin(hangar=false,practice=false,explore=false,boarding=false,terminalStart=false) {
   if(busy)return
   busy=true
   cancelAnimationFrame(frameID)
   input.set(false)
   audio.update(a,false)
-  if(page==='flight')logFlight()
+  if(page==='flight')logFlight(a)
   $('loading').hidden=false
   try{
     if(!hangar&&config.audio)audio.unlock()
-    const weather=hangar||practice?'day':config.weather
-    const id=hangar||explore?'takeoff':practice?'final':config.id
-    a=createFlight(id,{wind:practice||hangar?0:config.wind/knots,crosswind:practice||hangar?0:config.crosswind/knots,
-      stand:config.stand,parked:explore||hangar,direct:!practice&&config.direct,wet:weather==='night',
-      challenge:!practice&&config.lesson==='challenge',auto:!practice&&config.lesson==='auto'})
-    a.practice=practice
+    const id=boarding?(scenarios[config.id].region.id==='tokyo'?'circuitJP':'circuit'):config.id
+    const launched=launchFlight({...config,id,model:fleet.model},{hangar,practice,explore})
+    const weather=launched.weather
+    a=launched.a
+    a.launch.boarding=boarding
+    a.launch.terminal=terminalStart
+    a.livery=await showroom.ready(paintFor(fleet))
+    a.aircraft=airliners[fleet.model]+' · '+a.livery.name
+    const isAirbus=a.model==='a380'
+    $('a380Note').hidden=!isAirbus
+    for(const [label,original] of keyLabels)label.textContent=cockpitText(a,original)
+    if(!hangar)recordStep(a)
     if(hangar){a.flaps=a.flapTarget=0}
     show(hangar?'hangar':'flight')
     if(!deck){
@@ -295,7 +341,7 @@ async function begin(hangar=false,practice=false,explore=false) {
     render??=renderer($('scene'),deck)
     world=await render.open(a,weather,config.quality,hangar)
     if(a.wet)rain()
-    analysis=logged=false
+    analysis=false
     setPaused(false)
     ratio=1
     $('readout').replaceChildren()
@@ -308,13 +354,14 @@ async function begin(hangar=false,practice=false,explore=false) {
     input.set(!hangar)
     stats=analysisPanel($('stats'),$('trend'))
     advance=clock()
-    if(explore||a.full)await enterWalk(a.full?'stairs':'apron')
+    if(explore||a.full)await enterWalk(terminalStart?'curb':boarding?'gate':a.full?'stairs':'apron')
     lastTime=performance.now()
     lastUI=0
     frameID=requestAnimationFrame(tick)
   }catch(e){
     console.error(e)
     render?.clear()
+    world=null
     show('home')
     message('无法启动三维场景，请确认已开启 WebGL 2 和硬件加速。')
   }finally{
@@ -326,6 +373,15 @@ async function enterWalk(place){
   await render.prepareWalk(a)
   if(!secureAircraft(a))throw Error('无法完成停机程序')
   walk=walkState(a,place)
+  $('terminalMap').hidden=!a.full||!atStand(a)
+  for(const name of ['gate','bridge','entrance']){
+    document.querySelector('[data-place="'+name+'"]').hidden=!a.full||!atStand(a)
+  }
+  if(place==='flightdeck'&&a.launch.boarding&&atStand(a)){
+    walk.jetway=true
+    walk.boardTime=72
+  }
+  if(place==='gate')walk.first=true
   setPaused(false)
   analysis=false
   $('walkPanel').hidden=false
@@ -350,7 +406,7 @@ async function leave(){
   input.set(false)
   $('loading').hidden=false
   try{
-    await enterWalk(a.full?'flightdeck':'door')
+    await enterWalk(a.full||a.model==='a380'?'flightdeck':'door')
   }catch(e){
     console.error(e)
     message('步行场景加载失败')
@@ -364,12 +420,14 @@ async function leave(){
 }
 function walkInteract(){
   if(!walk||paused)return
+  if(walk.follow){walk.follow=false;hud();return}
   if(interact(walk,a)){
+    if(a.full)a.launch.boarding=walk.jetway
     endCabinService(a)
     walk=null
     app.classList.remove('walking')
     $('walkPanel').hidden=true
-    if(parkedResult(a)){continueTaxi(a);logged=false}
+    if(parkedResult(a))continueTaxi(a)
     input.set(true)
     ratio=1
     $('speed').textContent='1×'
@@ -383,8 +441,9 @@ function advice(){
   if(a.air.stall&&!a.grounded)return '迎角过大 · 推杆降低机头'
   if(!config.assist&&!a.practice)return ''
   if(a.journey?.note)return a.journey.note
+  if(a.ground.guide)return '沿黄线滑往 '+(a.ground.afterLanding?'机位 P'+(a.ground.stand+1):a.region.runway)+' · 余 '+Math.round(a.ground.remaining)+' m'
   if(a.journey?.auto&&!a.ground.tug)return a.grounded?
-    a.ground.guide?'沿黄线滑往 '+(a.ground.afterLanding?'机位 P'+(a.ground.stand+1):a.region.runway):a.touch?'自动制动 · 即将脱离跑道':a.ground.sequence?'顺序启动四台发动机 · 可用 16× 加速':'监控起飞速度 · 自动抬轮':
+    a.touch?'自动制动 · 即将脱离跑道':a.ground.sequence?'顺序启动四台发动机 · 可用 16× 加速':a.ground.taxi?'准备滑行 · 经 A1 进入 '+a.region.runway:'监控起飞速度 · 自动抬轮':
     a.ap.mode==='APP'?cues(a,config.mobile):'本场绕飞  ·  '+a.region.airport+'  '+a.region.runway+'  ·  X 手动接管'
   const cue=departureCue(a,config.mobile)||cues(a,config.mobile)||climbCue(a)
   if(cue)return cue
@@ -398,17 +457,33 @@ function hud(){
   $('leave').textContent=a.system.idle.some(Boolean)?'停机离座':'离座'
   $('continueTaxi').hidden=!!walk||!parkedResult(a)
   if(walk){
-    $('where').textContent=({upper:'上层商务舱',internal:'内楼梯',cabin:'主客舱',stairs:'登机梯',hall:'候机厅',apron:'机场地面'})[walk.zone]
-    $('meters').textContent=walk.zone==='upper'||walk.zone==='internal'?'驾驶舱 '+Math.round(walk.z+30)+' m':walk.zone==='cabin'?'前舱 '+Math.round(Math.abs(walk.z-doorZ))+' m':'客梯 '+Math.round(Math.hypot(walk.x-footX,walk.z-doorZ))+' m'
+    const inside=walk.zone==='terminal'
+    const subject=!inside&&walk.jetway&&trackingView(walk.boardTime,walk.distance)
+    if(!subject)walk.follow=false
+    $('followGuest').hidden=!subject
+    $('followGuest').textContent=walk.follow?'返回步行':'跟拍旅客'
+    $('followGuest').classList.toggle('current',!!walk.follow)
+    $('where').textContent=walk.follow?'廊桥跟拍':({gate:'登机口 G0'+(a.ground.stand+1),bridge:'登机廊桥',entrance:'航站楼入口',upper:a.model==='a380'?'上层客舱':'上层商务舱',internal:'内楼梯',cabin:'主客舱',stairs:'登机梯',hall:'候机厅',apron:'机场地面'})[walk.zone]
+    $('reboard').hidden=inside||!walk.jetway||a.ground.afterLanding
+    $('meters').textContent=walk.jetway&&['gate','bridge','entrance'].includes(walk.zone)?
+      (a.ground.afterLanding?'已抵达':'已登机 '+boardingCount(walk.boardTime)+' / '+passengerCount):walk.zone==='upper'||walk.zone==='internal'?'驾驶舱 '+Math.round(walk.z+30)+' m':walk.zone==='cabin'?'前舱 '+Math.round(Math.abs(walk.z-doorZ))+' m':'客梯 '+Math.round(Math.hypot(walk.x-footX,walk.z-doorZ))+' m'
     const finished=a.journey?.phase==='done'
     $('completion').hidden=!finished
     if(finished){
       $('completion').textContent='航程完成　'+a.region.airport+' · P'+(a.ground.stand+1)+'　'+Math.floor(a.time/60)+' 分钟　接地 '+Math.round(a.landing.rate*feet*60)+' ft/min'
-      logFlight()
+      logFlight(a)
     }
-    $('walkHint').textContent=a.full&&walk.auto?'自动步行中 · 用方向键或拖动视角接管':'WASD 移动　Shift 快走　拖动环顾　C 切换视角'
+    $('walkHint').textContent=walk.follow?'滚轮调整距离　移动或拖动返回步行':walk.auto?'自动步行中 · 用方向键或拖动视角接管':'WASD 移动　Shift 快走　拖动环顾　C 切换视角'
+    const notice=$('terminalNotice')
+    notice.hidden=!inside||!walk.notice||walk.time>=walk.noticeUntil
+    if(!notice.hidden)notice.textContent=walk.notice
+    if(inside){
+      $('where').textContent=terminalLabel(walk)
+      $('meters').textContent=deckNames[walk.level]
+      $('walkHint').textContent=(walk.auto?.terminal?'前往'+stops[walk.auto.terminal][4]+' · 移动接管':'WASD 移动　拖动环顾')+'　M 地图'
+    }
     $('person').textContent=walk.first?'第一人称':'第三人称'
-    $('walkAct').textContent=(config.mobile?'':'E　')+walkAction(walk)
+    $('walkAct').textContent=(config.mobile?'':'E　')+(walk.follow?'返回步行':walkAction(walk))
     return
   }
   const round=Math.round
@@ -422,11 +497,11 @@ function hud(){
   journeyHUD(a,analysis||focused||paused)
   $('trimBar').hidden=!a.direct||a.ap.cmd||analysis||focused||paused
   $('trimAngle').textContent='配平 '+(a.trim*180/Math.PI).toFixed(1)+'°'
-  $('advice').textContent=focused?'':advice()
+  $('advice').textContent=focused?'':cockpitText(a,advice())
   $('advice').hidden=!$('advice').textContent||analysis||paused
   if(analysis)stats(a)
   deckKeys.update()
-  audio.update(a,!paused&&config.audio)
+  audio.update(a,page==='flight'&&!paused&&config.audio,seat==='passenger'&&view==='cockpit'?'cabin':view,render?.listenerDistance())
 }
 function restoreRate(){
   if(a.journey?.auto)a.journey.resetRate=true
@@ -436,12 +511,41 @@ function restoreRate(){
     a.journey.resetRate=false
   }
 }
+// Keep the active seat, orbit, boarding route and physics clock intact. Only
+// the inspection camera reads input while the world panel is open.
+function toggleWorld(){
+  if(page!=='flight'||busy||paused||guide.open)return
+  if(survey.active){
+    survey.leave()
+    input.set(true,!!walk)
+    lastTime=performance.now()
+    lastUI=0
+  }else{
+    deckKeys.hide()
+    audio.update(a,false)
+    $('notice').hidden=true
+    input.set(true,false,true)
+    survey.enter(a,walk,world)
+  }
+}
+$('worldFlight').onclick=$('worldWalk').onclick=toggleWorld
+function step(a,axes,surface){
+  advanceFlight(a,axes,surface)
+  recordStep(a)
+}
 function tick(now){
+  if(guide.open){lastTime=now;frameID=requestAnimationFrame(tick);return}
   const dt=Math.max(0,(now-lastTime)/1000)
   lastTime=now
+  if(survey.active){
+    survey.tick(dt,input.survey(),render,a,walk)
+    frameID=requestAnimationFrame(tick)
+    return
+  }
   const hangar=page==='hangar'
   if(!paused&&walk){
     const axes=input.walk()
+    if(axes.ahead||axes.across||axes.look)walk.follow=false
     advance(dt,()=>{walkStep(walk,a,axes,1/120,world.barriers);cabinStep(a,1/120)})
   }else if(!paused&&!hangar){
     restoreRate()
@@ -449,10 +553,15 @@ function tick(now){
     const takeover=a.journey?.auto&&Object.values(axes).some(Boolean)
     advance(dt,()=>step(a,axes,world.surface),takeover?1:ratio)
     restoreRate()
-    if(a.ended){logFlight();pause(true)}
+    if(a.ended){logFlight(a);pause(true)}
   }
   if(view==='cockpit'&&seat!=='passenger')display(a)
   if(hangar||paused||render.available())render.frame(a,view,analysis&&$('lines').checked,hangar,analysis&&$('vectors').checked,walk)
+  if(hangar){
+    $('scene').dataset.aircraft=a.model
+    $('scene').dataset.paint=a.livery.id
+    if(['external','profile','engine'].includes(view))showroom.snapshot($('scene'),view)
+  }
   if(!hangar&&(lastUI===0||now-lastUI>=90)){hud();lastUI=now}
   if(!paused&&!hangar)frameID=requestAnimationFrame(tick)
 }
@@ -462,12 +571,13 @@ function setPaused(value){
 }
 function pause(value,keys=false){
   if(page!=='flight'||busy)return
+  if(survey.active)toggleWorld()
   if(!value&&a.ended&&!walk)return
   if(!value&&paused){
     lastTime=performance.now()
     frameID=requestAnimationFrame(tick)
   }
-  if(value){cancelAnimationFrame(frameID);app.classList.remove('clean')}
+  if(value){guide.close();cancelAnimationFrame(frameID);app.classList.remove('clean')}
   setPaused(value)
   input.set(!paused,!!walk)
   $('overlay').hidden=!paused
@@ -507,18 +617,30 @@ $('flight').addEventListener('click',e=>{
 $('continueTaxi').onclick=()=>{
   if(!parkedResult(a))return
   continueTaxi(a)
-  logged=false
   pause(false)
 }
 $('goAround').onclick=()=>operate(a.touch?'reverse':'ga')
 const systemKeys={KeyF:'flaps',KeyG:'gear',KeyR:'reverse',KeyB:'autobrake',KeyL:'assist',KeyM:'control',KeyT:'at',KeyK:'parking',KeyI:'idle',KeyU:'ga',KeyX:'manual'}
 function onAction(code){
   if(page!=='flight'||busy)return false
+  if(guide.open){
+    if(code==='KeyM'||code==='Escape'){guide.close();return true}
+    return false
+  }
+  if(survey.active){
+    if(code==='KeyO'||code==='Escape')toggleWorld()
+    else if(code==='KeyH')app.classList.toggle('clean')
+    else if(code==='KeyP')pause(true)
+    else return false
+    return true
+  }
   if(code==='KeyP'||code==='Escape'){pause(!paused);return true}
   if(paused)return false
+  if(code==='KeyO'){toggleWorld();return true}
   if(walk){
-    if(code==='KeyC'||code==='KeyV')walk.first=!walk.first
+    if(code==='KeyC'||code==='KeyV'){walk.follow=false;walk.first=!walk.first}
     else if(code==='KeyH')app.classList.toggle('clean')
+    else if(code==='KeyM')$('terminalMap').click()
     else if(code==='KeyE')walkInteract()
     else return false
     hud()
@@ -545,7 +667,11 @@ $('resume').onclick=()=>pause(false)
 $('camera').onclick=()=>onAction('KeyC')
 $('gear').onclick=()=>onAction('KeyG')
 $('flaps').onclick=()=>onAction('KeyF')
-$('speed').onclick=()=>{ratio=ratio>=(a.full?16:4)?1:ratio*2;$('speed').textContent=ratio+'×'}
+$('speed').onclick=()=>{
+  if(page!=='flight'||busy||paused||walk||a.ended)return
+  ratio=ratio>=(a.full?16:4)?1:ratio*2
+  $('speed').textContent=ratio+'×'
+}
 $('exit').onclick=$('quit').onclick=()=>navigate('home')
 $('help').onclick=()=>pause(true,true)
 $('start').onclick=()=>begin()
@@ -553,6 +679,15 @@ $('circuit').onclick=()=>{
   config.id=scenarios[config.id].region.id==='tokyo'?'circuitJP':'circuit'
   begin()
 }
+$('terminalStart').onclick=()=>begin(false,false,false,true,true)
+$('boarding').onclick=()=>begin(false,false,false,true)
+$('followGuest').onclick=()=>{
+  if(!walk||paused||!walk.jetway)return
+  walk.auto=null
+  walk.follow=!walk.follow
+  hud()
+}
+$('reboard').onclick=()=>{if(walk&&!paused){walk.boardTime=0;hud()}}
 $('explore').onclick=()=>begin(false,false,true)
 $('leave').onclick=$('leaveAfter').onclick=leave
 $('person').onclick=()=>onAction('KeyC')
@@ -561,19 +696,26 @@ $('walkPause').onclick=()=>pause(true)
 $('walkExit').onclick=()=>navigate('home')
 document.querySelectorAll('[data-place]').forEach(el=>el.onclick=()=>{
   if(!walk||paused)return
+  walk.follow=false
   placeAt(a,walk,el.dataset.place)
   hud()
 })
-$('reset').onclick=$('restart').onclick=()=>begin(false,!!a?.practice)
+$('reset').onclick=$('restart').onclick=()=>begin(false,a.launch.practice,a.launch.explore,a.launch.boarding,a.launch.terminal)
 $('practice').onclick=$('restartFinal').onclick=()=>begin(false,true)
 $('launchHangar').onclick=()=>{config.id='takeoff';begin()}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause(true)})
 const stage=$('scene')
-stage.onpointerdown=e=>{if(!paused)stage.setPointerCapture(e.pointerId)}
+new ResizeObserver(redrawHangar).observe(stage)
+stage.onpointerdown=e=>{
+  if(survey.active)return survey.down(e)
+  if(!paused)stage.setPointerCapture(e.pointerId)
+}
 stage.onpointermove=e=>{
+  if(survey.active)return survey.move(e)
   if(stage.hasPointerCapture(e.pointerId)){
     if(walk){
       walk.auto=null
+      walk.follow=false
       walk.yaw+=e.movementX*.005
       walk.pitch=Math.max(-1.19,Math.min(1.18,walk.pitch-e.movementY*.004))
     }else if(seat==='passenger'&&view==='cockpit')render.turnCabin(e.movementX,e.movementY)
@@ -583,8 +725,9 @@ stage.onpointermove=e=>{
   }
 }
 stage.onwheel=e=>{
+  if(survey.active){e.preventDefault();survey.wheel(e);return}
   if(walk)walk.distance=Math.max(1.63,Math.min(10,walk.distance*Math.exp(e.deltaY*.001)))
   else if(view==='cockpit'&&seat!=='passenger'){deck.zoom(Math.exp(-e.deltaY*.001));redrawHangar()}
-  else if(view==='external'||view==='side'||view==='tail'||view==='terminal'){render?.zoom(Math.exp(e.deltaY*.001));redrawHangar()}}
+  else if(view==='external'||view==='profile'||view==='side'||view==='tail'||view==='terminal'){render?.zoom(Math.exp(e.deltaY*.001));redrawHangar()}}
 show('home')
 summary()

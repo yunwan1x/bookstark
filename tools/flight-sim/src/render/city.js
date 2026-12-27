@@ -31,26 +31,51 @@ export function elevation(map,glazing,windows=null){
     new T.MeshStandardMaterial({...options,roughness:.34,metalness:.29}):
     new T.MeshLambertMaterial(options)
   wall.onBeforeCompile=shader=>{
-    shader.vertexShader='varying float level;\n'+shader.vertexShader.replace('#include <uv_vertex>',`
+    shader.vertexShader='varying float level; varying vec2 facade;\n'+shader.vertexShader.replace('#include <uv_vertex>',`
       #include <uv_vertex>
-      level=.5+position.y;
+      level=.5+position.y;facade=vec2(0.);
       #ifdef USE_INSTANCING
         float across=abs(normal.x)>.6 ? length(instanceMatrix[2].xyz) : length(instanceMatrix[0].xyz);
         float height=length(instanceMatrix[1].xyz);
         float offset=fract(dot(instanceMatrix[3].xz,vec2(.0013,.0085)));
+        facade=uv*vec2(across,height);
         vMapUv=uv*vec2(max(.34,across/${glazing?'38.':'31.'}),height/${glazing?'42.':'33.'})+vec2(offset,0.);
         #ifdef USE_EMISSIVEMAP
-          vEmissiveMapUv=uv*vec2(1.,max(.1,height/147.))+offset;
+          vEmissiveMapUv=uv*vec2(max(.3,across/47.),max(.1,height/147.))+offset;
         #endif
       #endif`)
-    shader.fragmentShader='varying float level;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.fragmentShader='varying float level; varying vec2 facade;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
-      diffuseColor.rgb*=mix(1.,1.96,level);`).replace('#include <opaque_fragment>',`
-      outgoingLight*=mix(.7,1.13,smoothstep(.0,.79,level));
+      vec2 bay=facade/vec2(9.6,3.23);
+      vec2 pixel=fwidth(bay);
+      float mullion=(1.-smoothstep(.025,.095,abs(fract(bay.x)-.5)))*(1.-smoothstep(.09,.51,pixel.x));
+      float edge=(1.-smoothstep(.05,.15,abs(fract(bay.y)-.5)))*(1.-smoothstep(.14,.61,pixel.y));
+      diffuseColor.rgb*=mix(.87,1.63,level)*(1.-.24*edge);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.49,.48,.42),mullion*.38);
+      float crown=smoothstep(.7,1.,level);
+      diffuseColor.rgb+=vec3(.024,.036,.044)*crown;${glazing?`
+      diffuseColor.rgb*=mix(vec3(.81,.89,.95),vec3(1.31,1.15,1.03),.5+.5*sin(floor(facade.x*.13)*3.7));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.22,.31,.39),.25*level);`:''}`).replace('#include <opaque_fragment>',`
+      outgoingLight*=mix(.59,1.12,smoothstep(.0,.79,level));
       #include <opaque_fragment>`)
   }
   wall.customProgramCacheKey=()=>glazing?'curtain-wall':'apartment'
   return wall
+}
+
+// Lower only the foundation. Roof equipment stays at its surveyed height
+// when a rotated waterfront block straddles the downhill side of a street.
+export function seatBlock(block,surface){
+  const [x,y,z,w,h,d,,angle=0]=block
+  const c=Math.cos(angle),k=Math.sin(angle)
+  let base=y-h/2
+  for(const u of [-w/2,w/2])for(const v of [-d/2,d/2]){
+    base=Math.min(base,surface(x+c*u+k*v,-z+k*u-c*v)-.4)
+  }
+  const top=y+h/2
+  block[1]=(top+base)/2
+  block[4]=top-base
+  return block
 }
 
 // Keep each district separately cullable. The same façade material is shared by
@@ -106,45 +131,66 @@ export function streetsAndShadows(region,geo,{streets,forest},districts,building
   }
   const zones=new T.CanvasTexture(mask)
   const material=ground.material
+  const atlasMix=material.userData.atlasMix={value:0}
   material.userData.textures=[streets,zones,forest]
   material.onBeforeCompile=shader=>{
     shader.uniforms.streets={value:streets}
+    shader.uniforms.atlasMix=atlasMix
     shader.uniforms.forest={value:forest}
     shader.vertexShader='varying vec2 relief;\n'+shader.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\nrelief=vec2(position.y,normal.y);')
     shader.uniforms.zones={value:zones}
     shader.uniforms.repeats={value:new T.Vector2(proj.width/470,proj.height/470)}
-    shader.fragmentShader='uniform sampler2D streets,zones,forest; uniform vec2 repeats; varying vec2 relief;\n'+shader.fragmentShader.replace(
+    shader.fragmentShader='uniform sampler2D streets,zones,forest; uniform float atlasMix; uniform vec2 repeats; varying vec2 relief;\n'+shader.fragmentShader.replace(
       '#include <map_fragment>',`
         #include <map_fragment>
+        vec3 atlas=diffuseColor.rgb;
         vec3 district=texture2D(zones,vMapUv).rgb;
         vec2 block=vMapUv*repeats;
+        // Vary roof blocks by neighbourhood, keeping each patch aligned
+        // with the street grid. A narrow blend avoids a visible tile edge.
         vec3 city=texture2D(streets,block).rgb;
-        vec2 shift=texture2D(forest,block*.29).rg-.25;
+        vec3 across=texture2D(streets,vec2(-block.y,block.x)*.91+vec2(.29,.17)).rgb;
+        float zone=sin(dot(block,vec2(2.41,.87)))+cos(dot(block,vec2(-1.38,2.17)));
+        city=mix(city,across,smoothstep(-.36,.36,zone));
+        city=mix(city,vec3(.142,.152,.148),.32);
+        city=mix(city,city*clamp(.68+diffuseColor.rgb*1.8,.62,1.42),.51);
+        // Crossfade two canopy scales on irregular drainage lines rather
+        // than colouring every low, non-urban point like bare gravel.
+        vec2 shift=texture2D(forest,block*.213).rg-.105;
         mat2 wind=mat2(.86,.51,-.51,.86);
-        vec3 trees=texture2D(forest,block*1.5+shift*.28).rgb;
-        trees=mix(trees,texture2D(forest,wind*block*.681-shift*.17).rgb,.51);
-        trees*=mix(.71,1.21,smoothstep(-.23,.007,shift.g));
-        float rocky=smoothstep(.012,.086,diffuseColor.g-diffuseColor.r);
-        float pavement=smoothstep(.018,.135,diffuseColor.r);
-        float hillside=max(smoothstep(48.,147.,relief.x),1.-smoothstep(.92,.998,relief.y));
-        float weight=district.r*(1.-.31*rocky)*(.83+.15*pavement)*(1.-hillside);
-        float lowland=1.-smoothstep(28.,97.,relief.x);
-        weight=max(weight,smoothstep(.16,.85,district.r)*lowland*.91);
-        float coast=1.-smoothstep(1.,15.,relief.x+${region.elevation.toFixed(2)});
-        vec3 rock=mix(vec3(.067,.084,.08),vec3(.27,.24,.18),trees.g*2.1);
-        diffuseColor.rgb=mix(diffuseColor.rgb,rock,coast*(1.-district.r)*.82);
-        float vegetation=max(rocky,smoothstep(35.,109.,relief.x))*(1.-weight)*smoothstep(1.,42.,relief.x);
-        vegetation=max(vegetation,(1.-weight)*.81*smoothstep(1.,19.,relief.x+${region.elevation.toFixed(2)}));
-        // Break up bare low-altitude satellite patches along the shore.
-        vec3 gravel=texture2D(forest,block*3.1).rgb;
-        vec3 scrub=mix(vec3(.043,.052,.038),vec3(.32,.26,.21),clamp(gravel.g*2.8,.0,1.));
-        diffuseColor.rgb=mix(diffuseColor.rgb,scrub,(1.-weight)*lowland*.62);
-        diffuseColor.rgb=mix(diffuseColor.rgb,trees*vec3(.64,.69,.89),vegetation*.73);
+        vec3 canopy=texture2D(forest,block*1.61+shift*.15).rgb;
+        vec3 grove=texture2D(forest,wind*block*.714-shift*.11).rgb;
+        vec3 stone=texture2D(forest,block*4.37+shift*.18).rgb;
         float shoreHeight=relief.x+${region.elevation.toFixed(2)};
-        city=mix(city,vec3(.125,.13,.13)+city*.15,smoothstep(.036,.19,district.b));
-        weight*=smoothstep(1.8,4.32,shoreHeight);
-        diffuseColor.rgb=mix(diffuseColor.rgb,city*vec3(.75,.8,.87),weight)*max(.31,district.g*district.g);
-        diffuseColor.rgb=mix(diffuseColor.rgb,rock*.61,(1.-smoothstep(.6,2.3,shoreHeight))*.94);`)
+        float slope=1.-clamp(relief.y,0.,1.);
+        float aspect=smoothstep(.03,.19,shift.g+grove.r*.56);
+        float granite=smoothstep(.09,.29,slope+canopy.r*.39+stone.r*.32);
+        vec3 trees=mix(canopy,grove,.28+.39*aspect);
+        trees*=mix(vec3(.67,.87,.84),vec3(1.11,1.06,.94),aspect);
+        float ridges=smoothstep(90.,410.,shoreHeight+shift.r*170.);
+        trees=mix(trees,trees*vec3(1.38,1.12,.92)+vec3(.013,.012,.006),ridges);
+        vec3 scree=mix(vec3(.046,.042,.036),vec3(.42,.36,.285),clamp(stone.g*1.47+canopy.r*.7,.0,1.));
+        float verge=smoothstep(1.2,6.4,shoreHeight+shift.g*17.+grove.g*9.+stone.g*5.);
+        vec3 rock=mix(scree*.45,scree,smoothstep(.08,3.6,shoreHeight+stone.r*4.));
+        vec3 brush=mix(rock,trees,verge*(1.-.86*granite));
+        float vegetation=clamp(.94-.26*smoothstep(28.,186.,shoreHeight),0.,1.);
+        diffuseColor.rgb=mix(diffuseColor.rgb,brush,vegetation);
+        // Preserve high ground between residential clusters; fall off on
+        // slopes and let plant cover through at street and waterfront edges.
+        float districtLimit=1.-smoothstep(29.,115.,shoreHeight+shift.g*80.);
+        float weight=district.r*districtLimit*(1.-smoothstep(.028,.145,slope));
+        weight=max(weight,smoothstep(.012,.135,district.b));
+        weight*=smoothstep(1.3,5.1,shoreHeight+stone.g*2.3);
+        city=mix(city,vec3(.104,.105,.097)+city*.24,smoothstep(.035,.19,district.b));
+        diffuseColor.rgb=mix(diffuseColor.rgb,city*vec3(.81,.84,.86),weight)*max(.32,district.g*district.g);
+        diffuseColor.rgb=mix(diffuseColor.rgb,atlas*vec3(.78,.87,.93)*max(.62,district.g),atlasMix);`)
+    if(night){
+      // The terrain and sea-level atlas touch at the reclaimed shoreline.
+      // Match their radiance instead of illuminating a daylight photograph.
+      shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+        outgoingLight=mix(outgoingLight,atlas*vec3(.034,.051,.102),atlasMix);
+        #include <opaque_fragment>`)
+    }
   }
 }

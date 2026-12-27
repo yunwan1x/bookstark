@@ -4,7 +4,7 @@ import {weld,strut} from './airframe-geometry.js'
 import {placard} from './cabin-finishes.js'
 import {pools} from './apron.js'
 import {clamp} from '../sim/aero.js'
-import {noseArm} from '../sim/taxiways.js'
+import {noseArmFor} from '../sim/taxiways.js'
 
 export function towTractor(scene){
   const root=group(scene),pivot=group(root),truck=group(pivot),metal=group(truck)
@@ -67,6 +67,7 @@ export function towTractor(scene){
     const t=a.ground.tug
     if(!t&&!cleared){root.visible=false;return}
     if(t){
+      const noseArm=noseArmFor(a)
       root.position.set(a.x+Math.sin(a.yaw)*noseArm,0,-a.s-Math.cos(a.yaw)*noseArm)
       root.rotation.y=-a.yaw
       pivot.rotation.y=-a.ground.steer

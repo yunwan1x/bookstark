@@ -1,0 +1,99 @@
+import {readTrack,flightTrack} from '../sim/recorder.js'
+import {feet,knots} from '../sim/aero.js'
+import {landingReport} from './landing.js'
+import {scenarios,createFlight} from '../sim/flight.js'
+
+export const weatherNames={day:['多云','16:20'],sunset:['黄昏','18:10'],night:['雨夜','20:40']}
+
+// Older saves may contain form values as strings. Never coerce objects or
+// discard unrelated preferences when a scene or a control has been retired.
+function number(value){
+  return typeof value==='string'&&/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(value.trim())?Number(value):value
+}
+export function restoreSettings(saved,mobile){
+  const config={stand:0,lesson:'manual',id:'takeoff',weather:'day',wind:0,crosswind:0,direct:false,quality:1,view:'cockpit',assist:true,mobile,audio:true}
+  if(!saved||typeof saved!=='object'||Array.isArray(saved))return config
+  if(typeof saved.id==='string'&&Object.hasOwn(scenarios,saved.id))config.id=saved.id
+  if(typeof saved.weather==='string'&&Object.hasOwn(weatherNames,saved.weather))config.weather=saved.weather
+  if(['manual','auto','challenge'].includes(saved.lesson))config.lesson=saved.lesson
+  if(['cockpit','external','wing','engine','side','tail','terminal'].includes(saved.view))config.view=saved.view
+  if(number(saved.stand)===1)config.stand=1
+  const quality=number(saved.quality)
+  if([.75,1,1.5].includes(quality))config.quality=quality
+  for(const [key,min,max] of [['wind',0,20],['crosswind',-10,10]]){
+    const value=number(saved[key])
+    if(Number.isInteger(value)&&value>=min&&value<=max)config[key]=value
+  }
+  for(const key of ['direct','assist','mobile','audio']){
+    const value=saved[key]
+    if(typeof value==='boolean')config[key]=value
+    else if(value==='true'||value==='false')config[key]=value==='true'
+  }
+  return config
+}
+
+export function planLabels({region,full}){
+  const airport=[region.airport,region.id==='tokyo'?'东京羽田':'香港国际']
+  return [airport,full?airport:[region.runway,'本场跑道']]
+}
+
+// The practice hints end after touchdown, but restarting still uses the original entry point.
+export function launchFlight(config,{hangar=false,practice=false,explore=false}={}){
+  const weather=hangar||practice?'day':config.weather
+  const id=hangar||explore?'takeoff':practice?'final':config.id
+  const a=createFlight(id,{model:config.model,wind:practice||hangar?0:config.wind/knots,crosswind:practice||hangar?0:config.crosswind/knots,
+    stand:config.stand,parked:explore||hangar,direct:!practice&&config.direct,wet:weather==='night',
+    challenge:!practice&&config.lesson==='challenge',auto:!practice&&config.lesson==='auto'})
+  const [hh,mm]=weatherNames[weather][1].split(':').map(Number)
+  a.terminalMinutes=hh*60+mm
+  a.practice=practice
+  a.launch={practice,explore}
+  return {a,weather}
+}
+
+export function restoreHistory(rows){
+  if(!Array.isArray(rows))return []
+  const logs=[]
+  for(const row of rows){
+    if(typeof row?.name!=='string'||!row.name.trim())continue
+    const log={name:row.name}
+    for(const key of ['date','result','details'])
+      log[key]=typeof row[key]==='string'?row[key]:''
+    for(const key of ['seconds','distance','height']){
+      const n=number(row[key])
+      log[key]=Number.isFinite(n)&&n>=0?row[key]:'—'
+    }
+    if(typeof row.aircraft==='string')log.aircraft=row.aircraft.slice(0,64)
+    const track=readTrack(row.track)
+    if(track)log.track=track
+    logs.push(log)
+    if(logs.length===30)break
+  }
+  return logs
+}
+
+// Continuing taxi or reboarding keeps the same aircraft and cumulative clock.
+// Update its summary in place. Restarting creates a new aircraft and record.
+export function flightLogger(logs,save){
+  let aircraft,record,lastTime
+  return a=>{
+    if(!a||a.time<1)return
+    const done=a.journey?.phase==='done'
+    if(aircraft!==a){
+      aircraft=a
+      record={date:new Date().toLocaleString('zh-CN'),name:a.name}
+      if(a.aircraft)record.aircraft=a.aircraft
+      logs.unshift(record)
+      if(logs.length>30)logs.length=30
+    }else if(lastTime===a.time&&(!done||record.result==='航程完成'))return
+    lastTime=a.time
+    const track=flightTrack(a)
+    if(track)record.track=track
+    record.seconds=Math.floor(a.time)
+    record.height=Math.round(a.maxHeight*feet)
+    record.distance=(a.distance/1000).toFixed(1)
+    record.result=a.ended||(done?'航程完成':record.result||(a.landing?'已着陆':'结束飞行'))
+    record.details=a.touch||a.landing?landingReport(a).stats.map(pair=>pair.join(' ')).join(' · '):''
+    save()
+  }
+}

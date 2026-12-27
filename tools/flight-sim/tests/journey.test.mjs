@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {createFlight,step,stepSize,secureAircraft} from '../src/sim/flight.js'
+import {endCabinService} from '../src/sim/cabin.js'
 import {command,setThrottle} from '../src/sim/systems.js'
 import {atStand,boundary} from '../src/sim/runway.js'
 import {canChangeStand,nosePosition,routePoint,taxiLines,stands,sideOf} from '../src/sim/taxiways.js'
@@ -105,8 +106,10 @@ test('arming an exit cannot override a subsequent manual brake',()=>{
   command(a,'brake')
   assert.ok(!a.ground.exitArmed&&a.system.manualBrake)
   step(a,{rudder:.1})
-  assert.ok(a.system.manualBrake&&!a.ground.guide)
-  advance(a,10)
+  assert.ok(a.system.manualBrake&&!a.ground.guide&&!a.ground.afterLanding)
+  for(let i=0;i<10/stepSize&&!a.ended;i++)step(a)
+  assert.equal(a.ended,'着陆完成')
+  assert.ok(a.system.parking&&!a.ground.guide)
   assert.ok(Math.hypot(a.vs,a.vx)<.1)
 })
 
@@ -157,5 +160,21 @@ for(const [id,weather] of [['circuit',{stand:0,direct:true}],['circuitJP',{stand
     assert.ok(atStand(a)&&Math.abs(a.s-stands[finalStand].s)<1&&sideOf(a.region)*a.x>324)
     assert.ok(canLeave(a)&&a.system.parking&&a.system.cabin.external&&!a.system.idle.some(Boolean))
     assert.equal(a.ended,'')
+    const landing=structuredClone(a.landing),w=walkState(a,'flightdeck')
+    interiorRoute(w,false);walk(a,w,70)
+    assert.equal(w.zone,'apron')
+    assert.equal(j.phase,'done')
+    interact(w,a);walk(a,w,24)
+    assert.equal(w.zone,'cabin')
+    interact(w,a);walk(a,w,46)
+    assert.equal(interact(w,a),true)
+    endCabinService(a)
+    assert.equal(command(a,'startup'),'')
+    advance(a,43)
+    assert.equal(j.phase,'park')
+    assert.ok(a.system.idle.every(t=>t===1))
+    command(a,'parking');step(a)
+    assert.equal(j.phase,'return')
+    assert.deepEqual(a.landing,landing)
   })
 }

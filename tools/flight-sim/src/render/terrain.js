@@ -1,7 +1,9 @@
 import * as T from 'three'
-import { projection } from '../sim/regions.js'
+import { projection,chartRegion } from '../sim/regions.js'
 import { clamp } from '../sim/aero.js'
-import {cleanHeights,removeSpecks} from './height-grid.js'
+import {cleanHeights,removeSpecks,terrainFaces} from './height-grid.js'
+import coastHK from '../../assets/chart-hk.bin'
+import coastJP from '../../assets/chart-tokyo.bin'
 import hk from '../../assets/hk.bin'
 import tokyo from '../../assets/tokyo.bin'
 
@@ -12,20 +14,20 @@ export function canvas(w,h) {
   return el
 }
 
-export async function readTiles(r) {
-  const bin = r.id==='hk' ? hk : tokyo
+function rasterReader(r,bin) {
   const data = new DataView(bin.buffer,bin.byteOffset,bin.length)
   let cursor=0
-  async function layer(scale) {
+  return async function layer(scale,skip=false) {
     const width=r.cols/scale, height=r.rows/scale
-    const atlas=canvas(width*256,height*256)
-    const ctx=atlas.getContext('2d')
+    const atlas=skip?null:canvas(width*256,height*256)
+    const ctx=atlas?.getContext('2d')
     const tiles=[]
     for(let y=0;y<height;y++) for(let x=0;x<width;x++) {
       const length=data.getUint32(cursor,true)
       cursor+=4
       const part=bin.subarray(cursor,cursor+length)
       cursor+=length
+      if(skip)continue
       tiles.push(createImageBitmap(new Blob([part]), {colorSpaceConversion:'none'}).then(tile=>{
         ctx.drawImage(tile,x*256,y*256)
         tile.close()
@@ -33,6 +35,19 @@ export async function readTiles(r) {
     }
     await Promise.all(tiles)
     return atlas
+  }
+}
+
+const bytes=data=>typeof data==='function'?data():data
+
+export async function readTiles(r,chart=false) {
+  const layer=rasterReader(r,await bytes(r.id==='hk'?hk:tokyo))
+  if(chart){
+    // For playback, skip the elevation payload and decode only imagery.
+    await layer(r.demScale,true)
+    const wide=rasterReader(chartRegion(r),await bytes(r.id==='hk'?coastHK:coastJP))
+    const [photo,overview]=await Promise.all([layer(1),wide(1)])
+    return {photo,overview}
   }
   const dem=await layer(r.demScale)
   const {width,height}=dem
@@ -108,21 +123,31 @@ export async function geography(region) {
   }
   const resolution=region.id==='hk'?.69:.625
   const cols=Math.round(width*resolution),rows=Math.round(height*resolution)
-  const pos=[], uv=[], faces=[], colors=[]
-  for(let j=0;j<=rows;j++) for(let i=0;i<=cols;i++) {
-    // Concentrate samples around the harbour and coastal districts.
-    const u=i/cols+.078*(1-Math.cos(2*Math.PI*i/cols))
-    const v=j/rows+.064*Math.sin(2*Math.PI*j/rows+.4)-.064*Math.sin(.4)
+  const pos=[],uv=[],colors=[]
+  function sample(u,v){
     const {x,s}=proj.local(u,v)
     const h=surface(x,s)
     const water=region.id==='hk'?0:clamp((1.2-h-region.elevation)/1.6,0,1)
     pos.push(x,h-1.8*water,-s)
-    const shade=.91+.14*Math.sin(.0012*x+.91*Math.sin(s*.002))*Math.cos(.0014*s)
-    colors.push(shade*1.08,shade*1.05,shade)
+    // Sample surrounding ridges once, not per frame. Darken enclosed
+    // valleys while keeping exposed crests in the light.
+    const ix=clamp(Math.floor(u*width),5,width-6),iy=clamp(Math.floor(v*height),5,height-6)
+    const k=iy*width+ix,dx=5,dy=5*width
+    const bend=4*grid[k]-grid[k+dx]-grid[k-dx]-grid[k+dy]-grid[k-dy]
+    const occlusion=clamp(bend*.00086,-.28,.16)*clamp(h*.012,0,1)
+    const shade=.96+occlusion+.079*Math.sin(.0012*x+.91*Math.sin(s*.002))*Math.cos(.0014*s)
+    colors.push(shade*1.05,shade*1.045,shade*1.015)
     uv.push(u,1-v)
-    const idx=j*(cols+1)+i
-    if(j&&i) faces.push(idx-cols-2,idx-1,idx,idx-cols-2,idx,idx-cols-1)
+    return pos.length/3-1
   }
+  for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
+    // Concentrate samples around the harbour and coastal districts.
+    const u=i/cols+.078*(1-Math.cos(2*Math.PI*i/cols))
+    const v=j/rows+.064*Math.sin(2*Math.PI*j/rows+.4)-.064*Math.sin(.4)
+    sample(u,v)
+  }
+  const faces=terrainFaces(cols,rows,i=>pos[3*i+1]>-region.elevation,
+    (a,b)=>sample((uv[2*a]+uv[2*b])/2,1-(uv[2*a+1]+uv[2*b+1])/2))
   const geo=new T.BufferGeometry()
   geo.setAttribute('position',new T.Float32BufferAttribute(pos,3))
   geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
@@ -138,5 +163,6 @@ export async function geography(region) {
     if(region.id==='tokyo'&&x>=-256&&x<=972&&s>=-138&&s<=region.length+90)return -.35
     return Math.max(-region.elevation,surface(x,s))
   }
+  ground.userData.landHeight=floor
   return {ground,surface:floor,proj,photo}
 }

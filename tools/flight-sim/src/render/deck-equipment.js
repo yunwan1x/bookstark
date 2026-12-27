@@ -1,9 +1,30 @@
-import {annunciations} from '../sim/guidance.js'
+import {hasReverser} from '../sim/aero.js'
+import {annunciations,headingText} from '../sim/guidance.js'
 import {emergencyOn,seatBelts,servicePower} from '../sim/cabin.js'
 import * as T from 'three'
+import {weld} from './airframe-geometry.js'
 import {rounded} from './interior-materials.js'
 import {group,mesh,box} from './primitives.js'
 import {dark,tan,nickel,mat,label,ivory,green,amber,cyan,pad,surface,keycap,line,plate,dial} from './deck-parts.js'
+
+// A raised socket surrounds the glass or key without covering its legend.
+// Batch the small hardware by finish, including the inset locking screws.
+export function panelHardware(root){
+  const body=group(root),metal=mat(nickel,.39,.56),edge=mat(0x363330,.44),rubber=mat(0x161619,.81)
+  function bezel(x,y,w,h,z=2,r=1.4){
+    for(const side of [-1,1]){
+      box(body,rubber,x,y+side*(h/2+r*.65),z*.33,w+r*3,r*1.7,z*.66)
+      box(body,edge,x,y+side*(h/2+r*.53),z*.5,w+r*2,r,z)
+      box(body,edge,x+side*(w/2+r*.5),y,z*.5,r,h,z)
+    }
+  }
+  function screw(x,y,r=1.9){
+    const pin=mesh(body,new T.CylinderGeometry(r*.82,r,1.16,12),metal,x,y,.61)
+    pin.rotation.x=Math.PI/2
+    box(body,rubber,x,y,1.23,r*1.35,.46,.12).rotation.z=.4+Math.sin(x*1.5+y*.061)
+  }
+  return {body,bezel,screw,edge,metal,rubber,finish:()=>weld(body)}
+}
 
 const modeKnobs=[
   ['speed','IAS',116,42,'目标空速'],['heading','HDG',206,42,'目标航向'],
@@ -16,6 +37,7 @@ const buttons=[
   ['alt','ALT',248,20,'保持所选高度'],['vs','V/S',248,53,'按所选升降率飞行'],
   ['ga','TO/GA',438,20,'起飞推力或复飞爬升'],['manual','DISC',438,53,'断开自动驾驶和自动油门']
 ]
+const airbusKeys={fd:'FD',at:'A/THR',cmd:'AP 1',app:'APPR',ga:'TOGA'}
 export function modePanel(root,bind){
   const w=462,h=74
   const draw=surface(root,w,h,3.5,-6,5)
@@ -26,19 +48,19 @@ export function modePanel(root,bind){
   })
   for(const [key,name,x,y,title] of buttons)bind(root,x-w/2,h/2-y,2,34,26,key,title)
   return (a,light)=>{
-    const p=a.ap, power=a.system.bus
+    const p=a.ap, power=a.system.bus,airbus=a.model==='a380'
     const [,roll,vertical]=annunciations(a).active
     const lit={cmd:p.cmd,fd:p.fd,at:p.at,app:p.mode==='APP',hdg:roll==='HDG',
-      direct:roll==='DIR',alt:vertical==='ALT',vs:vertical==='VS',ga:p.mode==='GA'||p.mode==='TO'}
+      direct:roll==='DIR',alt:vertical==='ALT',vs:vertical==='VS',ga:p.vertical==='GA'||p.vertical==='TO'}
     modeKnobs.forEach(([key],i)=>knobs[i].rotation.z=-p[key]*[.16,.12,.0016,.0016][i])
-    draw([power,p.mode,roll,vertical,p.cmd,p.at,p.fd,p.speed,p.heading,p.altitude,p.vs].join(),c=>{
+    draw([airbus,power,p.mode,roll,vertical,p.cmd,p.at,p.fd,p.speed,p.heading,p.altitude,p.vs].join(),c=>{
       for(const x of [41,83,142,183,229,266,344,418])line(c,x,2,x,72,'#271c1699')
-      for(const [key,name,x,y] of buttons)keycap(c,name,x,y,30,21,power&&lit[key],7.8)
+      for(const [key,name,x,y] of buttons)keycap(c,airbus?airbusKeys[key]??name:name,x,y,30,21,power&&lit[key],airbus&&key==='at'?7:7.8)
       for(const [key,name,x,width] of modeKnobs){
-        label(c,name,x,7,7.3)
+        label(c,airbus&&key==='speed'?'SPD':name,x,7,7.3)
         plate(c,x-width/2,13,width,17)
-        if(power)label(c,(key==='vs'&&p.vs>0?'+':'')+pad(p[key],key==='altitude'?5:key==='vs'?1:3),
-          x,22,13.8,'#f0f8ff','center','monospace')
+        if(power)label(c,key==='heading'?headingText(p[key]):(key==='vs'&&p.vs>0?'+':'')+pad(p[key],key==='altitude'?5:key==='vs'?1:3),
+          x,22,13.8,airbus?'#ffbf70':'#f0f8ff','center','monospace')
         for(let i=-5;i<=5;i++){
           const v=i*.45
           line(c,x+15*Math.sin(v),51-15*Math.cos(v),x+17*Math.sin(v),51-17*Math.cos(v),'#f0e1c787',.8)
@@ -87,10 +109,33 @@ const switches=[
 export function overhead(root,bind){
   const w=898,h=139
   const draw=surface(root,w,h,2.5,-13,11)
+  const frame=panelHardware(root),airbusKeys=group(root)
+  const rocker=mat(0x15191d),steel=mat(0x656362,.42,.5)
+  for(const x of [-287,-207,113,353]){
+    box(frame.body,frame.rubber,x,0,.46,1.85,129,.89)
+    for(const sign of [-1,1])frame.screw(x+4.1,sign*59)
+  }
   const keys=switches.map(([key,name,title],index)=>{
     const x=43+index*80
     const mount=group(root,x-w/2,-8)
     mount.userData.knob=13
+    const dx=x-w/2
+    frame.bezel(dx,-43.5,42,16,2.23)
+    // The Airbus panel uses a square annunciator with a recessed push
+    // face. On the 747 the toggle and its guard rails occupy this socket.
+    mesh(airbusKeys,rounded(39,34,5,2.6),rocker,dx,-8,2.5)
+    mesh(airbusKeys,rounded(35,30,4,2.1),steel,dx,-8,5)
+    const face=group(airbusKeys,dx,-8,7.1)
+    const paint=surface(face,32,27,4,0,0)
+    const guards=group(mount)
+    if(index<2||index>=7){
+      const guard=mat(index<2?0x8a3025:0x69645f,.41,.33)
+      for(const s of [-1,1]){
+        box(guards,guard,16.2*s,0,6.2,2.6,31,12.4)
+        mesh(guards,rounded(4,33,3.2,1.12),guard,16.2*s,0,12.5)
+      }
+      weld(guards)
+    }
     for(const [radius,depth,segments,finish] of [
       [14,1,36,mat(0x181819)],[12,3.8,6,mat(nickel,.29,.69)],
       [9.4,4.4,32,mat(0xbab19d,.33,.62)],[7.8,4.9,32,mat(0x1d1c1a)]
@@ -104,16 +149,29 @@ export function overhead(root,bind){
     const cap=mesh(lever,new T.CylinderGeometry(6,6,15,16),mat(index<2?0x922d20:0xe2ceab),0,0,25)
     cap.rotation.x=Math.PI/2
     bind(root,x-w/2,0,8,64,115,key,title)
-    return lever
+    return {lever,mount,paint}
   })
+  frame.finish()
+  weld(airbusKeys)
   const knob=dial(root,399,-8,20,mat(tan))
   bind(root,399,0,14,74,117,'dial:brightness','仪表亮度 · 滚轮或拖动调整')
   return (a,light)=>{
     const sys=a.system
     const state=switches.map(([key],i)=>key.startsWith('feed')?sys.feed[i-3]:sys[key])
-    state.forEach((on,i)=>keys[i].rotation.x=on?-.69:.74)
+    const airbus=a.model==='a380'
+    airbusKeys.visible=airbus
+    state.forEach((on,i)=>{
+      const {mount,lever,paint}=keys[i]
+      mount.visible=!airbus
+      lever.rotation.x=on?-.69:.74
+      if(airbus)paint([sys.bus,on].join(),c=>{
+        plate(c,0,0,32,27,false,1.8)
+        line(c,3,13.5,29,13.5,'#7e8e93',.52)
+        label(c,on?'ON':'OFF',16,on?7.4:20.4,7.7,sys.bus?(on?cyan:ivory):'#9ba8ae')
+      },light)
+    })
     knob.rotation.z=2.6-sys.lamps*3.9
-    draw([sys.bus,...state,Math.round(sys.hyd*100)].join(),c=>{
+    draw([airbus,sys.bus,...state,Math.round(sys.hyd*100)].join(),c=>{
       for(const [title,x,w] of [['ELECTRICAL',3,160],['HYD',163,80],['FUEL CONTROL',243,320],['EXTERIOR LIGHTS',563,240],['PANEL',803,89]]){
         c.strokeStyle='#bba58b72';c.lineWidth=.85;c.strokeRect(x+2,4,w-4,130)
         label(c,title,x+w*.5,17,10.7)
@@ -124,19 +182,62 @@ export function overhead(root,bind){
         label(c,title,x,39,9)
         plate(c,x-21,105,42,16)
         if(sys.bus)label(c,i===2?Math.round(sys.hyd*100)+' %':state[i]?'ON':'OFF',x,114,9.2,state[i]?green:amber)
-        label(c,'ON',x-22,58,7)
-        label(c,'OFF',x-22,93,7)
+        if(!airbus){
+          label(c,'ON',x-24,58,7)
+          label(c,'OFF',x-24,93,7)
+        }
       }
       label(c,'DISPLAYS',848,39,9);label(c,'DIM    BRT',848,115,9)
     },light)
   }
 }
 
+// Print the number on the curved grip. After the quarter turn, texture V
+// runs to the left and U runs upward across the front of the cylinder.
+function numberedGrip(cream,number){
+  const el=document.createElement('canvas')
+  el.width=256;el.height=96
+  const c=el.getContext('2d')
+  c.fillStyle='#fff';c.fillRect(0,0,el.width,el.height)
+  c.setTransform(0,el.height/32,-el.width/(2*Math.PI*14.2),0,el.width/2,el.height/2)
+  label(c,number,0,.5,12,'#271e19')
+  const material=cream.clone()
+  material.map=new T.CanvasTexture(el)
+  material.map.colorSpace=T.SRGBColorSpace
+  material.map.anisotropy=4
+  return material
+}
+
 export function pedestal(root,bind){
   const w=282,h=262,draw=surface(root,w,h,3,0,11)
-  const link=group(root)
+  const link=group(root),track=panelHardware(root)
+  track.bezel(0,13,152,172,4.3,2.27)
+  // Keep the travel slots and their moving grips outboard of the detent legends.
+  const levels=[
+    ['spoilers','SPD BRK',-117,'扰流板预位'],['flaps','FLAP',114,'襟翼 · 点击切换或拖动选档']
+  ]
+  for(const [,,x] of levels)track.bezel(x,-1,10.25,130,2.71)
+  for(const x of [-81,81]){
+    for(const y of [-75,91])track.screw(x,y,2.21)
+    box(track.body,track.metal,x,11,1.24,1.34,151,2.54)
+  }
+  for(let j=-2;j<=2;j++){
+    const x=j*36
+    box(track.body,track.edge,x,5,2.09,5.74,140,4.16)
+    box(track.body,track.metal,x,5,4.18,1.66,139,.38)
+  }
+  for(const x of [-54,-18,18,54]){
+    for(const s of [-1,1])box(track.body,track.metal,x+s*7.63,5,1.23,1.64,139,2.46)
+    for(const y of [-62,72])box(track.body,track.rubber,x,y,1.86,15,3.59,3.72)
+  }
+  for(let i=0;i<5;i++)track.bezel((i-2)*53,-106,45.4,27.5,2.37)
+  track.finish()
   const levers=[]
   const black=mat(0x212123),silver=mat(0xd2c5b2,.38,.57),cream=mat(0xcab89a,.5,.08)
+  const barrel=new T.CylinderGeometry(14.2,14.2,32,36,1,false,-Math.PI)
+  // Both end caps sample a blank portion of the print.
+  const {normal,uv}=barrel.attributes
+  for(let i=0;i<uv.count;i++)if(Math.abs(normal.getY(i))>.9)uv.setX(i,uv.getX(i)*.25)
   for(let i=0;i<4;i++){
     const x=(i-1.5)*36
     const arm=group(link,x,-52,0)
@@ -146,26 +247,32 @@ export function pedestal(root,bind){
     mesh(arm,rounded(7.9,12,79,1.5),silver,0,0,56)
     mesh(arm,rounded(15,14,14,2),black,0,0,89)
     const cap=group(arm,0,0,105)
-    const grip=mesh(cap,new T.CylinderGeometry(14.2,14.2,32,36),cream)
+    const grip=mesh(cap,barrel,numberedGrip(cream,i+1))
     grip.rotation.z=Math.PI/2
     for(const s of [-1,1]){
       const collar=mesh(cap,new T.CylinderGeometry(15.14,15.14,1.14,32),silver,s*13.7,0,0)
       collar.rotation.z=Math.PI/2
     }
-    const tag=group(cap,0,0,14.35)
-    surface(tag,17,14,4,0,0)(i,c=>{
-      const ivory=c.createLinearGradient(0,0,0,14)
-      ivory.addColorStop(0,'#d1b998');ivory.addColorStop(1,'#baa789')
-      c.fillStyle=ivory;c.fillRect(0,0,17,14)
-      label(c,i+1,8.5,7.5,12,'#271e19')
-    })
-    mesh(cap,rounded(27,9,8,1.85),black,0,12,2)
     bind(cap,0,0,15,31,37,'power:'+i,'油门 '+(i+1)+' · 上推加速，下拉减速')
-    levers.push({arm,cap})
+    // The moving paddle sits beyond the drag rectangle, and follows
+    // the main arm's arc. Both outer paddles are 747-only hit targets.
+    const latch=group(cap,0,12,3)
+    latch.name='reverse-'+i
+    if(i===0||i===3)latch.userData.model='b748'
+    for(const side of [-1,1]){
+      mesh(latch,rounded(2.6,24,4.4,.94),silver,side*9,4,0)
+      const pin=mesh(latch,new T.CylinderGeometry(2.17,2.17,1.8,12),silver,side*10,16.2,6.2)
+      pin.rotation.x=Math.PI/2
+    }
+    mesh(latch,rounded(28.3,12.5,10,2.29),black,0,16.5,1)
+    weld(latch)
+    surface(group(latch,0,16.5,6.06),16,8,4,0,0)('REV',c=>{
+      c.fillStyle='#232528';c.fillRect(0,0,16,8)
+      label(c,'REV',8,4,5.4,'#f0ead4')
+    })
+    bind(latch,0,16.5,6.1,28.3,14,'reverse','反推手柄 '+(i+1)+' · 切换反推')
+    levers.push({arm,cap,latch})
   }
-  const levels=[
-    ['spoilers','SPD BRK',-110,'扰流板预位'],['flaps','FLAP',107,'襟翼 · 点击切换或拖动选档']
-  ]
   const handles=levels.map(([key,txt,x,desc])=>{
     const handle=group(root,x,0,9)
     mesh(handle,rounded(31,21,17,3.4),cream)
@@ -181,14 +288,18 @@ export function pedestal(root,bind){
   lower.forEach(([id,text,desc],i)=>bind(root,(i-2)*53,-106,4,49,33,id,desc))
   return (a,light)=>{
     const s=a.system
-    for(const [i,{arm,cap}] of levers.entries()){
+    const airbus=a.model==='a380'
+    for(const [i,{arm,cap,latch}] of levers.entries()){
+      latch.visible=hasReverser(a,i)
+      latch.position.y=(airbus?16:12)+s.reversePower*10
+      latch.rotation.x=s.reversePower*.5
       const angle=.23+s.levers[i]*1.22
       arm.rotation.x=-angle
       cap.rotation.x=angle
     }
     handles[0].position.y=s.spoiler>0?-52:s.spoilerArm?16:48
     handles[1].position.y=49-a.flapTarget*3.4
-    draw([s.bus,s.spoilerArm,s.rto,s.autobrake,s.linked,s.reverse,a.brake,a.gearTarget,Math.round(a.throttle*100),a.flapTarget].join(),c=>{
+    draw([a.model,s.bus,s.spoilerArm,s.rto,s.autobrake,s.linked,s.reverse,a.brake,a.gearTarget,Math.round(a.throttle*100),a.flapTarget].join(),c=>{
       label(c,'SPEED BRAKE',32,16,7.5);label(c,'THRUST',141,16,9);label(c,'FLAPS',249,16,8)
       plate(c,65,32,152,172,false,5)
       for(let i=0;i<4;i++){
@@ -198,10 +309,10 @@ export function pedestal(root,bind){
         for(let j=0;j<10;j++)line(c,x-13,62+j*13,x-9,62+j*13,'#b6aaa4')
       }
       if(s.bus)label(c,Math.round(a.throttle*100)+' %',141,43,10,green,'center','monospace')
-      for(const x of [31,248])plate(c,x-5,67,10,130)
-      for(const [text,x,y] of [['OFF',56,82],['ARM',56,115],['UP',56,183],[0,227,82],[10,227,116],[20,227,150],[30,227,184]])label(c,text,x,y,6.9)
+      for(const [,,x] of levels)plate(c,x+w/2-5,67,10,130)
+      for(const [text,x,y] of [['OFF',53,82],['ARM',53,115],['UP',53,183],[0,227,82],[10,227,116],[20,227,150],[30,227,184]])label(c,text,x,y,x===53?6.15:6.9)
       const active=[s.reverse,s.linked,s.autobrake||s.rto,a.brake,a.gearTarget]
-      lower.forEach(([key,txt],i)=>keycap(c,i===2?s.rto?'RTO':'A/B '+(s.autobrake||'OFF'):txt,35+i*53,237,46,28,s.bus&&active[i],9.2))
+      lower.forEach(([key,txt],i)=>keycap(c,i===2?s.rto?'RTO':'A/B '+(s.autobrake||'OFF'):airbus&&key==='reverse'?'REV 2·3':txt,35+i*53,237,46,28,s.bus&&active[i],9.2))
     },light)
   }
 }

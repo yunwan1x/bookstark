@@ -1,6 +1,8 @@
-import {upperDoor} from '../sim/walk.js'
+import {upperDoor,exits,doorZ} from '../sim/walk.js'
 import * as T from 'three'
-import {fuselagePaint} from './livery.js'
+import {titleFrame} from '../sim/brands.js'
+import {upperDoors} from '../sim/a380-cabin.js'
+import {fuselagePaint,signature,hasBadge} from './livery.js'
 import {surfaceFinish} from './finish.js'
 import alloyUrl from '../../assets/alloy.webp'
 import { randomSequence,paint } from './primitives.js'
@@ -8,8 +10,8 @@ import { jet } from '../sim/aero.js'
 
 // A separate UV layout for each surface keeps the circumferential seams on the
 // nacelles and the longitudinal seams on the fuselage aligned with the geometry.
-function sheet(w,h,draw) {
-  const c=document.createElement('canvas')
+function sheet(w,h,draw,target) {
+  const c=target?.image||document.createElement('canvas')
   c.width=w
   c.height=h
   const g=c.getContext('2d')
@@ -22,18 +24,19 @@ function sheet(w,h,draw) {
     g.stroke()
   }
   draw(g,line,panel)
-  const texture=new T.CanvasTexture(c)
+  const texture=target||new T.CanvasTexture(c)
+  texture.needsUpdate=true
   texture.colorSpace=T.SRGBColorSpace
   texture.anisotropy=8
   return texture
 }
 
-function fuselage() {
+function fuselage(design,wide,target) {
   return sheet(4096,512,(g,line,panel)=>{
     const toX=z=>(z/jet.length+.5)*4096
     const toY=y=>(5.5-y)*512/9.5
     const rand=randomSequence(303)
-    fuselagePaint(g,toX,toY)
+    fuselagePaint(g,toX,toY,design)
     g.strokeStyle='#3d425332'
     g.lineWidth=1
     g.fillStyle='#41445354'
@@ -56,49 +59,144 @@ function fuselage() {
     }
     g.strokeStyle='#3d425332'
     g.lineWidth=1
-    for(const h of [4.09,2.3,1.17,.04,-.83,-1.42,-2.56])line(0,toY(h),4096,toY(h))
+    // The moulded radome has its own seal and short lightning diverters.
+    // The fuselage stringers terminate at the bulkhead behind that seal.
+    const seal=toX(wide?-34.85:-36.43)
+    for(const h of [4.09,2.3,1.17,.04,-.83,-1.42,-2.56])line(seal,toY(h),4096,toY(h))
+    g.lineWidth=.96
+    g.strokeStyle='#64313466'
+    for(const h of [-1.49,-.59,.59,1.49]){
+      g.beginPath()
+      g.moveTo(seal*.087,toY(-.48+.29*h))
+      g.bezierCurveTo(seal*.22,toY(-.47+.63*h),seal*.59,toY(-.39+.89*h),seal-1,toY(-.32+h))
+      g.stroke()
+    }
+    // Flush latches and static ports sit behind the radome, below the glass.
+    g.lineWidth=.79
+    for(let i=0;i<7;i++){
+      const y=toY(-1.79+.49*i)
+      g.strokeStyle='#352c2d8a'
+      panel(seal+4,y,4.7,7.8,1.58,'#8d8d8582')
+      g.fillStyle='#fff8e8ad'
+      g.fillRect(seal+5.4,y+1,2,4.2)
+    }
+    for(const [z,h] of (wide?[[-33.35,-.17],[-32.98,-.17],[-31.9,-.44]]:[[-34.92,-.78],[-34.55,-.78],[-33.33,-1.21]])){
+      const x=toX(z),y=toY(h)
+      g.strokeStyle='#584d49ab'
+      panel(x-4,y-5,8,10,3,'#ad9a85')
+      g.fillStyle='#1c1d22'
+      g.fillRect(x-1.1,y-1.2,2.2,2.4)
+      g.fillStyle='#fff4dcc9'
+      g.fillRect(x-2,y+2,4,1)
+    }
     const window=(x,y,w,h)=>{
       g.lineWidth=1.8
       g.strokeStyle='#c1bfb8'
       panel(x-w/2-1,y-1,w+2,h+2,w*.5,'#fcf9ee')
       const pane=g.createLinearGradient(0,y,0,y+h)
       pane.addColorStop(0,'#0a1118')
-      pane.addColorStop(.54,rand()<.13?'#58636a':'#253339')
+      const blind=rand()
+      pane.addColorStop(.38,'#324654')
+      pane.addColorStop(.51,'#5a7280')
+      pane.addColorStop(.58,'#253339')
       pane.addColorStop(1,'#132126')
       g.strokeStyle='#20282c'
       g.lineWidth=1.1
       panel(x-w/2,y,w,h,w*.43,pane)
+      // Keep door vision ports unobstructed. Cabin blinds sit behind
+      // the gasket and catch a narrow dark shadow along the bottom rail.
+      if(w>11&&blind<.17){
+        g.save()
+        g.clip()
+        const drop=h*(blind<.064?.92:.42)
+        g.fillStyle='#9ca39f'
+        g.fillRect(x-w/2,y,w,drop)
+        g.fillStyle='#45505a'
+        g.fillRect(x-w/2,y+drop-1.5,w,1.5)
+        g.restore()
+      }
       g.fillStyle='#a0c3cf86'
       g.fillRect(x-w*.31,y+4,1.2,h*.51)
     }
     const door=(z,upper=false)=>{
       const x=toX(z),y=toY(upper?4.08:1.43),w=upper?44:58,h=upper?87:106
-      g.lineWidth=1.8
-      g.strokeStyle='#492423'
-      panel(x-w/2,y,w,h,9,'#6a070912')
-      g.lineWidth=1
-      g.strokeStyle='#ffd1c7a6'
+      // The plug has its own skin. Stop the barrel seams at the seal,
+      // continuing only the painted ribbon over the removable panel.
+      g.save()
+      g.beginPath()
+      g.roundRect(x-w/2,y,w,h,9)
+      g.clip()
+      fuselagePaint(g,toX,toY,design)
+      g.restore()
+      g.lineWidth=2.6
+      g.strokeStyle='#321e20'
+      panel(x-w/2,y,w,h,9,'#47061118')
+      g.lineWidth=2.1
+      g.strokeStyle='#ffefe1dc'
       panel(x-w/2+3,y+3,w-6,h-6,7)
-      g.fillStyle='#514f4c'
-      g.fillRect(x-w/2+3,y+h-4,w-6,5)
-      g.fillRect(x-w/2-3,y-5,w+6,1.3)
-      g.fillRect(x+9,y+38,3,21)
-      g.fillRect(x+10,y+48,7,2)
-      g.fillStyle='#b8632c'
-      g.fillRect(x+6,y+23,8,2.5)
-      window(x-7,y+30,11,19)
+      // Rain gutter, scuff plate and recessed external release lever.
+      g.fillStyle='#492629'
+      g.fillRect(x-w/2-3,y-5,w+6,2)
+      g.fillRect(x-w/2+5,y+h-6,w-10,5)
+      g.fillStyle='#cbc4b6'
+      g.fillRect(x-w/2-3,y-6,w+6,1.3)
+      g.fillRect(x-w/2+5,y+h-5,w-10,3)
+      g.strokeStyle='#681118'
+      g.lineWidth=1.4
+      panel(x+5,y+39,10,23,3,'#42171b')
+      g.fillStyle='#ded9cc'
+      g.fillRect(x+8,y+41,3,17)
+      g.fillRect(x+8,y+55,6,3)
+      g.fillRect(x+5,y+32,10,4)
+      // Raised hinge fairings, inspection dots and an illustrated release
+      // path. These are small enough to resolve on the two boarding cameras.
+      for(const dy of [16,h-24]){
+        const hinge=g.createLinearGradient(0,y+dy,0,y+dy+7)
+        hinge.addColorStop(0,'#f8eee6')
+        hinge.addColorStop(.35,'#c0b9ac')
+        hinge.addColorStop(1,'#73685f')
+        g.lineWidth=.65
+        g.strokeStyle='#564f4acb'
+        panel(x-w/2-5,y+dy,10,7,1,hinge)
+        line(x-w/2+1,y+dy,x-w/2+1,y+dy+7)
+      }
+      g.fillStyle='#a72320'
+      g.fillRect(x+4,y+31,12,2.3)
+      g.fillStyle='#273035aa'
+      for(let i=0;i<3;i++)g.fillRect(x+4,y+34.3+i*1.6,11-i,.74)
+      g.lineWidth=1.28
+      g.strokeStyle='#aa2824'
+      g.beginPath()
+      g.arc(x+9,y+56,10.2,.1,1.95)
+      g.stroke()
+      line(x+5,y+65.3,x+7,y+68.7)
+      line(x+5,y+65.3,x+9,y+64.7)
+      for(let i=0;i<6;i++)g.fillRect(x-w/2+8+i*(w-17)/5,y+h-4.55,1,1.7)
+      window(x-7,y+(upper?21:32),11,19)
     }
-    const doors=[-27.7,-13.94,.82,13.54,25.31]
+    const doors=[doorZ,...exits,wide?21.61:25.31]
     for(const z of doors)door(z)
-    door(upperDoor,true)
-    for(let z=-33.55;z<27.4;z+=.685) {
-      if(doors.every(d=>Math.abs(d-z)>.97))window(toX(z),toY(.84),15,23)
-      if(z>-29.7&&z< -12.8&&Math.abs(z-upperDoor)>.84)window(toX(z),toY(3.7),14,21)
+    for(const z of wide?upperDoors:[upperDoor])door(z,true)
+    // Match the physical window bays in the nose, main and upper liners.
+    // The galley aft of the last cabin bay has no passenger glazing.
+    for(const [start,pitch,count] of wide?[[-30.4,.68,4],[-26.95,.666,71]]:[[-35.42,.68,9],[-26.95,.666,77]]){
+      for(let i=0;i<count;i++){
+        const z=start+(i+.5)*pitch
+        if(doors.every(d=>Math.abs(d-z)>.97))window(toX(z),toY(.84),15,23)
+      }
+    }
+    if(wide){
+      for(let z=-25.901;z<=18.8;z+=.666)
+        if(upperDoors.every(d=>Math.abs(z-d)>.84))window(toX(z),toY(3.36),14,21)
+    }else for(let i=0;i<28;i++){
+      const z=-30.23+i*.666
+      if(z>=-28.95&&z<=-13&&Math.abs(z+.333-upperDoor)>=.84)
+        window(toX(z+.333),toY(3.7),14,21)
     }
     g.strokeStyle='#44495775'
     g.lineWidth=1.35
-    line(toX(-36.43),toY(1.9),toX(-36.43),toY(-2.4))
-    line(toX(-36.43)+2,toY(1.9),toX(-36.43)+2,toY(-2.4))
+    line(seal,toY(1.9),seal,toY(-2.4))
+    line(seal+2,toY(1.9),seal+2,toY(-2.4))
     for(const z of [-24.1,-18.6,16.3,22.4]){
       g.strokeStyle='#857d6d88'
       panel(toX(z),toY(-.65),124,67,7)
@@ -109,12 +207,12 @@ function fuselage() {
       g.fillStyle='#202733cc'
       g.fillRect(toX(29)+i*5,toY(.76),2.8,17)
     }
-  })
+  },target)
 }
 
-function nacelle() {
+function nacelle(design,target) {
   return sheet(1024,2048,(g,line,panel)=>{
-    g.fillStyle='#e7081e'
+    g.fillStyle=design?.id==='chinasouthernairlines'?'#f3f4ef':design?.paint||'#e7081e'
     g.fillRect(0,0,1024,2048)
     // Draw in unfolded shell coordinates, forward -> aft, 0 -> 360 degrees.
     g.translate(0,2048);g.scale(.5,2);g.rotate(-Math.PI/2)
@@ -142,16 +240,40 @@ function nacelle() {
       g.fillStyle='#313638'
       g.fillRect(458,y+81,22,2)
     }
+    // Recessed flush latches sit under the painted legend. Leave the
+    // translating sleeve joint free so no handle spans the two cowls.
+    for(const side of [-1,1]){
+      const y=1536+side*235
+      for(const x of [221,336,451,566,691,892]){
+        g.strokeStyle='#281e21'
+        g.lineWidth=1.3
+        panel(x-18,y-6,36,12,3,'#2b2828')
+        panel(x-16,y-5,22,9,2,'#b5ac9f')
+        g.fillStyle='#e5dfd8'
+        g.fillRect(x-14,y-4,18,2)
+        g.fillStyle='#756960'
+        g.fillRect(x+9,y-3,6,6)
+      }
+      g.strokeStyle='#3f2425ba'
+      panel(260,y+side*43-23,69,46,7)
+      panel(277,y+side*43-20,36,6,2,'#574e4c')
+      for(let i=0;i<5;i++){
+        g.fillStyle='#341e24'
+        g.fillRect(767+i*9,y+side*46-11,4,22)
+        g.fillStyle='#f7e4cd76'
+        g.fillRect(771+i*9,y+side*46-11,1.8,22)
+      }
+    }
     g.strokeStyle='#872711ab'
     line(50,0,50,2048)
-  })
+  },target)
 }
 
 function intake() {
   return sheet(2048,512,(g,line)=>{
     // Axial ambient occlusion, brushed lip and drilled acoustic liner.
     const shade=g.createLinearGradient(0,0,0,512)
-    for(const [offset,color] of [[0,'#f9f6ee'],[.18,'#d5d6d5'],[.34,'#fbfaff'],[.52,'#d6d0c5'],[.61,'#89847b'],[.98,'#393630']])
+    for(const [offset,color] of [[0,'#f9f6ee'],[.18,'#d5d6d5'],[.34,'#fbfaff'],[.52,'#d6d0c5'],[.61,'#acaeab'],[.79,'#979d9f'],[.98,'#747b81']])
       shade.addColorStop(offset,color)
     g.fillStyle=shade;g.fillRect(0,0,2048,512)
     const rand=randomSequence(14)
@@ -174,7 +296,22 @@ function intake() {
       line(0,y,2048,y)
       for(let x=0;x<2048;x+=9)g.fillRect(x,y+3,1.8,1.8)
     }
-    for(let y=305;y<482;y+=5)for(let x=y%2*2;x<2048;x+=5)g.fillRect(x,y,2.4,2.4)
+    // Leave solid flanges around each perforated liner panel. A pale
+    // lower edge catches light below the dark opening of each bore.
+    for(let j=0;j<16;j++){
+      const left=j*128
+      g.fillStyle=j%2?'#29344a13':'#eee6d610'
+      g.fillRect(left+3,301,122,182)
+      g.fillStyle='#4a5056'
+      g.fillRect(left,300,1.6,184)
+      for(const [color,offset] of [['#f1ebde98',1.1],['#10161acc',0]]){
+        g.fillStyle=color
+        for(let y=306;y<480;y+=3)for(let x=5+y%2*2;x<124;x+=5)
+          g.fillRect(left+x,y+offset,2.6,1.65)
+      }
+      g.fillStyle='#33383c'
+      for(let y=313;y<480;y+=23)g.fillRect(left+1,y,2,2)
+    }
   })
 }
 
@@ -193,6 +330,20 @@ function bladeFinish(){
     span.addColorStop(1,'#100e10bd')
     g.fillStyle=span
     g.fillRect(0,0,128,128)
+    // Faint composite lay-up and spanwise scuffs, strongest near the
+    // polished leading edge. Preserve the dark gap at the trailing edge.
+    const grain=randomSequence(476)
+    for(let i=0;i<560;i++){
+      const x=grain()**1.6*106,y=grain()*128
+      g.fillStyle=grain()>.48?'#ccd4dc15':'#090c132b'
+      g.fillRect(x,y,.42,3+grain()*27)
+    }
+    g.fillStyle='#7c8b9933'
+    g.fillRect(6,0,1.4,128)
+    g.fillStyle='#b5babd32'
+    g.fillRect(0,116,105,1.1)
+    g.fillStyle='#04071086'
+    g.fillRect(0,118,105,1.1)
   })
 }
 
@@ -252,7 +403,8 @@ export function aircraftMaterials(lighting) {
     if(bumpScale){mat.bumpMap=alloy;mat.bumpScale=bumpScale}
     return mat
   }
-  const body=fuselage(),cowl=nacelle(),rim=intake()
+  const design=lighting?.livery,wide=lighting?.model==='a380'
+  const body=fuselage(design,wide),cowl=nacelle(design),rim=intake()
   const glow=lens()
   function halo(color){
     return new T.SpriteMaterial({map:glow,color,blending:T.AdditiveBlending,depthWrite:false,transparent:true})
@@ -261,21 +413,35 @@ export function aircraftMaterials(lighting) {
     ready,
     warm:halo(0xffbf6b),red:halo(0xff2914),green:halo(0x14ff89),flash:halo(0xfffefe),
     blur:new T.MeshBasicMaterial({map:fanBlur(),transparent:true,depthWrite:false}),
-    body:coating(0xd5cdc3,.298,.068,body,.011,.77),
+    // Dielectric enamel with a smoother clear film over the sheet metal.
+    body:coating(0xd5cdc3,.326,.012,body,.005,.67),
     nacelle:coating(0xe8e6e2,.261,.092,cowl,.012,.74),
     intake:coating(0xdad2cd,.246,.83,rim),
     wing:coating(0xd2d4d8,.342,.37,alloy,.015,.33),
     leading:coating(0xe8dfd2,.201,.84,alloy,.012),
     pylon:coating(0xdfd9ce,.31,.26,alloy,.01),
-    fin:coating(0xef0a20,.28,.076,alloy,.008,.71),
+    fin:coating(design?.paint||0xef0a20,.28,.076,alloy,.008,.71),
     spoiler:coating(0xb8bfc4,.37,.31,alloy),
     white:paint(0xf9f8f4,.27,.11),gearDoor:paint(0xc6c4bf,.32,.16),
     glass:coating(0x243944,.165,.24,null,0,.81),frame:paint(0xbdb3a3,.29,.48),
     steel:paint(0xb3b7b7,.31,.65),chrome:paint(0xe1dfd6,.19,.8),
     titanium:paint(0x665f57,.39,.63),carbon:paint(0x161a20,.4,.28),
     spin:paint(0x18191c,.375,.27),rubber:paint(0x262527,.68,.035),
-    fan:coating(0xf4f2ed,.5,.32,bladeFinish()),fanEdge:paint(0x736853,.42,.58),
+    fan:coating(0xf4f2ed,.5,.32,bladeFinish()),fanEdge:paint(0x9e9b91,.33,.63),
     dark:paint(0x07080a,.9,.01),seam:paint(0x595d5e,.62,.26)
+  }
+  m.titleFrame={value:new T.Vector4(...titleFrame(design))}
+  m.bareCowling={value:+(design?.id==='chinasouthernairlines')}
+  m.badge={value:+hasBadge(design)}
+  if(lighting?.sky)m.signature=signature(design)
+  m.repaint=next=>{
+    fuselage(next,wide,body)
+    nacelle(next,cowl)
+    m.fin.color.set(next.paint)
+    m.titleFrame.value.set(...titleFrame(next))
+    m.badge.value=+hasBadge(next)
+    m.bareCowling.value=+(next.id==='chinasouthernairlines')
+    if(m.signature)signature(next,m.signature)
   }
   m.ready=Promise.all([ready,surfaceFinish(m,lighting)])
   m.spoiler.side=T.DoubleSide

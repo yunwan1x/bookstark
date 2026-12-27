@@ -54,6 +54,14 @@ export async function interactions(page,id,base){
         await hover(control('call:2'),/呼叫后舱/)
         await capture('ceiling-'+width)
         await guest();await crew()
+        const fits=()=>page.locator('#servicePanel').evaluate(el=>{
+          const r=el.getBoundingClientRect()
+          return [...el.querySelectorAll('.crewService button')].every(button=>{
+            const b=button.getBoundingClientRect()
+            return b.top>=r.top&&b.bottom<=r.bottom&&b.left>=r.left&&b.right<=r.right&&button.scrollWidth<=button.clientWidth
+          })
+        })
+        assert.ok(await fits(),'all lighting, call and emergency controls should fit at '+width)
         await hover(page.locator('[data-cabin="lighting:11"]'),/后舱照明/)
         await capture('passenger-'+width)
         await cabin('crewEmergency')

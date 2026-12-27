@@ -1,7 +1,9 @@
+import {a380} from './models.js'
 // Local manoeuvring chart in metres. All path points follow the nose wheel.
 // The planner, pavement markings, pilot display and steering controller share it.
 export const stands=[{id:'P1',s:226},{id:'P2',s:366}]
 export const apronX=325, lane=173.5, noseArm=27, radius=55
+export const noseArmFor=a=>a?.model==='a380'?a380.noseArm:noseArm
 export const sideOf=r=>r.id==='hk'?-1:1
 export const countLinks=r=>r.id==='hk'?9:7
 export function linkAt(r,i,sign){
@@ -9,6 +11,7 @@ export function linkAt(r,i,sign){
   return 77+i*(r.length-154)/(n-1)+(i>0&&i<n-1?Math.sin(i*4.7+sign*2.8)*42:0)
 }
 export function nosePosition(a){
+  const noseArm=noseArmFor(a)
   return [a.x+noseArm*Math.sin(a.yaw),a.s+noseArm*Math.cos(a.yaw)]
 }
 export function canChangeStand(a){
@@ -31,7 +34,8 @@ export function roundCorners(points){
   out.push(points.at(-1))
   return out
 }
-export function taxiLines(r){
+export function taxiLines(r,a){
+  const noseArm=noseArmFor(a)
   const paths=[],side=sideOf(r),n=countLinks(r)
   for(const sign of [-1,1])for(let i=0;i<n;i++){
     const s=linkAt(r,i,sign)
@@ -47,10 +51,21 @@ export function taxiLines(r){
   return paths
 }
 export function taxiRoute(a,inbound,index,stand){
+  const noseArm=noseArmFor(a)
   const r=a.region,side=sideOf(r),d=lane*side
   const s=linkAt(r,index,side)
   if(inbound){
     const stop=stands[stand].s
+    // Longer A380 wheelbase requires the nose to swing outside the
+    // painted line to keep the inside wing gear on the paved fillet.
+    if(a.model==='a380'&&s>stop+2*radius+100){
+      const swing=side*5
+      const route=roundCorners([[0,0],[0,s],[d+swing,s],[d+swing,s-radius]])
+      route.pop()
+      const blend=100
+      for(let i=1;i<20;i++)route.push([d+swing*(1+Math.cos(i*Math.PI/20))/2,s-radius-blend*i/20])
+      return route.concat(roundCorners([[d,s-radius-blend],[d,stop],[(apronX+noseArm)*side,stop]]))
+    }
     return roundCorners([[0,0],[0,s],[d,s],[d,stop],[(apronX+noseArm)*side,stop]])
   }
   const short=Math.cos(a.yaw)>-.35&&Math.sin(a.yaw)*side<-.9
@@ -82,11 +97,22 @@ export function lookAhead(route,hit,meters){
   }
   return [px,ps]
 }
+// Do not treat a pedal correction as a runway exit. Wait for the nose
+// to reach the edge at an actual paved turn-off, allowing for tyre width.
+export function manualExit(a){
+  const r=a.region,[x,s]=nosePosition(a),side=Math.sign(x)
+  if(Math.abs(x)<r.width/2-1.2||side*Math.sin(a.yaw)<.12||!onPavement(r,side*(r.width/2+1),s))return null
+  if(side!==sideOf(r))return -1
+  let best=0
+  for(let i=1;i<countLinks(r);i++)
+    if(Math.abs(linkAt(r,i,side)-s)<Math.abs(linkAt(r,best,side)-s))best=i
+  return best
+}
 export function exitIndex(a){
   const side=sideOf(a.region)
   // Allow deceleration to taxi speed and leave room for both turns.
   const v=Math.hypot(a.vx,a.vs)
-  const threshold=Math.max(a.s+noseArm+radius+Math.max(10,(v*v-25)/(a.wet?2.65:3.6)),stands.at(-1).s+radius*2+5)
+  const threshold=Math.max(a.s+noseArmFor(a)+radius+Math.max(10,(v*v-25)/(a.wet?2.65:3.6)),stands.at(-1).s+radius*2+5)
   for(let i=1;i<countLinks(a.region);i++){
     if(linkAt(a.region,i,side)>threshold)return i
   }
