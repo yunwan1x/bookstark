@@ -13,11 +13,21 @@ export function civicGeometry(T,shapes,art,kind,variation){
  const key=civicCatalog[kind][0],color=variation?'#497b77':'#426b7a';
  const wood=variation?'#936e54':oak;
  const solid={p:[],n:[],c:[],u:[]},glass={p:[],n:[],c:[],u:[]},pose=new T.Object3D(),tint=new T.Color(),v=new T.Vector3(),normal=new T.Vector3();
+ // These two models use the original stock index within each transformed
+ // piece. Never weld across pieces, and keep each original triangle order.
+ const indexed=key==='flowers'||key==='nursery';
+ if(indexed){solid.i=[];glass.i=[];}
  function piece(geom,x,y,z,w,h,d,col,yaw=0,pitch=0,roll=0,print=null,bag=solid){
   const g=shapes[geom],a=g.attributes,idx=g.index;
   pose.position.set(x,y,z);pose.rotation.set(pitch,yaw,roll,'YXZ');pose.scale.set(w,h,d);pose.updateMatrix();tint.set(col);
   const [l,b,r,t]=art.uv[print??'empty'];
+  const seen=indexed?new Map():null;
   for(let j=0;j<(idx?.count??a.position.count);j++){const i=idx?idx.getX(j):j;
+   if(seen){
+    let row=seen.get(i);
+    if(row!==undefined){bag.i.push(row);continue;}
+    row=bag.p.length/3;seen.set(i,row);bag.i.push(row);
+   }
    v.fromBufferAttribute(a.position,i).applyMatrix4(pose.matrix);
    normal.fromBufferAttribute(a.normal,i);normal.set(normal.x/w,normal.y/h,normal.z/d).normalize().applyQuaternion(pose.quaternion);
    bag.p.push(v.x,v.y,v.z);bag.n.push(normal.x,normal.y,normal.z);bag.c.push(tint.r,tint.g,tint.b);
@@ -167,7 +177,7 @@ export function civicGeometry(T,shapes,art,kind,variation){
   C(.48,.028,.04,.75,.025,.75,iron);for(let j=-2;j<=2;j++)B(.48,.047,.04+j*.087,.53-.05*Math.abs(j),.009,.016,'#8e9487');
  }
  function geometry(bag){
-  if(!bag.p.length)return null;const g=new T.BufferGeometry();for(const [key,data,size] of [['position',bag.p,3],['normal',bag.n,3],['color',bag.c,3],['uv',bag.u,2]])g.setAttribute(key,new T.Float32BufferAttribute(data,size));g.computeBoundingSphere();return g;
+  if(!bag.p.length)return null;const g=new T.BufferGeometry();for(const [key,data,size] of [['position',bag.p,3],['normal',bag.n,3],['color',bag.c,3],['uv',bag.u,2]])g.setAttribute(key,new T.Float32BufferAttribute(data,size));if(indexed)g.setIndex(bag.i);g.computeBoundingSphere();return g;
  }
  return [geometry(solid),geometry(glass)];
 }

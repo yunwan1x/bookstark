@@ -21,11 +21,31 @@ function registerFootprint(p,register){
 // The two heavy gardening models differ only in paint. Keep independent
 // geometry/attribute ownership (including GPU buffers), but reuse an already
 // cached immutable Float32 backing only after every eligible stream agrees.
-function shareGardenSkinBacking(T,geo,peer){
+function shareGardenSkinBacking(T,geo,peer,stockIndex){
  // StaticDrawUsage (35044) / FloatType (1015); the game runtime facade omits these enums.
  if(!geo||!peer||geo.length!==2||peer.length!==2||!geo[0]||!peer[0]||geo[0]===peer[0]||geo[1]!==null||peer[1]!==null)return;
  const a=geo[0],b=peer[0],pairs=[];
- if(a.index||b.index||!a.getAttribute('color')||!b.getAttribute('color')||Object.keys(a.attributes).length!==4||Object.keys(b.attributes).length!==4)return;
+ if(!a.getAttribute('color')||!b.getAttribute('color')||Object.keys(a.attributes).length!==4||Object.keys(b.attributes).length!==4)return;
+ // Both indexed skins must preserve the same original triangle stream. The
+ // stock geometry supplies the true Uint16 constructor (not in the facade);
+ // keep both index attributes and their backing/GPU ownership independent.
+ if(a.index||b.index){
+  const x=a.index,y=b.index,ap=a.getAttribute('position'),bp=b.getAttribute('position');
+  if(!x||!y||x===y||!stockIndex||stockIndex.array?.constructor!==Uint16Array||
+     x.constructor!==stockIndex.constructor||y.constructor!==stockIndex.constructor||
+     x.isBufferAttribute!==true||y.isBufferAttribute!==true||x.itemSize!==1||y.itemSize!==1||
+     x.count!==y.count||x.count<=0||x.count%3!==0||x.normalized!==false||y.normalized!==false||
+     x.name!==y.name||x.usage!==35044||y.usage!==35044||x.gpuType!==1015||y.gpuType!==1015||
+     x.version!==0||y.version!==0||x.updateRanges?.length!==0||y.updateRanges?.length!==0||
+     x.onUploadCallback!==stockIndex.constructor.prototype.onUploadCallback||y.onUploadCallback!==stockIndex.constructor.prototype.onUploadCallback||
+     !ap||!bp||ap.count!==bp.count||ap.count<=0||ap.count>65536)return;
+  const u=x.array,v=y.array;
+  if(!(u instanceof Uint16Array)||!(v instanceof Uint16Array)||u.constructor!==Uint16Array||v.constructor!==Uint16Array||
+     !(u.buffer instanceof ArrayBuffer)||!(v.buffer instanceof ArrayBuffer)||u.buffer===v.buffer||
+     u.buffer.resizable||v.buffer.resizable||u.byteOffset||v.byteOffset||u.byteLength!==u.buffer.byteLength||
+     v.byteLength!==v.buffer.byteLength||u.length!==x.count||v.length!==y.count)return;
+  for(let i=0;i<u.length;i++)if(u[i]!==v[i]||u[i]>=ap.count)return;
+ }
  for(const [name,size] of [['position',3],['normal',3],['uv',2]]){
   const x=a.getAttribute(name),y=b.getAttribute(name);
   if(!x||!y||x===y||x.constructor!==T.Float32BufferAttribute||y.constructor!==T.Float32BufferAttribute||
@@ -67,7 +87,7 @@ export function createCivicLife(T,scene,ground,register,makePerson){
   let b=batches.get(id);
   if(!b){
    const first=rows[0],geo=civicGeometry(T,shapes,art,first.type,first.skin);
-   if(first.key==='flowers'||first.key==='nursery')shareGardenSkinBacking(T,geo,batches.get(id^1)?.geo);
+   if(first.key==='flowers'||first.key==='nursery')shareGardenSkinBacking(T,geo,batches.get(id^1)?.geo,shapes.ball.index);
    b={geo,meshes:[],capacity:0};batches.set(id,b);
   }
   if(rows.length>b.capacity){
