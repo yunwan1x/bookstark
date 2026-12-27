@@ -390,6 +390,32 @@ function timesStreetSampleRoom(T,materials,entry){
  };
 }
 
+// Existing display profile, wholly inside its old cabinet footprint.
+function genericReturnCabinet(bay,kind,kitchen,grillFit){
+ return !!kitchen&&!grillFit&&(kind==='dining'||kind==='cafe')&&bay?.type==='infill'&&
+   bay.surveyedBay===true&&!bay.district&&bay.surveyedTheme==null&&!bay.publicRoom;
+}
+function returnCabinetProfile(textured,cyl,wood,lamp,shelfX,seed,grillWood){
+ // Dress within the existing cabinet's collision footprint. Keep the
+ // table positions, staff route and floor clearance intact.
+ textured(wood,shelfX+.294,1.55,3.56,.046,1.35,1.26,grillWood);
+ for(const side of [-1,1])
+  textured(wood,shelfX,1.55,3.56+side*.616,.62,1.35,.045,grillWood);
+ for(const y of [.93,1.34,1.75,2.19])
+  textured(wood,shelfX,y,3.56,.62,.045,1.26,grillWood);
+ for(let row=0;row<3;row++){
+  const y=.953+row*.41;
+  textured(lamp,shelfX-.248,y+.347,3.56,.039,.015,1.15,'#ffe1af');
+  for(let i=0;i<4;i++){
+   const z=3.56+(i-1.5)*.258,h=city.pick(seed,'grill/cups/'+row+'/'+i,[.085,.115,.14]);
+   const bowl=(row+i)%2===0,ink=['#ddc6a5','#666765','#ede4d4'][(seed+i+row)%3];
+   cyl(shelfX+.035,y+h*.50,z,bowl?.196:.139,h,bowl?.196:.139,ink);
+   cyl(shelfX+.035,y+h+.008,z,bowl?.205:.145,.016,bowl?.205:.145,ink);
+   cyl(shelfX+.035,y+h+.016,z,bowl?.169:.108,.005,bowl?.169:.108,'#635951');
+  }
+ }
+}
+
 export function visitRoom(T,materials,entry,actors,media,foodAccess,streetView){
  if(entry.kind==='timesStreetSample')return timesStreetSampleRoom(T,materials,entry);
  const {kind,name,title,subtitle,theme}=entry,shop=!!entry.shop,okk=kind==='okk';
@@ -406,6 +432,7 @@ export function visitRoom(T,materials,entry,actors,media,foodAccess,streetView){
    Math.abs(bay.x-442.82)<.012&&Math.abs(bay.z+515.27)<.012;
  const grillWood=grillFit?city.pick(seed,'grill/walnut',['#906549','#9b6c4e','#845b43']):null;
  const grillSeat=grillFit?city.pick(seed,'grill/seat',['#44423f','#474241','#3e4140']):null;
+ const returnFit=grillFit||genericReturnCabinet(bay,kind,kitchen,grillFit);
  const chairs=[],trays=new Map();
  let pickup,screen,utensils,chopsticks,cupGrip,burgerGrip,breadGrip;
  let streetPhoto,shopGlass;
@@ -681,30 +708,13 @@ export function visitRoom(T,materials,entry,actors,media,foodAccess,streetView){
   }
   const shelfX=wide-.45;
   plinth(shelfX,3.56,.64,1.31,.89,grillWood??'#66746a');
-  if(grillFit){
-   // Dress within the existing cabinet's collision footprint. Keep the
-   // table positions, staff route and floor clearance intact.
-   textured(wood,shelfX+.294,1.55,3.56,.046,1.35,1.26,grillWood);
-   for(const side of [-1,1])
-    textured(wood,shelfX,1.55,3.56+side*.616,.62,1.35,.045,grillWood);
-   for(const y of [.93,1.34,1.75,2.19])
-    textured(wood,shelfX,y,3.56,.62,.045,1.26,grillWood);
-   for(let row=0;row<3;row++){
-    const y=.953+row*.41;
-    textured(lamp,shelfX-.248,y+.347,3.56,.039,.015,1.15,'#ffe1af');
-    for(let i=0;i<4;i++){
-     const z=3.56+(i-1.5)*.258,h=city.pick(seed,'grill/cups/'+row+'/'+i,[.085,.115,.14]);
-     const bowl=(row+i)%2===0,ink=['#ddc6a5','#666765','#ede4d4'][(seed+i+row)%3];
-     cyl(shelfX+.035,y+h*.50,z,bowl?.196:.139,h,bowl?.196:.139,ink);
-     cyl(shelfX+.035,y+h+.008,z,bowl?.205:.145,.016,bowl?.205:.145,ink);
-     cyl(shelfX+.035,y+h+.016,z,bowl?.169:.108,.005,bowl?.169:.108,'#635951');
-    }
-   }
+  if(returnFit){
+   returnCabinetProfile(textured,cyl,wood,lamp,shelfX,seed,grillWood??'#66746a');
   }else for(const z of [3.22,3.51,3.79]){
    cyl(shelfX,.99,z,.171,.193,.172,'#d4c9ad');cyl(shelfX,1.09,z,.177,.026,.18,'#b7aa8e');
   }
   const returnInk='#446453',returnBoard=printBoard({tag:'',title:'杯具回收',color:returnInk});
-  if(grillFit){
+  if(returnFit){
    // Reuse the one panel and its canvas; crop printBoard's empty margins so
    // the smaller plinth label is still readable at the ordinary entrance.
    board(shelfX-.322,.735,3.56,.48,.18,(g,w,h)=>{
