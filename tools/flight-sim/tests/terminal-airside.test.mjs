@@ -68,10 +68,10 @@ for(const hk of [true,false])test('airside fixtures, decals and turntables • '
   }
   const screens=of('screen')
   assert.ok(screens.every(a=>Math.abs(a[4]/a[5]-16/9)<1e-6))
-  assert.deepEqual(screens.map(a=>a[6]).sort(),['food','g03','g04'])
+  assert.deepEqual(screens.map(a=>a[6]).sort(),['food','g07','g08'])
   for(const side of [-1,1]){
     const board=screens.find(a=>a[1]===side*49)
-    assert.equal(board[6],side<0?'g03':'g04')
+    assert.equal(board[6],side<0?'g07':'g08')
     assert.equal(board[7],'N')
   }
   assert.ok(of('sign').some(a=>a[7]===(hk?'免稅店':'免税店')))

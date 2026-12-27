@@ -138,8 +138,9 @@ async function seatedPerson(root,disc,source,[id,x,z,chair,side,dye]){
 
 export async function travellers(root,disc){
   const people=await Promise.all(actors.map(([id])=>captain(id)))
-  const seated=await Promise.all(waiting.map(row=>seatedPerson(root,disc,people,row)))
-  const sensor=mesh(root,rounded(.206,.013,.052,.006),new T.MeshBasicMaterial({toneMapped:false}),-10.32,6.697,-62.263)
+  const fixed=group(root)
+  const seated=await Promise.all(waiting.map(row=>seatedPerson(fixed,disc,people,row)))
+  const sensor=mesh(fixed,rounded(.206,.013,.052,.006),new T.MeshBasicMaterial({toneMapped:false}),-10.32,6.697,-62.263)
   const active=actors.map(([,size,finish],index)=>{
     const actor=people[index]
     const base=group(root),{model}=actor
@@ -156,7 +157,7 @@ export async function travellers(root,disc){
     const card=!attendant&&index>=3&&boardingPass(base,actor)
     // Keep full-opacity travellers in the solid pass, ahead of the
     // laminated walls and their transparent safety markings.
-    return (t,w)=>{
+    return (t,w,dock)=>{
       const p=attendant?{x:-16.04,y:5.6,z:-61.07,angle:2.94,time:t,phase:0,blend:0}:passengerPose(index,t)
       // Make room for the case between the passenger and the row before
       // turning in. Leave the assigned seat and seating time unchanged.
@@ -178,7 +179,12 @@ export async function travellers(root,disc){
       }
       model.material.opacity=visibility
       model.material.color.setScalar(1-.33*T.MathUtils.smoothstep(p.sit||0,0,1))
-      base.position.set(0,p.y,0)
+      // Move the group about the walker's feet so the bag, boarding
+      // pass, contact shadows and animated grip stay in the same frame.
+      const at=dock?.bridge(p.x,p.z)
+      const angle=at?.angle??0,c=Math.cos(angle),s=Math.sin(angle)
+      base.rotation.y=angle
+      base.position.set((at?.x??p.x)-c*p.x-s*p.z,p.y,(at?.z??p.z)+s*p.x-c*p.z)
       model.position.set(p.x,0,p.z)
       model.rotation.y=p.angle
       patch.position.set(p.x,.012,p.z)
@@ -204,10 +210,13 @@ export async function travellers(root,disc){
       return p.scan||0
     }
   })
-  const updatePeople=w=>{
+  const updatePeople=(w,dock)=>{
+    const origin=dock?.fixed(0,0)
+    fixed.position.set(origin?.x??0,0,origin?.z??0)
+    fixed.rotation.y=origin?.angle??0
     let scan=0
     const t=w.boardTime||0
-    for(const update of active)scan=Math.max(scan,update(t,w))
+    for(const update of active)scan=Math.max(scan,update(t,w,dock))
     sensor.visible=!w.airborne
     sensor.material.color.setHex(scan>.6?0x4fffaf:0x4793b1)
     for(const update of seated)update(t,w)

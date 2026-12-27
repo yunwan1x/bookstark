@@ -1,8 +1,9 @@
+import {obstacle} from './ground-obstacles.js'
 const trim=0xd8dede,blue=0x276794,steel=0x637781,dark=0x213744
 
 // A long-span hangar has structural walls on three sides. Leave a real
 // opening on the apron side and illuminate the trusses inside it.
-export function engineeringApron({x,z,w,d,h,type},side,{sign,solids,lights,beams,dusk}){
+export function engineeringApron({x,z,w,d,h,type},side,{sign,solids,lights,beams,dusk},root){
   const front=x-side*w/2
   const p=(u,y,v)=>[front+side*v,y,z-u]
   const block=(u,y,v,a,b,c,color,on=false)=>{
@@ -46,6 +47,18 @@ export function engineeringApron({x,z,w,d,h,type},side,{sign,solids,lights,beams
     // Sliding doors stack on alternating tracks, exposing the bridge crane.
     const panels=large?10:8,open=large?4:2
     const pitch=d/panels,stop=h*.82
+    if(root){
+      const wall=(X,Z,W,D,top,bottom=0)=>obstacle(root,'hangar',X,Z,W,D,top,bottom)
+      wall(x,z,w,d,h+3.75,h*.8)
+      wall(front+side*(w-1),z,2,d,h)
+      wall(front,z,1.4,d,h,stop-.16)
+      for(const k of [-1,1]){
+        wall(x,z+k*(d/2-.45),w,1.1,h)
+        const width=(d-open*pitch)/2
+        wall(front,z+k*(d-width)/2,.92,width,stop)
+      }
+      for(let i=0;i<5;i++)wall(front+side*(2+i*(w-5)/4),z,.34,d,h*.73,h*.57)
+    }
     block(0,h*.92,-.1,d+1.36,h*.183,1.23,large?blue:0x476172)
     block(0,stop,-.56,d+.88,.32,.83,steel)
     block(0,h*.774,3,d-.6,.47,.6,0xe59e37)
@@ -85,6 +98,10 @@ export function engineeringApron({x,z,w,d,h,type},side,{sign,solids,lights,beams
     // A service road canopy or a glazed entrance lobby, built to the
     // individual unit's frontage. The office has a separate roof upstand.
     const office=type==='office'
+    if(root){
+      obstacle(root,'building',x,z,w,d,h+.31)
+      obstacle(root,'building',front-side*2,z,4.5,office?13:d,office?4.08:4.42,office?3.64:4.02)
+    }
     for(const s of [-1,1]){
       block(s*d/2,h+.64,w/2,.37,.78,w+.22,trim)
       block(0,h+.64,w*(s+1)/2,d,.78,.37,trim)

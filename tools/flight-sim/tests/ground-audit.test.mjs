@@ -130,14 +130,18 @@ test('touchdown checks the outer main tyres and taxi follows the steered nose ty
     assert.equal(a.ended,'着陆完成')
     continueTaxi(a)
     command(a,'parking')
-    for(let i=0;i<20/stepSize&&!a.ended;i++){
+    let off=false
+    for(let i=0;i<20/stepSize&&!off;i++){
       step(a,{throttle:.32,tiller:.6*sign})
       const [x,s]=nosePosition(a),heading=a.yaw+a.ground.steer
       const outside=[-.7112,.7112].some(dx=>
         !onPavement(a.region,x+dx*Math.cos(heading),s-dx*Math.sin(heading)))
-      assert.equal(a.ended,outside?'驶离道面':'')
+      assert.equal(a.ended,'')
+      assert.equal(a.ground.soft>0,outside)
+      off=outside
     }
-    assert.equal(a.ended,'驶离道面')
+    assert.ok(off,'steered nose crossed the painted edge')
+    advance(a,1,{brake:true})
   }
 })
 

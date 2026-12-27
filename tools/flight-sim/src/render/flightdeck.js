@@ -1,5 +1,7 @@
 import * as T from 'three'
+import {displayFrames,windscreen} from './a380-trim.js'
 import { clamp } from '../sim/aero.js'
+import {bindInstrumentAtlas} from '../ui/instruments.js'
 import { mesh, group, box } from './primitives.js'
 import {rounded} from './interior-materials.js'
 import { location,deckPaint,contact,hardwarePalette,coatHardware,attach,column,sidestick,mat,surface,label,plate,line,dial,base } from './deck-parts.js'
@@ -59,22 +61,22 @@ function lining(root,atlas,wide) {
     const z=-67+Math.max(0,side-.72)*303+Math.max(0,235-y)*.44+Math.max(0,y-585)*(wide?.55:.16)
     return [...location(x,y,z),u,v]
   })
-  mesh(root,geo,material)
-  return material
+  return mesh(root,geo,material)
 }
 
-function panelScreens(parent,tex,wide,bind){
+function panelScreens(parent,{map,prepare},wide,bind){
   const data=wide?[
     [432,434,114,109,574,620,222,202],[1123,434,115,109,574,620,222,202],
     [557,434,111,109,814,620,219,202],[1003,434,111,109,814,620,219,202],
     [738,434,128,109,1185,620,236,202],[878,434,115,109,1443,620,196,202]]:
     [[574,620,222,202],[814,620,219,202],[1185,620,236,202],[1443,620,196,202]]
+  displayFrames(parent,data,wide)
   const channels={}
-  for(const key of ['dimPfd','dimNd','dimSys'])channels[key]=new T.MeshBasicMaterial({map:tex,toneMapped:false,transparent:true,depthWrite:false})
+  for(const key of ['dimPfd','dimNd','dimSys'])channels[key]=new T.MeshBasicMaterial({map,toneMapped:false,transparent:true,depthWrite:false})
   const lip=mat(0x363330,.56,.08,'rubber')
   const edge=mat(0x62584c,.49,.44)
   const glass=new T.ShaderMaterial({
-    transparent:true,depthWrite:false,uniforms:{strength:{value:1}},
+    transparent:true,depthWrite:false,uniforms:{strength:{value:1},airbus:parent.userData.airbus},
     vertexShader:`
       varying vec2 coord;
       varying vec3 view;
@@ -87,7 +89,7 @@ function panelScreens(parent,tex,wide,bind){
     fragmentShader:`
       varying vec2 coord;
       varying vec3 view;
-      uniform float strength;
+      uniform float strength,airbus;
       void main(){
         vec2 p=coord;
         vec3 dir=normalize(view);
@@ -97,6 +99,14 @@ function panelScreens(parent,tex,wide,bind){
         float reflection=smoothstep(.47,.72,t)*.068+.013*exp(-61.*abs(t-.53));
         float gleam=pow(max(0.,t),7.)*.052;
         gl_FragColor=vec4(.41,.59,.72,(.019+reflection+gleam+rim*.15)*strength);
+        if(airbus>.5){
+          float lip=exp(-58.*inset.y)+exp(-93.*inset.x);
+          float v=p.y+.43*p.x-.33*dir.x;
+          float sheen=smoothstep(.86,1.32,v)*.085+.012*(1.-smoothstep(0.,.045,abs(v-1.08)));
+          float shade=.82*exp(-44.*(1.-p.y))+.31*lip;
+          vec3 film=mix(vec3(.24,.39,.57),vec3(.005,.008,.014),min(1.,shade*4.));
+          gl_FragColor=vec4(film,(.014+sheen+min(.68,shade))*strength);
+        }
         #include <colorspace_fragment>
       }`})
   parent.userData.glass=glass.uniforms.strength
@@ -123,11 +133,13 @@ function panelScreens(parent,tex,wide,bind){
     mesh(panel,rounded(w+b*2.8,h+b*2.8,3.8,1.8),edge,0,0,-2.67)
     mesh(panel,rounded(w+b*1.85,h+b*1.85,2.42,1.17),lip,0,0,-1.48)
     box(panel,mat(0x030507),0,0,-.16,w+.3,h+.3,.22)
-    mesh(panel,patch(1,1,(u,v)=>[(u-.5)*w,(v-.5)*h,0,(s-574+sw*u)/1065,1-(t-620+sh*(1-v))/202]),material)
+    const face=mesh(panel,patch(1,1,(u,v)=>[(u-.5)*w,(v-.5)*h,0,(s-574+sw*u)/1065,1-(t-620+sh*(1-v))/202]),material)
+    face.onBeforeRender=prepare
     const pane=mesh(panel,new T.PlaneGeometry(w,h),glass,0,0,.12)
     pane.renderOrder=2
   }
-  return s=>{for(const [key,material] of Object.entries(channels))material.color.setScalar(s.bus?s.lamps*s.instruments[key]:0)}
+  const screens=Object.entries(channels)
+  return s=>{for(const [key,material] of screens)material.color.setScalar(s.bus?s.lamps*s.instruments[key]:0)}
 }
 
 function fascia(root,x,y,z,w,h){
@@ -242,7 +254,11 @@ export function worktable(root,wide,side){
       line(c,x,0,x,34,'#09131b',1.1)
     }
     plate(c,108,6,76,21)
-    label(c,'A380-800',146,16.5,9,'#d7dce1')
+    label(c,'A380-800',146,16.5,6.8,'#cdd4d4')
+    for(const x of [113,179])for(const y of [10,23]){
+      c.beginPath();c.arc(x,y,1.13,0,7);c.fillStyle='#748190';c.fill()
+      line(c,x-.62,y+.35,x+.62,y-.35,'#090e13',.45)
+    }
     for(const x of [16,205]){
       plate(c,x,8,71,18)
       if(x===(side<0?16:205)){
@@ -302,10 +318,10 @@ function station(scene,wide,bind,gauges,background,finish,airbus){
   const root=group(scene)
   root.userData.finish=finish
   root.userData.airbus=airbus
-  const shell=lining(root,background,wide)
+  const cover=lining(root,background,wide),shell=cover.material
   const screens=panelScreens(root,gauges,wide,bind)
   clearParkedWipers(shell,wide)
-  const effects=[standby(root,wide,bind),wipers(root,wide),auxiliary(root,wide,bind)]
+  const effects=[standby(root,wide,bind),wipers(root,wide),auxiliary(root,wide,bind),windscreen(root,cover,gauges,wide)]
   const controls=(wheel,side)=>{
     const stick=stickMount(root,wide,side)
     wheel.userData.model='b748'
@@ -390,11 +406,12 @@ function station(scene,wide,bind,gauges,background,finish,airbus){
   effects.push(a=>{for(const part of variants)part.visible=part.userData.model===a.model})
   effects.push(hardwarePalette(root))
   coatHardware(root,finish)
-  return {root,refresh(a,light,up){
+  return {root,cover,refresh(a,light,up){
     root.userData.glass.value=light
     shell.color.setScalar(light)
     screens(a.system)
-    for(const fn of effects)fn(a,a.system.bus?Math.min(1.3,(.62+.38*light)*a.system.lamps*a.system.instruments.backlight):light*.42,up)
+    const backlight=a.system.bus?Math.min(1.3,(.62+.38*light)*a.system.lamps*a.system.instruments.backlight):light*.42
+    for(const fn of effects)fn(a,backlight,up)
   }}
 }
 
@@ -410,6 +427,8 @@ export function flightdeck(gaugeCanvas,pilot,overview,input,finish) {
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(45,1672/941,10,2500)
   const map=new T.CanvasTexture(gaugeCanvas)
   map.colorSpace=T.SRGBColorSpace;map.generateMipmaps=true;map.minFilter=T.LinearMipmapLinearFilter
+  const paint=bindInstrumentAtlas(gaugeCanvas)
+  const gauges={map,prepare(){if(paint?.())map.needsUpdate=true}}
   const env=document.createElement('canvas')
   env.width=384;env.height=192
   const ctx=env.getContext('2d')
@@ -426,8 +445,14 @@ export function flightdeck(gaugeCanvas,pilot,overview,input,finish) {
   fill.position.set(4,3,2)
   scene.add(sky,key,fill)
   const airbus={value:0}
-  const captain=station(scene,false,input.register(false),map,pilot,finish,airbus)
-  const full=station(scene,true,input.register(true),map,overview,finish,airbus)
+  const seats=group(scene)
+  const captain=station(seats,false,input.register(false),gauges,pilot,finish,airbus)
+  const full=station(seats,true,input.register(true),gauges,overview,finish,airbus)
+  // Three updates world matrices even under invisible parents. Keep both
+  // sets of controls registered, but attach only the selected station.
+  let active=captain
+  full.root.visible=false
+  full.root.removeFromParent()
   const drops=mesh(scene,new T.PlaneGeometry(2090,1930),new T.MeshBasicMaterial({
     transparent:true,depthWrite:false,toneMapped:false,opacity:.52
   }),0,215,-120)
@@ -489,6 +514,19 @@ export function flightdeck(gaugeCanvas,pilot,overview,input,finish) {
       camera.setViewOffset(1672,941,ox-shift,oy,screenW,screenH)
       return {wide,ox,oy,w:screenW,h:screenH}
     },
+    outside(renderer,world,eye){
+      // Reuse the actual lining, including its alpha cutouts and wiper mask.
+      // Depth zero rejects hidden scenery without changing projection or
+      // depth precision in the windows. The final deck pass clears depth.
+      const cover=(mode==='pilot'?captain:full).cover
+      const gl=renderer.getContext(),clear=renderer.autoClear
+      gl.depthRange(0,0)
+      try{renderer.render(cover,camera)}
+      finally{gl.depthRange(0,1)}
+      renderer.autoClear=false
+      try{renderer.render(world,eye)}
+      finally{renderer.autoClear=clear}
+    },
     draw(renderer,a){
       const wide=mode!=='pilot'
       const {clientWidth:width,clientHeight:height}=renderer.domElement
@@ -501,21 +539,30 @@ export function flightdeck(gaugeCanvas,pilot,overview,input,finish) {
         lamp.position.y=42+192*d['read'+k]
         lamp.intensity=s.bus?(d['read'+k]+d['map'+k])*129000:0
       })
-      full.root.visible=wide;captain.root.visible=!wide
+      const selected=wide?full:captain
+      if(selected!==active){
+        active.root.visible=false
+        active.root.removeFromParent()
+        active=selected
+        seats.add(active.root)
+        active.root.visible=true
+      }
       const lit=s.bus?d.dome*.24+d.flood*.16:0
-      ;(wide?full:captain).refresh(a,Math.min(1.3,(a.wet?.44:dusk?.78:1)+lit),mode==='ceiling'||mode==='wide'&&screenH>941)
-      map.needsUpdate=true
-      key.color.setHex(dusk?0xffb173:0xffe1bf)
-      key.position.set(-4,dusk?1.9:7,5)
+      active.refresh(a,Math.min(1.3,(a.wet?.44:dusk?.78:1)+lit),mode==='ceiling'||mode==='wide'&&screenH>941)
+      if(!paint)map.needsUpdate=true
+      const airframe=a.model==='a380'
+      key.color.setHex(dusk?0xffb173:airframe?0xfff6eb:0xffe1bf)
+      key.position.set(airframe?-6:-4,dusk?1.9:7,airframe?3:5)
       key.intensity=(a.wet?.96:dusk?2.32:2.64)+lit*3.5
       fill.intensity=a.wet?.69:dusk?.86:1.24
       scene.environmentIntensity=a.wet?.46:dusk?.77:1.12
       sky.intensity=(a.wet?.82:dusk?1.31:1.76)+lit*2.6
+      const clear=renderer.autoClear
       renderer.autoClear=false
       try{
         renderer.clearDepth()
         renderer.render(scene,camera)
         input.project(camera,wide,width,height)
-      }finally{renderer.autoClear=true}
+      }finally{renderer.autoClear=clear}
     }}
 }

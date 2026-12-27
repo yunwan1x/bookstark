@@ -25,7 +25,7 @@ function keyboard(root,bind,frame){
   for(let i=0;i<3;i++){
     const y=39+26*i
     button('L'+(i+1),10,y,15,'左行选键 '+(i+1),'',7,14)
-    button(['PREV','DIR','NEXT'][i],131,y,18,['上一页','直飞本场进近点','下一页'][i],undefined,5.3,16)
+    button(['PREV','DIR','NEXT'][i],131,y,18,['上一页','直飞目的地进近点','下一页'][i],undefined,5.3,16)
     const key=['RTE','PERF','PROG'][i]
     button(key,27+44*i,135,41,['航路与航班号','速度目标与进近参考','查看航程'][i],key,8.6,17)
   }
@@ -132,10 +132,10 @@ export function computer(root,bind,monitor=false){
   frame.finish()
   return (a,light)=>{
     const sys=a.system,cabin=sys.cabin,f=a.fmc
-    const {distance,speed,fuel,ete,eteLabel}=progress(a)
+    const {dest,distance,speed,fuel,ete,eteLabel}=progress(a)
     const total=fuel.toFixed(1),alt=Math.round((a.h+a.region.elevation)*feet)
     const hdg=headingText(headingOf(a)),hyd=Math.round(sys.hyd*100)
-    const sig=[a.model,a.region.airport,sys.bus,f.flightNo,f.page,cabin.calls,cabin.remaining>0,
+    const sig=[a.model,dest.airport,sys.bus,f.flightNo,f.page,cabin.calls,cabin.remaining>0,
       cabin.external,distance,total,speed,ete,eteLabel,alt,hdg,hyd,sys.feed]
     draw(sig.join('|'),c=>{
       plate(c,18,9,102,114)
@@ -148,7 +148,7 @@ export function computer(root,bind,monitor=false){
       if(!sys.bus)return
       ink(c,'PROGRESS',23,19,8,a.model==='a380'?cyan:ivory)
       ink(c,f.flightNo||'--------',115,19,7.7,green,'right')
-      ink(c,a.region.airport+'  RW'+a.region.runway,23,32,8.5,green)
+      ink(c,dest.airport+'  RW'+dest.runway,23,32,8.5,green)
       for(const [i,[name,value]] of [['DIST NM',distance],['GS KT',speed],[eteLabel,ete],['FUEL T',total]].entries()){
         const y=51+i*19
         ink(c,name,23,y,7.6,cyan)

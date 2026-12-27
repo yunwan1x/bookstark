@@ -1,8 +1,10 @@
 import {knots} from '../sim/aero.js'
-import {rad} from '../sim/regions.js'
+import {rad,regions} from '../sim/regions.js'
+import {inverse} from '../sim/globe.js'
+import {approachFix} from '../sim/route.js'
 import {circuitGeometry} from '../sim/journey.js'
 import {sideOf} from '../sim/taxiways.js'
-import {headingOf,headingText,annunciations,approaching,deviation} from '../sim/guidance.js'
+import {magneticAxis,headingOf,headingText,annunciations,approaching,deviation} from '../sim/guidance.js'
 
 const nm=1852, white='#e4edf7',cyan='#80daf2',pink='#f861ef',ink='#080e1a'
 const halfTurn=Array.from({length:49},(_,i)=>[Math.cos(i*Math.PI/48),Math.sin(i*Math.PI/48)])
@@ -17,22 +19,53 @@ const circuits=[circuitTrack(-1),circuitTrack(1)]
 export function windData(a){
   const direction=Math.atan2(-a.crosswind,a.wind)
   return {speed:Math.round(Math.hypot(a.wind,a.crosswind)*knots),
-    from:headingText(a.region.magnetic+direction/rad),relative:direction-a.yaw}
+    from:headingText(magneticAxis(a)+direction/rad),relative:direction-a.yaw}
 }
+
+export const ndField=a=>a.route&&(!a.grounded||a.system?.instruments?.nd)?regions.tokyo:a.region
 
 export function airFrame(a){
   const r=a.region
-  const distance=Math.hypot(a.x,r.threshold-a.s)/nm
+  const distance=(a.route?a.route.remaining:Math.hypot(a.x,r.threshold-a.s))/nm
   const approach=a.ap.mode==='APP'||a.arrival&&!a.missed
-  const range=[0,3,6,10,20,40][a.system?.instruments?.range]||(approach&&distance<3?3:approach&&distance<6?6:distance<10?10:20)
+  const local=approach&&distance<3?3:approach&&distance<6?6:distance<10?10:20
+  const auto=a.route&&distance>20?(distance>80?160:distance>40?80:40):local
+  const range=[0,3,6,10,20,40][a.system?.instruments?.range]||auto
   const k=118/(range*nm),cos=Math.cos(a.yaw),sin=Math.sin(a.yaw)
   const point=(x,s)=>[k*((x-a.x)*cos-(s-a.s)*sin),-k*((x-a.x)*sin+(s-a.s)*cos)]
   const drift=Math.atan2(a.vx,a.vs)-a.yaw
   return {distance,range,point,drift}
 }
 
+// Plot great-circle bearings relative to the nose. The airport coordinate
+// system changes in flight, so a distant fix cannot use runway x/s.
+function routeLine(c,a,radius,range,roll){
+  // During the initial go-around the fix is behind the aircraft. Wait
+  // until the runway is clear before displaying the return leg.
+  if(a.missed&&!a.clearedField)return
+  const {lat,lon,joined}=a.route
+  const project=target=>{
+    const {distance,bearing}=inverse(lat,lon,target.lat,target.lon)
+    const offset=(bearing-a.region.bearing)*rad-a.yaw
+    const d=distance*radius/(range*nm)
+    return [d*Math.sin(offset),-d*Math.cos(offset)]
+  }
+  const fix=project(approachFix),dest=project(regions.tokyo)
+  const active=a.journey?.auto||roll==='DIR'||roll==='LOC'
+  c.save()
+  c.strokeStyle=active?pink:cyan;c.lineWidth=2
+  if(!active)c.setLineDash([5,4])
+  c.beginPath();c.moveTo(0,0)
+  if(!joined)c.lineTo(...fix)
+  c.lineTo(...dest);c.stroke()
+  if(!joined&&Math.hypot(...fix)<radius){
+    c.translate(...fix);c.rotate(Math.PI/4);c.setLineDash([])
+    c.fillStyle=ink;c.fillRect(-3,-3,6,6);c.strokeRect(-3,-3,6,6)
+  }
+  c.restore()
+}
+
 // Heading-up local display. The runway extension is a reference only.
-// Magenta is reserved for the engaged local route or selected heading.
 export function drawAirMap(c,a,text,line){
   const {distance,range,point,drift}=airFrame(a),p=a.ap,r=a.region
   c.save()
@@ -45,12 +78,13 @@ export function drawAirMap(c,a,text,line){
   }
   const target=[0,r.threshold],roll=annunciations(a).active[1]
   path([[0,r.threshold-10*nm],target],roll==='LOC'?pink:cyan,1.6,[6,4])
-  if(roll==='DIR'&&Number.isFinite(p.directS)){
+  if(a.route&&(!a.route.joined||a.s<r.threshold))routeLine(c,a,118,range,roll)
+  else if(roll==='DIR'&&Number.isFinite(p.directS)){
     path([[a.x,a.s],[0,p.directS]],pink,2.4)
     const [x,y]=point(0,p.directS)
     c.save();c.translate(x,y);c.rotate(Math.PI/4)
     c.strokeStyle=pink;c.lineWidth=2;c.strokeRect(-3,-3,6,6);c.restore()
-  }else if(a.journey?.auto&&p.mode!=='APP'){
+  }else if(!a.route&&a.journey?.auto&&p.mode!=='APP'){
     path(circuits[sideOf(r)<0?0:1],pink,2.3)
   }
   path([target,[0,r.length]],white,4.5)
@@ -107,7 +141,7 @@ export function drawRose(c,a,text,line,ils){
   line(-5,-69,0,-63,bug,2);line(5,-69,0,-63,bug,2);c.restore()
   if(ils){
     const valid=approaching(a)
-    c.save();c.rotate(-a.yaw)
+    c.save();c.rotate((ndField(a).magnetic-hdg)*rad)
     line(0,-46,0,-25,pink,2);line(-4,-34,0,-43,pink,2);line(4,-34,0,-43,pink,2)
     line(0,25,0,46,pink,2)
     if(valid){
@@ -131,8 +165,9 @@ export function drawRose(c,a,text,line,ils){
     const runway=project(0,a.region.threshold),roll=annunciations(a).active[1]
     line(...project(0,a.region.threshold-10*nm),...runway,roll==='LOC'?pink:cyan,1)
     line(...runway,...project(0,a.region.length),white,3)
-    if(roll==='DIR'&&Number.isFinite(a.ap.directS))line(0,0,...project(0,a.ap.directS),pink,2)
-    else if(a.journey?.auto&&a.ap.mode!=='APP'){
+    if(a.route&&(!a.route.joined||a.s<a.region.threshold))routeLine(c,a,65,range,roll)
+    else if(roll==='DIR'&&Number.isFinite(a.ap.directS))line(0,0,...project(0,a.ap.directS),pink,2)
+    else if(!a.route&&a.journey?.auto&&a.ap.mode!=='APP'){
       c.beginPath()
       for(const [x,s] of circuits[sideOf(a.region)<0?0:1])c.lineTo(...project(x,s))
       c.strokeStyle=pink;c.lineWidth=1.7;c.stroke()
@@ -145,6 +180,6 @@ export function drawRose(c,a,text,line,ils){
   line(-11,0,11,0,'#ffdb67',2);line(0,-12,0,11,'#ffdb67',2);line(-5,9,5,9,'#ffdb67',2)
   c.restore()
   text(ils?'ILS':'ROSE',-99,-102,12,cyan,'left')
-  text(ils?'CRS '+Math.round(a.region.magnetic)+'°':range+' NM',-99,15,12,cyan,'left')
+  text(ils?'CRS '+Math.round(ndField(a).magnetic)+'°':range+' NM',-99,15,12,cyan,'left')
   text('RW '+distance.toFixed(1),99,15,12,white,'right')
 }

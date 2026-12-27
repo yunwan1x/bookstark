@@ -1,3 +1,4 @@
+import {obstacle} from './ground-obstacles.js'
 import * as T from 'three'
 import residential from '../../assets/residential.webp'
 import airside from '../../assets/airside.webp'
@@ -83,16 +84,18 @@ export function seatBlock(block,surface){
 export function buildingsByDistrict(root,mat,instances,rounded=false){
   const cells=new Map()
   for(const item of instances) {
+    // Only the neighbouring districts can be reached on the airfield.
+    const [x,y,z,w,h,d,,angle]=item
+    if(Math.abs(x)<1600&&z<500&&z> -4500&&h>2)obstacle(root,'building',x,z,w,d,y+h/2,y-h/2,angle)
     const key=Math.floor(item[0]/4100)*256+Math.floor(item[2]/4100)
     if(!cells.has(key))cells.set(key,[])
     cells.get(key).push(item)
   }
+  if(!cells.size)return
+  const shape=rounded?new T.CylinderGeometry(.52,.55,1,8):new T.BoxGeometry()
   for(const items of cells.values()){
-    const parts=boxes(root,mat,items)
-    if(rounded){
-      parts.geometry.dispose()
-      parts.geometry=new T.CylinderGeometry(.52,.55,1,8)
-    }
+    const parts=boxes(root,mat,items,shape)
+    parts.matrixAutoUpdate=false
     parts.computeBoundingSphere()
     parts.userData.district=true
   }

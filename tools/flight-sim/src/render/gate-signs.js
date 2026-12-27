@@ -93,7 +93,7 @@ export function wayfinding(root,a){
 
   let previous
   function update(){
-    const gate=a.ground.stand===1?'G02':'G01'
+    const gate='G0'+(a.ground.stand+1)
     const flight=a.fmc.flightNo||(a.model==='a380'?'CZ380':'CX748')
     const arrived=a.ground.afterLanding
     const status=arrived?'Arrived':a.ground.tug?'Closed':'Boarding'

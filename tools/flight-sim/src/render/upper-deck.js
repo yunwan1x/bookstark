@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {emergencyOn,seatBelts,servicePower} from '../sim/cabin.js'
-import {upperRise,upperRows,upperDoor,stairFoot,stairTop} from '../sim/walk.js'
+import {upperRise,upperRows,upperDoor,stairFoot,stairTop,cockpitDoorZ} from '../sim/walk.js'
+import {cockpitEntry} from './cockpit-entry.js'
 import {mesh,group,boxes} from './primitives.js'
 import {strut,weld} from './airframe-geometry.js'
 import {pools} from './apron.js'
@@ -15,7 +16,7 @@ export function upperCabin(inside,[fabric,trim,,finish],daylight,zoned){
   const carpet=surfaceBatch(),arch=surfaceBatch(),lining=surfaceBatch(),windows=surfaceBatch(),textiles=surfaceBatch()
   const add=(...args)=>parts.push(args),lamp=(...args)=>strips.push(args)
   const pearl=0xeae6dc,stone=0xbab8b5,dark=0x333d46,chrome=0xb5b8b6
-  const front=-30.23,rear=stairTop,mid=(front+rear)/2,len=rear-front
+  const front=cockpitDoorZ(false),rear=stairTop,mid=(front+rear)/2,len=rear-front
   // The shoulder narrows above the under-window lockers. Gaps in the
   // window liners look out into the live scene at the height of the hump.
   for(const side of [-1,1]){
@@ -82,10 +83,7 @@ export function upperCabin(inside,[fabric,trim,,finish],daylight,zoned){
     const z=front+len*i/12
     carpet.quad([-2.12,0,z],[2.12,0,z],[2.12,0,z+len/12],[-2.12,0,z+len/12],0xffffff)
   }
-  add(0,1.154,front,4.423,2.31,.123,pearl)
-  add(0,1.033,front+.114,.916,2.066,.095,0x585859)
-  add(.349,.94,front+.204,.181,.035,.083,chrome)
-  placard(deck,'FLIGHT DECK',0,1.61,front+.168,.589,.107)
+  const syncEntry=cockpitEntry(inside,deck,finish,add,front,false)
   placard(deck,'MAIN DECK  ↓',0,2.051,rear-.235,.735,.136,Math.PI)
   add(0,2.103,rear-.14,1.216,.323,.135,0xaaa7a2)
   interdeckStairs(deck,finish,add,lamp,arch,carpet)
@@ -114,6 +112,7 @@ export function upperCabin(inside,[fabric,trim,,finish],daylight,zoned){
   for(const sign of exits)sign.name='Upper exit'
   const call=boxes(deck,new T.MeshBasicMaterial({toneMapped:false}),[[.279,2.11,upperDoor,.042,.036,.037,0x82eaff]])
   return a=>{
+    syncEntry(a)
     const power=servicePower(a),emergency=emergencyOn(a)
     level.setScalar(Math.max(emergency?.15:0,power?[0,.185,.49,1][a.system.cabin.upperLight]:0))
     path.visible=emergency

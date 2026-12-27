@@ -1,3 +1,4 @@
+import {splitStaticBatch} from './airport-batches.js'
 import {onPavement} from '../sim/taxiways.js'
 import * as T from 'three'
 import {surfaceBatch} from './structures.js'
@@ -161,7 +162,9 @@ export function airport(root,r,tarmac,dusk,wet,materials,a) {
   const side=r.id==='hk'?-1:1,bulbs=[]
   const strip=airfield(root,r,side,tarmac,wet,bulbs,a)
   markings(root,r)
-  concourse(root,r,side,dusk,bulbs,materials,a)
+  const first=root.children.length
+  concourse(root,r,side,dusk,bulbs,materials)
+  for(const batch of root.children.slice(first))splitStaticBatch(batch,660)
   airfieldLights(root,r,dusk,bulbs)
   wetReflections(root,bulbs,wet)
   return strip

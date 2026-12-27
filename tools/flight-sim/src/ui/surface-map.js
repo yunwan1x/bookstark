@@ -1,5 +1,5 @@
 import {clamp,knots} from '../sim/aero.js'
-import {apronX,countLinks,lane,linkAt,noseArmFor,nosePosition,routePoint,sideOf,stands} from '../sim/taxiways.js'
+import {apronX,apronStart,apronEnd,standLine,countLinks,lane,linkAt,noseArmFor,nosePosition,routePoint,sideOf,stands} from '../sim/taxiways.js'
 const manualScale=a=>[0,100,200,400,800,1600][a.system?.instruments?.range]
 
 // This local chart uses the same metre coordinates as the ground controller.
@@ -35,7 +35,7 @@ export function drawSurface(c,a,text){
   }
   const airbus=a.model==='a380'
   const apron=airbus?'#344343':'#293746',pavement=airbus?'#49585d':'#394c5d',axis='#d3ae65'
-  slab(side*154,107,side*254,358,apron)
+  slab(side*154,apronStart,side*254,apronEnd-apronStart,apron)
   for(const sign of [-1,1]){
     slab(sign*99,45,sign*34,r.length-90,pavement)
     for(let i=0;i<n;i++){
@@ -52,7 +52,7 @@ export function drawSurface(c,a,text){
   slab(side*154,59,side*39,r.length-118,pavement)
   slab(side*(lane-1),77,side*2,r.length-154,axis)
   for(const stand of stands){
-    slab(side*lane,stand.s-1,side*(apronX+noseArm-lane),2,axis)
+    path(standLine(side,stand,a),axis,Math.max(.6,2*scale))
     slab(side*(apronX+noseArm),stand.s-10,side*3,20,sand)
   }
   slab(-r.width/2,0,r.width,r.length,'#6c8091')
@@ -95,7 +95,9 @@ export function drawSurface(c,a,text){
     c.fillStyle=ink;c.fillRect(u-w,v-7,w*2,14)
     text(caption,u,v+4.5,13,color)
   }
-  for(const {id,s:v} of stands)badge(id,point(side*(apronX+noseArm),v),cyan,-10)
+  const label=stand=>badge(stand.id,point(side*(apronX+noseArm),stand.s),cyan,-10)
+  if(stands[g.stand])label(stands[g.stand])
+  for(const stand of stands)if(stand!==stands[g.stand])label(stand)
   for(const sign of [side,-side])for(let i=0;i<n;i++)
     badge((sign===side?'A':'B')+(i+1),point(sign*80,linkAt(r,i,sign)),sand,-11)
   badge(r.runway,point(0,r.threshold+42),white)

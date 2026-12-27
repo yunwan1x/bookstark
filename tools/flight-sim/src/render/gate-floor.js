@@ -143,6 +143,8 @@ export function gateFloor(root,finishes,night){
   const slab=mesh(root,field.geometry(),floor)
   slab.userData.polish=polish
   slab.receiveShadow=true
+  // Block the runway, apron and landscape before they are shaded.
+  slab.renderOrder=-2
   slab.name='Departures terrazzo'
   return slab
 }

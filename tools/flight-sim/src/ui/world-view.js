@@ -1,8 +1,53 @@
 import {worldView,worldPin} from '../sim/world-view.js'
 import {rad} from '../sim/regions.js'
+import {localToGeo,geoToLocal} from '../sim/globe.js'
+import {paintTiles,mercatorOrigin,wrapped} from '../render/earth-grid.js'
 
 const metres=m=>Math.round(m).toLocaleString('en-US')+' m'
 const degrees=d=>String(Math.round(d)%360).padStart(3,'0')+'°'
+
+// A moving north-up map for the Earth view between the airport atlases.
+function routeLocator(canvas,geo,a,cam){
+  const c=canvas.getContext('2d'),w=canvas.width,h=canvas.height
+  const map=document.createElement('canvas')
+  map.width=map.height=w
+  let last,range,revision
+  canvas.onclick=e=>{
+    if(!last)return
+    const box=canvas.getBoundingClientRect()
+    const u=last.u+((e.clientX-box.left)/box.width-.5)*range*2/last.scale
+    const v=last.v+((e.clientY-box.top)/box.height-.5)*range*2/last.scale*h/w
+    const q=geoToLocal(a.region,Math.atan(Math.sinh(Math.PI*(1-2*v)))/rad,360*wrapped(u-.5))
+    cam.locate(q.x,q.s)
+  }
+  return pose=>{
+    const p=localToGeo(a.region,cam.state.x,cam.state.s)
+    const center=mercatorOrigin(p.lat,p.lon),plane=mercatorOrigin(a.route.lat,a.route.lon)
+    const radius=Math.max(65000,cam.state.range*1.7)
+    const generation=geo.tiles.status().revision
+    if(!last||range!==radius||revision!==generation||Math.hypot(wrapped(last.u-center.u),last.v-center.v)*center.scale>radius*.01){
+      revision=generation
+      last=center
+      range=radius
+      paintTiles(map,geo.tiles.tiles,last,range)
+    }
+    c.drawImage(map,0,(h-w)/2)
+    c.fillStyle='#00152b40';c.fillRect(0,0,w,h)
+    c.fillStyle='white';c.font='bold 22px Arial';c.fillText('N',11,25)
+    c.save()
+    c.translate(w/2,h/2)
+    c.strokeStyle='white';c.lineWidth=2
+    c.beginPath();c.arc(0,0,12,0,Math.PI*2);c.stroke()
+    c.save();c.rotate(pose.heading*rad)
+    c.fillStyle='#b5f3ff8c';c.beginPath();c.moveTo(0,0);c.lineTo(-24,-54);c.lineTo(24,-54);c.closePath();c.fill();c.restore()
+    const px=w*last.scale/(2*range)
+    c.translate(wrapped(plane.u-last.u)*px,(plane.v-last.v)*px)
+    c.rotate(a.yaw+a.region.bearing*rad)
+    c.fillStyle='#ffcb40';c.strokeStyle='#1b242c'
+    c.beginPath();c.moveTo(0,-13);c.lineTo(10,9);c.lineTo(0,5);c.lineTo(-10,9);c.closePath()
+    c.stroke();c.fill();c.restore()
+  }
+}
 
 // A small north-up locator. It reuses the terrain atlas already decoded in RAM.
 function locator(canvas,geo,a,cam){
@@ -143,7 +188,7 @@ export function worldPanel($,close){
       $('worldHere').hidden=!w
       $('worldAirport').textContent=a.region.airport+' · '+a.region.runway
       $('worldReturn').textContent=w?'返回步行':'返回飞行'
-      drawMap=locator($('worldMap'),geo,a,cam)
+      drawMap=(a.route&&geo.tiles?routeLocator:locator)($('worldMap'),geo,a,cam)
       $('worldReturn').focus({preventScroll:true})
     },
     leave(){
@@ -156,7 +201,7 @@ export function worldPanel($,close){
     },
     tick(dt,keys,render,a,walk){
       cam.step(dt,keys)
-      if(cam.state.dirty&&render.available()){
+      if((cam.state.dirty||render.terrainChanged?.())&&render.available()){
         const pose=cam.pose()
         render.frame(a,'world',false,false,false,walk,pose)
         draw(pose)

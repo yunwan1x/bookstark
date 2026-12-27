@@ -2,6 +2,7 @@ import {atTick,phases,readTrack} from '../sim/recorder.js'
 import {projection,rad,regions,chartRegion} from '../sim/regions.js'
 import {readTiles} from '../render/terrain.js'
 import {airfieldChart} from './map.js'
+import {routeMap,routeTiles} from './route-map.js'
 
 const amber='#ffbb34',cyan='#65dcff'
 const round=Math.round
@@ -45,6 +46,12 @@ function layer(canvas){
 }
 
 export function drawChart({c,w,h},r,pts,photo,aircraft,overview){
+  if(aircraft?.route){
+    const f=routeMap(c,w,h,photo,{pts})
+    line(c,'#08141b99',5.5,f.route)
+    line(c,'#ecf5ffdb',2,f.route)
+    return f
+  }
   const f=trackFrame(r,pts,w,h)
   c.fillStyle='#173345';c.fillRect(0,0,w,h)
   c.save()
@@ -196,7 +203,7 @@ export function replayPanel(root){
         <div class="db-phases"></div>
       </aside>
       <div class="db-info">
-        <div><span>相对高度 · FT</span><b class="db-alt"></b></div>
+        <div><span class="db-datum">相对高度 · FT</span><b class="db-alt"></b></div>
         <div><span>指示空速 · KT</span><b class="db-ias"></b></div>
         <div><span>磁航向</span><b class="db-hdg"></b></div>
         <div><span>垂直速度 · FPM</span><b class="db-vs"></b></div>
@@ -211,7 +218,7 @@ export function replayPanel(root){
         <span class="db-time"></span>
         <input class="db-seek" type="range" step="1" aria-label="回放进度">
         <span class="db-end"></span>
-        <select class="db-rate" aria-label="回放倍速">${[.5,1,2,4,8,16,32].map(n=>'<option value="'+n+'">'+n+'×</option>').join('')}</select>
+        <select class="db-rate" aria-label="回放倍速">${[.5,1,2,4,8,16,32,64,128].map(n=>'<option value="'+n+'">'+n+'×</option>').join('')}</select>
       </div>
     </div>`
   const get=name=>root.querySelector('.db-'+name)
@@ -227,6 +234,7 @@ export function replayPanel(root){
     if(root.hidden&&!session)return
     observer.disconnect()
     clock?.pause()
+    session?.atlas?.dispose()
     session=clock=profile=null
     root.hidden=true
     if(history)history.inert=false
@@ -256,7 +264,8 @@ export function replayPanel(root){
     if(!track)return
     const pts=track.points,r=regions[track.region]
     const start=pts[0][0],end=pts.at(-1)[0]
-    text('code',r.airport+'  /  '+r.runway)
+    text('datum',track.msl?'海拔高度 · FT':'相对高度 · FT')
+    text('code',track.route?'VHHH → RJTT':r.airport+'  /  '+r.runway)
     text('end',time(end))
     rate.value='1'
     seek.min=start;seek.max=end
@@ -314,15 +323,17 @@ export function replayPanel(root){
     text('status','正在载入卫星图')
     get('credit').hidden=true
     draw()
-    readTiles(r,true).then(tiles=>{
-      if(token!==session)return
-      photo=tiles.photo
+    const loading=track.route?routeTiles():readTiles(r,true)
+    loading.then(tiles=>{
+      if(token!==session){tiles.dispose?.();return}
+      if(track.route)token.atlas=tiles
+      photo=track.route?tiles:tiles.photo
       overview=tiles.overview
       get('credit').hidden=false
       text('status','')
       draw()
     },()=>{
-      if(token===session)text('status','卫星图不可用 · 显示机场示意图')
+      if(token===session)text('status',track.route?'卫星图不可用 · 显示飞行航迹':'卫星图不可用 · 显示机场示意图')
     })
   }
   return {open,close}

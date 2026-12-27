@@ -57,6 +57,8 @@ input{accent-color:var(--gold)}
 input[type=checkbox]{width:1.22em;height:1.22em;vertical-align:middle}
 output{float:right}
 #accept{margin-top:auto;font-size:1.1em}
+#plan:has(#routePlan:not([hidden])) .sidebar{scroll-padding-bottom:5em}
+#routePlan:not([hidden])~#accept{position:sticky;z-index:1;bottom:0;box-shadow:0 10px 0 10px #0a1926,0 0 10px 7px #0a1926}
 #history p{border-bottom:1px solid var(--line);padding-bottom:1em}
 #history b{color:white}
 #deck,#rain,#cabin{pointer-events:none}
@@ -131,6 +133,10 @@ h2{margin:0;font-size:1.55em}
   .places{padding:1.9vh 0}.weather{padding:1.2vh 0}
   .launch{width:calc(100% - 2 * var(--edge));gap:12px}.launch button{flex:1;padding:1em .3em}
   .sidebar{width:100%}#map{display:none}
+  #app[data-page=plan]:has(#routePlan:not([hidden])){--preview:clamp(154px,25vh,260px)}
+  #app[data-page=plan]:has(#routePlan:not([hidden])) #source{bottom:auto;top:calc(var(--nav) + var(--preview) - 18px)}
+  #plan:has(#routePlan:not([hidden])) #map{display:block;width:100%;height:var(--preview)}
+  #plan:has(#routePlan:not([hidden])) .sidebar{top:calc(var(--nav) + var(--preview))}
   #actions{top:50px;left:6px;right:auto}
   #advice{top:100px;white-space:normal;text-align:center;width:90%}
   #source{top:auto;bottom:2px}#readout{bottom:22px;gap:.5em;font-size:10px}
@@ -487,9 +493,10 @@ h2{margin:0;font-size:1.55em}
   .db-play{width:5em}#debrief .db-rate{width:4.7em;padding:.46em .2em}
 }
 @media(max-height:510px) and (orientation:landscape){
-  .db-title{height:34px}.db-body{min-height:310px;grid-template-columns:minmax(0,1fr) 163px;grid-template-rows:minmax(118px,1fr) auto 78px auto;grid-template-areas:'map side' 'info side' 'profile side' 'controls controls'}
+  .db-title{height:34px}.db-body{min-height:0;grid-template-columns:minmax(0,1fr) clamp(138px,21vw,163px);grid-template-rows:minmax(85px,1fr) auto clamp(55px,18vh,78px) auto;grid-template-areas:'map side' 'info side' 'profile side' 'controls controls'}
   .db-side h3{display:none}.db-phases{display:block}.db-phases button{width:100%;padding:.68em}
   .db-controls,.db-info{padding:4px .8em}.db-info b{font-size:1.04em}
+  .db-controls{position:sticky;bottom:0;background:#0b1c2c;z-index:1}
 }
 
 /* Hangar controls and offline livery shelf */
@@ -695,4 +702,89 @@ h2{margin:0;font-size:1.55em}
   #worldTools{top:51%;font-size:10px}
   #worldTools button{min-height:31px}
   #worldChart{width:148px}
+}
+
+/* Ground alerts stay with the taxi controls, clear of the windscreen. */
+#departurePanel #rewind{width:100%;color:#bde6f7}
+#groundAlert{margin-top:.6em;padding:.58em .5em;border-left:3px solid #f0c36b;background:#63451f80;color:#ffe0a0;font-size:.93em;line-height:1.45}
+#groundAlert.impact{border-color:#ff8972;background:#74352595;color:#ffd4ca}
+@media(max-width:740px){
+  .launch:has(#taxiStart) .primary{grid-column:span 1}
+  .launch:has(#circuit[hidden]) .primary{grid-column:span 2}
+}
+
+/* VHHH to RJTT */
+#routeLink{position:absolute;right:var(--edge);top:calc(var(--nav) + 4.3vh);text-align:left;display:grid;gap:.37em;padding:.84em 1.12em;border:1px solid #ffffff5a;border-radius:9px;background:#0a2139d4;color:#fff;backdrop-filter:blur(12px)}
+#routeLink:hover,#routeToggle:hover{background:#103655}
+#routeLink span{font-size:.84em;letter-spacing:.14em;color:var(--gold)}
+#routeLink b{font-size:1.1em}
+#routeLink small,#routeCard small{color:#c9dbe5;letter-spacing:.045em}
+#routePlan{display:grid;gap:.65em}
+#routePlan select{width:100%}
+#routeHud{position:absolute;right:14px;top:calc(24px + 3em);text-align:right;z-index:3;pointer-events:none}
+#routeHud>*{pointer-events:auto;box-shadow:0 3px 14px #10142721;border:1px solid #d5eaf43b;color:#f3f8ff;background:#061726dc;border-radius:8px;backdrop-filter:blur(12px)}
+#routeToggle{display:inline-flex;align-items:center;gap:.75em;padding:.65em .93em;font-variant-numeric:tabular-nums}
+#routeToggle b{color:#ffcf5a}
+#routeToggle[aria-expanded=true] b:after{content:" ×"}
+#routeCard{width:min(410px,calc(100vw - 26px));margin-top:6px;padding:13px;text-align:left;font-size:13px;font-variant-numeric:tabular-nums;max-height:calc(100dvh - 155px);overflow:auto}
+#routeCard strong{font-size:1.16em}
+#routeTerrain{float:right;color:#a3e6d5;font-size:12px}
+#routeMap{display:block;width:100%;height:clamp(112px,32vh,290px);border-radius:4px;touch-action:none;background:#19324a;margin-top:12px}
+.routeProgress{display:flex;align-items:center;gap:1em;margin:.35em 0}
+#routePercent{color:#ffc65c;font-size:12px}
+#routeProgress{min-width:0;flex:1;height:5px;accent-color:#ffcc46}
+#routeMetrics{display:grid;grid-template-columns:1.25fr 1fr;gap:.6em 1em;margin:.2em 0 .6em}
+#routeMetrics span,#routeMetrics b{display:block}
+#routeMetrics span{color:#bbd1de;font-size:.86em;margin-bottom:.24em}
+#routeMetrics b{color:#f4fbff;font-weight:550}
+#routeMetrics #routeETA{color:#ffcf5a}
+#routeCoord{display:block;padding-top:.56em;border-top:1px solid #ffffff24}
+@media(max-height:500px) and (orientation:landscape){
+ #routeCard{font-size:11.5px;padding:9px}
+ #routeCard #routeMap{height:104px;margin-top:6px}
+ #routeMetrics{grid-template-columns:1.15fr 1fr 1.55fr .8fr;gap:4px}
+ #routeCoord{padding-top:3px}
+}
+#app.focused #routeHud{display:none}
+#app:not(.focused) #flight:has(#routeHud:not([hidden])) #modeLine{left:14px;right:auto;top:calc(24px + 3em)}
+@media(max-width:960px){
+ #app:not(.focused) #flight:has(#routeHud:not([hidden])) #modeLine{left:7px;top:56px;font-size:11px}
+}
+@media(max-width:630px) and (orientation:portrait){
+ #app:not(.focused) #flight:has(#routeHud:not([hidden])) #modeLine{top:144px;font-size:10px}
+}
+@media(max-height:460px),(max-width:660px){
+ #routeLink{font-size:12px;gap:4px;padding:.65em .86em}
+ #routeLink small{display:none}
+}
+@media(max-width:640px) and (orientation:portrait){
+ #routeLink{top:calc(var(--nav) + 7.5em);font-size:11.5px;display:flex;gap:.7em;align-items:center}
+ #routeLink b{font-size:1em}
+}
+@media(max-width:960px){
+ #routeHud{right:7px;top:100px;font-size:11px}
+ #routeCard{max-height:calc(100dvh - 147px)}
+}
+@media(max-width:630px) and (orientation:portrait){
+ #routeHud{top:144px}
+ #routeCard{max-height:calc(100dvh - 192px)}
+ #flight:has(#routeHud:not([hidden])) #advice{display:none}
+}
+
+#app.onboard #walkTools [data-place]:not([data-place=cabin],[data-place=upper],[data-place=first],[data-place=landing]){display:none}
+#cabinFlight{top:calc(24px + 2.85em);right:14px;white-space:nowrap;color:#d9ebfc;font-variant-numeric:tabular-nums;padding:.55em .9em}
+@media(max-width:860px){
+  #controls button,#actions button{padding:.6em .5em}
+}
+@media(max-width:740px){
+  #cabinFlight{right:6px;top:50px;min-height:36px}
+}
+@media(max-width:510px){
+  #cabinFlight{top:92px;left:6px;right:auto}
+  #controls button{padding:.6em .38em}
+}
+@media(max-width:640px) and (orientation:landscape){
+  #controls,#actions{font-size:10px}
+  #controls button,#actions button{padding:.6em .25em}
+  #worldExit span{display:none}
 }

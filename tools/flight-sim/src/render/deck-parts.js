@@ -5,7 +5,7 @@ import { weld } from './airframe-geometry.js'
 
 // Keep the existing windshield apertures, relief and baked shadows. Cool
 // neutral and brown finishes only, preserving warnings and luminous ink.
-export function deckPaint(shader,selector){
+export function deckPaint(shader,selector,engraved=false){
   if(!selector)return
   shader.uniforms.airbusDeck=selector
   shader.fragmentShader='uniform float airbusDeck;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
@@ -14,7 +14,22 @@ export function deckPaint(shader,selector){
     float panelLuma=dot(panelRGB,vec3(.3,.57,.13));
     float coat=airbusDeck*(1.-smoothstep(.05,.22,panelRGB.r-panelRGB.g))
        *(1.-smoothstep(.04,.12,panelRGB.b-panelRGB.r))*(1.-smoothstep(.19,.46,panelLuma));
-    diffuseColor.rgb=mix(panelRGB,panelLuma*vec3(.89,1.27,1.60),coat);
+    vec3 enamel=panelLuma*vec3(.82,1.25,1.58);
+    ${engraved?`
+      // Raised, blue-grey panels catch the most light on their outboard lip.
+      float rim=smoothstep(.96,1.,vMapUv.y)*.21+smoothstep(.982,1.,1.-vMapUv.x)*.12;
+      float shade=(.78+.13*vMapUv.y+.12*(1.-vMapUv.x)+rim);
+      float paint=smoothstep(.008,.069,panelLuma)*(1.-smoothstep(.19,.35,panelLuma));
+      enamel*=shade*(1.+.53*paint);
+      enamel+=vec3(.002,.004,.006)*paint;
+    `:`
+      // A less reflective anti-glare coaming over a lighter lower instrument wall.
+      float ledge=.56+.18*abs(vMapUv.x-.5);
+      float low=1.-smoothstep(ledge-.18,ledge+.045,vMapUv.y);
+      enamel*=.94+low*.29;
+      enamel+=smoothstep(.011,.102,panelLuma)*vec3(.006,.011,.015)*low;
+    `}
+    diffuseColor.rgb=mix(panelRGB,enamel,coat);
   `)
 }
 export const dark=0x201e1e, tan=0xb39976, nickel=0x797065, ebony=0x121316
@@ -133,6 +148,33 @@ export function plate(c,x,y,w,h,light=false,r=2){
 }
 export function keycap(c,text,x,y,w,h,on=false,size=6){
   c.keyLayout?.push([x,y,w,h])
+  if(c.airbus){
+    // Bevel, recessed upper annunciator lens and the engraved face share
+    // the button atlas. The actual switch mesh still owns the hit target.
+    const l=x-w*.5,t=y-h*.5
+    c.save()
+    const cap=(u,v,b,d,r,color)=>{
+      c.fillStyle=color;c.beginPath();c.roundRect(u,v,b,d,r);c.fill()
+    }
+    c.shadowColor='#03060bda';c.shadowBlur=3.2;c.shadowOffsetY=3.7
+    cap(l,t,w,h,1.8,'#0d141d')
+    c.shadowBlur=c.shadowOffsetY=0
+    const g=c.createLinearGradient(l,t,l,t+h)
+    for(const [v,color] of [[0,'#84909c'],[.126,'#39434f'],[.57,'#24303e'],[.92,'#1c2331'],[1,'#121820']])g.addColorStop(v,color)
+    cap(l+1.24,t+1.04,w-2.48,h-2.45,1.24,g)
+    const strip=h>16
+    if(strip){
+      cap(x-w*.274,t+.14*h,w*.548,.16*h,.38,'#080f19')
+      if(on){
+        c.shadowBlur=4;c.shadowColor='#82fb97'
+        for(let i=-1;i<=1;i++)cap(x+(i*.164-.072)*w,t+h*.168,w*.144,h*.094,.1,'#b9ffac')
+        c.shadowBlur=0
+      }
+    }
+    label(c,text,x,y+(strip?.104*h:-.25),size,on&&!strip?green:'#edf1ec')
+    c.restore()
+    return
+  }
   c.save()
   c.shadowColor='#080402ed';c.shadowBlur=4.8;c.shadowOffsetY=3.5
   plate(c,x-w/2,y-h/2,w,h)
@@ -162,7 +204,7 @@ export function surface(parent,w,h,k=3,tone=0,depth=3){
   // Silkscreen ink and illuminated segments retain their own contrast. The
   // powder coat and key shoulders pick up highlights from the cabin lights.
   material.onBeforeCompile=shader=>{
-    deckPaint(shader,top.userData.airbus)
+    deckPaint(shader,top.userData.airbus,true)
     shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
       float ink=smoothstep(.12,.45,max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b)));
       float black=1.-smoothstep(.004,.036,max(diffuseColor.r,diffuseColor.b));
@@ -202,8 +244,10 @@ export function surface(parent,w,h,k=3,tone=0,depth=3){
   let last
   return (stamp,draw,light=1)=>{
     material.color.setScalar(light)
-    if(last===stamp)return
+    const airbus=!!top.userData.airbus?.value
+    if(last===stamp&&airbus===c.airbus)return
     last=stamp
+    c.airbus=airbus
     c.drawImage(bg,0,0,w,h)
     // Rotaries cast short, soft shadows onto the painted plate.
     for(const obj of parent.children)if(obj.userData.knob){

@@ -224,7 +224,7 @@ function walls(k,level,h){
       box(s*2.535,4.43,-3.805,2.36,1.413,.062,0x243549,'brushed')
       for(let j=-5;j<=5;j++)box(2.535*s,4.419+j*.113,-3.756,2.155,.043,.085,0x586973,'brushed')
     }
-    k.sign(0,4.418,-3.795,2.239,1.183,'G0'+(k.a.ground.stand+1),'','N',0xfac34a,0x142a39)
+    k.sign(0,4.418,-3.795,2.239,1.183,'@gate','','N',0xfac34a,0x142a39)
     for(const [a,b] of [[-32,-3.77],[3.77,36]])box((a+b)/2,h/2,0,b-a,h,.245,white)
     // Slotted ventilation panels and a continuous warm cove above the way out.
     for(const [a,b] of [[-32,-3.77],[3.77,36]]){
@@ -247,7 +247,7 @@ function walls(k,level,h){
     box(0,7.15,0,7.55,3.73,.245,white)
     box(0,4.32,.29,7.32,1.33,.198,dark)
     k.sign(0,4.29,.185,6.723,1.018,k.hk?'商店  ·  餐飲':'ショップ   レストラン','Shopping   ·   Dining','S')
-    k.sign(0,4.32,.393,7.21,1.216,k.hk?'前往登機口    ↑':'搭乗口    ↑','G0'+(1+k.a.ground.stand)+'     Boarding gate','N')
+    k.sign(0,4.32,.393,7.21,1.216,k.hk?'前往登機口    ↑':'搭乗口    ↑','@gate     Boarding gate','N')
   }else box(0,h/2,0,108,h,.245,white)
   for(const s of [-1,1]){
     box(s*54,h*.5,48,.23,h,96,level?0xc2c6c4:0x707777)

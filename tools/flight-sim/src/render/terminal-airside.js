@@ -218,7 +218,7 @@ function counter(k,x,d,w,h,col,gate=false){
     box(x+(i-(count-1)/2)*(w-.13)/count,.551,front,(w-.13)/count-.011,.792,.063,pale,gate?'walnut':'oak')
   round(x,1.01,d,w,.113,h,pale,'terrazzo')
   box(x,.945,front+s*.036,w-.16,.025,.042,warm,'lit')
-  const text=gate?(x<0?'G03':'G04'):x<-30?'VIP':x<0?'Cashier':'Order'
+  const text=gate?(x<0?'G07':'G08'):x<-30?'VIP':x<0?'Cashier':'Order'
   const local=gate?(k.hk?'登機閘口':'搭乗口'):x<-30?(k.hk?'接待':'受付'):x<0?(k.hk?'收銀':'会計'):(k.hk?'點餐':'ご注文')
   box(x,.552,front+s*.044,1.66,.57,.039,col,'lacquer')
   sign(x,.552,front+s*.066,1.557,.491,text,local,gate?'N':'S',col)
@@ -233,7 +233,7 @@ function counter(k,x,d,w,h,col,gate=false){
 }
 
 function gate(k,x,d,w,h,s){
-  const {box,sign,screen,round,tube}=k,id=s<0?'G03':'G04'
+  const {box,sign,screen,round,tube}=k,id=s<0?'G07':'G08'
   const local=k.hk?'登機閘口':'搭乗口'
   for(const side of sides){
     box(x+side*1.86,1.58,d,.21,3.16,.32,silver,'alloy')

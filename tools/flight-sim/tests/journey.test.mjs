@@ -73,7 +73,7 @@ test('tug tracks the painted stand lead-in and respects brake, thrust and door i
   advance(a,7,()=>false,{brake:true,power:1})
   assert.ok(g.tug.paused&&!g.tug.speed&&!a.throttle)
   command(a,'push')
-  const route=taxiLines(a.region).at(-2)
+  const route=taxiLines(a.region).at(g.stand-stands.length)
   advance(a,125,()=>{
     const [x,s]=nosePosition(a)
     const p=routePoint(route,x,s)

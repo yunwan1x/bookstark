@@ -1,6 +1,6 @@
 import {drawEngineDisplays} from './engine-display.js'
 export {engineGauge,systemRows,fuelFlow} from './engine-display.js'
-import {drawAirMap,drawRose,airFrame,windData} from './air-map.js'
+import {drawAirMap,drawRose,airFrame,windData,ndField} from './air-map.js'
 import {drawSurface} from './surface-map.js'
 import { feet,knots,jet,atmosphere,calibratedSpeed,clamp } from '../sim/aero.js'
 import {takeoffSpeeds} from '../sim/runway.js'
@@ -9,6 +9,11 @@ import {rad} from '../sim/regions.js'
 
 const round=Math.round
 export const heading=a=>headingText(headingOf(a))
+
+// A standalone display draws immediately. The 3D deck consumes only the
+// latest request, once, when Three actually renders a visible screen.
+const atlases=new WeakMap()
+export const bindInstrumentAtlas=canvas=>atlases.get(canvas)?.()
 
 // Three-column training display. Airbus order puts vertical before lateral.
 export function flightModes(a){
@@ -27,8 +32,16 @@ export function instruments(canvas) {
   // part of the display atlas only. UVs are defined by panelScreens.
   canvas.width=2130
   canvas.height=404
-  const c=canvas.getContext('2d')
-  c.setTransform(2,0,0,2,-1148,-1240)
+  // This canvas is a texture source. Chromium can avoid synchronising a
+  // GPU-backed 2D surface with WebGL on each full-resolution upload.
+  const c=canvas.getContext('2d',{willReadFrequently:true})
+  let bound=false,pending,blank=false
+  function reset(){
+    c.setTransform(2,0,0,2,-1148,-1240)
+    blank=false
+  }
+  reset()
+  canvas.addEventListener?.('contextrestored',reset)
   const white='#f1f5fe',green='#62f196',cyan='#74dff9',violet='#fc73f1',black='#040913'
   const yellow='#ffda4e',amber='#ffb54d'
   function text(str,x,y,size=14,color=white,align='center') {
@@ -77,9 +90,10 @@ export function instruments(canvas) {
         text(n,edge+sign*7,yy+3.5,speed?12:10,white,speed?'right':'left')
       for(let j=0;j<count;j++){
         const y=yy-j*step/count
+        if(y<top-2||y>bottom+2)continue
         line(edge,y,edge+sign*(j?3:6),y,white,j?1:1.35)
       }
-      if(!speed&&n%500===0)line(x+9,yy+6,x+w-1,yy+6,white,1.25)
+      if(!speed&&n%500===0&&yy+6>=top-2&&yy+6<=bottom+2)line(x+9,yy+6,x+w-1,yy+6,white,1.25)
     }
     if(speed){
       // The two upper warnings in checkEnvelope are IAS and Mach, so
@@ -252,8 +266,8 @@ export function instruments(canvas) {
       drawAirMap(c,a,text,line)
     }
     const mag=airbus?white:green,gs=round(Math.hypot(a.vs,a.vx)*knots)
-    text(a.region.airport,-100,-145,12,mag,'left')
-    text('RW '+a.region.runway,-100,-131,11,cyan,'left')
+    text(ndField(a).airport,-100,-145,12,mag,'left')
+    text('RW '+ndField(a).runway,-100,-131,11,cyan,'left')
     text('GS',44,-145,10,white,'left')
     text(gs+' KT',100,-145,11,mag,'right')
     text('TAS '+round(a.air.airspeed*knots),100,-131,11,white,'right')
@@ -273,11 +287,27 @@ export function instruments(canvas) {
     c.restore()
   }
   const draw={c,rect,line,text,ring,outline,white,green,cyan,violet,black,amber,yellow}
-  return a=>{
+  function paint(a){
     c.clearRect(574,620,1065,202)
     if(!a.system.bus)return
     rect(574,620,1065,202,a.model==='a380'?'#020c12':'#060a10')
     attitude(a);compass(a);drawEngineDisplays(a,draw)
+  }
+  atlases.set(canvas,()=>{
+    bound=true
+    return ()=>{
+      if(!pending)return false
+      const a=pending
+      pending=null
+      if(blank&&!a.system.bus)return false
+      paint(a)
+      blank=!a.system.bus
+      return true
+    }
+  })
+  return a=>{
+    if(bound)pending=a
+    else paint(a)
   }
 }
 

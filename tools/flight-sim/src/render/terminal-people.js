@@ -278,8 +278,15 @@ function accessories(root,disc){
     finish(){
       for(const pool of [kit,rubber,shade]){
         pool.visible=pool.count>0
-        pool.instanceMatrix.needsUpdate=true
-        if(pool.instanceColor)pool.instanceColor.needsUpdate=true
+        // Each active prefix is rewritten from zero, including after a floor
+        // change. Do not stream unused luggage slots or queue stale ranges.
+        for(const attr of [pool.instanceMatrix,pool.instanceColor]){
+          if(!attr)continue
+          attr.clearUpdateRanges()
+          if(!pool.visible)continue
+          attr.addUpdateRange(0,pool.count*attr.itemSize)
+          attr.needsUpdate=true
+        }
       }
     }
   }

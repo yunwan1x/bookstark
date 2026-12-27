@@ -1,3 +1,4 @@
+import {obstacle,parkedObstacles} from './ground-obstacles.js'
 import {servicePanels,decal} from './service-panels.js'
 import * as T from 'three'
 import {boxes,mesh} from './primitives.js'
@@ -5,6 +6,7 @@ import {canvas} from './terrain.js'
 
 import {structural,surfaceBatch} from './structures.js'
 import {cladding,panel} from './airside.js'
+import {apronEnd,stands as passengerStands} from '../sim/taxiways.js'
 import {groundFleet} from './ground-fleet.js'
 
 import {parkedAircraft} from './ramp-jets.js'
@@ -158,6 +160,7 @@ export function gateEquipment(root,rand,dusk,shadow,region,side,materials) {
     const longitudinal=scale*(variant===0?.93:1),span=scale*(variant===0?.89:1)
     function tunnel(u,y,v,length,height,width,turn){
       part(u,y,v,length,height,width,white,turn)
+      obstacle(root,'jetway',...location(u,v),length,width+.32,y+height/2+.07,y-height/2-.11,angle+turn)
       part(u,y-height/2,v,length,.22,width+.32,shaft,turn)
       part(u,y+height/2,v,length,.13,width+.24,0xacabaa,turn)
       const point=(a,b,d)=>{
@@ -193,6 +196,8 @@ export function gateEquipment(root,rand,dusk,shadow,region,side,materials) {
       }
     }
     root.userData.barriers?.push([...location(20,-12.7),1.83,1.83])
+    obstacle(root,'jetway',...location(20,-12.7),3.66,3.66,3.48)
+    obstacle(root,'jetway',...location(20,-12.7),5.82,5.82,8.54,3.48)
     part(20,4.16,-12.7,2.27,8.32,2.27,shaft)
     drum(0,.28,2.05,2.05,0x565b61)
     drum(.28,3.48,1.83,1.83,0x848c8e,true)
@@ -223,6 +228,8 @@ export function gateEquipment(root,rand,dusk,shadow,region,side,materials) {
     }
     for(let j=0;j<3;j++){
       const l=j/3,r=l+1/3,h=1.72-j*.09,w=1.96-j*.105
+      const [x,y,z]=edge((l+r)/2,0,0)
+      obstacle(root,'jetway',x,z,length/3,2*w,y+h,y-h,angle-Math.atan2(dz,dx))
       for(const s of [-1,1]){
         bridges.quad(edge(l,-h,s*w),edge(r,-h,s*w),edge(r,h,s*w),edge(l,h,s*w),white,panel('bridge'))
         bridges.quad(edge(l,s*h,-w),edge(r,s*h,-w),edge(r,s*h,w),edge(l,s*h,w),s>0?white:shaft,panel('roof'))
@@ -258,6 +265,7 @@ export function gateEquipment(root,rand,dusk,shadow,region,side,materials) {
       root.userData.barriers?.push([...location(tip-1,end+k*1.3),1,.48])
       const lift=(u,h,v,w,d,l,tint)=>part(tip-1+u,h,end+k*1.3+v,w,d,l,tint)
       const cap=cabinHeight-1.63
+      obstacle(root,'jetway',...location(tip-1,end+k*1.3),2,.96,cap,0,angle)
       lift(0,(cap+1.15)/2,0,.324,cap-1.15,.32,0x98a8af)
       lift(0,cap-.724,0,.514,1.458,.503,shaft)
       lift(0,cap-1.44,0,.587,.185,.578,0x39444e)
@@ -289,6 +297,8 @@ export function gateEquipment(root,rand,dusk,shadow,region,side,materials) {
       part(tip+k*1.572,cabinHeight-1.48,end,.096,.09,2.563,0xe3ac3c)
     }
     const pleats=docking?11:8
+    const reach=docking?3.01:2.4
+    obstacle(root,'jetway',...location(tip,end+(reach-1.4)/2),3.47,reach+1.4,cabinHeight+1.73,cabinHeight-1.7,angle)
     for(let j=0;j<pleats;j++){
       const z=end+1.327+j*.143
       part(tip,cabinHeight,z,3.088,3.224,.146,0x444951)
@@ -440,9 +450,27 @@ export function gateEquipment(root,rand,dusk,shadow,region,side,materials) {
     // Equipment waits between the stand safety boundary and the service
     // lane. Leave the lead-in and both boarding paths entirely clear.
     const stripe=(x,s,w,d,color=0xe3e0cf)=>paint.push([side*x,.012,-s,w,.012,d,color,0])
-    for(const x of [415,427])stripe(x,278,.25,420)
-    for(let s=73;s<482;s+=11)stripe(421,s,.2,5)
-    for(const [s,vehicles] of [[148,['bus','truck',null,'tug']],[277,['truck',null,'tug','tug','bus']]]){
+    const end=apronEnd+22
+    const road=553
+    for(const x of [road-6,road+6])stripe(x,(68+end)/2,.25,end-68)
+    for(let s=73;s<end;s+=11)stripe(road,s,.2,5)
+    // Equipment islands sit between adjacent wingtip safety envelopes.
+    for(const [i,spot] of passengerStands.entries()){
+      const s=(spot.s+(passengerStands[i+1]?.s??spot.s+100))/2
+      for(const k of [-1,1]){
+        stripe(339,s+k*6,42,.23,0xb6503a)
+        stripe(339+k*21,s,.23,12,0xb6503a)
+      }
+      stripe(339,s,42,.14)
+      const angle=side===1?Math.PI:0
+      fleet.vehicle(side*325,-s+2.8,angle,'tug',i%2?0xe5b445:white)
+      for(let j=0;j<3;j++)fleet.vehicle(side*(329.7+3.87*j),-s+2.8,angle,'cart',j===1?0xb6b6b4:white)
+      fleet.vehicle(side*350,-s-2.8,angle,i%3?'truck':'bus',white)
+    }
+    for(const x of [415,427])stripe(x,107,.25,78)
+    for(let s=73;s<146;s+=11)stripe(421,s,.2,5)
+    const banks=[[87,['bus','truck',null,'tug']],[114,['truck',null,'tug','tug','bus']]]
+    for(const [s,vehicles] of banks){
       stripe(390,s+vehicles.length*3,.36,vehicles.length*6,0xc8523d)
       for(let i=0;i<=vehicles.length;i++){
         const v=s+i*6
@@ -463,7 +491,9 @@ export function gateEquipment(root,rand,dusk,shadow,region,side,materials) {
     if(region.length)serviceBays()
     for(let s=101,i=0;s<region.length-75;s+=99+rand()*123,i++) {
       const lane=i%2?1:-1,type=['truck','bus','tug','tanker','bus'][i%5]
-      fleet.vehicle(side*((s<500?421:218)+lane*2.35),-s,lane*Math.PI*.5,type,i%3?white:0xe9b342)
+      const x=side*((s<apronEnd+22?553:228)+lane*2.35)
+      if(root.userData.barriers?.some(([u,z,w,d])=>Math.abs(x-u)<w+2&&Math.abs(s+z)<d+8))continue
+      fleet.vehicle(x,-s,lane*Math.PI*.5,type,i%3?white:0xe9b342)
     }
     fleet.finish()
     structural(mesh(root,details.geometry(),cladding(servicePanels(dusk),.373,.18,dusk?.129:0)))
@@ -480,6 +510,7 @@ export function gateEquipment(root,rand,dusk,shadow,region,side,materials) {
     mesh(root,stencils.geometry(),new T.MeshLambertMaterial({map:signsTexture,side:T.DoubleSide,
       polygonOffset:true,polygonOffsetUnits:-5,polygonOffsetFactor:-1}))
     parkedAircraft(root,stands,materials)
+    parkedObstacles(root,stands)
     for(const [x,y,z,w,h,d,,yaw] of traffic){
       if(y-h/2>1.68||h<.26)continue
       const c=Math.abs(Math.cos(yaw)),s=Math.abs(Math.sin(yaw))

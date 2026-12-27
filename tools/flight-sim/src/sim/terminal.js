@@ -119,8 +119,8 @@ export const stops={
   duty:[2,-16,24.5,-1.1,'免税店','选购旅行用品'],
   food:[2,12.5,27.7,0,'餐厅','点一份简餐'],
   lounge:[2,-41,22.5,-1.34,'贵宾休息室','登记休息室'],
-  g03:[2,-45,5.3,Math.PI,'G03 候机区','查看 G03 航班'],
-  g04:[2,45,5.3,Math.PI,'G04 候机区','查看 G04 航班'],
+  g07:[2,-45,5.3,Math.PI,'G07 候机区','查看 G07 航班'],
+  g08:[2,45,5.3,Math.PI,'G08 候机区','查看 G08 航班'],
   belt:[2,4.1,12,Math.PI/2,'自动步道'],
   gate:[2,0,0,Math.PI,'本次航班登机口'],
   transit:[2,26,17,0,'到达通道'],
@@ -241,7 +241,7 @@ export function terminalLabel(w){
   if(w.level===1)return d<41?'入境大厅':d<61?'行李提取':d<71?'海关':d>96?'接机平台':'到达大厅'
   if(d<34){
     if(onBelt(u,d))return '自动步道'
-    if(d<11&&Math.abs(u)>36)return u<0?'G03 候机区':'G04 候机区'
+    if(d<11&&Math.abs(u)>36)return u<0?'G07 候机区':'G08 候机区'
     if(d>19&&u<-30)return '贵宾休息室'
     if(d>19&&u<-5)return '免税店'
     if(d>19&&u>4&&u<21)return '餐厅'
@@ -260,7 +260,7 @@ export function terminalAction(w){
 }
 const receipts={board:'航班动态已更新',kiosk:'已领取登机牌',bag:'已托运行李 1 件',security:'安检完成',border:'出境查验完成',
   immigration:'入境查验完成',reclaim:'已领取行李 1 件',customs:'海关查验完成',duty:'已选购旅行用品',food:'简餐已下单 · 取餐号 18',
-  lounge:'贵宾室已登记',g03:'G03  ·  CX 380  新加坡',g04:'G04  ·  NH 860',info:'左侧机场巴士 · 右侧出租车 · B1 机场快线',
+  lounge:'贵宾室已登记',g07:'G07  ·  CX 380  新加坡',g08:'G08  ·  NH 860',info:'左侧机场巴士 · 右侧出租车 · B1 机场快线',
   cab:'已取号 A028 · 右侧乘车',rail:'机场快线车票已领取',carpark:'停车位置已记录 · B1'}
 export function useTerminal(w,a){
   if(w.ride||w.ramp)return

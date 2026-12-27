@@ -176,7 +176,9 @@ export async function captain(id=0,source){
       // Gentle occlusion under the peak, collar and sleeves.
       const visor=id?0:smooth(1.671,1.764)*(1-smooth(1.765,1.813))*T.MathUtils.smoothstep(pos.getZ(i),.016,.091)
       const skin=smooth(1.552,1.607)*(1-smooth(1.726,1.797))
-      const shade=lining(i)*(.54+.46*smooth(.038,.091))*(1-.44*visor-.27*smooth(1.523,1.565)*(1-smooth(1.582,1.626)))
+      // Tone down the pale scan on the captain's shoes in all scenes.
+      const shoes=id?1:.065+.935*smooth(.10,.17)
+      const shade=shoes*lining(i)*(.54+.46*smooth(.038,.091))*(1-.44*visor-.27*smooth(1.523,1.565)*(1-smooth(1.582,1.626)))
       const face=skin*T.MathUtils.smoothstep(pos.getZ(i),-.006,.071)
       tones.push(shade*(1+.026*skin-.068*face),shade*(1-.058*skin-.075*face),shade*(1-.112*skin-.061*face))
       const a=sleeve(i)

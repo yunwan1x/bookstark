@@ -11,6 +11,8 @@ const result=await build({
   stdin:{contents:`
     export * as T from 'three'
     export * from './src/render/flightdeck.js'
+    export {a380Station} from './src/render/a380-station.js'
+    export {airbusGlare} from './src/render/a380-shell.js'
     export * from './src/render/deck-parts.js'
     export * from './src/render/deck-equipment.js'
     export * from './src/render/cdu.js'
@@ -22,6 +24,7 @@ const deck=await import('data:text/javascript;base64,'+Buffer.from(result.output
 const {T}=deck
 const text=[]
 const context=()=>new Proxy({
+  keyLayout:null,airbus:false,
   fillText:(...args)=>text.push(args),
   getImageData:()=>({data:[]}),
   createLinearGradient:()=>({addColorStop(){}}),
@@ -378,4 +381,40 @@ test('full flight deck sightlines cover the old columns and preserve station con
       assert.ok(lineage(hit(p.x,p.y)).includes(t.obj),mode+' '+key+' occluded')
     }
   }
+})
+
+test('A380 standing view uses one live display atlas and independent brightness controls',()=>{
+  const {root}=fixture(),a=wide('cruise')
+  const refresh=deck.a380Station(root,root.userData.finish)
+  const glare=deck.airbusGlare(root,root.userData.finish,()=>{})
+  const sheets=width=>{
+    const found=[]
+    root.traverse(o=>{if(o.material?.map?.image?.width===width)found.push(o)})
+    return found
+  }
+  const screens=sheets(2130)
+  assert.equal(screens.length,4)
+  assert.equal(new Set(screens.map(m=>m.material.map)).size,1)
+  const efis=sheets(1600)[0].material.map
+  const draw=()=>{
+    refresh(a);glare(a)
+    for(const mesh of [...screens,...sheets(896)])mesh.onBeforeRender()
+  }
+  draw()
+  const version=efis.version
+  draw()
+  assert.equal(efis.version,version)
+  const d=a.system.instruments
+  d.range+=1
+  d.dimNd=.37;d.dimPfd=.76;d.dimSys=.26
+  a.system.lamps=1
+  draw()
+  assert.ok(efis.version>version)
+  assert.deepEqual(screens.map(m=>m.material.color.r).sort(),[.26,.26,.37,.76])
+  a.system.bus=false
+  draw()
+  for(const mesh of [...screens,...sheets(896),...sheets(720)])assert.equal(mesh.material.color.r,0)
+  a.system.bus=true
+  draw()
+  assert.ok(screens.every(m=>m.material.color.r>0))
 })

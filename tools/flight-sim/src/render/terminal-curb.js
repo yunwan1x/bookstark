@@ -1,5 +1,6 @@
 export function street(k,level){
   if(!k.root)return
+  const first=k.root.children?.length
   asphalt(k,level)
   inlets(k,level)
   edging(k,level)
@@ -12,6 +13,7 @@ export function street(k,level){
   skyline(k,level,walls)
   portals(k,level,walls)
   walls.finish()
+  k.roadBounds?.(k.root.children.slice(first))
 }
 const sides=[-1,1], zinc=0xa2aeb1, iron=0x394651, lamp=0xffebbd
 const roadY=level=>level===1?.0186:-.0039

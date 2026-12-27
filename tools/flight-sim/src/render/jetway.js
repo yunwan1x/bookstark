@@ -480,3 +480,49 @@ export function jetway(root,a,maps){
   walkingSurface(bridge,parts,maps)
   return bridge
 }
+
+// Refit only on docking. Retain the original coordinates so reattaching
+// after a circuit cannot accumulate stretch or move the door gasket.
+export function bridgeFitter(bridge){
+  const hardware=[],sheets=[]
+  for(const obj of bridge.children){
+    if(obj.isInstancedMesh)hardware.push([obj,obj.instanceMatrix.array.slice()])
+    else if(obj.geometry?.attributes.paneSize||obj.geometry?.attributes.skirting)
+      sheets.push([obj.geometry,obj.geometry.attributes.position.array.slice()])
+  }
+  const m=new T.Matrix4(),warp=new T.Matrix4(),fixed=new T.Matrix4()
+  return dock=>{
+    const origin=dock.fixed(0,0)
+    fixed.makeRotationY(origin.angle).setPosition(origin.x,0,origin.z)
+    for(const [batch,original] of hardware){
+      for(let i=0;i<batch.count;i++){
+        m.fromArray(original,i*16)
+        const x=m.elements[12],y=m.elements[13],z=m.elements[14]
+        // The bearing foot and the lift axles move as rigid assemblies.
+        const foot=y<5.3&&Math.abs(z+52.16)<1.1,lift=y<4.7&&z> -33
+        if(foot||z<=-54)m.premultiply(fixed)
+        else if(!lift&&z< -30.2){
+          const p=dock.bridge(x,z),u=dock.bridge(x+1,z),start=dock.fixed(x,-54)
+          const xx=u.x-p.x,xz=u.z-p.z,zx=(x-start.x)/23.8,zz=(-30.2-start.z)/23.8
+          // Local basis of the sleeve at this cross section. Preserve the
+          // verticals and the actual deck height throughout the extension.
+          warp.set(xx,0,zx,p.x-xx*x-zx*z, 0,1,0,0, xz,0,zz,p.z-xz*x-zz*z, 0,0,0,1)
+          m.premultiply(warp)
+        }
+        batch.setMatrixAt(i,m)
+      }
+      batch.instanceMatrix.needsUpdate=true
+      batch.boundingSphere=null
+    }
+    for(const [geometry,original] of sheets){
+      const p=geometry.attributes.position
+      for(let i=0;i<p.count;i++){
+        const {x,z}=dock.bridge(original[i*3],original[i*3+2])
+        p.setXYZ(i,x,original[i*3+1],z)
+      }
+      p.needsUpdate=true
+      geometry.computeVertexNormals()
+      geometry.boundingSphere=null
+    }
+  }
+}

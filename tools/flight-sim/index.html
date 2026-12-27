@@ -19,12 +19,13 @@
     </div>
   </header>
   <section id="home" class="page">
+    <button id="routeLink" title="打开香港至东京羽田的飞行计划"><span>跨场航线</span><b>香港　→　东京羽田</b><small>VHHH　 /　 RJTT　　 2,904 km　 ›</small></button>
     <div class="type"><small id="maker">BOEING</small><h1 id="typeName">747-8</h1><button id="homePaint" type="button" title="进入机库更换机型和涂装"></button></div>
     <div class="depart">
       <div class="places"><div><b>VHHH</b><span>香港国际</span></div><span class="route"><i>✈︎</i></span><div><b>07R</b><span>本场跑道</span></div></div>
       <div class="weather"><svg viewBox="0 0 36 28"><path d="M8 25a6 6 0 0 1 0-12 9 9 0 0 1 17 2 5 5 0 0 1 0 10Z"/><path stroke="var(--gold)" d="M20 7a6 6 0 0 1 10 6M25 1v2m7 2 2-2M32 11h3"/></svg><span id="skyName"></span><span id="clockName"></span></div>
     </div>
-    <div class="launch"><div id="selected"></div><button id="start" class="primary">开始飞行 <span>→</span></button><button id="circuit" class="outline">全程飞行</button><button data-page="plan" class="outline">飞行计划</button><button id="practice" class="outline">降落练习</button><button id="terminalStart" class="outline">航站楼</button><button id="boarding" class="outline">廊桥登机</button><button id="explore" class="outline">机场漫步</button></div>
+    <div class="launch"><div id="selected"></div><button id="start" class="primary">开始飞行 <span>→</span></button><button id="taxiStart" class="outline" title="发动机已启动，解除驻车后可在机场自由滑行">自由滑行</button><button id="circuit" class="outline">全程飞行</button><button data-page="plan" class="outline">飞行计划</button><button id="practice" class="outline">降落练习</button><button id="terminalStart" class="outline">航站楼</button><button id="boarding" class="outline">廊桥登机</button><button id="explore" class="outline">机场漫步</button></div>
   </section>
   <section id="plan" class="page" hidden>
     <canvas id="map" aria-label="机场卫星图"></canvas>
@@ -34,8 +35,14 @@
       <select id="planModel"><option value="b748">波音 747-8</option><option value="a380">空客 A380-800</option></select>
       <div class="itinerary"><div>VHHH <small>香港国际</small></div><div>07R <small>本场跑道</small></div></div>
       <label for="stage">开始位置</label><select id="stage"></select>
+      <div id="routePlan" hidden>
+        <small>07R 出发　 ·　34L 进近　 ·　约 3 小时 50 分</small>
+        <label for="routeStart">出发方式</label>
+        <select id="routeStart"><option value="auto">驾驶舱 · 全程辅助</option><option value="manual">驾驶舱 · 手动飞行</option><option value="walk">机位 · 步行登机</option></select>
+        <small>全程辅助可加速至 128×，按 X 接管。<br>设置中可选在线精细地景。</small>
+      </div>
       <label id="standLabel" for="standChoice" hidden>出发机位</label>
-      <select id="standChoice" hidden><option value="0">P1 · 近端停机坪</option><option value="1">P2 · 远端停机坪</option></select>
+      <select id="standChoice" hidden></select>
       <label id="lessonLabel" for="lesson" hidden>降落方式</label>
       <select id="lesson" hidden><option value="manual">手动练习 · 已对正</option><option value="challenge">偏航挑战 · 修正中线偏差</option><option value="auto">辅助着陆 · 随时接管</option></select>
       <label for="weather">光照与天气</label>
@@ -80,8 +87,8 @@
     </footer>
   </aside>
   <section class="page bar" id="hangar" hidden>
-    <button data-camera="external">整机</button><button data-camera="engine">发动机</button>
-    <button data-camera="profile">侧面</button><button data-camera="cockpit">驾驶舱</button><button data-camera="wing">机翼</button>
+    <button data-camera="external" title="第三人称 (V)">整机</button><button data-camera="engine">发动机</button>
+    <button data-camera="profile">侧面</button><button data-camera="cockpit" title="第一人称 (V)">驾驶舱</button><button data-camera="wing">机翼</button>
     <button id="launchHangar">起飞 →</button>
   </section>
   <section class="page sidebar" id="record" hidden>
@@ -98,7 +105,9 @@
     <small>开启后松杆不会自动平翼。飞行中按 M 切换，用 [ 和 ] 调整配平参考迎角。</small>
     <label><input type="checkbox" id="assist"> 显示操作提示</label>
     <label><input type="checkbox" id="mobile"> 显示触控按键</label>
-    <p>模拟飞行 0.5.11 · 实验版<br>局部地景和本场绕飞，气动系数为估算。仅供体验，不用于实际驾驶或导航。</p>
+    <label><input type="checkbox" id="onlineTerrain"> 跨场航线 · 在线精细地景</label>
+    <small>默认使用内置底图。开启后按模拟飞行位置向 EOX 和 AWS 请求影像及高程，浏览器允许时缓存到本地。网络不可用时自动回退。不会请求设备定位。</small>
+    <p>模拟飞行 0.6.3 · 实验版<br>本场与跨场飞行，气动系数为估算。仅供体验，不用于实际驾驶或导航。</p>
     <small id="credits"></small>
   </section>
   <div id="rain" hidden></div>
@@ -107,7 +116,7 @@
   <section class="page" id="flight" hidden>
     <div id="deckHits" hidden></div>
     <div id="controls" class="bar">
-      <button id="pause">暂停</button><button id="camera">机长视角</button><button id="worldFlight" title="世界视角 (O)">世界视角</button><button id="aero">气动</button><button id="speed">1×</button><button id="help">操作</button>
+      <button id="pause">暂停</button><button id="perspective" title="切换人称 (V)">第一人称</button><button id="camera" title="轮换机位 (C)">机长视角</button><button id="worldFlight" title="世界视角 (O)">世界视角</button><button id="aero">气动</button><button id="speed">1×</button><button id="help">操作</button>
     </div>
     <div class="bar" id="actions">
       <button id="leave" hidden>离座</button><button id="gear">轮 ↓</button><button id="flaps">襟翼 20</button><button id="reset">重来</button><button id="exit">退出</button>
@@ -123,6 +132,20 @@
       <strong id="leg"></strong><span id="elapsed"></span>
       <button data-ground="stand" id="returnStand"></button><button class="current" data-ground="journey" id="tripPilot">全程辅助</button>
     </aside>
+    <aside id="routeHud" hidden>
+      <button id="routeToggle" aria-expanded="false" aria-controls="routeCard" title="展开或收起实时航路图"><b>航路图</b><span id="routeDistance"></span></button>
+      <div id="routeCard" hidden>
+        <div><strong>VHHH　→　RJTT</strong><span id="routeTerrain"></span></div>
+        <canvas id="routeMap" aria-label="实时跨场航路"></canvas>
+        <div class="routeProgress"><progress id="routeProgress" aria-label="按距羽田直线距离估算的航程进度" max="1" value="0"></progress><span id="routePercent"></span></div>
+        <div id="routeMetrics">
+          <div title="按当前接近羽田跑道的速度估算，地面和远离机场时不显示"><span>预计剩余</span><b id="routeETA"></b></div>
+          <div><span>地速</span><b id="routeSpeed"></b></div>
+          <div><span>实际 / 目标航迹</span><b id="routeTrack"></b></div>
+          <div><span>剩余燃油</span><b id="routeFuel"></b></div>
+        </div><small id="routeCoord"></small>
+      </div>
+    </aside>
     <aside id="departurePanel" hidden>
       <div class="runwayName"><strong id="groundPhase"></strong><span id="groundSpeed"></span></div>
       <div id="groundData"></div><div id="groundMode"></div>
@@ -136,6 +159,8 @@
         <input type="range" id="tiller" min="-100" max="100" value="0" title="向左或向右拖动转向手轮，松开后回正">
         <div><button data-code="Comma">左刹</button><output id="brakeHeat"></output><button data-code="Period">右刹</button></div>
       </div>
+      <div id="groundAlert" role="status" hidden></div>
+      <button id="rewind" data-ground="rewind" hidden title="按刚才的滑行轨迹回退最多 30 米，按空格可停止">回退滑行</button>
       <button id="push" data-ground="push" hidden>请求推出</button>
       <button id="shutdown" data-ground="shutdown" hidden>关车</button>
       <button id="guideTaxi" data-ground="taxi"></button>
@@ -176,13 +201,14 @@
       </dialog>
       <div id="terminalNotice" role="status" hidden></div>
       <div id="walkTools" class="bar">
-        <button id="terminalMap" hidden>航站楼地图</button><button id="person">第三人称</button><button id="worldWalk" title="世界视角 (O)">世界视角</button><button data-place="gate">登机口</button><button data-place="bridge">廊桥</button><button id="followGuest" hidden>跟拍旅客</button><button data-place="entrance">航站楼入口</button><button id="reboard" hidden>重新登机</button><button data-place="stairs">客梯</button>
+        <button id="terminalMap" hidden>航站楼地图</button><button id="person">第三人称</button><button id="returnSeat" class="current" title="立即回座 (J)" hidden>返回驾驶位</button><button id="walkCabin" hidden title="沿过道走到内梯，下楼进入主客舱">走去主舱</button><button id="worldWalk" title="世界视角 (O)">世界视角</button><button data-place="gate">登机口</button><button data-place="bridge">廊桥</button><button id="followGuest" hidden>跟拍旅客</button><button data-place="entrance">航站楼入口</button><button id="reboard" hidden>重新登机</button><button data-place="stairs">客梯</button>
         <button data-place="cabin">主舱</button><button data-place="first">头等舱</button><button data-place="landing">内梯</button><button data-place="upper">上层</button><button data-place="hall">候机厅</button>
         <button data-place="apron">绕机</button><button data-place="captain">机长</button>
       </div>
+      <div id="cabinFlight" class="bar" hidden></div>
       <div id="walkInfo" class="bar"><strong id="where"></strong><span id="meters"></span><button id="walkPause">暂停</button><button id="walkExit">退出</button></div>
       <div id="completion" class="bar" hidden></div>
-      <div id="walkPrompt" class="bar"><span id="walkHint">WASD 移动　Shift 快走　拖动环顾　C 切换视角</span><button id="walkAct" class="current"></button></div>
+      <div id="walkPrompt" class="bar"><span id="walkHint">WASD 移动　Shift 快走　拖动环顾　V 切换人称</span><button id="walkAct" class="current"></button></div>
       <div id="walkPad" class="bar" hidden>
         <button data-code="KeyW">↑</button><button data-code="KeyA">←</button><button data-code="KeyS">↓</button><button data-code="KeyD">→</button><button data-code="ShiftLeft">快走</button>
       </div>
@@ -193,7 +219,7 @@
         <button id="worldHere" data-world="here">我的位置</button>
         <button data-world="plane">本机</button><button data-world="airport">机场</button><button data-world="region">周边</button>
       </div>
-      <div class="bar" id="worldExit"><span>模拟已暂停</span><button id="worldReturn" title="返回原视角 (O / Esc)">返回</button></div>
+      <div class="bar" id="worldExit"><span>模拟已暂停</span><button id="worldPerspective" title="切换人称并返回 (V)">第三人称</button><button id="worldReturn" title="返回原视角 (O / Esc)">返回</button></div>
       <div class="bar" id="worldTools">
         <button id="worldNorth" title="正北朝上，垂直俯瞰" aria-label="正北俯视">
           <span id="worldNeedle"><b>N</b><svg width="16" height="25" viewBox="0 0 16 25" aria-hidden="true"><path fill="#ffc053" d="M8 0L1 15L8 12L15 15Z"/><path fill="#dae4ec" d="M8 25L1 15L8 12L15 15Z"/></svg></span>
@@ -211,11 +237,11 @@
     </section>
     <div id="overlay" hidden><div class="window">
       <h2 id="status"></h2><p id="event"></p><div id="landingStats" hidden></div>
-      <div id="keys"><p id="a380Note" hidden>空客 A380-800 · 拖动侧杆控制俯仰与横滚。反推只在 2、3 号内侧发动机工作。驾驶舱保留本模拟器通用的飞管和自动驾驶操作。</p><p>W / S　加减油门　　 空格　刹车<br>↓ / ↑　拉杆 / 推杆　 ← / →　左右转向<br>逗号 / 句号　左右独立刹车<br>Q / E　方向舵　　　 G　起落架　 F　襟翼<br>C　切换视角　 O　世界视角<br>A　气动分析　　 P　暂停<br>H　隐藏界面　 V　全舱 / 前视<br>L　辅助着陆　 R　反推　 B　自动刹车<br>U　起飞 / 复飞　 X　断开自动驾驶<br>T　<span data-label>自动油门</span>　 I　慢车　 K　驻车制动<br>J　停稳离座　 E　步行交互<br>M　切换操纵方式　 [ / ]　调配平</p><p>默认松杆保持俯仰目标并逐渐平翼。手动配平模式下，升降舵和副翼受动压与阻尼影响，平翼需要反向压杆。点仪表屏放大，再点返回。滚轮调节旋钮，按住脚蹬刹车，上推脚蹬转向。「通信」可收听离线通报，「机长侧」和「副驾侧」可调气压、导航与雨刷。点击飞管数字、行选键和 <span data-label>EXEC</span> 改目标值。</p>
-      <p>全程飞行从停机位登机，按 E 依次登机、上楼、就座。可用全程辅助，X 接管。推出后用手轮转向，Q / E 微调。接地后可选自动脱离，滑回机位关车再按 J 下机。</p>
+      <div id="keys"><p id="a380Note" hidden>空客 A380-800 · 拖动侧杆控制俯仰与横滚。反推只在 2、3 号内侧发动机工作。驾驶舱保留本模拟器通用的飞管和自动驾驶操作。</p><p>空中按 J 站到驾驶舱门内。自动驾驶或全程辅助会继续，手动飞行时由模拟副驾驶临时代飞。步行时恢复 1× 速度，按 J 随时回座。</p><p>W / S　加减油门　　 空格　刹车<br>↓ / ↑　拉杆 / 推杆　 ← / →　左右转向<br>逗号 / 句号　左右独立刹车<br>Q / E　方向舵　　　 G　起落架　 F　襟翼<br>V　切换人称　 C　轮换机位　 O　世界视角<br>A　气动分析　　 P　暂停<br>H　隐藏界面　 Shift + V　全舱 / 前视<br>L　辅助着陆　 R　反推　 B　自动刹车<br>U　起飞 / 复飞　 X　断开自动驾驶<br>T　<span data-label>自动油门</span>　 I　慢车　 K　驻车制动<br>J　离座 / 空中回座　 E　步行交互<br>M　切换操纵方式　 [ / ]　调配平</p><p>默认松杆保持俯仰目标并逐渐平翼。手动配平模式下，升降舵和副翼受动压与阻尼影响，平翼需要反向压杆。点仪表屏放大，再点返回。滚轮调节旋钮，按住脚蹬刹车，上推脚蹬转向。「通信」可收听离线通报，「机长侧」和「副驾侧」可调气压、导航与雨刷。点击飞管数字、行选键和 <span data-label>EXEC</span> 改目标值。</p>
+      <p>全程飞行从停机位登机，按 E 依次登机、上楼、就座。可用全程辅助，按 X 接管。跨场飞行中稳定姿态后可点「恢复全程辅助」。推出后用手轮转向，Q / E 微调。接地后可选自动脱离，滑回机位关车再按 J 下机。</p>
       <p>从飞行计划选择「香港 · 启动与滑行」。电瓶供电后启动 APU，等转速到 100% 后逐台启动发动机。可用辅助启动及滑行。对正后检查襟翼，解除驻车，预位 RTO 和自动推力，按 <span data-label>TO/GA</span>。速度标记是本模拟的估算值。</p>
       <p>降落练习已预设起落架和襟翼。保持对正，提示拉平时按 S 收油、短按 ↓ 抬头，提示松杆时松开。接地后按住空格，或点「保持刹车」，可用 R 开反推。</p></div>
-      <p id="walkHelp" hidden>WASD 行走，方向键转向，按住 Shift 加速。拖动环顾，滚轮调整跟随距离，C 切换人称，O 开关世界视角，H 隐藏界面。按 E 回到客梯、登机或沿内梯前往上层驾驶位。选择廊桥登机时，可从航站楼经闸机和玻璃廊桥进入前舱。顶部地点按钮可以快速移动。</p>
+      <p id="walkHelp" hidden>WASD 行走，方向键转向，按住 Shift 加速。拖动环顾，滚轮调整跟随距离，V 或 C 切换人称，O 开关世界视角，H 隐藏界面。按 E 回到客梯、登机或沿内梯前往上层驾驶位。选择廊桥登机时，可从航站楼经闸机和玻璃廊桥进入前舱。顶部地点按钮可以快速移动。</p>
       <div><button id="continueTaxi" hidden>继续滑行</button><button class="primary" id="leaveAfter" hidden>停机下机</button><button class="primary" id="resume">继续飞行</button><button id="restart">重新开始</button><button id="restartFinal">降落练习</button><button id="quit">返回菜单</button></div>
     </div></div>
   </section>

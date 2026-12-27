@@ -1,3 +1,4 @@
+import {obstacle} from './ground-obstacles.js'
 import * as T from 'three'
 import {group,boxes,mesh,paint} from './primitives.js'
 import {weld,strut} from './airframe-geometry.js'
@@ -61,12 +62,13 @@ export function towTractor(scene){
   boxes(truck,new T.MeshBasicMaterial(),lamps)
   pools(truck,[[0,0,5.14,10.112],[0,0,3.954,9.24],[0,5.685,.703,6.881]])
   truck.traverse(o=>{if(o.isMesh&&!o.material.transparent)o.castShadow=o.receiveShadow=true})
-  let cleared
+  let cleared,bodyBox,barBox,lastTime
   root.visible=false
   return a=>{
     const t=a.ground.tug
     if(!t&&!cleared){root.visible=false;return}
     if(t){
+      if(bodyBox)bodyBox.active=barBox.active=false
       const noseArm=noseArmFor(a)
       root.position.set(a.x+Math.sin(a.yaw)*noseArm,0,-a.s-Math.cos(a.yaw)*noseArm)
       root.rotation.y=-a.yaw
@@ -74,12 +76,29 @@ export function towTractor(scene){
       cleared=t.phase==='clear'?{time:a.time-t.time,side:t.side}:null
     }
     root.visible=true
+    // Once released the tug crosses the apron independently. Let it
+    // yield to an aircraft ahead without jumping forward on resumption.
+    if(!t&&bodyBox?.active&&cleared.side*(a.x-bodyBox.x)>0&&Math.hypot(a.x-bodyBox.x,a.s+bodyBox.z)<52)
+      cleared.time+=Math.max(0,a.time-lastTime)
+    lastTime=a.time
     const wait=t?.paused?t.time:cleared?a.time-cleared.time:0
-    const away=t?.phase==='connect'?9*(1-t.time/6)**2:cleared?Math.min(242,wait*wait*.43,wait*7):0
+    // Brake to a stop before the gate stairs and the terminal wall.
+    const run=wait<=28?wait*7:206-10*(1-clamp((wait-28)*.35,0,1))**2
+    const away=t?.phase==='connect'?9*(1-t.time/6)**2:cleared?Math.min(run,wait*wait*.43):0
     const side=cleared?.side??1,angle=clamp((away-4)/12,0,Math.PI/2)
     const lateral=12*(1-Math.cos(angle))+Math.max(0,away-4-6*Math.PI)
     truck.position.set(-side*lateral,0,-8.212-Math.min(away,4)-12*Math.sin(angle))
     truck.rotation.y=side*angle
+    if(!t&&scene.userData.obstacles){
+      truck.updateWorldMatrix(true,false)
+      const m=truck.matrixWorld.elements,angle=Math.atan2(m[8],m[10])
+      bodyBox??=obstacle(scene,'vehicle',0,0,3.23,7.12,2.58)
+      barBox??=obstacle(scene,'vehicle',0,0,.23,4.82,.77,.52)
+      bodyBox.active=barBox.active=true
+      bodyBox.x=m[12];bodyBox.z=m[14]
+      barBox.x=m[12]+5.8*m[8];barBox.z=m[14]+5.8*m[10]
+      bodyBox.angle=barBox.angle=angle
+    }
     beacon.material.color.setHex(a.time%1<.38?0xffb22b:0x80532a)
   }
 }

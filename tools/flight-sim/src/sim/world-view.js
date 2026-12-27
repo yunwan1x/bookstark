@@ -1,20 +1,33 @@
 import {clamp} from './aero.js'
 import {rad} from './regions.js'
 import {suspension} from './runway.js'
-import {worldPoint} from './walk.js'
+import {worldPoint,walkerPosition} from './walk.js'
 
 // The inspection camera uses the same runway-relative metres as the simulator.
 // Its heading increases to the right, with zero pointing down the runway.
 export const worldFov=49
 const halfWidth=Math.tan(worldFov*rad/2)
 const sideOf=r=>r.id==='hk'?-1:1
+function walkerPin(a,walk,height){
+  const {x,z}=walkerPosition(a,walk)
+  if(!walk.onboard){
+    const p=worldPoint(a,x,z)
+    return {x:p.x,s:-p.z,y:walk.height+1.65}
+  }
+  // Match the cabin root (YXZ, including roll and pitch) before applying yaw.
+  const y=walk.height+1.65-5.5
+  const across=x*Math.cos(a.bank)+y*Math.sin(a.bank)
+  const up=y*Math.cos(a.bank)-x*Math.sin(a.bank)
+  const p=worldPoint(a,across,z*Math.cos(a.pitch)+up*Math.sin(a.pitch))
+  return {x:p.x,s:-p.z,y:height+up*Math.cos(a.pitch)-z*Math.sin(a.pitch)}
+}
 export function worldView(a,walk,geo){
   const r=a.region,side=sideOf(r),map=geo.proj
-  const position=walk&&worldPoint(a,walk.x,walk.z)
-  const person=position&&{x:position.x,s:-position.z,y:walk.height+1.65}
   const plane={x:a.x,s:a.s,y:suspension(a).height}
+  const person=walk&&walkerPin(a,walk,plane.y)
   const state={plane,person,region:r,dirty:true}
-  const ground=(x,s)=>Math.max(-r.elevation,geo.surface(x,s))
+  const limit=a.route?120000:12500
+  const ground=(x,s)=>Math.max(-r.elevation,(geo.cameraSurface||geo.surface)(x,s))
   function focus(x,s,y,range,yaw,dip,id){
     Object.assign(state,{x,s,y,range,yaw,dip,id,fit:true,dirty:true})
   }
@@ -40,10 +53,9 @@ export function worldView(a,walk,geo){
     }
   }
   function moveTo(x,s){
-    // Leave a margin around the detailed terrain, including on the seaward side.
-    // The circuit can take the aircraft beyond the imagery. It stays locatable.
+    // Only the practice circuit is confined to a single airport atlas.
     const [u,v]=map.uv(x,s)
-    const q=map.local(clamp(u,.06,.94),clamp(v,.06,.94))
+    const q=a.route?{x,s}:map.local(clamp(u,.06,.94),clamp(v,.06,.94))
     const offset=Math.max(0,state.y-ground(state.x,state.s))
     state.x=q.x;state.s=q.s
     state.y=ground(q.x,q.s)+offset
@@ -84,7 +96,7 @@ export function worldView(a,walk,geo){
   }
   function zoom(factor){
     state.fit=false
-    state.range=clamp(state.range*factor,45,12500)
+    state.range=clamp(state.range*factor,45,limit)
     state.dirty=true
   }
   function drag(dx,dy,height,orbit){
@@ -100,8 +112,8 @@ export function worldView(a,walk,geo){
       // Rise above or descend towards the subject while keeping it centred,
       // even when the target is on the ground and cannot move any lower.
       const d=state.range*Math.cos(state.dip)
-      const vertical=clamp(state.range*Math.sin(state.dip)+keys.lift*rate,Math.max(6,d*.095),12500)
-      state.range=clamp(Math.hypot(d,vertical),45,12500)
+      const vertical=clamp(state.range*Math.sin(state.dip)+keys.lift*rate,Math.max(6,d*.095),limit)
+      state.range=clamp(Math.hypot(d,vertical),45,limit)
       state.dip=Math.atan2(vertical,d)
       state.fit=false
       state.dirty=true

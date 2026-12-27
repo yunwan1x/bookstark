@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {clamp} from '../sim/aero.js'
-import {undercarriage,upperOpen,upperCrossing,doorZ,footX,headX,floorHeight,hallFloor,hallEntrance,hallPost,worldPoint,steps} from '../sim/walk.js'
+import {undercarriage,doorZ,footX,headX,floorHeight,hallFloor,hallEntrance,hallPost,worldPoint,gateAlignment,walkerPosition,steps} from '../sim/walk.js'
 import {group,boxes,mesh,box,paint} from './primitives.js'
 import {structural,surfaceBatch,tubing} from './structures.js'
 import {pools} from './apron.js'
@@ -8,11 +8,12 @@ import {gateOpen,bridgeOpen,entranceOpen,boardingHeight} from '../sim/boarding.j
 import {gateReflection} from './gate-reflection.js'
 import {gateHall} from './gate-hall.js'
 import {gateStairs} from './gate-stairs.js'
-import {jetway} from './jetway.js'
+import {jetway,bridgeFitter} from './jetway.js'
 import {terminal} from './terminal.js'
-import {terminalOpen} from '../sim/terminal.js'
+import {levels,terminalOpen} from '../sim/terminal.js'
 import {travellers} from './travellers.js'
 import {captain} from './captain.js'
+import {cabinCamera,stairPose} from './cabin-walk.js'
 import {placard,wood,textile,cushions,rect} from './cabin-finishes.js'
 
 export function airstairs(root,wide=false,doorOnly=false){
@@ -230,15 +231,22 @@ export async function walkScene(scene,a,plane,disc,cabin,maps) {
   const wide=a.model==='a380'
   const mobile=group(root),connected=group(root)
   airstairs(mobile,wide)
-  // The building stays at the stand during pushback. The bridge is only
-  // deployed while parked, and the people can subsequently move with the cabin.
-  const station=group(scene,a.x,0,-a.s),people=group(scene)
-  station.rotation.y=-a.yaw
-  let board,reflection,building,usedGate=false
+  const station=group(scene),people=group(scene)
+  station.visible=false
+  let board,reflection,building,usedGate=false,fit,dock
+  let lastX,lastS,lastYaw,lastStand
+  function align(){
+    if(lastX===a.x&&lastS===a.s&&lastYaw===a.yaw&&lastStand===a.ground.stand)return
+    lastX=a.x;lastS=a.s;lastYaw=a.yaw;lastStand=a.ground.stand
+    dock=gateAlignment(a)
+    station.position.set(dock.x,0,-dock.s)
+    station.rotation.y=-dock.yaw
+    fit(dock)
+  }
   if(a.full){
     const concourse=gateHall(station,a,maps)
     gateStairs(station)
-    jetway(connected,a,maps)
+    fit=bridgeFitter(jetway(connected,a,maps))
     airstairs(connected,wide,true)
     board=await travellers(people,disc)
     reflection=gateReflection(scene,concourse,people,pilot.model,!!a.wet)
@@ -267,10 +275,11 @@ export async function walkScene(scene,a,plane,disc,cabin,maps) {
   scene.traverse(({material})=>{
     if(material?.polygonOffset&&material.polygonOffsetFactor)biases.set(material,material.polygonOffsetFactor)
   })
+  const cabinLens=cabinCamera()
   let previous=0,elapsed=0
   function show(on,guest){
     people.visible=false
-    station.visible=usedGate
+    station.visible=false
     if(on){
       root.position.set(a.x,0,-a.s)
       root.rotation.y=-a.yaw
@@ -297,17 +306,16 @@ export async function walkScene(scene,a,plane,disc,cabin,maps) {
     connected.visible=!!w.jetway
     station.visible=people.visible=usedGate=connected.visible
     if(usedGate){
-      // Retain the actual parked alignment when reattaching after taxi.
-      station.position.copy(root.position)
-      station.quaternion.copy(root.quaternion)
+      align()
       people.position.copy(root.position)
       people.quaternion.copy(root.quaternion)
-      board(w)
+      board(w,dock)
       building.frame(camera,w)
     }
-    model.position.set(x,height,z)
-    model.rotation.y=Math.PI-w.facing
-    shade.position.set(x,height+.016,z)
+    const local=walkerPosition(a,w,dock)
+    model.position.set(local.x,height,local.z)
+    model.rotation.y=Math.PI-w.facing+local.angle
+    shade.position.set(local.x,height+.016,local.z)
     const atDoor=bridge&&x> -10&&z> -30
     cabin.visible=seated||atDoor||!wide&&(stairs||Math.hypot(x+3,z-doorZ)<28)
     if(vestibule)vestibule.visible=!seated&&!atDoor
@@ -315,23 +323,29 @@ export async function walkScene(scene,a,plane,disc,cabin,maps) {
     // The wing-root fairing and sealant lines sit inside the visual shell.
     // From the aisle, keep the wings, engines and real exterior beyond the liners.
     plane.hull.visible=!seated
+    if(seated){
+      model.visible=cabinLens.look(camera,w,cabin)>0
+      shade.visible=model.visible&&zone!=='internal'
+      if(model.visible){
+        if(zone==='internal'){
+          stairPose(pilot,w,model)
+          model.position.y+=floorHeight
+        }else pilot.pose(w)
+      }
+      return
+    }
+    cabinLens.reset()
     pilot.pose(w)
-    const eye=worldPoint(a,x,z)
-    camera.position.set(eye.x,w.height+(first?1.646:seated?1.33:stairs?.871:1.07),eye.z)
-    camera.rotation.set(pitch,-yaw-a.yaw,0,'YXZ')
+    const eye=worldPoint(a,local.x,local.z)
+    camera.position.set(eye.x,w.height+(first?1.646:stairs?.871:1.07),eye.z)
+    camera.rotation.set(pitch,local.angle-yaw-a.yaw,0,'YXZ')
     camera.getWorldDirection(ray)
-    let length=first||zone==='internal'?0:seated?2.68:stairs?3.58:w.distance
+    let length=first?0:stairs?3.58:w.distance
+    let slope=0
     if(!first){
       // Retract the chase lens at bulkheads and when crossing the door.
       const side=-Math.sin(yaw)*Math.cos(pitch),along=Math.cos(yaw)*Math.cos(pitch)
-      if(seated){
-        for(let k=.06;k<=length;k+=.055){
-          const u=x+side*k,v=z+along*k
-          if(upper?(wide?!upperOpen(u,v):Math.abs(u)>.32&&!upperCrossing(u,v)||v< -29.84||v> -11.93):Math.abs(u)>2.84||v<(wide?-32.26:-35.08)||v>(wide?20.1:24.1)||((v> -26.27||v< -28.41)&&v<23.94&&Math.abs(Math.abs(u)-1.24)>.28)){
-            length=Math.max(0,k-.12);break
-          }
-        }
-      }else if(bridge||gate||entrance){
+      if(bridge||gate||entrance){
         const open=gate?gateOpen:bridge?bridgeOpen:entranceOpen
         for(let k=.03;k<=length;k+=.06){
           const v=z+along*k
@@ -342,8 +356,21 @@ export async function walkScene(scene,a,plane,disc,cabin,maps) {
           }
         }
       }else if(zone==='terminal'){
-        if(w.ramp||w.ride)length=0
-        for(let k=.03;k<=length;k+=.06){
+        if(w.ride){
+          // Stay inside the moving lift car, even while passing a floor.
+          const [u,d]=w.ride.lift
+          length=Math.abs(x+12-u)<.11&&Math.abs(z+92+d)<.11?.91:0
+        }else if(w.ramp){
+          const [,start,top]=w.ramp
+          length=Math.min(length,2)
+          for(let k=.03;k<=length;k+=.05){
+            const d=-92-z-along*k
+            if(Math.abs(x+12+side*k-w.track)>.66||d<start-.23||d>start+12.23){
+              length=Math.max(0,k-.07);break
+            }
+          }
+          slope=Math.atan2(-along*(levels[top]-levels[top-1]),12)
+        }else for(let k=.03;k<=length;k+=.06){
           if(!terminalOpen(w.level,x+12+side*k,-92-z-along*k)){length=Math.max(0,k-.08);break}
         }
       }else if(zone==='hall'){
@@ -367,7 +394,8 @@ export async function walkScene(scene,a,plane,disc,cabin,maps) {
           const t=Math.max(Math.min(left,right),Math.min(front,back))
           if(t>=0&&t<length&&t<=Math.min(Math.max(left,right),Math.max(front,back)))length=t
         }
-        length=apronLens(wide,x,z,side,along,pitch,length)
+        const bearing=yaw-local.angle
+        length=apronLens(wide,local.x,local.z,-Math.sin(bearing)*Math.cos(pitch),Math.cos(bearing)*Math.cos(pitch),pitch,length)
       }
       if(w.time>elapsed)length=Math.min(length,previous+6*(w.time-elapsed))
       if(length<.65)length=0
@@ -378,10 +406,11 @@ export async function walkScene(scene,a,plane,disc,cabin,maps) {
     camera.position.addScaledVector(ray,-length)
     const bob=Math.sin(w.phase*2)*w.blend
     if(length>0){
-      camera.position.y=clamp(camera.position.y+(seated?.36:stairs?.48:.64)+bob*.026,w.height+.41,seated?w.height+2.22:25)
-      camera.rotateX(seated?-.117:stairs?-.065:-.149)
+      camera.position.y=clamp(camera.position.y+(stairs?.48:.64)+bob*.026,w.height+.41,25)
+      if(w.ramp||w.ride)camera.position.y=w.height+1.811-Math.tan(slope)*length+bob*.014
+      camera.rotateX(w.ramp||w.ride?slope-.19-.5*pitch:stairs?-.065:-.149)
     }else camera.position.y=w.height+1.643+bob*.029
-    camera.fov=(seated?68:bridge?69:gate||zone==='terminal'?63:stairs?61:56)+(camera.aspect<1?12:0)
+    camera.fov=(bridge?69:gate||zone==='terminal'?63:stairs?61:56)+(camera.aspect<1?12:0)
   }
   function exterior(w){
     // Keep the ramp, crew and bridge in their parked positions. The cabin
@@ -390,9 +419,9 @@ export async function walkScene(scene,a,plane,disc,cabin,maps) {
     if(w){
       mobile.visible=!w.jetway
       connected.visible=!!w.jetway
+      if(w.jetway)align()
       model.visible=shade.visible=w.zone==='apron'||w.zone==='stairs'
     }
-    return (w?w.jetway:usedGate)?station:null
   }
   return {frame,show,exterior,reflection,terminal:building}
 }

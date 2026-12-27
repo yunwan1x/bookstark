@@ -1,3 +1,4 @@
+import {roadBounds,reuseVertices} from './terminal-batches.js'
 import {motorPool} from './road-car.js'
 import facadeUrl from '../../assets/landside-facades.webp'
 import treesUrl from '../../assets/street-trees.webp'
@@ -60,7 +61,7 @@ function monitor(g,type,hk,flight,clock,stand,landed,origin,stamps){
     rail:[cn('機場快綫','空港線'),'Airport rail'],map:[cn('樓層指引','フロアマップ'),'Directory'],
     food:[cn('今日餐單','メニュー'),'Seasonal menu']
   }
-  const gate=type==='g03'||type==='g04'
+  const gate=type==='g07'||type==='g08'
   const belt=type==='belt01'||type==='belt02'
   const [head,en]=gate?[type.toUpperCase(),cn('登機口','搭乗口')]:belt?['Belt  '+type.slice(-2),cn('行李提取','手荷物受取')]:titles[type]||titles.flights
   const mins=Math.floor(clock/60)
@@ -72,12 +73,12 @@ function monitor(g,type,hk,flight,clock,stand,landed,origin,stamps){
   label(g,en,295,42,293,33)
   label(g,time(mins),738,42,123,33,creamCSS,500,'right')
   if(gate||['passport','checkin','security'].includes(type)){
-    const n=type==='g03'?'CX 380':type==='g04'?'NH 860':flight
-    const city=type==='g03'?'SINGAPORE':type==='g04'?(hk?'TOKYO':'HONG KONG'):hk?'HONG KONG':'HANEDA'
+    const n=type==='g07'?'CX 380':type==='g08'?'NH 860':flight
+    const city=type==='g07'?'SINGAPORE':type==='g08'?(hk?'TOKYO':'HONG KONG'):hk?'HONG KONG':'HANEDA'
     label(g,n,36,162,420,70)
     label(g,gate?city:en,36,264,592,57,yellow)
     const completed=stamps?.[type==='checkin'?'kiosk':type==='passport'?'border':type]
-    label(g,gate?time(origin+(type==='g03'?24:33)):'G0'+(stand+1),729,157,198,37,pale,600,'right')
+    label(g,gate?time(origin+(type==='g07'?24:33)):'G0'+(stand+1),729,157,198,37,pale,600,'right')
     g.fillStyle='#17776d';g.fillRect(0,334,768,98)
     label(g,gate?cn('候機   PLEASE WAIT','搭乗待ち   PLEASE WAIT'):completed?cn('已辦理  ·  COMPLETED','手続き済み  ·  COMPLETED'):cn('請掃描證件  ·  SCAN DOCUMENT','書類をスキャン  ·  SCAN DOCUMENT'),371,382,710,34,'#fff',700,'center')
     return
@@ -100,6 +101,7 @@ function monitor(g,type,hk,flight,clock,stand,landed,origin,stamps){
     }
     return
   }
+  const gates=[stand+1,(stand+1)%6+1,7,8,...Array.from({length:4},(_,i)=>(stand+2+i)%6+1)]
   for(let i=0;i<8;i++){
     if(special&&type!=='rail'&&!special[i])continue
     const y=108+41*i
@@ -109,14 +111,14 @@ function monitor(g,type,hk,flight,clock,stand,landed,origin,stamps){
     if(!special)label(g,codes[i],153,y,116,25)
     label(g,special?special[i%special.length]:cities[i],special?154:292,y,special?360:210,25)
     label(g,special?type==='food'?String(28+i*5):type==='rail'?'TRACK '+(1+i%2):'→':
-      type==='belt'||type==='arrivals'?'BELT 0'+(1+i%2):'G0'+(i===1?2-stand:i?1+i%4:1+stand),533,y,96,21,pale)
+      type==='belt'||type==='arrivals'?'BELT 0'+(1+i%2):'G0'+gates[i],533,y,96,21,pale)
     if(!special)label(g,boarding?(!i?landed?'ARRIVED':'BOARDING':due<mins?'DEPARTED':due-mins<15?'BOARDING':'ON TIME'):'LANDED',746,y,106,19,palette[i%3],700,'right')
   }
 }
 const creamCSS='#f6f4eb'
 
 function displayLibrary(a){
-  const pages=[],cache=new Map(),dynamic=new Map()
+  const pages=[],cache=new Map(),dynamic=new Map(),gatePanels=[]
   const hk=a.region.id==='hk'
   function page(moving){
     const c=document.createElement('canvas')
@@ -143,26 +145,40 @@ function displayLibrary(a){
     const {x,y,c,g}=p
     p.row=Math.max(p.row,height+2)
     p.x+=width+(type?0:2)
-    g.save();g.translate(x,y)
     if(type)dynamic.set(type,{p,x,y})
-    else {
+    else if(String(main).includes('@gate')||String(sub).includes('@gate')){
+      const redraw=()=>{
+        const id='G0'+(1+a.ground.stand)
+        g.save();g.translate(x,y)
+        panel(g,width,height,main.replace('@gate',id),sub.replace('@gate',id),bg,ink)
+        g.restore()
+        p.map.needsUpdate=true
+      }
+      gatePanels.push(redraw)
+      redraw()
+    }else {
+      g.save();g.translate(x,y)
       panel(g,width,height,main,sub,bg,ink)
+      g.restore()
       // Another floor may append its signs to an already uploaded page.
       p.map.needsUpdate=true
     }
-    g.restore()
     const l=(x+1)/c.width,r=(x+width-1)/c.width,b=1-(y+height-1)/c.height,t=1-(y+1)/c.height
     const cell={page:p,uv:[l,b,r,b,r,t,l,t]}
     cache.set(key,cell)
     return cell
   }
-  let key=''
+  let key='',lastStand=a.ground.stand
   function sync(t,stamps){
     const start=a.terminalMinutes??(a.wet?1240:980)
     const flight=a.fmc?.flightNo||(a.model==='a380'?'CZ380':'CX748')
     const stamp=[flight,Math.floor(t/60),a.ground.stand,a.ground.afterLanding,dynamic.size,Object.keys(stamps||{}).length].join('/')
     if(stamp===key)return
     key=stamp
+    if(a.ground.stand!==lastStand){
+      for(const paint of gatePanels)paint()
+      lastStand=a.ground.stand
+    }
     for(const [type,{p,x,y}] of dynamic){
       p.g.save();p.g.translate(x,y)
       monitor(p.g,type,hk,flight,t+start*60,a.ground.stand,a.ground.afterLanding,start,stamps)
@@ -211,6 +227,7 @@ export function terminalLibrary(a,finishes){
     const {uv,normal}=forms[shape].attributes
     for(let i=0;i<uv.count;i++)if(Math.abs(normal.getY(i))<.1)uv.setX(i,uv.getX(i)*Math.PI)
   }
+  for(const geo of [forms.tube,forms.post,forms.round])reuseVertices(geo)
   function finish(name){
     if(materials.has(name))return materials.get(name)
     const mat=['oak','terrazzo','linen','brushed'].includes(name)?surfaces(name):
@@ -226,10 +243,16 @@ export function terminalLibrary(a,finishes){
       mat.customProgramCacheKey=()=>name+'-terminal-'+night
       mat.onBeforeCompile=shader=>{
         if(name==='lanePaint')shader.uniforms.pigment={value:tile}
-        shader.vertexShader='varying vec3 localPart,roomPoint;\n'+shader.vertexShader
+        // These finishes pack AO and roughness in R/G of one texture and
+        // already use identical UVs. Keep the engine's full lighting math.
+        if(mat.aoMap&&mat.aoMap===mat.roughnessMap){
+          shader.fragmentShader=shader.fragmentShader.replace('#include <aomap_fragment>',
+            T.ShaderChunk.aomap_fragment.replace('texture2D( aoMap, vAoMapUv )','texelRoughness'))
+        }
+        shader.vertexShader='varying float localHeight; varying vec3 roomPoint;\n'+shader.vertexShader
           .replace('#include <uv_vertex>',`
           #include <uv_vertex>
-          localPart=position;
+          localHeight=position.y;
           roomPoint=position;
           #ifdef USE_INSTANCING
           roomPoint=(instanceMatrix*vec4(position,1.)).xyz;
@@ -245,9 +268,9 @@ export function terminalLibrary(a,finishes){
             vNormalMapUv=vAoMapUv=vRoughnessMapUv=uvT;
           #endif
           #endif`)
-        shader.fragmentShader=(name==='lanePaint'?'uniform sampler2D pigment;\n':'')+'varying vec3 localPart,roomPoint;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+        shader.fragmentShader=(name==='lanePaint'?'uniform sampler2D pigment;\n':'')+'varying float localHeight; varying vec3 roomPoint;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
           float foot=smoothstep(-.07,.42,roomPoint.y);
-          float edge=smoothstep(-.51,-.31,localPart.y);
+          float edge=smoothstep(-.51,-.31,localHeight);
           float vertical=abs(dot(normal,viewMatrix[1].xyz));
           float sideAO=mix(.61,1.,foot)*mix(.832,1.,edge);
           float strip=pow(.5+.5*cos(.698132*roomPoint.x-3.14159),4.);
@@ -418,23 +441,34 @@ export function terminalLibrary(a,finishes){
 
     const vehicles=[],drivers=[]
     function flush(){
-      if(vehicles.length)ticks.push(motorPool(root,vehicles.splice(0),optics,night))
-      const helper=new T.Object3D()
+      if(vehicles.length){
+        const first=root.children.length
+        ticks.push(motorPool(root,vehicles.splice(0),optics,night))
+        roadBounds(root.children.slice(first))
+      }
+      const helper=new T.Object3D(),color=new T.Color()
       for(const {shape,material,items,paint} of batches.values()){
-        const target=boxes(root,material,shape==='tube'?items.map(e=>e.slice(0,7)):items,forms[shape])
-        if(shape==='tube')items.forEach(([x,y,z,w,h,l,,rotation],i)=>{
-          helper.position.set(x,y,z);helper.scale.set(w,h,l);helper.quaternion.copy(rotation)
-          helper.updateMatrix();target.setMatrixAt(i,helper.matrix)
-        })
+        let target
+        // Tubes already carry their full rotation. Build each transform once.
+        if(shape==='tube'){
+          target=new T.InstancedMesh(forms.tube,material,items.length)
+          items.forEach(([x,y,z,w,h,l,c,rotation],i)=>{
+            helper.position.set(x,y,z);helper.scale.set(w,h,l);helper.quaternion.copy(rotation)
+            helper.updateMatrix();target.setMatrixAt(i,helper.matrix)
+            if(c!==undefined)target.setColorAt(i,color.set(c))
+          })
+          root.add(target)
+        }else target=boxes(root,material,items,forms[shape])
         if(paint)ticks.push((t,w)=>{target.visible=w.z< -145})
         target.receiveShadow=!material.transparent&&material.isMeshStandardMaterial===true
         target.castShadow=target.receiveShadow&&items.some(e=>Math.max(e[3],e[4],e[5])>1.1)
+        target.matrixAutoUpdate=false
       }
       for(const [p,sheet] of sheets)mesh(root,sheet.geometry(),p.material)
       if(plants)mesh(root,leaves.geometry(),new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.61}))
       batches.clear();sheets.clear()
     }
-    return {root,T:parts,trees,facades,a,hk,night,drivers,
+    return {root,T:parts,trees,facades,a,hk,night,drivers,roadBounds,
       car(spec){vehicles.push(spec);if(spec.cab||spec.moving)drivers.push(spec)},seat,plant,bag,box,tube,round,post,sign,screen,photo,animate,finish:flush,
       tick:(t,w)=>{for(const update of ticks)update(t,w)}}
   }

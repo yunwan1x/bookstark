@@ -7,8 +7,9 @@ import {stands} from '../src/sim/taxiways.js'
 
 const result=await build({
   entryPoints:['src/ui/map.js'],bundle:true,write:false,format:'esm',
-  banner:{js:'const window={devicePixelRatio:2},ResizeObserver=class {observe(){}}'},
+  banner:{js:'const window={devicePixelRatio:2},ResizeObserver=class {observe(){} disconnect(){}}'},
   plugins:[{name:'mock-satellite',setup(build){
+    build.onLoad({filter:/geo-tiles\.js$/},()=>({contents:'export async function openTiles(){return {tiles:new Set([{x:0,y:0,z:0,image:{}}]),dispose(){}}}'}))
     build.onLoad({filter:/terrain\.js$/},()=>({contents:'export async function readTiles(){return {photo:{}}}'}))
   }}]
 })
@@ -16,13 +17,14 @@ const {planner}=await import('data:text/javascript;base64,'+Buffer.from(result.o
 
 // The chart uses uniform scaling, so track one angle and a scale per state.
 function chart(clientWidth,clientHeight){
-  const events={},stack=[],labels=new Map()
+  const events={},stack=[],labels=new Map(),dashes=[]
   let state,photo
   const point=(x,y)=>{
     const {u,v,angle,k}=state,c=k*Math.cos(angle),s=k*Math.sin(angle)
     return {u:u+x*c-y*s,v:v+x*s+y*c,angle,k}
   }
   const c=new Proxy({
+    setLineDash(a){if(a.length)dashes.push(a)},
     save(){stack.push(state)},restore(){state=stack.pop()},
     scale(n){state={...state,k:state.k*n}},
     translate(x,y){state=point(x,y)},rotate(n){state={...state,angle:state.angle+n}},
@@ -30,11 +32,11 @@ function chart(clientWidth,clientHeight){
     drawImage(_,x,y){photo=point(x,y)},
     fillText(text,x,y){labels.set(text,point(x,y))}
   },{get:(target,key)=>target[key]??(()=>{})})
-  const show=planner({clientWidth,clientHeight,setAttribute(){},
+  const show=planner({clientWidth,clientHeight,setAttribute(){},setPointerCapture(){},
     addEventListener(key,fn){events[key]=fn},
-    getContext(){state={u:0,v:0,k:.5,angle:0};labels.clear();return c}
+    getContext(){dashes.length=0;state={u:0,v:0,k:.5,angle:0};labels.clear();return c}
   })
-  return {show,press:key=>events.keydown({key}),labels,photo:()=>photo}
+  return {show,events,dashes,press:key=>events.keydown({key}),labels,photo:()=>photo}
 }
 
 test('airport charts keep labels upright and aircraft aligned with imagery across zoom and stand changes',async()=>{
@@ -58,4 +60,65 @@ test('airport charts keep labels upright and aircraft aligned with imagery acros
       }
     }
   }
+})
+
+test('inter-airport chart keeps aircraft fixed under zoom, restores the overview and reverts to local tiles',async()=>{
+  const map=chart(840,520),r=scenarios.circuit.region
+  await map.show({...scenarios.circuit,route:true})
+  assert.ok(map.labels.get('VHHH  香港国际').u<map.labels.get('RJTT  东京羽田').u)
+  const current={region:r,route:{lat:29,lon:126,remaining:1500000},yaw:(59-r.bearing)*rad}
+  await map.show(current)
+  const photo=map.photo(),plane=map.labels.get('✈︎')
+  assert.ok(Math.abs(plane.angle+31*rad)<1e-8)
+  map.press('+')
+  assert.ok(map.photo().u<photo.u)
+  await map.show(current)
+  assert.ok(Math.abs(map.labels.get('✈︎').u-plane.u)<1e-8)
+  map.press('0')
+  assert.deepEqual(map.photo(),photo)
+  await map.show(scenarios.circuit)
+  assert.ok(map.labels.has('P1'))
+  map.show.dispose()
+})
+
+test('manual pan holds the selected area and reset restores aircraft following',async()=>{
+  const map=chart(600,350),e=map.events
+  const move=lon=>map.show({route:{lat:34,lon,remaining:1400000},region:scenarios.circuit.region,yaw:0})
+  await move(125)
+  assert.ok(map.dashes.length,'off-route flight has a dashed intercept')
+  map.press('+')
+  const a=map.photo()
+  e.pointerdown({clientX:100,clientY:100,pointerId:1})
+  e.pointermove({clientX:154,clientY:130,pointerId:1})
+  e.lostpointercapture({pointerId:1})
+  const b=map.photo()
+  assert.ok(Math.abs(b.u-a.u-54)<1e-6&&Math.abs(b.v-a.v-30)<1e-6)
+  assert.ok(map.labels.has('复位'))
+  await move(126)
+  assert.deepEqual(map.photo(),b)
+  map.press('0')
+  assert.ok(!map.labels.has('复位'))
+  const overview=map.photo()
+  e.wheel({deltaY:-1,offsetX:150,offsetY:120,preventDefault(){}})
+  const wheel=map.photo()
+  assert.ok(Math.abs((wheel.u-150)-1.6*(overview.u-150))<1e-6)
+  assert.ok(Math.abs((wheel.v-120)-1.6*(overview.v-120))<1e-6)
+  map.press('0')
+  map.press('+')
+  const before=map.photo()
+  await move(127)
+  assert.ok(map.photo().u<before.u)
+  map.show.dispose()
+})
+
+test('date line crossings keep the plane and the active zoom continuous',async()=>{
+  const map=chart(600,350)
+  const move=lon=>map.show({route:{lat:31,lon,remaining:3750000},region:scenarios.circuit.region,yaw:0})
+  await move(179.999)
+  map.press('+')
+  const before=map.labels.get('✈︎')
+  await move(-179.999)
+  const after=map.labels.get('✈︎')
+  assert.ok(Math.hypot(before.u-after.u,before.v-after.v)<.1)
+  map.show.dispose()
 })

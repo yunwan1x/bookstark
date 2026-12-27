@@ -1,3 +1,4 @@
+import {stands} from '../sim/taxiways.js'
 import {readTrack,flightTrack} from '../sim/recorder.js'
 import {feet,knots} from '../sim/aero.js'
 import {landingReport} from './landing.js'
@@ -14,10 +15,16 @@ export function restoreSettings(saved,mobile){
   const config={stand:0,lesson:'manual',id:'takeoff',weather:'day',wind:0,crosswind:0,direct:false,quality:1,view:'cockpit',assist:true,mobile,audio:true}
   if(!saved||typeof saved!=='object'||Array.isArray(saved))return config
   if(typeof saved.id==='string'&&Object.hasOwn(scenarios,saved.id))config.id=saved.id
+  if(config.id==='circuit'&&saved.route===true){
+    config.route=true
+    config.routeStart=['manual','walk'].includes(saved.routeStart)?saved.routeStart:'auto'
+  }
+  if(saved.onlineTerrain===true)config.onlineTerrain=true
   if(typeof saved.weather==='string'&&Object.hasOwn(weatherNames,saved.weather))config.weather=saved.weather
   if(['manual','auto','challenge'].includes(saved.lesson))config.lesson=saved.lesson
   if(['cockpit','external','wing','engine','side','tail','terminal'].includes(saved.view))config.view=saved.view
-  if(number(saved.stand)===1)config.stand=1
+  const stand=number(saved.stand)
+  if(Number.isInteger(stand)&&stands[stand])config.stand=stand
   const quality=number(saved.quality)
   if([.75,1,1.5].includes(quality))config.quality=quality
   for(const [key,min,max] of [['wind',0,20],['crosswind',-10,10]]){
@@ -32,22 +39,31 @@ export function restoreSettings(saved,mobile){
   return config
 }
 
-export function planLabels({region,full}){
+export function planLabels({region,full,route}){
+  if(route)return [['VHHH','香港国际'],['RJTT','东京羽田']]
   const airport=[region.airport,region.id==='tokyo'?'东京羽田':'香港国际']
   return [airport,full?airport:[region.runway,'本场跑道']]
 }
 
 // The practice hints end after touchdown, but restarting still uses the original entry point.
-export function launchFlight(config,{hangar=false,practice=false,explore=false}={}){
+export function launchFlight(config,{hangar=false,practice=false,explore=false,taxiStart=false,quickStart=false}={}){
   const weather=hangar||practice?'day':config.weather
-  const id=hangar||explore?'takeoff':practice?'final':config.id
-  const a=createFlight(id,{model:config.model,wind:practice||hangar?0:config.wind/knots,crosswind:practice||hangar?0:config.crosswind/knots,
-    stand:config.stand,parked:explore||hangar,direct:!practice&&config.direct,wet:weather==='night',
+  const id=hangar||explore||quickStart?'takeoff':practice?'final':taxiStart?(scenarios[config.id].region.id==='tokyo'?'circuitJP':'circuit'):config.id
+  const route=!!config.route&&id==='circuit'&&!taxiStart
+  const a=createFlight(id,{route,model:config.model,wind:practice||hangar?0:config.wind/knots,crosswind:practice||hangar?0:config.crosswind/knots,
+    stand:config.stand,taxiStart,parked:explore||hangar,direct:!practice&&config.direct,wet:weather==='night',
     challenge:!practice&&config.lesson==='challenge',auto:!practice&&config.lesson==='auto'})
   const [hh,mm]=weatherNames[weather][1].split(':').map(Number)
   a.terminalMinutes=hh*60+mm
   a.practice=practice
   a.launch={practice,explore}
+  if(route){
+    a.name='香港 → 东京羽田'
+    a.launch.onlineTerrain=!!config.onlineTerrain
+    a.launch.routeStart=config.routeStart||'auto'
+  }
+  if(taxiStart)a.launch.taxiStart=true
+  if(quickStart)a.launch.quickStart=true
   return {a,weather}
 }
 
@@ -90,7 +106,7 @@ export function flightLogger(logs,save){
     const track=flightTrack(a)
     if(track)record.track=track
     record.seconds=Math.floor(a.time)
-    record.height=Math.round(a.maxHeight*feet)
+    record.height=Math.round((a.maxHeight+(a.route?a.region.elevation:0))*feet)
     record.distance=(a.distance/1000).toFixed(1)
     record.result=a.ended||(done?'航程完成':record.result||(a.landing?'已着陆':'结束飞行'))
     record.details=a.touch||a.landing?landingReport(a).stats.map(pair=>pair.join(' ')).join(' · '):''

@@ -261,6 +261,7 @@ export function makeGear(m,wide=false) {
       leg([0,y,0],[0,y-.1,0],.227,.227,m.titanium)
     // Two rigid scissor links share a knee as the oleo extends.
     const links=group(hinge),scissors=[]
+    links.userData.movingLinks=true
     const length=.55
     const link=()=>mesh(links,new T.CylinderGeometry(.047*size,.056*size,length,8),m.titanium)
     // Aft torque link, polished oleo, exposed hydraulic cylinders and hoses.

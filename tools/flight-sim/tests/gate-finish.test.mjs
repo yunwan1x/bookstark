@@ -27,8 +27,8 @@ for(const r of Object.values(regions))test(r.id+' concourse vaults',t=>{
   canvasStub(t)
   const root=new T.Group()
   concourse(root,r,sideOf(r),false,[],materials)
-  const roof=root.children.find(o=>o.material.map===materials.airside&&o.material.roughness===.53)
-  const wall=root.children.find(o=>o.material.roughness===.23)
+  const roof=root.children.find(o=>o.material?.map===materials.airside&&o.material.roughness===.53)
+  const wall=root.children.find(o=>o.material?.roughness===.23)
   const {position,normal}=roof.geometry.attributes
   const n=i=>new T.Vector3().fromBufferAttribute(normal,i)
   const p=i=>new T.Vector3().fromBufferAttribute(position,i)

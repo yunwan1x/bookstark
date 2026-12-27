@@ -1,3 +1,4 @@
+import {fcuJoints,fcuReadout} from './a380-fcu.js'
 import {hasReverser} from '../sim/aero.js'
 import {annunciations,headingText} from '../sim/guidance.js'
 import {emergencyOn,seatBelts,servicePower} from '../sim/cabin.js'
@@ -33,7 +34,7 @@ const modeKnobs=[
 const buttons=[
   ['fd','F/D',21,20,'飞行指引'],['at','A/T',21,53,'自动油门'],
   ['cmd','CMD',62,20,'自动驾驶'],['app','APP',62,53,'预位航向道与下滑道'],
-  ['hdg','HDG',164,20,'保持所选航向'],['direct','DIR',164,53,'直飞本场进近点'],
+  ['hdg','HDG',164,20,'保持所选航向'],['direct','DIR',164,53,'直飞进近点'],
   ['alt','ALT',248,20,'保持所选高度'],['vs','V/S',248,53,'按所选升降率飞行'],
   ['ga','TO/GA',438,20,'起飞推力或复飞爬升'],['manual','DISC',438,53,'断开自动驾驶和自动油门']
 ]
@@ -53,14 +54,19 @@ export function modePanel(root,bind){
     const lit={cmd:p.cmd,fd:p.fd,at:p.at,app:p.mode==='APP',hdg:roll==='HDG',
       direct:roll==='DIR',alt:vertical==='ALT',vs:vertical==='VS',ga:p.vertical==='GA'||p.vertical==='TO'}
     modeKnobs.forEach(([key],i)=>knobs[i].rotation.z=-p[key]*[.16,.12,.0016,.0016][i])
-    draw([airbus,power,p.mode,roll,vertical,p.cmd,p.at,p.fd,p.speed,p.heading,p.altitude,p.vs].join(),c=>{
-      for(const x of [41,83,142,183,229,266,344,418])line(c,x,2,x,72,'#271c1699')
+    // The knob follows the exact heading. Only the rounded digits are
+    // painted on the face, even when DIR updates the bearing continuously.
+    const hdg=headingText(p.heading)
+    draw([airbus,power,p.mode,roll,vertical,lit.ga,p.cmd,p.at,p.fd,p.speed,hdg,p.altitude,p.vs].join(),c=>{
+      if(airbus)fcuJoints(c)
+      else for(const x of [41,83,142,183,229,266,344,418])line(c,x,2,x,72,'#271c1699')
       for(const [key,name,x,y] of buttons)keycap(c,airbus?airbusKeys[key]??name:name,x,y,30,21,power&&lit[key],airbus&&key==='at'?7:7.8)
       for(const [key,name,x,width] of modeKnobs){
-        label(c,airbus&&key==='speed'?'SPD':name,x,7,7.3)
+        const value=key==='heading'?hdg:(key==='vs'&&p.vs>0?'+':'')+pad(p[key],key==='altitude'?5:key==='vs'?1:3)
+        if(airbus){fcuReadout(c,key,name,x,width,String(value),power);continue}
+        label(c,name,x,7,7.3)
         plate(c,x-width/2,13,width,17)
-        if(power)label(c,key==='heading'?headingText(p[key]):(key==='vs'&&p.vs>0?'+':'')+pad(p[key],key==='altitude'?5:key==='vs'?1:3),
-          x,22,13.8,airbus?'#ffbf70':'#f0f8ff','center','monospace')
+        if(power)label(c,value,x,22,13.8,'#f0f8ff','center','monospace')
         for(let i=-5;i<=5;i++){
           const v=i*.45
           line(c,x+15*Math.sin(v),51-15*Math.cos(v),x+17*Math.sin(v),51-17*Math.cos(v),'#f0e1c787',.8)

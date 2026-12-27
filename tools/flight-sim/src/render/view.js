@@ -1,4 +1,6 @@
 import * as T from 'three'
+import {regions} from '../sim/regions.js'
+import {earth} from './earth.js'
 import skyUrl from '../../assets/sky.webp'
 import coastUrl from '../../assets/coastal-sky.webp'
 import sunsetUrl from '../../assets/dusk.webp'
@@ -10,12 +12,13 @@ import {airframe} from './aircraft.js'
 import {airport} from './airport.js'
 import {towTractor} from './tow-tractor.js'
 import {passengerCabin,cabinTextures} from './passenger.js'
-import {firstHall,worldPoint,aisle,exits,floorHeight,upperRise} from '../sim/walk.js'
+import {createCabinWalk} from './cabin-walk.js'
+import {firstHall,worldPoint,walkerPosition,aisle,exits,floorHeight,upperRise} from '../sim/walk.js'
 import {trackingView} from '../sim/passengers.js'
 import {walkScene} from './airport-walk.js'
 import {cityTextures} from './city.js'
 import {harbour} from './harbour.js'
-import {geography,canvas} from './terrain.js'
+import {geography,canvas,partitionGround} from './terrain.js'
 import {mesh,dispose,randomSequence} from './primitives.js'
 import {ocean} from './ocean.js'
 import {trucksFor} from '../sim/runway.js'
@@ -28,7 +31,7 @@ import {probe} from './probe.js'
 import epoxy from '../../assets/epoxy.webp'
 import {clamp} from '../sim/aero.js'
 import {worldFov} from '../sim/world-view.js'
-import {worldScenery} from './world-scenery.js'
+import {worldScenery,showStations} from './world-scenery.js'
 
 function softDisc() {
   const c=canvas(128,128),g=c.getContext('2d')
@@ -63,14 +66,14 @@ const skySampling=`
 function skyDome(scene,map,night,sunset,ridge,hk,hangar,coast) {
   const globe=mesh(scene,new T.SphereGeometry(1,48,24),new T.ShaderMaterial({
     side:T.BackSide,depthWrite:false,
-    uniforms:{coast:{value:coast||map},lowerSky:{value:+!!coast},mountainAz:{value:hangar?.285:.852},highlands:{value:+hk},sky:{value:map},ridge:{value:ridge},fogColor:{value:scene.fog.color},dusk:{value:+sunset},night:{value:+night}},
+    uniforms:{north:{value:0},crossing:{value:0},coast:{value:coast||map},lowerSky:{value:+!!coast},mountainAz:{value:hangar?.285:.852},highlands:{value:+hk},sky:{value:map},ridge:{value:ridge},fogColor:{value:scene.fog.color},dusk:{value:+sunset},night:{value:+night}},
     vertexShader:`varying vec3 ray;
       void main(){ray=position;vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);
         gl_Position=p.xyww;}`,
-    fragmentShader:`${skySampling}\nuniform sampler2D sky,ridge,coast;uniform float lowerSky;uniform vec3 fogColor;uniform float highlands,dusk,night,mountainAz;varying vec3 ray;
+    fragmentShader:`${skySampling}\nuniform sampler2D sky,ridge,coast;uniform float lowerSky,north,crossing;uniform vec3 fogColor;uniform float highlands,dusk,night,mountainAz;varying vec3 ray;
       void main(){
         vec3 d=normalize(ray);
-        float az=atan(d.z,d.x)/6.2831853+.5;
+        float az=atan(d.z,d.x)/6.2831853+.5+north;
         float v=asin(d.y)/3.1415926;
         float high=smoothstep(4200.,9200.,cameraPosition.y);
         vec2 uv=mix(vec2(az*2.+.06,.497+1.8*v),vec2(az*3.-.119,.395+3.68*v/(1.+max(-v,0.)*2.)),dusk);
@@ -87,14 +90,21 @@ function skyDome(scene,map,night,sunset,ridge,hk,hangar,coast) {
         hills*=highlands*smoothstep(-.004,.001,v)*(1.-smoothstep(.048,.073,v))*(1.-dusk)*(1.-night);
         vec3 distant=texture2D(ridge,vec2((az-mountainAz)*10.8+.45,.086+14.3*v)).rgb;
         col=mix(col,mix(distant,fogColor,.068),hills*.94);
+        // At cruise the ocean reaches opaque haze at the far clip. Fade
+        // the lower edge of the local sky into that same colour above it.
+        float fade=mix(smoothstep(-.020,.009,v),smoothstep(-.019,.025,v),crossing);
+        col=mix(col,mix(fogColor,col,fade),high);
         gl_FragColor=vec4(col,1.);
         #include <colorspace_fragment>
       }`
   }))
   if(coast)globe.material.userData.textures=[coast]
   globe.frustumCulled=false
-  globe.renderOrder=-20
+  // The dome writes far depth (xyww) and no depth of its own. Shade only
+  // uncovered samples, after opaque surfaces and before glass and clouds.
+  globe.renderOrder=1000
   globe.layers.enable(5)
+  return globe.material.uniforms
 }
 
 function cloudDeck(scene,map,sky,sunset,night) {
@@ -158,7 +168,8 @@ export function renderer(canvasEl,deck) {
   device.toneMappingExposure=1.01
   // Keep at most one software-rendered frame in flight. Input and physics still
   // run at the display cadence when the GPU is busy.
-  let tractor,fence,walkAssets,disc,cabin,cabinMaps,overlook,look=0,elevation=0
+  let sphere,fields,active,skyControl
+  let tractor,fence,walkAssets,disc,cabin,cabinMaps,cabinMotion,overlook,look=0,elevation=0
   function available(){
     if(!fence)return true
     if(gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED)return false
@@ -205,12 +216,21 @@ export function renderer(canvasEl,deck) {
     lens=null
     indoor?.dispose()
     indoor=null
-    mirror?.dispose()
+    if(!fields)mirror?.dispose()
     mirror=spray=null
-    sea?.dispose()
-    sea=null
+    sphere?.dispose()
+    if(fields)for(const f of fields.values()){
+      // Return the out-of-range scenery to the common disposal pass.
+      if(!f.root.parent)scene.add(f.root)
+      f.sea.dispose()
+      f.mirror?.dispose()
+    }
+    else sea?.dispose()
+    sphere=fields=active=skyControl=sea=null
     walkAssets?.reflection?.dispose()
     walkAssets?.terminal?.dispose()
+    cabinMotion?.dispose()
+    cabinMotion=null
     dispose(scene)
     scene.clear()
     scene=sun=landing=tractor=null
@@ -220,7 +240,8 @@ export function renderer(canvasEl,deck) {
   async function installPlane(a,hangar,sunset){
     const previous=plane
     const next=airframe({model:a.model,livery:a.livery,sky:scene.userData.sky,ridge:scene.userData.ridge,
-      hk:a.region.id==='hk',environment:scene.environment,dusk,sunset,hangar,station:a.s})
+      hk:a.region.id==='hk',environment:scene.environment,dusk,sunset,hangar,station:a.s,
+      skyControl,light:sun.userData.offset})
     try{await next.ready}
     catch(error){dispose(next.root);throw error}
     if(previous)dispose(previous.root)
@@ -255,7 +276,7 @@ export function renderer(canvasEl,deck) {
     sky.colorSpace=T.SRGBColorSpace
     sky.wrapS=weather==='sunset'?T.RepeatWrapping:T.MirroredRepeatWrapping
     scene=new T.Scene()
-    world=geo
+    world=a.route?{...geo}:geo
     deck.lighting(weather,a.model)
     dusk=weather==='night'
     const sunset=weather==='sunset'
@@ -268,10 +289,10 @@ export function renderer(canvasEl,deck) {
     scene.userData.ridge=ridge
     ridge.colorSpace=T.SRGBColorSpace
     ridge.wrapS=T.MirroredRepeatWrapping
-    skyDome(scene,sky,dusk,sunset,ridge,a.region.id==='hk',hangar,coast)
+    skyControl=skyDome(scene,sky,dusk,sunset,ridge,a.region.id==='hk',hangar,coast)
     scene.environment=probe(sky,hangar,software,materials,road)
     scene.environmentIntensity=dusk?.17:hangar?1.01:sunset?.69:.92
-    if(geo.ground)scene.add(geo.ground)
+    if(geo.ground&&!a.route)scene.add(geo.ground)
     const ambient=new T.HemisphereLight(dusk?0x9bb9ff:sunset?0xc1d4ff:hangar?0xe0edff:0xf1f2ff,dusk?0xcda980:sunset?0x4a5775:0xae9c86,dusk?.7:hangar?.52:1.02)
     scene.add(ambient)
     sun=new T.DirectionalLight(dusk?0xbac7ff:sunset?0xffb279:hangar?0xffead4:0xffdcb5,dusk?.61:hangar?1.37:sunset?2.85:2.18)
@@ -297,10 +318,42 @@ export function renderer(canvasEl,deck) {
     }
     if (hangar) {
       mirror=hangarBuilding(scene,a.s,road,software,materials)
+    } else if(a.route){
+      // Pre-stage both fixed airport scenes. No camera, airframe, physics
+      // clock or user input is rebuilt at the change of navigation origin.
+      fields=new Map()
+      scene.userData.aggregate=road
+      const [destination,terrain]=await Promise.all([geography(regions.tokyo),earth(scene,a,dusk,sunset,software,materials,sun.userData.offset)])
+      sphere=terrain
+      world.tiles=sphere.tiles
+      // Long simulation frames can switch airport before the next redraw.
+      // Collision queries must follow the physics region immediately.
+      Object.defineProperty(world,'obstacles',{get:()=>fields.get(a.region.id).root.userData.obstacles})
+      skyControl.crossing.value=1
+      for(const [region,map] of [[regions.hk,geo],[regions.tokyo,destination]]){
+        const root=new T.Group()
+        root.fog=scene.fog
+        root.name=region.airport
+        root.add(map.ground)
+        scene.add(root)
+        const water=ocean(root,region,weather,true)
+        const runway=airport(root,region,road,dusk,a.wet,materials,a)
+        harbour(root,region,map,dusk,materials,sunset)
+        partitionGround(map.ground)
+        fields.set(region.id,{root,geo:map,region,sea:water,
+          mirror:a.wet?floorReflection(runway,software,true):null,tractor:towTractor(root)})
+        root.visible=false
+      }
+      if(a.wet){
+        spray=wheelSpray(scene,a)
+        scene.traverse(obj=>{if(obj.isLight||obj.isPoints)obj.layers.enable(1)})
+      }
+      world.surface=(x,s)=>sphere.surface(x,s,fields.get(a.region.id).geo.surface)
+      world.cameraSurface=(x,s)=>sphere.surface(x,s,fields.get(a.region.id).geo.surface,true)
+      selectField(a)
     } else {
       sea=ocean(scene,a.region,weather)
       const runway=airport(scene,a.region,road,dusk,a.wet,materials,a)
-      scene.userData.materials=materials
       scene.userData.aggregate=road
       if(a.wet){
         mirror=floorReflection(runway,software,true)
@@ -308,9 +361,10 @@ export function renderer(canvasEl,deck) {
         scene.traverse(obj=>{if(obj.isLight||obj.isPoints)obj.layers.enable(1)})
       }
       harbour(scene,a.region,geo,dusk,materials,sunset)
+      partitionGround(geo.ground)
     }
     await installPlane(a,hangar,sunset)
-    tractor=hangar?null:towTractor(scene)
+    if(!a.route)tractor=hangar?null:towTractor(scene)
     disc=softDisc()
     shadow=mesh(scene,new T.PlaneGeometry(64,81),new T.MeshBasicMaterial({map:disc,color:0x000000,transparent:true,opacity:.66,depthWrite:false}))
     shadow.rotation.x=-Math.PI/2
@@ -329,7 +383,36 @@ export function renderer(canvasEl,deck) {
     })
     await Promise.allSettled([...images].map(img=>img.decode()))
     geo.barriers=scene.userData.barriers||[]
-    return geo
+    geo.obstacles=scene.userData.obstacles||[]
+    return world
+  }
+  function selectField(a){
+    const next=fields.get(a.region.id)
+    if(active===next)return
+    if(active){
+      active.root.visible=false
+      active.root.removeFromParent()
+      walkAssets?.show(false,false)
+      overlook=null
+    }
+    active=next
+    const {root,geo,region}=next
+    Object.assign(scene.userData,root.userData)
+    Object.assign(world,{photo:geo.photo,proj:geo.proj,ground:geo.ground,
+      barriers:root.userData.barriers})
+    sea=next.sea
+    mirror=next.mirror
+    tractor=next.tractor
+    skyControl.highlands.value=+(region.id==='hk')
+    const shift=(region.bearing-regions.hk.bearing)/360
+    skyControl.north.value=shift
+    scene.environmentRotation.y=shift*2*Math.PI
+    if(region.id==='tokyo'){
+      const up=new T.Vector3(0,1,0)
+      sun.userData.offset.applyAxisAngle(up,shift*2*Math.PI)
+      for(const light of scene.children)if(light.isDirectionalLight&&light!==sun)
+        light.position.applyAxisAngle(up,shift*2*Math.PI)
+    }
   }
   async function prepareCabin(a){
     if(cabin)return
@@ -337,23 +420,50 @@ export function renderer(canvasEl,deck) {
     cabin=passengerCabin(scene,cabinMaps,Math.max(0,scene.environmentIntensity-.17)*1.33,a.model)
     cabin.visible=false
   }
+  async function prepareOnboard(a){
+    await prepareCabin(a)
+    cabinMotion??=await createCabinWalk(cabin,a)
+  }
   async function prepareWalk(a){
     await prepareCabin(a)
-    if(!walkAssets)walkAssets=await walkScene(scene,a,plane,disc,cabin,cabinMaps)
+    // The departure's passenger group moves with the cabin. Retain it
+    // across the navigation handoff until the pilot actually disembarks.
+    if(fields)selectField(a)
+    if(walkAssets?.region===a.region)return
+    const next=await walkScene(scene,a,plane,disc,cabin,cabinMaps)
+    walkAssets?.reflection?.dispose()
+    walkAssets?.terminal?.dispose()
+    walkAssets={...next,region:a.region}
   }
   function frame(a,view,analysis,hangar,vectors,walk=null,observer=null) {
     if(!world)return
     if(resizePending)resize()
+    if(fields){
+      selectField(a)
+      const root=active.root
+      root.visible=view==='terminal'||Math.hypot(observer?.x??a.x,observer?.s??a.s)<82000
+      // Invisible groups still recurse through Three.js world transforms.
+      // Keep both airports ready but only traverse the one in visual range.
+      if(!root.parent&&root.visible)scene.add(root)
+      if(root.parent&&!root.visible)root.removeFromParent()
+      for(const other of fields.values())if(other!==active&&other.root.parent)other.root.removeFromParent()
+    }
     camera.layers.set(0)
-    const onFoot=walk
-    if(observer)walk=null
+    // Onboard walkers share the passenger camera's aircraft transform. Never
+    // deploy the boarding stairs, open exterior doors or move airport actors.
+    const onboard=walk?.onboard&&!observer?walk:null
+    const onFoot=walk?.onboard?null:walk
+    if(observer||onboard)walk=null
     if(walk?.follow)walk={...walk,...trackingView(walk.boardTime,walk.distance)}
     plane.update(a,analysis,vectors)
     tractor?.(a)
-    const guest=view==='cockpit'&&deck.guest!=null&&!!cabin
+    const guest=!!onboard||view==='cockpit'&&deck.guest!=null&&!!cabin
+    if(!onboard)cabinMotion?.hide()
     walkAssets?.show(!!onFoot,guest)
-    if(observer)overlook??=worldScenery(scene,world,a,scene.userData.materials,dusk)
-    overlook?.(observer,observer&&walkAssets?.exterior(onFoot))
+    if(observer)overlook??=worldScenery(active?.root||scene,world,a,dusk)
+    if(observer)walkAssets?.exterior(onFoot)
+    showStations(scene.userData,onFoot?.jetway?a.ground.stand:-1,observer)
+    overlook?.(observer)
     plane.root.visible=view!=='cockpit'||guest
     if(cabin){
       if(!walk){
@@ -364,6 +474,7 @@ export function renderer(canvasEl,deck) {
         cabin.quaternion.copy(plane.root.quaternion)
         cabin.position.set(0,floorHeight-5.5,0).applyQuaternion(cabin.quaternion).add(plane.root.position)
       }
+      cabin.userData.entry?.(onboard)
       if(walk||guest)cabin.userData.sync(a,!!walk)
     }
     shadow.visible=a.h<66 && a.s>0 && a.s<a.region.length
@@ -398,13 +509,14 @@ export function renderer(canvasEl,deck) {
       const d=observer.range*Math.cos(observer.dip)
       sun.target.position.set(observer.x+d*Math.sin(observer.yaw),observer.y-observer.range*Math.sin(observer.dip),-observer.s-d*Math.cos(observer.yaw))
     }else if(walk){
-      const focus=concourse?worldPoint(a,-10,-73):worldPoint(a,walk.x,walk.z)
+      const target=walkerPosition(a,concourse?{x:-10,z:-73,jetway:true,zone:'gate'}:walk)
+      const focus=worldPoint(a,target.x,target.z)
       sun.target.position.set(focus.x,concourse?9:walk.height,focus.z)
     }else if(observing)sun.target.position.set(a.region.id==='hk'?-315:315,18,-firstHall(a.region)-495)
     else sun.target.position.copy(plane.root.position)
     sun.position.copy(sun.target.position).addScaledVector(sun.userData.offset,panorama?7:observing?4.4:1)
     clouds(observer?{h:observer.y,time:a.time}:a)
-    for(const cell of scene.children){
+    for(const cell of (active?.root||scene).children){
       if(cell.userData.district){
         const sphere=cell.boundingSphere
         cell.visible=(!observer||observer.y<4400)&&sphere.center.distanceTo(observer?sun.target.position:plane.root.position)<sphere.radius+(dusk?9500:18400)
@@ -423,6 +535,8 @@ export function renderer(canvasEl,deck) {
       camera.fov=worldFov
     }else if(walk){
       walkAssets.frame(camera,walk)
+    }else if(onboard){
+      cabinMotion.frame(camera,onboard,a)
     }else if(guest){
       if(deck.guest===4)camera.position.set(-1.21,1.456,-28.605)
       else if(deck.guest===3)camera.position.set(a.model==='a380'?-1.245:0,upperRise+1.49,a.model==='a380'?-27.1:-28.92)
@@ -499,14 +613,26 @@ export function renderer(canvasEl,deck) {
       scene.fog.density=dusk?.000059+low*.000134:.000043+low*.000085
       scene.fog.color.setHex(dusk?0x1c3047:scene.userData.horizon)
     }
-    sea?.update(a)
+    if(sphere){
+      const highAir=T.MathUtils.smoothstep(camera.position.y,470,9800)
+      camera.far=walk?19000:94000+highAir*345000
+      scene.fog.density=T.MathUtils.lerp(scene.fog.density,dusk?.000023:.000011,highAir)
+      if(observer)scene.fog.density/=Math.max(1,observer.y/27000)
+      sphere.draw(camera,observer,observing)
+    }
+    sea?.update(sphere&&(observer||observing)?{time:a.time,x:observer?.x||0,s:observer?.s||0}:a)
     camera.updateProjectionMatrix()
     if(cabin?.visible)cabin.userData.detail(camera)
     plane.view(camera)
     spray?.(a)
     mirror?.draw(device,scene,camera,hangar||a.h<50&&view!=='cockpit'&&!walk&&!observer,a)
     walkAssets?.reflection?.draw(device,camera,concourse,software)
-    if(inTerminal)walkAssets.terminal.draw(device,camera,walk,software)
+    if(inTerminal){
+      walkAssets.terminal.draw(device,camera,walk,software)
+      // Submit the mirror while the CPU prepares the main hall. This avoids
+      // bursts of back-to-back frames on integrated GPUs without waiting.
+      if(!software)gl.flush()
+    }
     const closeUp=view==='engine'
     const useLens=level>=1&&(telephoto||closeUp||observing)
     if(useLens)lens??=photographicLens(device)
@@ -516,7 +642,8 @@ export function renderer(canvasEl,deck) {
     else if(useLens&&lens){
       const focus=observing?350:closeUp?camera.position.distanceTo(target)-1.95:camera.position.distanceTo(plane.root.position)
       lens.draw(scene,camera,focus,closeUp||observing?0:a.air.airspeed,closeUp,observing)
-    }else device.render(scene,camera)
+    }else if(view==='cockpit'&&!guest&&!software)deck.outside(device,scene,camera)
+    else device.render(scene,camera)
     if(view==='cockpit'&&!guest)deck.draw(device,a)
     canvasEl.dataset.camera=view
     if(software&&!hangar){
@@ -527,7 +654,8 @@ export function renderer(canvasEl,deck) {
   }
   return {
     repaint(design){plane?.repaint(design)},
-    open,frame,clear,prepareCabin,prepareWalk,resize:requestResize,resetOrbit,available,
+    open,frame,clear,prepareCabin,prepareWalk,prepareOnboard,resize:requestResize,resetOrbit,available,
+    terrainChanged(){return sphere?.needsRefresh()},
     listenerDistance(){return plane?.root?camera.position.distanceTo(plane.root.position):undefined},
     centerCabin(){look=elevation=0},
     turnCabin(dx,dy){

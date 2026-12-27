@@ -34,7 +34,7 @@ function fence(half,m){
   }
 }
 
-export function superWing(parent,m,side){
+export function superWing(parent,m,side,mirror){
   const half=group(parent)
   half.scale.x=side
   for(const sign of [-1,1]){
@@ -73,7 +73,7 @@ export function superWing(parent,m,side){
   for(const [a,b] of [[5.12,9.4],[9.44,14.24],[15.33,18.63],[18.67,21.87],
     [21.91,25.15],[26.26,30.22],[30.26,34.31],[34.35,38.44]])
     controls.push(slat(half,m,a,b,wing380,flex380))
-  const bend=flexible(half,m.seam,wing380,flex380,tip)
+  const bend=flexible(half,m.seam,wing380,flex380,tip,mirror)
   const lamps=group(half,tip-.127,2.855,15.502)
   const nav=mesh(lamps,new T.SphereGeometry(.097,10,6),unlit(side>0?0x15ffa0:0xff1923))
   const flash=mesh(lamps,new T.SphereGeometry(.084,10,6),unlit(0xf8ffff),0,.047,.245)

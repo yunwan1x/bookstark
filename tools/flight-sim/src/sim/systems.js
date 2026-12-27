@@ -7,8 +7,8 @@ export {leversIdle} from './runway.js'
 import {endTaxiGuide,leversIdle} from './runway.js'
 import {cabinSystems,cabinCommand,cabinCommands,cabinStep} from './cabin.js'
 import { clamp, feet, knots, jet, jetFor, hasReverser, controlMoments } from './aero.js'
-import {rad} from './regions.js'
-import { unavailable, brakeTakeoff, armApproach, disconnect, goAround, wrap } from './guidance.js'
+import {rad,regions} from './regions.js'
+import { unavailable, brakeTakeoff, armApproach, disconnect, goAround, wrap, headingOf } from './guidance.js'
 
 export function systems(a){
   const fuel=(a.mass-jetFor(a).zeroFuel)/4
@@ -32,6 +32,8 @@ export function setTarget(a,key,value){
   if(key==='vref'&&a.ap.mode==='APP')a.ap.speed=a.ap.vref
 }
 export function setThrottle(a,value,index,fromTaxi=false){
+  if(a.ground.rewind)return '请先停止滑行回退'
+  if(a.ground.strike&&a.system.parking&&value>0)return '已接触障碍物，请先回退或解除驻车'
   if(a.ground.tug)return '等待牵引车撤离'
   const s=a.system
   if(s.reverse||s.reversePower)return '请先关闭反推并等待收回'
@@ -54,8 +56,9 @@ export function cockpitText(a,text){
 export function command(a,key,value){
   if(a.ended)return ''
   if(cabinCommands.includes(key))return cabinCommand(a,key,value)
+  if(a.ground.rewind&&key!=='rewind')return '请先停止滑行回退'
   if(groundActions.includes(key)){
-    const message=groundCommand(a,key)
+    const message=groundCommand(a,key,value)
     electrical(a)
     return message
   }
@@ -185,7 +188,7 @@ function dispatch(a,key,value){
           // Capture the current flight path without reviving hidden DIR or VS commands.
           if(p.mode==='DIR')p.mode='HDG'
           if(p.vertical==='VS')p.vertical='ALT'
-          p.hold=a.h;p.track=false;p.path=false;p.heading=wrap(a.region.magnetic+a.yaw*180/Math.PI)
+          p.hold=a.h;p.track=false;p.path=false;p.heading=headingOf(a)
         }
         p.cmd=p.fd=true
       }
@@ -202,7 +205,8 @@ function dispatch(a,key,value){
         p.track=false
         p.mode='DIR'
         const r=a.region.threshold
-        p.directS=a.s>=r-3300&&a.s<r+100&&Math.abs(a.x)<320?r+300:r-3000
+        p.directS=a.route&&(!a.route.joined||a.s<r)?regions.tokyo.threshold+300:
+          a.s>=r-3300&&a.s<r+100&&Math.abs(a.x)<320?r+300:r-3000
       }
       if(key==='hdg'){p.mode='HDG';p.track=false}
       if(key==='alt'||key==='vs'){
@@ -278,9 +282,10 @@ export function actuators(a,input,dt){
   const windingDown=s.reversePower>0&&a.spool.some((n,i)=>hasReverser(a,i)&&n>stowLimit)
   const sleeveRate=s.reverse?.8:windingDown?0:-1.1
   s.reversePower=clamp(s.reversePower+dt*sleeveRate,0,1)
-  if(s.reverse||s.reversePower)a.throttle=0
+  const stopped=s.parking&&a.ground.strike
+  if(s.reverse||s.reversePower||stopped)a.throttle=0
   else a.throttle=clamp(a.throttle+(input.power||0)*dt*.38,0,1)
-  if(s.linked||s.reversePower)s.levers.fill(a.throttle)
+  if(s.linked||s.reversePower||stopped)s.levers.fill(a.throttle)
   else if(input.power){
     for(let i=0;i<4;i++)s.levers[i]=clamp(s.levers[i]+input.power*dt*.38,0,1)
     a.throttle=s.levers.reduce((sum,n)=>sum+n,0)/4

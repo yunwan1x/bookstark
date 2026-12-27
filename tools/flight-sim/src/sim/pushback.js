@@ -47,9 +47,12 @@ export function connectTug(a){
     return '已接通蓄电池，液压恢复后继续推出'
   }
   if(g.tug){g.tug.paused=!g.tug.paused;return g.tug.paused?'牵引车正在停车':'继续推出'}
-  if(!atStand(a)||!s.parking||Math.hypot(a.vs,a.vx)>.05||g.afterLanding)return '请在出发机位设置驻车制动'
+  if(!atStand(a)||!s.parking||Math.hypot(a.vs,a.vx)>.05)return '请在出发机位设置驻车制动'
   if(a.throttle>.005||s.reversePower||g.sequence||s.start.some(Boolean)||!s.bus||!s.hydPump||s.hyd<.6)return '等待供电、液压及启动检查就绪，收回油门'
   const side=sideOf(a.region)
+  g.afterLanding=false
+  g.trackBack=g.strike=g.proximity=null
+  g.taxi=true
   g.tug={phase:'connect',time:0,speed:0,paused:false,travel:0,side,...towPath(a,side)}
   g.guide=false
   s.manualBrake=false

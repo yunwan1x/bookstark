@@ -19,11 +19,12 @@ function noiseMap(){
   return map
 }
 
-export function ocean(scene,region,weather) {
+export function ocean(scene,region,weather,crossing=false) {
   const waves=noiseMap()
   const surface=mesh(scene,new T.PlaneGeometry(204000,204000,120,120),new T.ShaderMaterial({
+    transparent:crossing,
     uniforms:{
-      waves:{value:waves}, haze:{value:scene.fog.color}, density:{value:scene.fog.density},
+      crossing:{value:+crossing},waves:{value:waves}, haze:{value:scene.fog.color}, density:{value:scene.fog.density},
       time:{value:0}, tokyo:{value:+(region.id==='tokyo')}, night:{value:+(weather==='night')},sunset:{value:+(weather==='sunset')}
     },
     vertexShader:`varying vec3 sea;
@@ -34,11 +35,12 @@ export function ocean(scene,region,weather) {
     fragmentShader:`varying vec3 sea;
       uniform vec3 haze;
       uniform sampler2D waves;
-      uniform float time,night,sunset,density,tokyo;
+      uniform float time,night,sunset,density,tokyo,crossing;
       void main(){
         vec3 eye=normalize(cameraPosition-sea);
         float dist=distance(sea,cameraPosition);
         vec2 p=sea.xz;
+        if(crossing>.5&&length(p)>15100.)discard;
         float foam=texture2D(waves,p*.00046+vec2(time*.001,.33)).r;
         vec2 wind=mat2(.8,.6,-.6,.8)*p;
         float swell=texture2D(waves,wind*vec2(.00013,.00053)+time*.0008).g;
@@ -125,7 +127,7 @@ export function ocean(scene,region,weather) {
         }
         float t=dist*density;
         col=mix(col,haze,1.-exp(-t*t));
-        gl_FragColor=vec4(col,1.);
+        gl_FragColor=vec4(col,1.-crossing*smoothstep(8500.,15100.,length(p)));
         #include <colorspace_fragment>
       }`
   }))

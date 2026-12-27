@@ -1,17 +1,27 @@
+import {navigateRoute,routePhase,resumeRoute} from './route.js'
 import {clamp,feet} from './aero.js'
 import {disconnect,wrap,approaching,armApproach,takeoff,brakeTakeoff,unavailable} from './guidance.js'
 import {rad} from './regions.js'
 import {atStand,beginTaxi,endTaxiGuide,pilotOverride,takeoffSpeeds,leversIdle} from './runway.js'
-import {sideOf,exitIndex,manualExit,canChangeStand,stands,nosePosition,routePoint,taxiRoute} from './taxiways.js'
+import {startRecovery} from './ground-contact.js'
+import {sideOf,lane,radius as taxiRadius,noseArmFor,canReachStand,exitIndex,manualExit,canChangeStand,stands,nosePosition,routePoint,taxiRoute} from './taxiways.js'
 import {endCabinService} from './cabin.js'
 import {connectTug} from './pushback.js'
 
 export function initJourney(a,options){
   const g=a.ground
-  g.stand=options.stand===1?1:0
+  g.stand=Number.isInteger(options.stand)&&stands[options.stand]?options.stand:0
   if(!a.full)return
   a.s=stands[g.stand].s
   a.journey={auto:false,phase:'stand',leg:'out',note:'',departure:g.stand}
+  if(options.taxiStart){
+    a.name=a.region.airport+' · 自由滑行'
+    a.x=sideOf(a.region)*lane
+    a.s+=taxiRadius+noseArmFor(a)
+    a.yaw=sideOf(a.region)*Math.PI
+    g.taxi=g.pushed=true
+    a.journey.phase='taxi'
+  }
 }
 export function releasePilot(a,disconnectAll=true){
   const g=a.ground
@@ -76,6 +86,7 @@ function taxiAssist(a){
     if(!previous||Math.hypot(previous.px-x,previous.ps-z)>=Math.abs(x))exit=exitIndex(a)
   }
   if(g.afterLanding&&exit<1)return '前方无可用出口，请手动滑行'
+  if(g.afterLanding&&!canReachStand(a,exit,g.stand))return '此出口距目标机位过近，请换机位或手动滑行'
   const route=taxiRoute(a,!!g.afterLanding,g.afterLanding?exit:0,g.stand)
   const hit=routePoint(route,x,z)
   if(Math.hypot(hit.px-x,hit.ps-z)>9||Math.cos(hit.heading-a.yaw)<.8)
@@ -84,18 +95,23 @@ function taxiAssist(a){
   beginTaxi(a,!!g.afterLanding)
   return ''
 }
-export const groundActions=['journey','push','shutdown','exitTaxi','stand','taxi']
-export function groundCommand(a,key){
+export const canResumeJourney=a=>!!(a.route&&a.journey&&!a.journey.auto&&!a.grounded&&!a.touch&&!a.ended)
+export const groundActions=['journey','push','shutdown','exitTaxi','stand','taxi','rewind']
+export function groundCommand(a,key,value){
+  if(key==='rewind')return startRecovery(a)
   const j=a.journey,g=a.ground,s=a.system
   if(key==='journey'){
     if(!j)return ''
     if(j.auto){releasePilot(a);return '已切换为手动驾驶'}
-    if(j.phase!=='stand'||!atStand(a)||!s.parking||a.throttle>.005||g.afterLanding)return '全程辅助从出发机位开始'
+    if(canResumeJourney(a)){
+      const reason=resumeRoute(a)
+      if(reason)return reason
+    }else if(j.phase!=='stand'||!atStand(a)||!s.parking||a.throttle>.005||g.afterLanding)return '全程辅助从出发机位开始'
     j.direct=a.direct
     j.auto=true
     j.note=''
     a.direct=false
-    startSequence(a)
+    if(a.grounded)startSequence(a)
     return ''
   }
   if(key==='push'){
@@ -108,8 +124,9 @@ export function groundCommand(a,key){
   if(key==='shutdown')return park(a)
   if(key==='taxi')return taxiAssist(a)
   if(key==='stand'){
-    if(!canChangeStand(a))return '起飞后至转入机位前可切换返回机位'
-    g.stand=1-g.stand
+    const target=Number.isInteger(value)?value:g.stand<2?1-g.stand:(g.stand+1)%stands.length
+    if(!canChangeStand(a,target))return '机位已在后方或转弯距离不足，可手动滑行'
+    g.stand=target
     if(g.guide)beginTaxi(a,true)
     return '返回机位 '+stands[g.stand].id
   }
@@ -195,8 +212,11 @@ export function journeyInput(a,input){
       if(speed<29)s.reverse=false
     }
     const exit=g.nose&&!s.reversePower&&!s.reverse&&speed<17?manualExit(a):null
-    if(exit!==null){
-      g.exit=exit
+    const nose=nosePosition(a)
+    const leftRunway=g.nose&&speed<17&&!s.reversePower&&!s.reverse&&
+      Math.abs(nose[0])>a.region.width/2-1&&nose[1]>0&&nose[1]<a.region.length&&Math.sin(a.yaw)*nose[0]>0
+    if(exit!==null||leftRunway){
+      g.exit=exit??-1
       taxiAfterLanding(a)
     }else if(g.nose&&g.exitArmed&&speed<10&&!s.reversePower&&!s.reverse){
       g.exit=exitIndex(a)
@@ -230,7 +250,12 @@ export function journeyInput(a,input){
   }else if(p.mode==='TO'){
     if(a.h>10&&a.vh>0)a.gearTarget=0
     if(a.h>20)p.cmd=true
-  }else if(p.mode==='HDG'&&p.cmd&&p.at)navigate(a,j)
+  }else if(p.mode==='HDG'&&p.cmd&&p.at){
+    if(a.route){
+      navigateRoute(a,j)
+      if(j.note&&a.s> -6500)releasePilot(a)
+    }else navigate(a,j)
+  }
   return input
 }
 export function updateJourney(a){
@@ -238,7 +263,13 @@ export function updateJourney(a){
   if(!j||j.phase==='off'||j.phase==='done')return
   j.phase=g.tug?'push':a.touch?'roll':g.afterLanding?(atStand(a)&&s.parking?'park':'return'):
     a.grounded?(g.sequence?'start':!g.pushed?'stand':g.taxi?'taxi':'takeoff'):
-    a.ap.mode==='APP'||a.arrival?'approach':j.leg==='last'||j.leg==='down'&&a.s<90?'descend':
+    a.route?routePhase(a):a.ap.mode==='APP'||a.arrival?'approach':j.leg==='last'||j.leg==='down'&&a.s<90?'descend':
       a.h<1430?'climb':'cruise'
+  // An electrical or fuel cut can drop the servos inside the actuator
+  // step, even when there was no pilot input this tick.
+  if(j.auto&&!a.grounded&&!a.touch&&a.ap.mode!=='TO'&&(!a.ap.cmd||!a.ap.at)){
+    j.note=unavailable(a)||'自动驾驶已断开 · 请手动接管'
+    releasePilot(a)
+  }
   if(j.auto&&j.phase==='park')park(a)
 }

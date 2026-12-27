@@ -8,9 +8,10 @@ import {upholsteryBatch} from './upholstery.js'
 import {pools} from './apron.js'
 import {glass,screen,galley,air,rect,placard,textile} from './cabin-finishes.js'
 import {interdeckStairs} from './upper-deck.js'
-import {upperRise,stairTop,stairFoot,aisle} from '../sim/walk.js'
+import {upperRise,stairTop,stairFoot,aisle,cockpitDoorZ} from '../sim/walk.js'
+import {cockpitEntry} from './cockpit-entry.js'
 
-const front=-29.55,rear=19.72
+const front=cockpitDoorZ(true),rear=19.72
 const pearl=0xece7dd,alloy=0xb5b8b6,slate=0x445564
 
 // A380-800, illustrative airline fit. Both aisles continue alongside
@@ -78,9 +79,8 @@ export function wideUpper(inside,[fabric,trim,,finish],daylight,zoned){
     fabricPanels.quad([x-1.12,.03,rear-.074],[x+1.12,.03,rear-.074],[x+1.12,1.88,rear-.074],[x-1.12,1.88,rear-.074],0xffffff,galley)
   }
   add(0,.52,stairFoot,.133+1.22,1.04,.081,slate)
-  for(const end of [front,rear])add(0,1.116,end,5.34,2.232,.12,pearl)
-  add(0,1.033,front+.113,.926,2.066,.094,slate)
-  placard(deck,'FLIGHT DECK',0,1.61,front+.17,.593,.108)
+  add(0,1.116,rear,5.34,2.232,.12,pearl)
+  const syncEntry=cockpitEntry(inside,deck,finish,add,front,true)
   interdeckStairs(deck,finish,add,lamp,arch,carpet,true)
   salons(deck,finish,add,lamp,fabricPanels)
   const belts=group(deck),paths=[]
@@ -119,6 +119,7 @@ export function wideUpper(inside,[fabric,trim,,finish],daylight,zoned){
   })
   lamps.name='Upper strips'
   return a=>{
+    syncEntry(a)
     const power=servicePower(a),emergency=emergencyOn(a),c=a.system.cabin
     levels.setScalar(Math.max(emergency?.15:0,power?[0,.185,.49,1][c.upperLight]:0))
     belts.visible=seatBelts(a)

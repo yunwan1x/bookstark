@@ -1,12 +1,15 @@
-import {knots,feet} from '../sim/aero.js'
-import {rad} from '../sim/regions.js'
-import {headingText} from '../sim/guidance.js'
+import {feet} from '../sim/aero.js'
+import {rad,regions} from '../sim/regions.js'
+import {progress,clock} from '../sim/nav-progress.js'
+export {progress}
+import {headingText,magneticAxis} from '../sim/guidance.js'
 import {takeoffSpeeds} from '../sim/runway.js'
 import {fuelFlow} from '../ui/instruments.js'
 
 // Local coordinates use the same tangent plane as the simulator map.
 // Magnetic bearings are based on the local runway, not true north.
 export function position(a){
+  if(a.route)return {lat:a.route.lat,lon:a.route.lon}
   const r=a.region,s=a.s-r.threshold,t=r.bearing*rad
   const metres=40075016.686/360
   return {
@@ -20,56 +23,40 @@ function coordinate(value,axis){
   return direction+String(Math.floor(minute/6000)).padStart(axis==='lat'?2:3,'0')+'°'+
     (minute%6000/100).toFixed(2).padStart(5,'0')
 }
-const clock=units=>Math.floor(units/60)+':'+String(Math.floor(units)%60).padStart(2,'0')
-export function progress(a){
-  const ds=a.region.threshold-a.s,range=Math.hypot(ds,a.x)
-  const closing=range>1?(ds*a.vs-a.x*a.vx)/range:0
-  const seconds=!a.grounded&&closing>1?Math.round(range/closing):Infinity
-  return {
-    distance:(range/1852).toFixed(1),
-    speed:Math.round(Math.hypot(a.vx,a.vs)*knots),
-    fuel:a.system.tank.reduce((sum,v)=>sum+v,0)/1000,
-    bearing:range>1?headingText(a.region.magnetic+Math.atan2(-a.x,ds)/rad)+'°':'---',
-    // Time to the runway at current closing speed. Suppress a misleading
-    // time estimate while stationary, taxiing or diverging from the field.
-    ete:seconds<3600?clock(seconds):seconds<360000?clock(seconds/60):'--:--',
-    eteLabel:seconds<3600?'ETE M:S':'ETE H:M'
-  }
-}
-
 // Each flight-planning page has three line-select positions. The small
 // right column carries live reference values, never uncommitted targets.
 export function cduPage(a){
   const {page,flightNo}=a.fmc,p=a.ap,r=a.region
-  const data=progress(a)
+  const data=progress(a),dest=data.dest
   const groundSpeed=Math.hypot(a.vx,a.vs)
   switch(page){
     case 'RTE':return ['ACT RTE 1','1/3',[
-      ['HDG',headingText(p.heading)+'°','RWY',r.runway],
-      ['ALT FT',p.altitude,'FIELD',r.airport],
-      ['FLT NO',flightNo||'--------']
+      ['HDG',headingText(p.heading)+'°',...(a.route?['ORIGIN',regions.hk.airport]:['RWY',r.runway])],
+      ['ALT FT',p.altitude,a.route?'DEST':'FIELD',dest.airport],
+      ['FLT NO',flightNo||'--------',...(a.route&&!a.route.joined&&(!a.missed||a.clearedField)?
+        ['FIX MAG',headingText(a.route.course+magneticAxis(a)-r.bearing)+'°']:[])]
     ]]
     case 'PERF':return ['APPROACH REF','2/3',[
       ['IAS KT',p.speed,'ACTUAL',Math.round(a.air.ias)],
       ['VREF KT',p.vref,'FLAPS',Math.round(a.flaps)+'°'],
-      ['GROSS T',(a.mass/1000).toFixed(1),'RWY',r.runway]
+      ['GROSS T',(a.mass/1000).toFixed(1),'RWY',dest.runway]
     ]]
     case 'PROG':return ['PROGRESS','3/3',[
-      ['DIST NM',data.distance,'RWY',r.runway],
+      ['DIST NM',data.distance,'RWY',dest.runway],
       ['GS KT',data.speed,data.eteLabel,data.ete],
-      ['FUEL T',data.fuel.toFixed(1),'FIELD',r.airport]
+      ['FUEL T',data.fuel.toFixed(1),a.route?'DEST':'FIELD',dest.airport]
     ]]
     case 'NAV':return ['NAV DATA','1/4',[
       ['BRG MAG',data.bearing,'DIST NM',data.distance],
-      ['TRK MAG',groundSpeed>.5?headingText(r.magnetic+Math.atan2(a.vx,a.vs)/rad)+'°':'---','GS KT',data.speed],
-      ['RWY CRS',headingText(r.magnetic)+'°','RWY',r.runway]
+      ['TRK MAG',groundSpeed>.5?headingText(magneticAxis(a)+Math.atan2(a.vx,a.vs)/rad)+'°':'---','GS KT',data.speed],
+      ['RWY CRS',headingText(dest.magnetic)+'°','RWY',dest.runway]
     ]]
     case 'POS':{
       const {lat,lon}=position(a)
       return ['POS REF','2/4',[
         ['LATITUDE',coordinate(lat,'lat')],
         ['LONGITUDE',coordinate(lon,'lon')],
-        ['ALT FT',Math.round((a.h+r.elevation)*feet),'FIELD',r.airport]
+        ['ALT FT',Math.round((a.h+r.elevation)*feet),a.route?'DEST':'FIELD',dest.airport]
       ]]
     }
     case 'FUEL':{

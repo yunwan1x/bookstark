@@ -70,40 +70,66 @@ function skinBend(x,wingProfile=wing,bend=bending) {
   const a=wingProfile[j-1][0],b=wingProfile[j][0]
   return mix(bend(a),bend(b),(x-a)/(b-a))
 }
-export function flexible(wing,seam,profile,bendFn=bending,spanTip=tip) {
-  const parts=[]
+// The two halves are mirrored by their parent scale. Only share buffers
+// when the local vertex stream, topology and bending law are identical.
+function sameSurface(a,b){
+  for(const key of ['index','position','normal','uv']){
+    const x=(key==='index'?a.index:a.attributes[key]).array
+    const y=(key==='index'?b.index:b.attributes[key]).array
+    if(x.length!==y.length||x.constructor!==y.constructor)return false
+    for(let i=0;i<x.length;i++)if(!Object.is(x[i],y[i]))return false
+  }
+  return true
+}
+
+function morphSurface(geo,axes,flexAt,spanTip){
+  const {position,normal}=geo.attributes
+  const attribute=()=>new T.BufferAttribute(new Float32Array(position.count*3),3)
+  const points=axes.map(attribute),normals=axes.map(attribute)
+  for(let i=0;i<position.count;i++){
+    const x=position.getX(i),bend=flexAt(x)
+    const slope=2*Math.max(0,x-3)/(spanTip-3)**2
+    for(let j=0;j<axes.length;j++){
+      const axis=axes[j]
+      points[j].setComponent(i,axis,bend)
+      normals[j].setX(i,-slope*normal.getComponent(i,axis))
+    }
+  }
+  geo.morphTargetsRelative=true
+  geo.morphAttributes.position=points
+  geo.morphAttributes.normal=normals
+}
+
+export function flexible(wing,seam,profile,bendFn=bending,spanTip=tip,mirror=[]) {
+  const fixed=[],panels=new Map()
+  let slot=0
   wing.traverse(part=>{
     if(!part.isMesh||part.userData.link)return
-    const geo=part.geometry
-    const {position,normal}=geo.attributes
-    const axes=part.parent===wing?[1]:[0,1,2]
-    const flexAt=part.parent===wing&&part.material===seam?x=>skinBend(x,profile,bendFn):bendFn
-    const points=[],normals=[]
-    for(const axis of axes){
-      const delta=position.clone(),slopeNormal=normal.clone()
-      for(let i=0;i<delta.count;i++){
-        const x=position.getX(i),bend=flexAt(x)
-        delta.setXYZ(i,axis===0?bend:0,axis===1?bend:0,axis===2?bend:0)
-        const slope=2*Math.max(0,x-3)/(spanTip-3)**2
-        slopeNormal.setXYZ(i,-slope*normal.getComponent(i,axis),0,0)
-      }
-      points.push(delta)
-      normals.push(slopeNormal)
+    const rigid=part.parent===wing,joint=rigid&&part.material===seam
+    const geo=part.geometry,other=mirror[slot]
+    if(other&&other.rigid===rigid&&other.joint===joint&&sameSurface(geo,other.geo)){
+      part.geometry=other.geo
+    }else{
+      const flexAt=joint?x=>skinBend(x,profile,bendFn):bendFn
+      morphSurface(geo,rigid?[1]:[0,1,2],flexAt,spanTip)
+      mirror[slot]={geo,rigid,joint}
     }
-    geo.morphTargetsRelative=true
-    geo.morphAttributes.position=points
-    geo.morphAttributes.normal=normals
+    slot++
     part.updateMorphTargets()
-    parts.push(part)
+    if(rigid)fixed.push(part.morphTargetInfluences)
+    else{
+      if(!panels.has(part.parent))panels.set(part.parent,[])
+      panels.get(part.parent).push(part.morphTargetInfluences)
+    }
   })
   // Express wing-up in each deployed panel's local coordinates. Rotating
   // the panel then restores the exact same bend as its stationary hinge.
-  const inv=new T.Quaternion(),up=new T.Vector3()
+  const inv=new T.Quaternion(),up=new T.Vector3(),hinges=[...panels]
   return deflection=>{
-    for(const part of parts){
-      if(part.parent===wing)part.morphTargetInfluences[0]=deflection
-      else up.set(0,deflection,0).applyQuaternion(inv.copy(part.parent.quaternion).invert())
-        .toArray(part.morphTargetInfluences)
+    for(const weights of fixed)weights[0]=deflection
+    for(const [hinge,targets] of hinges){
+      up.set(0,deflection,0).applyQuaternion(inv.copy(hinge.quaternion).invert())
+      for(const weights of targets)up.toArray(weights)
     }
   }
 }
@@ -184,6 +210,7 @@ export function slat(half,m,x0,x1,wing=wing747,bend=bending){
   panel(leaf,m.pylon,wing,x0,x1,0,.104,1,-.016,7)
   for(const x of [x0,x1])rib(leaf,m,wing,x,0,.104,x===x1)
   hinge(leaf,m,wing,x0,x1,.104,true)
+  weld(leaf)
   const arms=[]
   for(const x of [x0+.24,x1-.24]){
     const pin=new T.Vector3(...section(wing,x,.08,-1))
@@ -215,7 +242,7 @@ export function slat(half,m,x0,x1,wing=wing747,bend=bending){
   }
 }
 
-export function makeWing(parent,m,side) {
+export function makeWing(parent,m,side,mirror) {
   const half=group(parent)
   half.scale.x=side
   const breaks=[2.4,4.11,6.14,8.43,10.91,11.89,14.33,16.74,19.29,21.37,
@@ -269,7 +296,7 @@ export function makeWing(parent,m,side) {
     [19.28,21.19],[22.35,24.42],[24.47,26.67],[26.72,28.83],[28.88,30.62]]){
     controls.push(slat(half,m,x0,x1))
   }
-  const flex=flexible(half,m.seam)
+  const flex=flexible(half,m.seam,wing,bending,tip,mirror)
   const lights=group(half,lightX,lightY,lightZ)
   const lightBend=skinBend(lightX)
   const nav=group(lights)
@@ -284,6 +311,7 @@ export function makeWing(parent,m,side) {
     new T.MeshPhysicalMaterial({color:side>0?0x277f5d:0x9d2321,roughness:.128,clearcoat:.92,
       transparent:true,opacity:.44,depthWrite:false}),lightX,lightY,lightZ)
   cover.scale.set(.117,.084,.188)
+  cover.userData.moving=true
   const updateWing=(a,load)=>{
     for(const update of controls)update(a,side,load)
     flex(load)

@@ -1,3 +1,4 @@
+import {obstacle} from './ground-obstacles.js'
 import * as T from 'three'
 import {mesh} from './primitives.js'
 import {structural,surfaceBatch} from './structures.js'
@@ -19,6 +20,12 @@ export function groundFleet(root,materials,parts,lit,shade,dusk,details){
     const l=bus?12.4:fuel?9.3:tug?4.7:cart?3:6
     const w=bus?2.87:tug?2.37:cart?1.83:2.49
     const h=bus?3.16:tug?2.04:cart?1.68:2.84
+    obstacle(root,'vehicle',x,z,l,w,cart?1.74:h,0,angle)
+    // Fuel tank, cargo box and roof equipment rise above the cab.
+    if(fuel||bus||type==='truck'){
+      const u=fuel?1.23:bus?.5:1.26
+      obstacle(root,'vehicle',x+c*u,z-s*u,fuel?6.3:bus?4.9:3.5,bus?1.85:w,fuel?4:bus?3.4:3.21,h,angle)
+    }
     root.userData.barriers?.push([x,z,(Math.abs(c)*l+Math.abs(s)*w)/2,(Math.abs(s)*l+Math.abs(c)*w)/2])
     const r=cart?.284:tug?.399:.51
     // Keep both bus axles between doors, clear of their folding steps.

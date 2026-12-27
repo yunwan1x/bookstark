@@ -98,3 +98,18 @@ test('corrupted numeric strings cannot change the weather or introduce negative 
   const [summary]=restoreHistory([{name:'香港',seconds:-30,distance:'-1',height:'0x50'}])
   assert.deepEqual([summary.seconds,summary.distance,summary.height],['—','—','—'])
 })
+
+test('temporary hangar takeoff and restarts preserve the selected route and network preference',()=>{
+  const config=restoreSettings({id:'circuit',route:true,routeStart:'manual',onlineTerrain:true},false)
+  assert.ok(launchFlight(config).a.route)
+  const quick=launchFlight(config,{quickStart:true}).a
+  assert.ok(!quick.route&&!quick.full)
+  assert.ok(!launchFlight(config,quick.launch).a.route)
+  assert.ok(!launchFlight(config,{taxiStart:true}).a.route)
+  const resumed=launchFlight(config).a
+  assert.equal(resumed.launch.routeStart,'manual')
+  assert.equal(resumed.launch.onlineTerrain,true)
+  assert.ok(resumed.route&&resumed.full)
+  const legacy=restoreSettings({id:'circuitJP',route:true,onlineTerrain:'true'},false)
+  assert.ok(!legacy.onlineTerrain&&!launchFlight(legacy).a.route)
+})

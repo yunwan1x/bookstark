@@ -37,6 +37,7 @@ import {build} from 'esbuild'
 import {resolve} from 'node:path'
 const bundle=await build({entryPoints:['src/ui/debrief.js'],alias:{three:resolve('../../static/vendor/three/0.185.1/three.module.min.js')},
   bundle:true,write:false,format:'esm',plugins:[{name:'mock-tiles',setup(api){
+    api.onLoad({filter:/geo-tiles\.js$/},()=>({contents:'export async function openTiles(){return {tiles:new Set(),dispose(){}}}'}))
     api.onLoad({filter:/terrain\.js$/},()=>({contents:'export const readTiles=r=>globalThis.tiles(r)'}))
   }}]})
 const ui=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
@@ -153,6 +154,12 @@ test('panel ignores stale images, falls back on failure and handles malformed lo
   assert.equal(root.hidden,true)
   assert.equal(history.inert,false)
   assert.equal(ops.ops.filter(o=>o[0]==='drawImage').length,1)
+  const route={region:'tokyo',route:true,points:sample.map(p=>[...p,p[5]])}
+  panel.open({track:{...route,msl:true}})
+  assert.equal(get('datum').textContent,'海拔高度 · FT')
+  panel.open({track:route})
+  assert.equal(get('datum').textContent,'相对高度 · FT')
+  panel.close()
 })
 
 test('replay restores the selected model and the correct stop line while accepting legacy tracks',()=>{
@@ -178,5 +185,31 @@ test('wide and detailed chart tiles agree at the runway and cover both circuit t
     const canvas=drawing()
     ui.drawChart(canvas,region,sample,'detail',null,'overview')
     assert.deepEqual(canvas.ops.filter(v=>v[0]==='drawImage').map(v=>v[1]),['overview','detail'])
+  }
+})
+
+test('cross-airport replay projects real positions and rotates by true heading',()=>{
+  const pts=[regions.hk,regions.tokyo].map((r,i)=>[i*120,Math.round(r.lon*1e6),Math.round(r.lat*1e6),0,0,5,4,0,0,i?1:359])
+  const base=drawing(),atlas={images:[{image:'globe',x:0,y:0,z:0}]}
+  const frame=ui.drawChart(base,regions.tokyo,pts,atlas,{route:true})
+  assert.equal(base.ops.find(o=>o[0]==='drawImage')[1],'globe')
+  const p=atTick(pts,60)
+  assert.equal(frame.rotation(p),-Math.PI/2)
+  const [x,y]=frame.position(p)
+  assert.ok(frame.route[0][0]<x&&x<frame.route[1][0])
+  assert.ok(frame.route[0][1]>y&&y>frame.route[1][1])
+})
+
+test('date line replay wraps longitude, neighbouring tiles and cursor on the same arc',()=>{
+  for(const sign of [-1,1]){
+    const pts=[179999000,-179999000].map((lon,i)=>[i*120,sign*lon,31000000,30000,280,90,5,0,0,90])
+    const base=drawing(),atlas={images:[{image:'west',z:1,x:0,y:0},{image:'east',z:1,x:1,y:0}]}
+    const frame=ui.drawChart(base,regions.hk,pts,atlas,{route:true})
+    const p=atTick(pts,60)
+    assert.equal(Math.abs(p[1]),180e6)
+    const [[x],[end]]=frame.route
+    assert.ok(sign*(end-x)>0&&Math.abs(end-x)<5)
+    assert.ok(Math.abs(frame.position(p)[0]-(x+end)/2)<1e-6)
+    assert.equal(base.ops.filter(op=>op[0]==='drawImage').length,2)
   }
 })

@@ -47,7 +47,7 @@ test('taxi lines have shared bend seams and finish on the nose wheel stop mark',
         assert.ok([...a,...b,...c,...d].every(Number.isFinite))
       }
     }
-    for(const [i,path] of paths.slice(-2).entries()){
+    for(const [i,path] of paths.slice(-stands.length).entries()){
       const [,,a,b]=scene.lineRibbon(path,.19).at(-1)
       near((a[0]+b[0])/2,sideOf(r)*(apronX+noseArm))
       near((a[1]+b[1])/2,stands[i].s)

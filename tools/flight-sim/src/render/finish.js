@@ -79,12 +79,16 @@ export async function surfaceFinish(m,lighting){
         bayStation:{value:lighting.station||0},
         opticalSky:{value:hangar?environment:sky},
         opticalCoast:{value:ridge},
-        lightingMode:{value:new T.Vector4(+dusk,+sunset,+hangar,+hk)}
+        filmNorth:lighting.skyControl?.north||{value:0},
+        filmHills:lighting.skyControl?.highlands||{value:+hk},
+        filmSun:{value:lighting.light||new T.Vector3(74,112,-48)},
+        lightingMode:{value:new T.Vector4(+dusk,+sunset,+hangar,0)}
       })
       shader.vertexShader='varying float sideSign,localUp;varying vec3 metalLocal,filmWorld;\n'+shader.vertexShader.replace(
         '#include <begin_vertex>', '#include <begin_vertex>\nsideSign=sign(determinant(mat3(modelMatrix)));metalLocal=position;localUp=normal.y;filmWorld=(modelMatrix*vec4(position,1.)).xyz;')
       shader.fragmentShader=`
-        uniform float boarding,airbus,badge,bayStation,bareCowling;
+        uniform float boarding,airbus,badge,bayStation,bareCowling,filmNorth,filmHills;
+        uniform vec3 filmSun;
         uniform sampler2D signature,grainMap,opticalSky,opticalCoast;
         varying float sideSign,localUp;
         uniform vec4 lightingMode,titleFrame;
@@ -143,7 +147,7 @@ export async function surfaceFinish(m,lighting){
         vec3 V=normalize(vViewPosition);
         vec3 r=inverseTransformDirection(reflect(-V,normal),viewMatrix);
         float grazing=pow(1.-clamp(dot(V,normal),0.,1.),3.);
-        float u=atan(r.z,r.x)/6.2831853+.5;
+        float u=fract(atan(r.z,r.x)/6.2831853+.5+filmNorth);
         float v=asin(clamp(r.y,-1.,1.))/3.1415926;
         float heightMix=smoothstep(100.,2700.,cameraPosition.y);
         float night=lightingMode.x, dusk=lightingMode.y, indoor=lightingMode.z;
@@ -174,7 +178,7 @@ export async function surfaceFinish(m,lighting){
         }
         vec3 hills=texture2D(opticalCoast,vec2(u*4.,clamp(.1+v*6.,.01,.99)),1.2).rgb;
         float band=smoothstep(-.037,.008,v)*(1.-smoothstep(.07,.145,v));
-        image=mix(image,hills,lightingMode.w*band*(1.-heightMix)*(1.-indoor)*(1.-dusk));
+        image=mix(image,hills,filmHills*band*(1.-heightMix)*(1.-indoor)*(1.-dusk));
         vec3 lower=mix(vec3(.11,.094,.076),vec3(.22,.26,.32),heightMix);
         // Project the glossy lobe towards the runway. Its markings and lamps
         // travel across the curved paint as the aircraft and the camera move.
@@ -191,7 +195,7 @@ export async function surfaceFinish(m,lighting){
         image=mix(image,lower,(1.-smoothstep(-.21,-.032,v))*(1.-indoor));
         float fogged=exp(-73.*abs(v+.021));
         image+=vec3(1.,.79,.56)*fogged*(1.-indoor)*.62;
-        vec3 sunlight=normalize(mix(vec3(.519,.786,-.337),vec3(-.224,.178,-.961),dusk));
+        vec3 sunlight=normalize(filmSun);
         float angle=max(0.,dot(r,sunlight));
         float shine=.72*pow(angle,96.)+.31*pow(angle,22.)+dusk*.78*pow(angle,38.);
         shine*=clamp(1.+variation*5.,.46,1.21);

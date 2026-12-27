@@ -171,6 +171,7 @@ function cameraRig({quality=1,fail=false,wet=false,level=1,width=1080,height=608
   const begin=new T.WebGLRenderTarget(),calls=[]
   let bound=begin
   const gpu={
+    submissions:[],getContext(){return {flush:()=>this.submissions.push(calls.length)}},
     getDrawingBufferSize(v){return v.set(width,height)},extensions:{has:()=>true},
     getRenderTarget:()=>bound,setRenderTarget(t){bound=t},
     capabilities:{maxSamples:4},render(scene,camera){
@@ -217,12 +218,15 @@ test('R12 · depth attenuation follows true view distance at wide and narrow asp
 })
 test('R13 · both quality tiers trace creases against the real resolved depth, no second scene render',()=>{
   for(const [quality,count] of [[1,10],[1.5,16]]){
-    const {calls,draw,lens}=cameraRig({quality,width:1081,height:609})
+    const {calls,draw,lens,gpu}=cameraRig({quality,width:1081,height:609})
     draw()
     const [main,ao]=calls
     assert.equal(calls.filter(f=>f.scene.isScene).length,1)
     assert.equal(ao.output.width,541)
     assert.equal(ao.output.height,305)
+    assert.deepEqual(gpu.submissions,[1])
+    assert.equal(ao.output.texture.format,T.RGFormat)
+    assert.equal(ao.output.texture.type,T.HalfFloatType)
     assert.equal(ao.mat.defines.STEPS,count)
     assert.equal(ao.mat.uniforms.depthMap.value,main.output.depthTexture)
     assert.equal(ao.output.texture,calls.at(-1).mat.uniforms.occlusionMap.value)

@@ -13,7 +13,7 @@ window.showPlan=async ()=>{
 window.setup=async (id,day=false,mobile=false)=>{
   if(page!=='home')navigate('home')
   Object.assign(config,{id:id==='hangar'?'takeoff':id,assist:day,mobile,audio:false,weather:day?'day':({cruise:'sunset',final:'night'})[id]||'day'})
-  await begin(id==='hangar')
+  await begin({hangar:id==='hangar'})
   cancelAnimationFrame(frameID)
   if(!world)throw Error('Could not start '+id)
   await new Promise(res=>setTimeout(res,250))
@@ -87,7 +87,7 @@ window.simulate=(seconds=0,paint=true)=>{
 
 window.prepareExplore=async()=>{
   Object.assign(config,{audio:false,weather:'day',mobile:false})
-  await begin(false,false,true)
+  await begin({explore:true})
   cancelAnimationFrame(frameID)
   if(!walk)throw Error('Could not start airport walk')
 }
@@ -129,7 +129,7 @@ window.boardingScene=async(model,airport,weather)=>{
   window.showHome()
   window.fleetReview(model,model==='a380'?'chinasouthernairlines':'cola')
   Object.assign(config,{id:airport,stand:0,weather,mobile:false,audio:false})
-  await begin(false,false,false,true)
+  await begin({boarding:true})
   cancelAnimationFrame(frameID)
   if(!walk?.jetway)throw Error('Unable to start a connected gate')
   await new Promise(r=>setTimeout(r,300))

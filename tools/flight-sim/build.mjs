@@ -11,6 +11,7 @@ const dest=resolve('../../artifacts/flight-sim')
 const engine=resolve('../../static/vendor/three/0.185.1')
 const meta=JSON.parse(await readFile('tool.json','utf8'))
 await mkdir(dest,{recursive:true})
+const assets=new Map()
 const result=await build({
   bundle:true,entryPoints:['src/main.js'],write:false,format:'iife',minify:true,target:'es2020',
   alias:{three:engine+'/three.module.min.js'},loader:{'.svg':'text','.webp':'dataurl','.bin':'binary','.glb':'binary'},
@@ -20,17 +21,42 @@ const result=await build({
       const terrain=/(?:^|[\\/])(?:chart-)?(?:hk|tokyo)\.bin$/.test(path)
       const bytes=terrain?deflateRawSync(raw,{level:9}):raw
       const decoder=terrain?'mapArchive':path.endsWith('.webp')?'webpURL':'unpack'
+      // Delay embedding binary strings until the JS has been compressed.
+      // Using the relative path as key keeps the archive order deterministic.
+      const key=path.slice(process.cwd().length+1).replaceAll('\\','/')
+      assets.set(key,pack(bytes,true))
       return {resolveDir:process.cwd(),loader:'js',contents:
-        "import {"+decoder+"} from './asset-codec.mjs'; export default "+decoder+"('"+pack(bytes,true)+"',"+bytes.length+",true)"}
+        "import {"+decoder+"} from './asset-codec.mjs'; export default "+decoder+"(window.__flightPayload["+JSON.stringify(key)+"],"+bytes.length+",true)"}
     })
   }}],
   legalComments:'none'
 })
 const [html,css,license,credit]=await Promise.all(['index.html','style.css',engine+'/LICENSE','NOTICE.md'].map(p=>readFile(p,'utf8')))
+// Keep the 20 MiB standalone format. Decompress only the code, preserving the
+// original image bytes and the on-demand airport archive readers. No eval or
+// network is needed. The short inline loader runs after the DOM is available.
+const code=deflateRawSync(result.outputFiles[0].contents,{level:9})
+const bootstrap=await build({stdin:{resolveDir:process.cwd(),contents:`
+  import {mapArchive} from './asset-codec.mjs'
+  const app=document.getElementById('app')
+  app.inert=true
+  mapArchive('!FLIGHT_CODE!',${code.length},true)().then(data=>{
+    const tag=document.createElement('script')
+    tag.textContent=new TextDecoder().decode(data)
+    document.body.appendChild(tag)
+    tag.remove()
+    app.inert=false
+  }).catch(()=>{
+    document.getElementById('loading').hidden=false
+    document.getElementById('loading').textContent='无法解压程序，请使用支持 DecompressionStream 的浏览器'
+  }).finally(()=>{delete window.__flightPayload})
+`},bundle:true,minify:true,write:false,format:'iife',target:'es2020'})
+const source='window.__flightPayload='+JSON.stringify(Object.fromEntries([...assets].sort(([a],[b])=>a<b?-1:1)))+';'+
+  bootstrap.outputFiles[0].text.replace('!FLIGHT_CODE!',()=>pack(code,true))
 const page=html.replace('/* bundle */',()=>css)
-  .replace('/* application */',()=>result.outputFiles[0].text.replace(/<\/script/gi,'<\\/script'))
+  .replace('/* application */',()=>source)
   +'\n<!--\n'+license+'\n'+credit+'\n-->\n'
-if(Buffer.byteLength(page)>20*1024*1024)throw Error('HTML exceeds 20 MiB')
+if(Buffer.byteLength(page)>20*1024*1024)throw Error('HTML exceeds 20 MiB: '+Buffer.byteLength(page))
 await writeFile(dest+'/index.html',page)
 await copyFile('tool.json',dest+'/tool.json')
 await copyFile('NOTICE.md',dest+'/NOTICE.md')

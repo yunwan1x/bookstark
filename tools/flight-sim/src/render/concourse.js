@@ -1,3 +1,5 @@
+import {stationRow} from './world-scenery.js'
+import {obstacle} from './ground-obstacles.js'
 import * as T from 'three'
 import {elevation} from './city.js'
 import facadeUrl from '../../assets/terminal.webp'
@@ -11,12 +13,16 @@ import {cladding,curtainWall,panel} from './airside.js'
 import {serviceLots} from './service-lots.js'
 import {engineeringApron} from './engineering-apron.js'
 import {buildingSigns,frontage} from './terminal-finish.js'
+import {apronEnd} from '../sim/taxiways.js'
 import {firstHall} from '../sim/walk.js'
 
-export function concourse(root,region,side,dusk,bulbs,materials,a) {
+export function concourse(root,region,side,dusk,bulbs,materials) {
   const rand=randomSequence(412)
   const barriers=root.userData.barriers=[]
-  barriers.push([side*241,-firstHall(region)-338,29,30])
+  root.userData.obstacles=[]
+  // Clear the A380's outside wing on the turn onto the parallel taxiway.
+  const towerX=side*255,towerZ=-firstHall(region)-338
+  barriers.push([towerX,towerZ,29,30])
   const solids=[],beams=[],lights=[],shade=[],glow=[]
   const roof=surfaceBatch(),wall=surfaceBatch(),panels=surfaceBatch()
   const shadow=apronShadow(root,region,side,dusk)
@@ -28,6 +34,7 @@ export function concourse(root,region,side,dusk,bulbs,materials,a) {
   wallTexture.colorSpace=T.SRGBColorSpace
   wallTexture.wrapS=T.RepeatWrapping
   wallTexture.anisotropy=8
+  stationRow(root,materials,dusk,side,shade,shadow)
   const steel=0x94a1ac,white=0xbec5c6,soffit=0x6b7880
 
   // Local u follows the line of gates, v runs through the hall. Barrel
@@ -35,12 +42,14 @@ export function concourse(root,region,side,dusk,bulbs,materials,a) {
   function hall(d,s,count,bay,depth,base,rise,endOn=false,bridge=true) {
     const p=(u,y,v)=>[side*(d+(endOn?u:v)),y,-s-(endOn?v:u)]
     const [cx,,cz]=p(bay*count/2,0,depth/2)
-    barriers.push([cx,cz,(endOn?count*bay:depth)/2,(endOn?depth:count*bay)/2])
-    shade.push([cx,cz,(endOn?count*bay:depth)+76,(endOn?depth:count*bay)+96])
+    const w=endOn?count*bay:depth,l=endOn?depth:count*bay
+    barriers.push([cx,cz,w/2,l/2])
+    shade.push([cx,cz,w+76,l+96])
     const main=d===331,wing=d===321,high=d===444
     if(!hk)rise*=main?.17:high?.08:.12
     else if(wing)rise*=.35
     else if(!main)rise*=high?.73:.54
+    obstacle(root,'terminal',cx,cz,w,l,base+rise)
     const steps=12
     const level=t=>base+rise*4*t*(1-t)
     frontage({p,base,bay,count,depth,level,main,hk,parts,wing,high})
@@ -101,6 +110,7 @@ export function concourse(root,region,side,dusk,bulbs,materials,a) {
         // Adjacent vaults share a single support and its projected shadow.
         if(j||!i){
           barriers.push([px,pz,.345,.345])
+          obstacle(root,'terminal',px,pz,.69,.69,top*.64)
           const foot=p(a,0,-3.5),fork=p(a,top*.64,-3.5)
           beam(foot,fork,.58,white)
           beam(p(a,1.68,-3.5),p(a,3.1,-3.5),.69,steel)
@@ -149,17 +159,17 @@ export function concourse(root,region,side,dusk,bulbs,materials,a) {
   hall(652,first+65,3,75,112,18,6,true,false)
   hall(475,first+230,2,69,91,14,3,false,false)
   hall(357,first+366,6,78,112,20,8)
-  hall(444,first+834,hk?10:8,78,315,25,11)
-  hall(321,hk?2375:2040,hk?8:6,80,108,19,8)
-  hall(425,hk?2450:2090,2,74,198,15,3,false,false)
-  hall(572,hk?2950:2460,3,79,172,22,7,true,false)
+  // Preserve the satellite in Haneda's shorter infield by shortening the pier.
+  hall(444,first+834,hk?10:3,78,315,25,11)
+  hall(321,hk?2656:2040,hk?8:6,80,108,19,8)
+  hall(425,hk?2731:2090,2,74,198,15,3,false,false)
+  hall(572,hk?3231:2460,3,79,172,22,7,true,false)
   const offices=[],flatRoofs=[],workshop=surfaceBatch()
   for(const {x,z,w,d,h,type} of serviceLots(region.length,side)){
-    // P1 and P2 can both receive the walkable jetway terminal during a
-    // circuit. Keep its full footprint and the curb access road clear.
-    if(a?.full&&-z<445&&Math.abs(x)-w*.5<570)continue
+    // Keep the gate buildings and the curb access road clear in every scenario.
+    if(-z<apronEnd&&Math.abs(x)-w*.5<570)continue
     const office=type==='office',bay=type==='bay'
-    engineeringApron({x,z,w,d,h,type},side,parts)
+    engineeringApron({x,z,w,d,h,type},side,parts,root)
     barriers.push([x,z,w/2,d/2])
     shade.push([x,z,w*1.36,d*1.49],[x,z,w*1.12,d*1.19])
     const body=[x,h/2,z,w,h,d,0xe5f0f4]
@@ -203,16 +213,19 @@ export function concourse(root,region,side,dusk,bulbs,materials,a) {
   structural(mesh(root,workshop.geometry(),cladding(materials.operations,.54,.12,dusk?.26:0)))
   structural(boxes(root,elevation(materials.office,true),offices))
   structural(boxes(root,new T.MeshLambertMaterial({map:materials.roof}),flatRoofs))
-  controlTower(root,side*241,-first-338,parts,materials,dusk,shadow,!hk)
-  shadow?.line([side*241,0,-first-338],[side*241,72,-first-338],19)
-  shadow?.line([side*241,76,-first-338],[side*241,83,-first-338],33)
+  controlTower(root,towerX,towerZ,parts,materials,dusk,shadow,!hk)
+  shadow?.line([towerX,0,towerZ],[towerX,72,towerZ],19)
+  shadow?.line([towerX,76,towerZ],[towerX,83,towerZ],33)
   // Staggered apron light masts with a bar of high-output floods on each.
   for(let s=111,i=0;s<region.length-68;s+=151,i++) {
     for(const row of [0,1]) {
-      const d=row?810:s<490?432:222+Math.sin(i*3.7)*6
-      if(a?.full&&!row&&s<490&&s>150)continue
+      const d=row?810:s<apronEnd?432:230+Math.sin(i*3.7)*2
+      if(!row&&s<apronEnd&&s>150)continue
       const x=side*d,z=-s-row*70,h=row?24:28
       barriers.push([x,z,.63,.63])
+      obstacle(root,'mast',x,z,1.14,1.14,2.27)
+      obstacle(root,'mast',x,z,.4,.4,h,2.27)
+      obstacle(root,'mast',x,z,1.48,7.46,h+.82,h-.8)
       solids.push([x,h/2,z,.4,h,.4,soffit],[x,1.12,z,1.14,2.27,1.14,0x949b9f],
         [x,h,z,.38,.24,7.46,0x464e53],[x,h-.72,z,1.48,.13,5.73,0x65737b])
       for(const sign of [-1,1]){

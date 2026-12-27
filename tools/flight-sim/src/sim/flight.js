@@ -1,5 +1,7 @@
+import {initRoute,groundPosition,flyRoute} from './route.js'
 import { autopilot, guidance, armApproach, disconnect } from './guidance.js'
-import { groundState, taxiGuide, steering, friction, wheels, boundary, leversIdle } from './runway.js'
+import {contactAt,rememberGround,resetMotion,recoveryStep} from './ground-contact.js'
+import { groundState, occupiedStand, taxiGuide, steering, friction, wheels, boundary, leversIdle } from './runway.js'
 import {initJourney,journeyInput,updateJourney,taxiAfterLanding,releasePilot} from './journey.js'
 import {towStep} from './pushback.js'
 import { initFmc } from './fmc.js'
@@ -30,6 +32,7 @@ export function createFlight(id='takeoff', options={}) {
   a.model=options.model==='a380'?'a380':'b748'
   const model=jetFor(a)
   if(model.masses)a.mass=model.masses[id]
+  if(a.full&&options.taxiStart)a.cold=false
   if(options.parked)a.cold=true
   if (p.h) {
     if(p.descent){
@@ -65,7 +68,9 @@ export function createFlight(id='takeoff', options={}) {
   }
   a.ground=groundState(a)
   initJourney(a,options)
+  if(id==='circuit'&&options.route)initRoute(a)
   a.system=systems(a)
+  if(a.full&&options.taxiStart)a.system.parking=true
   a.system.levers.fill(a.throttle)
   a.air = forces(a)
   a.direct=!!options.direct
@@ -86,7 +91,7 @@ export function parkedResult(a){
 // parking state when a pilot subsequently returns to the flight deck.
 export function secureAircraft(a){
   if(!a.grounded||Math.hypot(a.vs,a.vx)>.21||a.throttle>.015||
-      a.ground.tug||a.system.reversePower||a.gear<.999||a.ended&&!parkedResult(a))return false
+      a.ground.tug||a.ground.rewind||a.system.reversePower||a.gear<.999||a.ended&&!parkedResult(a))return false
   const s=a.system
   disconnect(a,true)
   a.ap.fd=false
@@ -186,7 +191,26 @@ function touchdown(a){
   return true
 }
 
-export function step(a, input={}, terrain) {
+function taxiMotion(a,obstacles,x,s,yaw){
+  const g=a.ground
+  const moving=Math.hypot(a.x-x,a.s-s)>1e-8||Math.abs(a.yaw-yaw)>1e-7
+  if(moving)rememberGround(a,x,s,yaw)
+  const near=g.proximity=contactAt(a,obstacles)
+  if(near&&near.gap<=0&&moving){
+    releasePilot(a)
+    disconnect(a,true)
+    Object.assign(a,{x,s,yaw})
+    resetMotion(a)
+    g.strike=near
+    a.air=forces(a)
+  }else if(moving||!a.system.parking)g.strike=null
+  if(a.system.parking&&!g.guide){
+    const stand=occupiedStand(a)
+    if(stand!==-1)g.stand=stand
+  }
+}
+
+export function step(a, input={}, terrain,obstacles) {
   if (a.ended) return
   const dt = stepSize
   // Engine cutoff is a shutdown, even when the fault input lasts one tick.
@@ -197,15 +221,28 @@ export function step(a, input={}, terrain) {
     a.system.idle[input.cut]=0
     electrical(a)
   }
+  if(a.ground.rewind){
+    actuators(a,{},dt)
+    if(input.brake||input.leftBrake||input.rightBrake)a.ground.rewind=null
+    else recoveryStep(a,dt,obstacles)
+    a.time+=dt
+    a.air=forces(a)
+    wheels(a,dt)
+    boundary(a,false,true)
+    if(a.route)groundPosition(a)
+    return
+  }
   input=journeyInput(a,input)
   if(a.ground.tug){
     actuators(a,{},dt)
     towStep(a,input,dt)
+    if(a.route)groundPosition(a)
     a.air=forces(a)
     wheels(a,dt)
     updateJourney(a)
     return
   }
+  const oldX=a.x,oldS=a.s,oldYaw=a.yaw
   actuate(a,input,dt)
   a.air = forces(a)
   a.vs += dt*a.air.fs/a.mass
@@ -213,11 +250,16 @@ export function step(a, input={}, terrain) {
   a.vh += dt*(a.air.fh/a.mass-jet.g)
   const wasGrounded=a.grounded
   if(wasGrounded&&a.vh<=0)friction(a,dt)
-  a.s += dt*a.vs
-  a.x += dt*a.vx
+  if(a.route&&!wasGrounded)flyRoute(a,dt)
+  else{
+    a.s += dt*a.vs
+    a.x += dt*a.vx
+  }
   a.h += dt*a.vh
-  if(!a.grounded&&a.s<a.region.threshold-100&&a.vs>25)a.arrival=true
-  if(a.missed&&a.s>a.region.length+100)a.clearedField=true
+  if(!a.grounded&&a.s<a.region.threshold-100&&a.vs>25&&(!a.route||Math.abs(a.x)<3000))a.arrival=true
+  // A pilot may turn away early on a missed approach. Reaching the
+  // outbound side of the approach gate also permits a fresh interception.
+  if(a.missed&&(a.s>a.region.length+100||a.route&&a.s<a.region.threshold-18000))a.clearedField=true
   if(a.clearedField&&a.s<a.region.threshold-1400&&a.vs>25){a.missed=false;a.clearedField=false}
   a.time += dt
   a.distance += dt*Math.hypot(a.vs,a.vx)
@@ -233,9 +275,19 @@ export function step(a, input={}, terrain) {
     a.h=a.vh=0
     a.grounded=true
     wheels(a,dt)
-    if(!g.afterLanding&&!g.guide&&g.taxi&&(speed>17||Math.abs(a.x)<10&&Math.abs(a.yaw)<.12))g.taxi=false
+    if(!g.afterLanding&&!g.guide&&g.taxi&&near&&(speed>17||Math.abs(a.x)<10&&Math.abs(a.yaw)<.12))g.taxi=false
     if(!a.ended&&a.pitch>tailLimit)a.ended='机尾擦地'
-    if(!a.ended)a.ended=boundary(a,!wasGrounded)
+    // Keep touchdown and high-speed runway excursions graded. Once taxiing,
+    // leaving the marked surface changes tyre forces, never ends the session.
+    const taxi=wasGrounded&&!a.touch&&!g.rejected&&(speed<18||g.taxi||g.afterLanding||g.soft>0)
+    if(!a.ended&&taxi){
+      if(!near&&!g.guide)g.taxi=true
+      taxiMotion(a,obstacles,oldX,oldS,oldYaw)
+    }else{
+      g.soft=0
+      g.proximity=g.strike=g.trackBack=null
+    }
+    if(!a.ended)a.ended=boundary(a,!wasGrounded,taxi)
     // A powerless spoiler remains extended, even after the wheels stop.
     const spoilerSettled=a.system.spoiler<.01||a.system.hyd===0
     if(!a.ended&&(a.touch||g.rejected)&&speed<.15&&leversIdle(a.system)&&a.brake&&a.system.reversePower===0&&spoilerSettled){
@@ -248,6 +300,9 @@ export function step(a, input={}, terrain) {
   }else{
     a.grounded=false
     if(wasGrounded){
+      g.soft=0
+      g.taxi=g.afterLanding=false
+      g.proximity=g.strike=g.trackBack=null
       a.system.parking=false
       a.system.rto=false
       if(a.ap.thrust==='ARM'){a.ap.at=false;a.ap.thrust=''}
@@ -268,6 +323,7 @@ export function step(a, input={}, terrain) {
     }
     if(!near&&a.h<=(terrain?.(a.x,a.s)??0))a.ended=a.descent?(a.s<0?'未到跑道即接地':a.s>a.region.length?'越过跑道末端':'偏出跑道接地'):'接触跑道外地面'
   }
+  if(a.route&&wasGrounded)groundPosition(a)
   checkEnvelope(a,dt)
   updateJourney(a)
   if(a.journey?.phase==='off'&&a.system.bus)electrical(a)
@@ -275,12 +331,21 @@ export function step(a, input={}, terrain) {
 
 export function clock() {
   let remainder = 0
-  return (seconds,advance,rate=1) => {
+  return (seconds,advance,rate=1,limit=null) => {
     // No backlog after a hidden or suspended tab.
     remainder += clamp(seconds,0,.25)*rate
     while(remainder >= stepSize-1e-10) {
       advance()
       remainder -= stepSize
+      // In a long frame the aircraft can enter the approach or lose the
+      // autopilot before the next repaint. Only scale the remaining time.
+      if(limit&&rate>1){
+        const ceiling=limit()
+        if(ceiling<rate){
+          remainder*=ceiling/rate
+          rate=ceiling
+        }
+      }
     }
   }
 }

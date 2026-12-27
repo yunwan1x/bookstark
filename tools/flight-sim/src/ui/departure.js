@@ -1,6 +1,7 @@
+import {canResumeJourney} from '../sim/journey.js'
 import {heading,flightModes} from './instruments.js'
 import {reverseCutoff} from '../sim/systems.js'
-import {canChangeStand,nosePosition} from '../sim/taxiways.js'
+import {canChangeStand,nosePosition,stands,sideOf,apronX} from '../sim/taxiways.js'
 import {feet,knots} from '../sim/aero.js'
 import {takeoffSpeeds,departureWarning,atStand} from '../sim/runway.js'
 import {unavailable} from '../sim/guidance.js'
@@ -9,6 +10,8 @@ const $=id=>document.getElementById(id)
 export function departureCue(a,mobile){
   const s=a.system,g=a.ground
   if(!a.grounded||a.touch)return ''
+  if(g.rewind)return '正沿原轨迹回退 · 按空格或点停止回退'
+  if(g.strike)return '已自动驻车 · 可沿原路回退'
   if(g.tug)return g.tug.paused?'牵引暂停 · 点继续推出':g.tug.phase==='connect'?'正在连接牵引杆':g.tug.phase==='tow'?'牵引车推出中 · 空格暂停':'驻车制动已设置 · 等待撤离'
   if(a.journey?.phase==='off')return '关车完成 · 按 J 或点离座，沿上层内梯下机'
   if(g.rejected)return s.braking?'正在中断起飞 · RTO 自动制动':a.vs<reverseCutoff?'中断起飞 · 保持刹车直至停稳':'中断起飞 · 保持刹车，按需使用反推'
@@ -23,7 +26,10 @@ export function departureCue(a,mobile){
   }
   if(unavailable(a))return unavailable(a)
   if(g.guide)return '沿黄线滑往 '+(g.afterLanding?'P'+(g.stand+1):a.region.runway)+' · 操纵方向、油门或刹车可接管'
-  if(g.afterLanding&&atStand(a))return s.parking?'停稳 · 关车后可离座':'收油停稳，设置驻车制动'
+  if(atStand(a))return s.parking?'机位 P'+(g.stand+1)+' · 可请求推出或关车离座':'已到机位 · 收油停稳，设置驻车制动'
+  if(g.taxi&&s.parking)return mobile?'点解除驻车，轻加油门滑行':'按 K 解除驻车 · W 加油滑行 · ← → 转向'
+  if(g.soft>0)return '草地阻力较大 · 轻加油门驶回道面'
+  if(a.launch?.taxiStart&&g.taxi&&!g.afterLanding)return mobile?'手轮转向 · 收油刹车后可驻车':'← → 转向 · I 收油 · 空格刹车 · K 驻车'
   if(g.afterLanding){
     if(s.parking)return '解除驻车后可继续滑行'
     if(Math.abs(a.x)>a.region.width/2+6)return '保持低速 · 沿滑行道返回 P'+(g.stand+1)
@@ -45,6 +51,24 @@ export function departureCue(a,mobile){
   return '沿中线加速 · 等待 VR '+vr+' kt'
 }
 
+export function groundNotice(a){
+  const g=a.ground
+  if(g.rewind)return '沿原路回退  '+Math.round(g.rewind.meters)+' m'
+  const hit=g.strike||g.proximity
+  if(hit&&g.strike)return hit.part+'接触'+hit.object+' · 已停稳'
+  if(hit&&hit.gap<7&&!g.tug)return hit.part+'距'+hit.object+'约 '+Math.max(0,hit.gap).toFixed(1)+' m'
+  if(g.soft>0)return (a.wet?'湿草地':'草地')+' · '+(g.soft>.85?'抓地力降低':'部分机轮离开道面')
+  return ''
+}
+function standInfo(a){
+  const side=sideOf(a.region),u=a.x*side
+  if(u<225||u>356||side*Math.sin(a.yaw)<.88)return ''
+  const target=stands.reduce((best,k)=>Math.abs(k.s-a.s)<Math.abs(best.s-a.s)?k:best)
+  if(Math.abs(target.s-a.s)>34)return ''
+  const d=apronX-u,delta=(target.s-a.s)*side
+  const message=Math.abs(delta)<2?'对中':'向'+(delta>0?'左':'右')+'修正 '+Math.round(Math.abs(delta))+' m'
+  return target.id+'  '+(Math.abs(d)<2?'停止':(d<0?'超出 ':'余 ')+Math.round(Math.abs(d))+' m')+' · '+message
+}
 export function departureHUD(a,hidden){
   const s=a.system,g=a.ground,p=a.ap
   const box=$('departurePanel')
@@ -54,23 +78,36 @@ export function departureHUD(a,hidden){
   const speed=Math.hypot(a.vs,a.vx)*knots
   const incomplete=s.idle.some((t,i)=>t!==1||!s.feed[i]||s.tank[i]<=0)
   const starting=!g.tug&&(incomplete||s.apu||s.parking&&a.cold&&g.taxi&&!g.afterLanding&&!a.full)
-  const canPush=a.journey&&!g.pushed&&!g.afterLanding
-  const parked=atStand(a)&&g.afterLanding&&s.parking
+  const canPush=atStand(a)&&!g.rewind&&!g.guide&&speed<.2
+  const parked=canPush&&s.parking
   const off=a.journey?.phase==='off'
   const {v1,vr,v2}=takeoffSpeeds(a)
-  const stage=off?'已关车':g.tug?'地面牵引':parked?'已到机位':g.rejected?'中断起飞':g.guide?'辅助滑行':starting?'启动检查':g.taxi?'地面滑行':'起飞准备'
+  const stage=g.rewind?'滑行回退':g.strike?'接触停车':off?'已关车':g.tug?'地面牵引':parked?'已到机位':g.rejected?'中断起飞':g.guide?'辅助滑行':starting?'启动检查':g.taxi?(a.launch?.taxiStart?'自由滑行':'地面滑行'):'起飞准备'
   $('groundPhase').textContent=stage
   $('groundSpeed').textContent='GS '+Math.round(speed)+' kt'
   $('groundData').textContent=g.tug?'TOW   '+Math.round(g.tug.travel)+' / '+Math.round(g.tug.total)+' m':g.guide?'剩余 '+Math.round(g.remaining)+' m  '+(g.afterLanding?'A'+(g.exit+1)+' → P'+(g.stand+1):'A1 → '+a.region.runway):g.rejected?'余长 '+Math.max(0,Math.round(a.region.length-nosePosition(a)[1]))+' m':starting?
     'APU '+Math.round(s.apuSpeed*100)+'%   HYD '+Math.round(s.hyd*100)+'%':
-    g.taxi?'HDG '+heading(a)+'°   '+a.region.runway:
+    g.taxi?(a.launch?.taxiStart&&!g.afterLanding?'P'+(g.stand+1)+'   ':'')+'HDG '+heading(a)+'°   '+a.region.runway:
     'V1 '+v1+'   VR '+vr+'   V2 '+v2
-  $('engineControls').hidden=!starting||off||a.journey?.auto===true
+  const alert=groundNotice(a),info=!g.tug&&!g.guide&&!starting&&standInfo(a)
+  const display=$('groundAlert')
+  if(display){
+    display.hidden=!alert
+    display.textContent=alert
+    display.className=g.strike?'impact':''
+  }
+  if(info)$('groundData').textContent=info
+  const rewind=$('rewind')
+  if(rewind){
+    rewind.hidden=!g.rewind&&(!g.trackBack?.length||!s.parking||g.tug||g.sequence||g.guide||a.journey?.auto||s.reversePower||speed>.1)
+    rewind.textContent=g.rewind?'停止回退':'沿原路回退'
+  }
+  $('engineControls').hidden=!starting||g.rewind||a.journey?.auto===true
   $('departControls').hidden=g.rejected||incomplete||g.taxi
-  $('standControls').hidden=speed>2||g.rejected||!!g.tug||off||!!a.journey?.auto
+  $('standControls').hidden=!!g.rewind||speed>2||g.rejected||!!g.tug||off||!!a.journey?.auto
   $('rollControls').hidden=speed<25&&!g.rejected
   $('lineup').hidden=!g.afterLanding||Math.abs(a.x)>12||Math.cos(a.yaw)<.985
-  $('guideTaxi').hidden=!g.taxi||incomplete||canPush||parked||!!g.tug||!!a.journey?.auto
+  $('guideTaxi').hidden=!!g.rewind||!!g.strike||g.soft>0||!g.taxi||incomplete||canPush||parked||!!g.tug||!!a.journey?.auto
   $('guideTaxi').textContent=g.guide?'接管滑行':'辅助滑行至 '+(g.afterLanding?'P'+(g.stand+1):a.region.runway)
   $('push').hidden=!g.tug&&(!canPush||g.sequence||!s.bus)
   $('push').textContent=g.tug?(g.tug.paused?'继续推出':'暂停牵引'):'请求推出'
@@ -80,7 +117,7 @@ export function departureHUD(a,hidden){
   $('steerAngle').textContent=(angle===0?'':angle>0?'右 ':'左 ')+Math.abs(angle)+'°'
   $('brakeHeat').textContent=g.temps.map(Math.round).join(' / ')+'°C'
   $('groundMode').textContent=g.rejected?(s.braking?'RTO  ·  BRAKING':'MANUAL BRAKE'):
-    g.tug?(g.tug.paused?'HOLD':g.tug.phase.toUpperCase()):s.parking?'PARK BRAKE':g.taxi?(g.afterLanding?'TAXI   /   P'+(g.stand+1):'A1   /   '+a.region.runway):
+    g.tug?(g.tug.paused?'HOLD':g.tug.phase.toUpperCase()):s.parking?'PARK BRAKE':g.taxi?(g.afterLanding?'TAXI   /   P'+(g.stand+1):'TAXI   /   '+a.region.runway):
     [...flightModes(a).active.filter(Boolean),p.at&&p.thrust==='ARM'?(a.model==='a380'?'A/THR ARM':'A/T ARM'):'',s.rto?'RTO':''].filter(Boolean).join('  ')||'MANUAL'
   const states={parking:s.parking,rto:s.rto,at:p.at,ga:p.vertical==='TO',battery:s.battery,apu:s.apu,reverse:s.reverse,
     taxi:g.guide,startup:g.sequence,brake:s.manualBrake}
@@ -114,10 +151,11 @@ export function journeyHUD(a,hidden){
   const g=a.ground,j=a.journey,bar=$('journeyPanel')
   bar.hidden=hidden||(!j&&!g.afterLanding&&!a.touch)
   if(bar.hidden)return
-  $('leg').textContent=j?phaseLabel[j.phase]:a.touch?'接地':'滑回'
-  $('elapsed').textContent=Math.floor(a.time/60)+'′'+String(Math.floor(a.time%60)).padStart(2,'0')+'″'
+  $('leg').textContent=a.launch?.taxiStart&&j?.phase==='taxi'?'机坪 P'+(g.stand+1):a.route&&j?.phase==='cruise'?'航路巡航':j?phaseLabel[j.phase]:a.touch?'接地':'滑回'
+  $('elapsed').textContent=(a.time>=3600?Math.floor(a.time/3600)+'h ':'')+Math.floor(a.time%3600/60)+'′'+String(Math.floor(a.time%60)).padStart(2,'0')+'″'
   $('returnStand').hidden=!canChangeStand(a)
   $('returnStand').textContent='机位 P'+(g.stand+1)+' ⇄'
-  $('tripPilot').hidden=!j||!j.auto&&j.phase!=='stand'
-  $('tripPilot').textContent=j?.auto?'手动接管':'全程辅助'
+  const resume=canResumeJourney(a)
+  $('tripPilot').hidden=!j||!j.auto&&!resume&&j.phase!=='stand'
+  $('tripPilot').textContent=j?.auto?'手动接管':resume?'恢复全程辅助':'全程辅助'
 }

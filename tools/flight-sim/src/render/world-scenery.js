@@ -1,4 +1,6 @@
+import {obstacle,stationHalls} from './ground-obstacles.js'
 import * as T from 'three'
+import {stands,apronEnd,apronX} from '../sim/taxiways.js'
 import {rad} from '../sim/regions.js'
 import {firstHall} from '../sim/walk.js'
 import {canvas} from './terrain.js'
@@ -47,24 +49,76 @@ function stationShell(root,materials,night){
       for(let q=back;q<=front;q+=4)parts.push([end,base*.5,q,.46,base,.144,0x98a5af])
     }
   }
-  hall(-12,-140,6,18,96,13.56,1.5)
-  hall(-10,-73,3,68/3,38,13.15,3.3)
+  for(const [u,v,n,span,d,y,rise] of stationHalls)hall(u,v,n,Math.min(span,99.8/n),d,y,rise)
   // Raised drop-off viaduct with canopy, columns and parapets.
-  parts.push([-12,5.28,-195.75,117,.58,15.5,0x6d787e],[-12,10.96,-195.75,109,.38,15.5,0x9caaae],
-    [-12,5.93,-203.42,117,.71,.28,0xd3d6d4])
+  parts.push([-12,5.28,-195.75,99.8,.58,15.5,0x6d787e],[-12,10.96,-195.75,99.8,.38,15.5,0x9caaae],
+    [-12,5.93,-203.42,99.8,.71,.28,0xd3d6d4])
   for(let i=-6;i<=6;i++){
-    const x=-12+8.5*i
+    const x=-12+7.61*i
     parts.push([x,5.35,-201.4,.48,10.7,.48,0xc5c7c6],[x,2.57,-191.7,.86,5.14,.86,0x85898b],
       [x,11.2,-195.75,.14,.14,15.5,0xc8cccc])
     for(const z of [-191,-200])parts.push([x,11.23,z,8.34,.16,1.8,0x6e8897])
   }
+  // Retracted rotunda and telescoping link. Keep the cab clear of the nose.
+  const link=[[-12,6.42,-48.6,3.6,3.24,11.2,0xadb9bf],[-12,8.17,-48.6,3.91,.29,11.6,0xe2e4e3],
+    [-12,4.67,-48.6,3.94,.27,11.4,0x65727c],[-12,6.36,-43.18,3.87,3.66,1.56,0x414955],
+    [-12,6.52,-42.37,3.26,2.67,.18,0x687c85],[-12,2.26,-45.2,.92,4.52,.92,0x7c8586],
+    [-12,.5,-45.2,2.76,1,1.35,0x282e32],[-12,1.14,-45.2,3.23,.42,1.59,0xeec24b]]
+  for(const k of [-1,1])for(let i=0;i<7;i++)
+    link.push([-12+k*1.81,6.61,-53.25+i*1.41,.08,1.63,1.29,0x455f71])
   const glazing=new T.MeshStandardMaterial({map:materials.terminal,vertexColors:true,roughness:.36,metalness:.19,side:T.DoubleSide,
     emissiveMap:materials.terminal,emissive:night?0xffdcaa:0x0d1525,emissiveIntensity:night?.68:.18})
   structural(mesh(terminal,wall.geometry(),glazing))
   const sheet=mesh(terminal,roof.geometry(),cladding(materials.airside,.53,.16))
   sheet.castShadow=true
-  structural(boxes(terminal,new T.MeshLambertMaterial(),parts))
+  const steel=new T.MeshLambertMaterial()
+  structural(boxes(terminal,steel,parts))
+  structural(boxes(terminal,steel,link)).name='Retracted jetway'
   return terminal
+}
+
+// Keep the same fixed gates in cockpit, chase and world views. Share geometry
+// and maps. When boarding, only the occupied gate needs a furnished interior.
+export function stationRow(root,materials,night,side,shade,shadow){
+  const prototype=stationShell(root,materials,night)
+  const shells=stands.map(({s},i)=>{
+    const shell=i?prototype.clone():prototype
+    if(i)root.add(shell)
+    shell.position.set(side*apronX,0,-s)
+    shell.rotation.y=-side*Math.PI/2
+    function block(kind,u,v,width,depth,top,bottom=0){
+      const x=side*(apronX-v),z=-s+side*u
+      obstacle(root,kind,x,z,depth,width,top,bottom)
+      if(!bottom)root.userData.barriers.push([x,z,depth/2,width/2])
+      shade.push([x,z,depth+7,width+7])
+      if(kind==='terminal')shadow?.objects([[x,top*.5,z,depth,top,width]])
+    }
+    for(const [u,v,n,span,d,y,rise] of stationHalls)block('terminal',u,v,Math.min(n*span,99.8),d,y+rise)
+    block('terminal',-12,-195.75,99.8,15.5,11.2,4.98)
+    for(let j=-6;j<=6;j++)block('terminal',-12+7.61*j,-201.4,.48,.48,10.7)
+    block('jetway',-12,-48.15,3.94,11.8,8.32,4.53)
+    block('jetway',-12,-45.2,3.23,1.59,1.35)
+    block('jetway',-12,-45.2,.92,.92,4.55,1.35)
+    return shell
+  })
+  root.userData.standShells=shells
+  root.userData.stowed=shells.map(shell=>shell.getObjectByName('Retracted jetway'))
+  for(const [i,shell] of shells.entries()){
+    const sign=canvas(256,128),c=sign.getContext('2d')
+    c.fillStyle='#1b2025';c.fillRect(0,0,256,128)
+    c.fillStyle='#ffd151';c.font='bold 111px Arial, sans-serif';c.textAlign='center'
+    c.fillText(stands[i].id,128,103)
+    const map=new T.CanvasTexture(sign)
+    map.colorSpace=T.SRGBColorSpace
+    mesh(shell,new T.PlaneGeometry(5.2,2.6),new T.MeshBasicMaterial({map}),0,9.55,-53.62)
+  }
+}
+
+export function showStations(data,connected,observer){
+  data.standShells?.forEach((shell,i)=>{
+    shell.visible=!!observer||i!==connected
+    data.stowed[i].visible=i!==connected
+  })
 }
 
 // A service-road and apron weathering atlas in runway metres. Alpha preserves
@@ -123,17 +177,17 @@ function aprons(parent,a,night){
   const trunk=852
   for(const v of [trunk-15,trunk+15])rect(L/2,v,L,6,'#536247')
   road([[60,trunk],[L-60,trunk]],19)
-  for(const s of [82,447,first-37,first+352,(hk?2332:2016),L-75]){
-    road([[s,trunk],[s,416],[s+18,392],[s+18,s===82||s===447?251:322]],9)
+  const roadX=553
+  for(const s of [82,apronEnd+22])road([[s,trunk],[s,roadX]],9)
+  road([[68,roadX],[apronEnd+22,roadX]],12)
+  for(const s of [first-37,first+352,hk?2613:2016,L-75]){
+    road([[s,trunk],[s,416],[s+18,392],[s+18,322]],9)
   }
-  road([[100,251],[465,251],[491,298],[first-19,298],[first-19,393]],7)
-  if(a.full){
-    road([[83,553],[135,553],[180,531],[391,531],[422,554],[447,554]])
-    road([[82,584],[446,584]],9)
-    for(const s of [136,289,424])road([[s,542],[s,584]],8)
-    parking(212,560,130,33)
-    parking(354,560,106,33)
-  }
+  road([[82,553],[82,421],[146,421]],12)
+  road([[82,584],[apronEnd+22,584]],9)
+  for(const s of [136,289,424,624,820])road([[s,553],[s,584]],8)
+  parking(212,569,130,17)
+  parking(354,569,106,17)
   for(const [s,x,l,d] of [[first+102,804,209,59],[first+482,682,212,168],[first+710,674,185,148],
     [first+1050,800,338,51],[first+1400,800,282,51],[L-512,707,225,118]]){
     if(s+l/2>L-361)continue
@@ -144,7 +198,7 @@ function aprons(parent,a,night){
     const edge=off===-1?96:L-98
     road([[edge,835],[edge,794],[edge-off*226,794]],8)
   }
-  for(const s of [226,366]){
+  for(const {s} of stands){
     for(let i=0;i<4;i++){
       const x=272+rand()*65,span=6+rand()*9
       const grad=c.createRadialGradient(s,x,1,s,x,span)
@@ -163,9 +217,8 @@ function aprons(parent,a,night){
   layer.renderOrder=-1
 }
 
-export function worldScenery(scene,geo,a,materials,night){
+export function worldScenery(scene,geo,a,night){
   const root=group(scene)
-  const terminal=stationShell(root,materials,night)
   aprons(root,a,night)
   // Reproject the actual offline satellite atlas over sea-level terrain. The
   // elevation mesh remains in front on the hills. Blend off at the tile edges.
@@ -182,7 +235,7 @@ export function worldScenery(scene,geo,a,materials,night){
   coast.rotation.set(-Math.PI/2,a.region.bearing*rad,0,'YXZ')
   coast.renderOrder=3
   const blend=geo.ground.material.userData.atlasMix
-  return (pose,station)=>{
+  return pose=>{
     root.visible=!!pose
     const height=pose?.y||0
     const weight=T.MathUtils.smoothstep(height,90,1320)
@@ -190,10 +243,5 @@ export function worldScenery(scene,geo,a,materials,night){
     if(!pose)return
     coast.visible=weight>0
     mat.opacity=weight*.93
-    terminal.visible=!!station
-    if(station){
-      terminal.position.copy(station.position)
-      terminal.quaternion.copy(station.quaternion)
-    }
   }
 }

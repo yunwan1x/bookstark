@@ -29,7 +29,7 @@ export function controls(container,onAction) {
       e.preventDefault()
       // A repeat can outlive blur, pause, or a switch from walking to flying.
       if(!e.repeat)active.add(e.code)
-    }else if(!e.repeat && onAction(e.code))e.preventDefault()
+    }else if(!e.repeat && onAction(e.shiftKey&&e.code==='KeyV'&&!walking&&!observing?'wide':e.code))e.preventDefault()
   })
   window.addEventListener('keyup',e=>active.delete(e.code))
   window.addEventListener('blur',clear)

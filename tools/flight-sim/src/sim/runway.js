@@ -16,10 +16,13 @@ export function axlesFor(a,x){
 }
 // The simulation origin is close to the centre of mass. A wheel can be
 // outside the strip while this origin is still over its centre portion.
-export function boundary(a,landing=false){
+export function boundary(a,landing=false,roam=false){
+  const g=a.ground
+  if(roam)g.soft=0
   const r=a.region, sy=Math.sin(a.yaw),cy=Math.cos(a.yaw)
   const taxi=!landing&&(a.ground.taxi||a.ground.afterLanding||!a.touch&&!a.ground.rejected)&&Math.hypot(a.vs,a.vx)<18
-  for(const [x,z] of trucksFor(a)){
+  for(const [index,[x,z]] of trucksFor(a).entries()){
+    let unpaved=0
     if(!x&&!a.ground.nose)continue
     const wide=a.model==='a380'
     const half=wide?(x?a380.mainHalfTrack+a380.mainHalfWidth:a380.noseHalfTrack+a380.noseHalfWidth):x?.8617:.7112
@@ -31,20 +34,24 @@ export function boundary(a,landing=false){
       const sin=steer?Math.sin(a.yaw+steer):sy,cos=steer?Math.cos(a.yaw+steer):cy
       const station=s-dz*(wide?cy:cos)-dx*sin
       const across=u+dx*cos-dz*(wide?sy:sin)
-      if(taxi&&onPavement(r,across,station))continue
+      if((taxi||roam)&&onPavement(r,across,station))continue
+      if(roam){unpaved++;continue}
       if(station>r.length)return landing?'越过跑道末端':'冲出跑道末端'
       if(station<0)return landing?'未到跑道即接地':'驶离道面'
       if(landing&&station<r.threshold)return '接地过早'
       if(Math.abs(across)>r.width/2)return landing?'偏出跑道接地':taxi?'驶离道面':'滑出跑道侧边'
     }
+    // Weight the drag by each bogie's load and fraction of tyres on grass.
+    if(unpaved)g.soft+=unpaved/(2*axlesFor(a,x).length)*(g.loads[index]||0)
   }
+  if(roam)g.soft=clamp(g.soft,0,1)
   return ''
 }
 
 // Geometry used by both the bogie renderer and wheel dynamics. At full
 // extension h is clearance of the lowest main truck above the surface.
 export function groundState(a){
-  return {nose:a.grounded,taxi:!!a.cold,compression:a.grounded?.18:0,compressionRate:0,
+  return {nose:a.grounded,taxi:!!a.cold,soft:0,compression:a.grounded?.18:0,compressionRate:0,
     loads:[],spin:[0,0,0,0,0],angle:[0,0,0,0,0],steer:0,grip:0,peak:0,rejected:false,
     noseTime:null,rebounds:0,guide:false,sequence:false,bodySteer:0,tiller:0,
     temps:[24,24],brake:[0,0],stand:0,exit:-1,route:null,remaining:0,tug:null}
@@ -80,7 +87,7 @@ export function wheels(a,dt){
   for(let i=0;i<5;i++){
     const radius=wheelRadius(i===4,a)
     const rolling=g.loads[i]>.0001
-    const rollingSpeed=g.tug?-g.tug.speed*Math.cos(g.steer):speed
+    const rollingSpeed=g.rewind?-6:g.tug?-g.tug.speed*Math.cos(g.steer):speed
     const target=rolling?((rollingSpeed-trucks[i][0]*a.yawRate)/radius)/(i===4?Math.max(.33,Math.cos(g.steer)):1):0
     const change=rolling?(i===4?370:415):a.gearTarget?1.8:65
     g.spin[i]+=clamp(target-g.spin[i],-change*dt,change*dt)
@@ -97,12 +104,13 @@ export function friction(a,dt){
   // Static grip at rest differs from the available energy dissipation
   // on a moving, water-covered tyre.
   const locked=a.system.parking&&Math.hypot(a.vs,a.vx)<.55
-  const limit=normal*(locked?(a.wet?.42:.61):a.wet?.325:.52)
+  const grip=1-g.soft*(a.wet?.56:.39)
+  const limit=normal*(locked?(a.wet?.42:.61):a.wet?.325:.52)*grip
   const corner=clamp((lateral-a.yawRate*pivot(a))/dt,-limit,limit)
   const remaining=Math.sqrt(Math.max(0,limit*limit-corner*corner))
-  const roll=.016*normal
+  const roll=(.016+g.soft*((a.wet?.055:.035)+.0022*Math.min(24,Math.abs(longitudinal))))*normal
   const pedal=(g.brake[0]+g.brake[1])/2
-  const brake=Math.min(remaining,locked?limit:(a.wet?.225:.385)*normal*pedal)
+  const brake=Math.min(remaining,locked?limit:(a.wet?.225:.385)*normal*pedal*grip)
   const speed=Math.max(0,longitudinal-(roll+brake)*dt)
   if(!locked&&pedal>0)for(let i=0;i<2;i++){
     // Use the distance actually rolled this step. Static braking does no work.
@@ -133,7 +141,7 @@ export function steering(a,input,dt){
   const aero=clamp(a.air.q/3200,0,1)*hydraulic*(.045*pedal+.02*(input.turn||0))
   const split=(g.brake[1]-g.brake[0])*.083*clamp(speed/3,0,1)
   const yaw=g.nose?speed*Math.tan(g.steer)/(noseArmFor(a)+pivot(a)):0
-  const grip=Math.min(.32,(a.wet?2.95:4.7)/Math.max(speed,.1))
+  const grip=Math.min(.32,(a.wet?2.95:4.7)/Math.max(speed,.1))*(1-g.soft*.47)
   return clamp(yaw+aero+split,-grip,grip)
 }
 
@@ -157,9 +165,13 @@ export function departureWarning(a){
 }
 const rampLimit=12
 
+export function occupiedStand(a){
+  const side=sideOf(a.region)
+  if(!a.grounded||Math.abs(a.x-side*apronX)>=4.5||Math.sin(a.yaw)*side<=.992)return -1
+  return stands.findIndex(stand=>Math.abs(a.s-stand.s)<3.5)
+}
 export function atStand(a){
-  return a.grounded&&Math.abs(a.x-sideOf(a.region)*apronX)<4.5&&Math.abs(a.s-stands[a.ground.stand].s)<3.5&&
-    Math.sin(a.yaw)*sideOf(a.region)>.992
+  return occupiedStand(a)===a.ground.stand
 }
 export function beginTaxi(a,inbound=false){
   const g=a.ground

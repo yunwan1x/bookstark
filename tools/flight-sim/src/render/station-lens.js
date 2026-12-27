@@ -130,7 +130,8 @@ export function stationLens(device,quality){
     type:T.HalfFloatType,depthTexture:new T.DepthTexture(1,1),
     samples:Math.min(4,device.capabilities.maxSamples)
   })
-  const shading=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false})
+  // Contact shading stores two half-floats per sample, occlusion and depth.
+  const shading=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,format:T.RGFormat,depthBuffer:false})
   const glare=new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:T.HalfFloatType,
     generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
   const uniforms={
@@ -165,6 +166,8 @@ export function stationLens(device,quality){
       try{
         device.setRenderTarget(buffer)
         device.render(scene,eye)
+        // Start the multisampled colour pass before preparing the lens passes.
+        device.getContext().flush()
         device.setRenderTarget(shading)
         device.render(ao,camera)
         device.setRenderTarget(glare)

@@ -1,4 +1,4 @@
-import {countLinks,linkAt,taxiLines,stands,apronX,noseArmFor} from '../sim/taxiways.js'
+import {countLinks,linkAt,taxiLines,stands,apronEnd,apronX,noseArmFor} from '../sim/taxiways.js'
 import {trucksFor} from '../sim/runway.js'
 import {projection} from '../sim/regions.js'
 import * as T from 'three'
@@ -209,9 +209,10 @@ export function taxiway(root,r,side,map,bulbs,wet,a) {
   paint.strip(side*193,length/2,.29,length-146,white)
   paint.strip(side*203,length/2,.29,length-146,white)
   for(const [x,w,color] of [[230,.56,0xc44935],[231,.39,white]]){
-    paint.strip(side*x,(length+402)/2,w,length-548,color)
+    const start=apronEnd+10,end=length-73
+    paint.strip(side*x,(start+end)/2,w,end-start,color)
   }
-  for(const [i,stand] of stands.entries()){
+  for(const stand of stands){
     const stop=apronX+noseArmFor(a)
     guideStrip(side*stop,stand.s,.44,5.5)
     for(const off of [-1,1]){

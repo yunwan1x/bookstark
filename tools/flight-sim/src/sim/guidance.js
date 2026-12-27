@@ -4,11 +4,21 @@ import { rad } from './regions.js'
 
 export const wrap=value=>(value%360+360)%360
 export const headingText=hdg=>String(wrap(Math.round(hdg))).padStart(3,'0')
-export const headingOf=a=>wrap(a.region.magnetic+a.yaw/rad)
+export const magneticAxis=a=>a.route?.variation==null?a.region.magnetic:a.region.bearing+a.route.variation
+export const headingOf=a=>wrap(magneticAxis(a)+a.yaw/rad)
 // The live bearing must not overwrite the pilot's selected heading.
 const followingDirect=p=>p.mode==='DIR'||p.mode==='APP'&&!p.loc&&p.priorRoll==='DIR'
-export const guidanceHeading=a=>followingDirect(a.ap)?
-  wrap(a.region.magnetic+Math.atan2(-a.x,a.ap.directS-a.s)/rad):a.ap.heading
+export function routeHeading(a,bearing=a.route.course){
+  const course=(bearing-a.region.bearing)*rad
+  const cross=a.crosswind*Math.cos(course)+a.wind*Math.sin(course)
+  const crab=Math.asin(clamp(-cross/Math.max(45,a.air.airspeed),-.25,.25))
+  return wrap(magneticAxis(a)+(course+crab)/rad)
+}
+export function guidanceHeading(a){
+  if(!followingDirect(a.ap))return a.ap.heading
+  if(a.route&&(!a.route.joined||a.s<a.region.threshold))return routeHeading(a)
+  return wrap(a.region.magnetic+Math.atan2(-a.x,a.ap.directS-a.s)/rad)
+}
 export const approachHeight=a=>Math.max(0,(a.region.threshold-a.s)*Math.tan(3*rad)+15.5)
 export const deviation=a=>a.h-approachHeight(a)
 export const approaching=a=>a.arrival&&!a.touch&&!a.grounded&&!a.missed&&a.vs>25&&a.s<a.region.threshold+1200&&
@@ -38,8 +48,9 @@ export function unavailable(a){
   const s=a.system
   if(!s.bus)return '航电断电 · 请检查电源'
   if(s.hyd<.35||!s.hydPump)return '液压不足 · 请先检查液压泵'
+  if(s.tank.some(n=>n<=0))return '油箱耗尽 · 供油中断'
   if(s.idle.some(v=>v<1))return '等待四台发动机稳定'
-  if(s.feed.some((on,i)=>!on||s.tank[i]<=0))return '供油中断 · 请检查四台油泵'
+  if(s.feed.includes(false))return '供油中断 · 请检查四台油泵'
   return ''
 }
 export const manualFlare=a=>!a.ap.managed&&!a.ap.cmd&&approaching(a)&&a.h<15.5
@@ -110,6 +121,11 @@ export function goAround(a){
   const warning=goAroundWarning(a)
   if(warning)return warning
   a.missed=true
+  if(a.route){
+    a.route.joined=false
+    a.route.course=a.region.bearing
+    a.clearedField=false
+  }
   Object.assign(a.ap,{mode:'GA',vertical:'GA',cmd:true,at:true,fd:true,managed:false,path:false,track:false,loc:false,gs:false,flare:false,thrust:'THR REF',
     speed:178,heading:wrap(Math.round(headingOf(a))),altitude:Math.max(2000,Math.ceil(a.h*feet/100)*100+1500),integral:0})
   a.throttle=1
@@ -158,7 +174,7 @@ export function guidance(a,input,dt){
   const f=a.air, v=Math.max(45,f.airspeed), gs=Math.max(20,a.vs)
   const selected=p.altitude/feet-a.region.elevation
   const error=(p.vertical==='ALT'?p.hold:selected)-a.h
-  if(followingDirect(p)){
+  if(followingDirect(p)&&(!a.route||a.route.joined)){
     const r=a.region.threshold
     if(Math.hypot(a.x,p.directS-a.s)<220){
       if(p.directS<r)p.directS=r+300

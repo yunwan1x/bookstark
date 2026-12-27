@@ -35,9 +35,9 @@ export function airframe(lighting) {
   const hull=wide?doubleDeck(root,m):fuselage(root,m)
   const tail=empennage(root,m,wide)
   const gear=makeGear(m,wide)
-  const engines=engineInstallation(root,m,wide), bogies=[], wings=[], landing=[]
+  const engines=engineInstallation(root,m,wide), bogies=[], wings=[], landing=[], mirror=[]
   for(const side of [-1,1]){
-    wings.push(wide?superWing(root,m,side):makeWing(root,m,side))
+    wings.push(wide?superWing(root,m,side,mirror):makeWing(root,m,side,mirror))
     for(const x of [4.644,5.069]){
       const edge=wide?-10.97+.692*(x-4.63):-7.16+.69*(x-4)
       const light=group(root,x*side,wide?-1.09:-1.113,edge)
@@ -62,6 +62,15 @@ export function airframe(lighting) {
   core.scale.set(1.41,.89,.592)
   glow(aftLight,m.flash,1.39,0,.039,.13)
   glow(aftLight,m.warm,.44,0,.044,.136)
+  // The fixed skins ride on animated groups. Their local transforms never
+  // change, but their world matrices and morph weights still update every
+  // frame. Scissors, slat links and the 747 tip lens move independently.
+  root.traverse(part=>{
+    if(!part.isMesh&&!part.isSprite)return
+    if(part.userData.link||part.userData.moving||part.parent.userData.movingLinks)return
+    part.updateMatrix()
+    part.matrixAutoUpdate=false
+  })
   let previousTime=0,aftPowered=false
   const flow=group(root)
   const stream=new T.LineBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,
@@ -104,7 +113,7 @@ export function airframe(lighting) {
     arrow.visible=Math.abs(n)>5e3
     arrow.setLength(6+15*Math.sqrt(Math.abs(n)/1e6),2.8,1.2)
   }
-  const sight=new T.Vector3()
+  const sight=new T.Vector3(),direction=new T.Vector3(),inverse=new T.Quaternion()
   return {root,door,hull,ready:m.ready,repaint:m.repaint,view(camera){
     root.worldToLocal(sight.copy(camera.position)).normalize()
     for(const update of wings)update.view(sight)
@@ -132,10 +141,11 @@ export function airframe(lighting) {
     lower.visible=a.system.bus&&a.system.beacon&&a.time%1.24>1.01
     arrows.visible=vectors
     if(vectors) {
-      weight.setDirection(new T.Vector3(0,-1,0).applyQuaternion(root.quaternion.clone().invert()))
-      lift.setDirection(new T.Vector3(0,Math.cos(a.air.alpha),-Math.sin(a.air.alpha)).multiplyScalar(Math.sign(a.air.lift)||1))
-      drag.setDirection(new T.Vector3(-Math.sin(a.air.beta),Math.sin(a.air.alpha)*Math.cos(a.air.beta),Math.cos(a.air.alpha)*Math.cos(a.air.beta)).normalize())
-      thrust.setDirection(new T.Vector3(0,0,a.air.thrust<0?1:-1))
+      weight.setDirection(direction.set(0,-1,0).applyQuaternion(inverse.copy(root.quaternion).invert()))
+      const ca=Math.cos(a.air.alpha),sa=Math.sin(a.air.alpha),cb=Math.cos(a.air.beta)
+      lift.setDirection(direction.set(0,ca,-sa).multiplyScalar(Math.sign(a.air.lift)||1))
+      drag.setDirection(direction.set(-Math.sin(a.air.beta),sa*cb,ca*cb).normalize())
+      thrust.setDirection(direction.set(0,0,a.air.thrust<0?1:-1))
       size(lift,a.air.lift);size(drag,a.air.drag);size(thrust,a.air.thrust);size(weight,a.mass*jet.g)
     }
     flow.visible=analysis && a.air.airspeed>5

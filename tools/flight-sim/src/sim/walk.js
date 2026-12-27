@@ -4,9 +4,12 @@ import {upperDoors} from './a380-cabin.js'
 import {atStand} from './runway.js'
 import {clamp} from './aero.js'
 import {boardingPlaces,boardingSurface,boardingHeight,boardingAction,boardingRoute,bridgeExit} from './boarding.js'
+import {apronEnd,apronX,sideOf,stands} from './taxiways.js'
 
-export const firstHall=region=>region.id==='hk'?659:526
+export const firstHall=()=>apronEnd+75
 export const doorZ=-27.7,floorHeight=4.96,footX=-13.72,headX=-4.76,steps=28
+export const cockpitDoorZ=wide=>wide?-29.55:-30.23
+const cockpitStart=wide=>cockpitDoorZ(wide)-1.08
 export const aisle=1.245,clearance=.415,hallFloor=.09
 export const upperRise=2.65,stairTop=-11.88,stairFoot=-7.34,landing=-6.48
 const atStairFoot=(x,z)=>Math.abs(x)<.364&&z>=stairFoot&&z<=landing
@@ -29,8 +32,8 @@ export const hallEntrance=a=>({side:a.region.id==='hk'?-1:1,z:-firstHall(a.regio
 export const hallPost={offset:1.5,width:.061}
 
 export function canLeave(a){
-  return !!a&&(!a.journey||atStand(a)&&!a.system.idle.some(Boolean)&&a.system.parking)&&a.grounded&&a.gear>=.999&&Math.hypot(a.vs,a.vx)<.21&&a.throttle<.015&&
-    !a.ground.tug&&!a.system.reversePower&&!a.ground.guide&&!a.ground.sequence&&!a.system.start.some(Boolean)&&
+  return !!a&&(!a.journey||a.system.parking&&!a.journey.auto)&&a.grounded&&a.gear>=.999&&Math.hypot(a.vs,a.vx)<.21&&a.throttle<.015&&
+    !a.ground.tug&&!a.ground.rewind&&!a.system.reversePower&&!a.ground.guide&&!a.ground.sequence&&!a.system.start.some(Boolean)&&
     (!a.ended||a.ended==='着陆完成'||a.ended==='中断起飞已停稳')
 }
 export function worldPoint(a,x,z){
@@ -41,12 +44,66 @@ function relative(a,x,z){
   const c=Math.cos(a.yaw),s=Math.sin(a.yaw)
   return {x:c*(x-a.x)+s*(z+a.s),z:-s*(x-a.x)+c*(z+a.s)}
 }
+// Walk and passenger paths use nominal metres. Express the fixed station
+// and the telescoping portion of the bridge in the actual L1 door frame.
+export function gateAlignment(a){
+  const side=sideOf(a.region),x=side*apronX,s=stands[a.ground.stand].s,yaw=side*Math.PI/2
+  const origin=relative(a,x,-s),angle=Math.atan2(Math.sin(a.yaw-yaw),Math.cos(a.yaw-yaw))
+  const c=Math.cos(angle),d=Math.sin(angle)
+  const fixed=(u,v)=>({x:origin.x+u*c+v*d,z:origin.z-u*d+v*c,angle})
+  function bridge(u,v){
+    if(v<=-54)return fixed(u,v)
+    if(v>=-30.2)return {x:u,z:v,angle:0}
+    const start=fixed(u,-54),dx=u-start.x,dz=-30.2-start.z
+    const t=(v+54)/23.8
+    // Turn the walker through the two collars instead of snapping the
+    // camera from the gate bearing to the slope at a single frame.
+    const bearing=Math.atan2(dx,dz)
+    const turn=angle+(bearing-angle)*Math.min(1,v+54)
+    return {x:start.x+t*dx,z:start.z+t*dz,angle:turn*Math.min(1,-30.2-v)}
+  }
+  return {x,s,yaw,fixed,bridge}
+}
+export function walkerPosition(a,w,dock){
+  const {x,z,zone}=w
+  if(!w.jetway||['cabin','upper','internal','stairs'].includes(zone))return {x,z,angle:0}
+  dock??=gateAlignment(a)
+  return zone==='bridge'?dock.bridge(x,z):dock.fixed(x,z)
+}
+function newWalker(){
+  return {time:0,phase:0,blend:0,running:false,first:false,distance:4.35,travel:0}
+}
 export function walkState(a,place='apron'){
-  const w={time:0,phase:0,blend:0,running:false,first:false,distance:4.35,travel:0}
+  const w=newWalker()
   placeAt(a,w,place)
   return w
 }
+export function cabinWalkState(a){
+  const w={...newWalker(),onboard:true,first:true,jetway:false}
+  placeAt(a,w,'flightdeck')
+  w.z=cockpitStart(w.wide)
+  if(w.wide)w.pitch=-.201
+  return w
+}
+
+// The only coordinates shared with an airborne walker are aircraft-local.
+// Never resolve a terminal, parking stand or exit for an onboard shortcut.
+function cabinPlaces(wide){
+  return {
+    cabin:[-aisle,-27.14,Math.PI,-.075],first:[-1.21,-28.65,0,-.179],
+    upper:wide?[-aisle,-27.1,Math.PI,-.147]:[0,-28.64,Math.PI,-.147],
+    flightdeck:[0,wide?-28.93:-29.45,Math.PI,-.136],
+    internal:[0,stairFoot,0,.26],landing:[0,landing,0,.24],
+    door:[-1.16,doorZ,-Math.PI/2,-.29]
+  }
+}
 export function placeAt(a,w,place){
+  const wide=a.model==='a380',inside=cabinPlaces(wide)
+  if(w.onboard){
+    if(!Object.hasOwn(inside,place))return false
+    positionWalker(w,place,inside[place],wide)
+    return true
+  }
   const hall=hallEntrance(a)
   const entry=relative(a,hall.side*334,hall.z)
   const connected=!!a.full&&atStand(a)
@@ -72,21 +129,17 @@ export function placeAt(a,w,place){
     ...boardingPlaces,
     captain:[-23.66,-41.7,2.206,.061],
     apron:[-22.5,-40,2.2,.085],stairs:[footX-1.04,doorZ,Math.PI/2,.21],
-    cabin:[-aisle,-27.14,Math.PI,-.075],hall:[entry.x,entry.z,hall.side*Math.PI/2-a.yaw,-.032],
-    first:[-1.21,-28.65,0,-.179],upper:[0,-28.64,Math.PI,-.147],flightdeck:[0,-29.45,Math.PI,-.136],
-    internal:[0,stairFoot,0,.26],landing:[0,landing,0,.24],
-    door:[-1.16,doorZ,-Math.PI/2,-.29]
+    ...inside,hall:[entry.x,entry.z,hall.side*Math.PI/2-a.yaw,-.032]
   }
-  const wide=a.model==='a380'
-  if(wide){
-    positions.upper=[-aisle,-27.1,Math.PI,-.147]
-    positions.flightdeck=[0,-28.93,Math.PI,-.136]
-  }
-  const [x,z,yaw,pitch]=positions[place]
+  w.leaving=a.journey?.phase==='off'
+  w.long=!!a.journey
+  positionWalker(w,place,positions[place],wide)
+}
+function positionWalker(w,place,[x,z,yaw,pitch],wide){
   const high=place==='upper'||place==='flightdeck'
-  Object.assign(w,{wide,x,z,yaw,pitch,facing:yaw,leaving:a.journey?.phase==='off',long:!!a.journey,zone:high?'upper':['landing','first','door'].includes(place)?'cabin':['stairs','captain'].includes(place)?'apron':place,
+  Object.assign(w,{wide,x,z,yaw,pitch,facing:yaw,zone:high?'upper':['landing','first','door'].includes(place)?'cabin':['stairs','captain'].includes(place)?'apron':place,
     height:high?floorHeight+upperRise:['cabin','door','landing','internal','first'].includes(place)?floorHeight:place==='hall'?hallFloor:0,blend:0,running:false,auto:null})
-  if(w.jetway&&boarding)w.height=boardingHeight(place,z)
+  if(w.jetway&&Object.hasOwn(boardingPlaces,place))w.height=boardingHeight(place,z)
   if(place==='captain')Object.assign(w,{first:false,facing:yaw+Math.PI+.14,distance:1.78})
   else w.distance=4.35
 }
@@ -131,7 +184,23 @@ export function undercarriage(wide,x,z){
   return false
 }
 
+// The camera can query a point without triggering a deck transition.
+export function onboardOpen(w,x,z){
+  if(w.zone==='cabin'){
+    // Leave shoulder clearance at the closed L1 door and its handle.
+    if(x< -2.68||x< -2.55&&Math.abs(z-doorZ)<.91)return false
+    return cabinFree(x,z,w.wide)
+  }
+  const stairs=Math.abs(x)<=.31&&z>=stairTop&&z<=stairFoot
+  if(w.zone==='internal')return stairs
+  if(w.zone!=='upper')return false
+  if(z<(w.wide?-29.09:-29.84))return Math.abs(x)<=.26&&z>=cockpitDoorZ(w.wide)-1.33
+  if(stairs)return true
+  return w.wide?upperOpen(x,z):z<=stairTop&&(Math.abs(x)<=.31||upperCrossing(x,z))
+}
+
 function surface(w,a,x,z,barriers){
+  if(w.onboard&&w.zone==='upper'&&z<=stairTop)return onboardOpen(w,x,z)?'upper':null
   // The stairwell overlaps the lower aisles in plan. Change level only at a landing.
   if(w.wide&&w.zone==='upper'){
     if(w.z<=stairTop&&z>stairTop&&Math.abs(x)<=.31)return 'internal'
@@ -143,12 +212,19 @@ function surface(w,a,x,z,barriers){
     return z<=stairTop?'upper':z<stairFoot?'internal':'cabin'
   }
   if(w.zone==='cabin'&&w.z>=stairFoot&&z<stairFoot&&Math.abs(x)<.31)return 'internal'
+  if(w.onboard)return onboardOpen(w,x,z)?'cabin':null
+  const ground=w.jetway&&(w.zone==='apron'||w.zone==='hall')?gateAlignment(a).fixed(x,z):null
   if(w.jetway){
     const result=terminalStep(w,x,z)
     if(result!==undefined)return result
     if(w.zone==='apron'&&z< -91.6&&z> -203.35&&Math.abs(x+12)<54.36)return null
-    const level=boardingSurface(w,x,z)
-    if(level!==undefined)return level
+    // The wheeled lift follows the elbow. The rotunda and stairs stay fixed.
+    if(ground&&w.zone==='apron'&&z> -39){
+      if(Math.abs(ground.x+12)<2.11&&Math.abs(ground.z+30.9)<1.13)return null
+    }else{
+      const level=boardingSurface(w,x,z)
+      if(level!==undefined)return level
+    }
   }
   // Resolve the doorway and the handrails on both sides of the staircase.
   if(w.zone==='cabin'||w.zone==='stairs'){
@@ -160,7 +236,7 @@ function surface(w,a,x,z,barriers){
     const chassis=Math.abs(x+7.66)<3.68+.31
     if(Math.abs(z-doorZ)<(chassis?.993:.902)+.31)return null
   }
-  const p=worldPoint(a,x,z)
+  const p=ground?worldPoint(a,ground.x,ground.z):worldPoint(a,x,z)
   const {side,z:entrance}=hallEntrance(a)
   const u=p.x*side-331,v=p.z-entrance
   if(p.z> -3||p.z< -a.region.length+3||u< -503||u>574)return null
@@ -172,7 +248,7 @@ function surface(w,a,x,z,barriers){
     return u>.08?'hall':'apron'
   }
   for(const [cx,cz,hx,hz] of barriers)if(Math.abs(p.x-cx)<hx+.31&&Math.abs(p.z-cz)<hz+.31)return null
-  if(undercarriage(w.wide,x,z))return null
+  if(undercarriage(w.wide,ground?.x??x,ground?.z??z))return null
   return 'apron'
 }
 
@@ -194,8 +270,10 @@ function move(w,a,x,z,barriers){
     floorHeight+upperRise*(stairFoot-z)/(stairFoot-stairTop):zone==='cabin'?floorHeight:zone==='hall'?hallFloor:zone==='stairs'?floorHeight*clamp((x-footX)/(headX-footX),0,1):0
   return true
 }
+const atFlightDeck=w=>w.zone==='upper'&&(w.wide?w.z< -28.6&&Math.abs(w.x)<.4:w.z< -29)
 export function walkAction(w){
   if(w.auto)return '停止步行'
+  if(w.onboard)return atFlightDeck(w)?'返回驾驶位':'走到驾驶舱'
   if(w.zone==='terminal')return terminalAction(w)
   if(w.arriving&&w.zone==='gate'&&w.toExit)return '前往入境大厅'
   if(w.jetway){
@@ -204,7 +282,7 @@ export function walkAction(w){
   }
   if(w.leaving&&['upper','internal','cabin','stairs'].includes(w.zone))return '继续下机'
   if(w.zone==='stairs')return Math.sin(w.facing)>0?'登机':'下机'
-  if(w.zone==='upper')return (w.wide?w.z< -28.6&&Math.abs(w.x)<.4:w.z< -29)?'进入驾驶舱':'走到驾驶舱'
+  if(w.zone==='upper')return atFlightDeck(w)?'进入驾驶舱':'走到驾驶舱'
   if(w.zone==='internal')return Math.cos(w.facing)>=0?'上楼':'下楼'
   if(w.zone==='cabin'&&(w.wide||w.long||Math.abs(w.z-landing)<1.2))return '沿内梯上楼'
   if(w.zone==='cabin')return w.z< -26?'进入驾驶舱':'回到前舱'
@@ -217,18 +295,25 @@ export function interiorRoute(w,up){
   const main=w.zone==='cabin',high=w.zone==='upper',shaft=w.zone==='internal'
   const center=atStairFoot(w.x,w.z)
   const inThroat=high&&w.wide&&Math.abs(w.x)<=.31&&w.z>=upperLanding&&w.z<=stairTop
+  const inLobby=w.onboard&&up&&high&&w.wide&&w.z<=frontLobby+.19
   if(high&&!w.wide&&Math.abs(w.x)>.31)points.push([0,w.z])
-  if(w.wide&&high&&!inThroat)points.push([side,w.z])
+  if(w.wide&&high&&!inThroat&&!inLobby){
+    // Leave the narrow cockpit passage before moving across to a side aisle.
+    if(w.onboard&&w.z< -29.09)points.push([0,frontLobby],[side,frontLobby])
+    else points.push([side,w.z])
+  }
   if(up){
     if(main){
       if(!center)points.push([side,w.z],[side,landing],[0,landing])
       points.push([0,stairFoot])
     }
     if(!high)points.push([0,stairTop])
-    if(w.wide){
+    if(inLobby)points.push([0,w.z])
+    else if(w.wide){
       if(!high||inThroat)points.push([0,upperLanding],[side,upperLanding])
-      points.push([side,frontLobby],[0,frontLobby],[0,-28.93])
-    }else points.push([0,-29.44])
+      points.push([side,frontLobby],[0,frontLobby])
+    }
+    points.push([0,w.onboard?cockpitStart(w.wide):w.wide?-28.93:-29.44])
   }else{
     if(high&&w.wide&&!inThroat)points.push([side,upperLanding],[0,upperLanding])
     if(high)points.push([0,stairTop])
@@ -237,15 +322,22 @@ export function interiorRoute(w,up){
     // From the nose, cross to an aisle before the centre seats narrow the path.
     if(main&&!center&&(w.z> -26.14||w.z<suiteEdge(w.wide)))points.push([side,w.z],[side,doorZ])
     else if(high||shaft||center)points.push([-aisle,doorZ])
-    else if(main)points.push([w.x,doorZ])
-    if(w.jetway)points.push(...bridgeExit())
-    else points.push([footX-.92,doorZ])
+    else if(main)points.push([w.onboard?side:w.x,doorZ])
+    if(!w.onboard){
+      if(w.jetway)points.push(...bridgeExit())
+      else points.push([footX-.92,doorZ])
+    }
   }
   w.auto={points,up}
 }
 export function interact(w,a){
   const action=walkAction(w)
   if(w.auto){w.auto=null;return}
+  if(w.onboard){
+    if(atFlightDeck(w))return true
+    interiorRoute(w,true)
+    return
+  }
   if(w.zone==='terminal'){useTerminal(w,a);return}
   if(action==='前往入境大厅'){navigateTerminal(w,'immigration');return}
   if(action==='继续下机'||action==='经廊桥下机'){interiorRoute(w,false);return}
@@ -270,7 +362,7 @@ export function interact(w,a){
 export function walkStep(w,a,axes,dt,barriers=[]){
   // Break long frames into physical strides so a sprint cannot tunnel
   // through a post or jump from the apron onto the raised landing.
-  if(w.jetway&&dt>1/30){
+  if((w.jetway||w.onboard)&&dt>1/30){
     const n=Math.ceil(dt*30)
     for(let i=0;i<n;i++)walkStep(w,a,axes,dt/n,barriers)
     return
@@ -325,7 +417,7 @@ export function walkStep(w,a,axes,dt,barriers=[]){
     if(dz)move(w,a,w.x,z+dz,barriers)
   }
   const distance=Math.hypot(w.x-x,w.z-z)
-  if(w.jetway&&w.auto&&distance===0&&(dx||dz))w.auto=null
+  if((w.jetway||w.onboard)&&w.auto&&distance===0&&(dx||dz))w.auto=null
   if(!w.jetway&&w.zone==='apron'&&a.journey?.phase==='off'&&w.x<=footX){
     // An aborted departure can also return to the stand without a landing.
     if(a.landing)a.journey.phase='done'

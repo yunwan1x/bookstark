@@ -1,6 +1,7 @@
-import {countLinks,linkAt,taxiLines,stands} from '../sim/taxiways.js'
+import {countLinks,linkAt,taxiLines,stands,apronStart,apronEnd} from '../sim/taxiways.js'
 import {projection,rad} from '../sim/regions.js'
 import {readTiles} from '../render/terrain.js'
+import {routeTiles,routeMap} from './route-map.js'
 
 // Chart axes are (s,x) in metres. Keep the geometry in sync with airfield,
 // airport and concourse, including the displaced 07R threshold.
@@ -16,8 +17,8 @@ export function airfieldChart(c,r,a) {
   strip(58.5,side*173.5,L-117,39,'#898c8e')
   strip(73,side*173.5,L-146,2,gold)
   strip(58.5,side*198,L-117,10,'#495560')
-  strip(475,side*230,L-548,3,'#b96753')
-  strip(107,side*305.5,358,205,'#878c8e')
+  strip(apronEnd+10,side*230,L-apronEnd-83,3,'#b96753')
+  strip(apronStart,side*300.5,apronEnd-apronStart,215,'#878c8e')
   for(const sign of [-1,1]){
     strip(44.5,sign*116,L-89,34,'#878c8e')
     for(let i=0;i<n;i++){
@@ -65,15 +66,30 @@ export function airfieldChart(c,r,a) {
 
 export function planner(el) {
   let revision=0,region,photo,departure,zoom=1
+  let globe,frame,drag,manual,moved=false
   el.tabIndex=0
-  el.setAttribute('aria-label','机场卫星底图与跑道、滑行道示意，按加减键缩放，按 0 复位')
+  const controller=new AbortController()
+  const on=(type,fn,options)=>el.addEventListener(type,fn,{...options,signal:controller.signal})
   function draw(){
-    if(!photo||!el.clientWidth)return
+    if(!departure?.route&&!photo||!el.clientWidth||!el.clientHeight)return
     const density=Math.max(1.5,Math.min(3,window.devicePixelRatio))
     const width=el.clientWidth,height=el.clientHeight
     el.width=width*density;el.height=height*density
-    const c=el.getContext('2d'),proj=projection(region)
+    const c=el.getContext('2d')
     c.scale(density,density)
+    if(departure.route)frame=routeMap(c,width,height,globe,{flight:departure,zoom,manual})
+    else airport(c,width,height)
+    if(departure.route&&height<170){c.translate(width*.3,-6);c.scale(.7,.7)}
+    c.fillStyle='#10202bcf';c.beginPath();c.roundRect(width-58,16,40,126,8);c.fill()
+    c.textAlign='center';c.fillStyle='white';c.font='bold 13px sans-serif'
+    c.fillText('▲',width-38,33)
+    if(manual)c.fillStyle='#ffbe45'
+    c.fillText(manual?'复位':'N',width-38,49)
+    c.fillStyle='white'
+    c.font='22px sans-serif';c.fillText('+',width-38,84);c.fillText('−',width-38,127)
+  }
+  function airport(c,width,height){
+    const proj=projection(region)
     const inbound=!!departure.descent,airborne=!!departure.h
     // Keep the selected aircraft in view when zooming in.
     const focus=1/Math.max(1,zoom)
@@ -113,31 +129,89 @@ export function planner(el) {
     c.restore()
     c.font='34px sans-serif';c.fillStyle='#ffb617';c.fillText('✈︎',0,11)
     c.restore()
-    c.fillStyle='#10202bcf';c.beginPath();c.roundRect(width-58,16,40,126,8);c.fill()
-    c.textAlign='center';c.fillStyle='white';c.font='bold 13px sans-serif'
-    c.fillText('▲',width-38,33);c.fillText('N',width-38,49)
-    c.font='22px sans-serif';c.fillText('+',width-38,84);c.fillText('−',width-38,127)
   }
-  function adjust(direction){
-    zoom=direction?Math.max(.7,Math.min(2,zoom*1.25**direction)):1
+  // Panning or wheel zoom pins a geographic point, independent of subsequent
+  // aircraft updates. The north control or full zoom-out resumes tracking.
+  function pin(f,dx,dy){
+    const [x,y]=f.centre
+    const edge=Math.min(.5,el.clientHeight/(2*zoom*f.fit))
+    manual={centre:[x+dx,Math.max(edge,Math.min(1-edge,y+dy))],fit:f.fit}
+  }
+  function adjust(direction,pointer){
+    if(departure?.route){
+      const old=zoom
+      zoom=direction?Math.max(1,Math.min(16,zoom*1.6**direction)):1
+      if(zoom===1)manual=null
+      else if(pointer&&frame&&zoom!==old){
+        const delta=(1-old/zoom)/frame.scale
+        pin(frame,(pointer.offsetX-el.clientWidth/2)*delta,(pointer.offsetY-el.clientHeight/2)*delta)
+      }
+    }else zoom=direction?Math.max(.7,Math.min(2,zoom*1.25**direction)):1
     draw()
   }
-  el.addEventListener('keydown',e=>{
+  on('keydown',e=>{
     if(['+','=','-','0'].includes(e.key))adjust(e.key==='0'?0:e.key==='-'?-1:1)
   })
-  el.addEventListener('click',e=>{
-    if(e.offsetX<el.clientWidth-58||e.offsetX>el.clientWidth-18||e.offsetY<16||e.offsetY>142)return
-    adjust(e.offsetY<58?0:e.offsetY<100?1:-1)
+  on('click',e=>{
+    if(moved)return
+    const compact=departure?.route&&el.clientHeight<170,k=compact?.7:1
+    const x=(el.clientWidth-e.offsetX)/k,y=(e.offsetY+(compact?6:0))/k
+    if(x<18||x>58||y<16||y>142)return
+    adjust(y<58?0:y<100?1:-1)
   })
-  new ResizeObserver(draw).observe(el)
-  return async start=>{
-    departure=start;zoom=1
-    const r=start.region
-    if(region===r&&photo)return draw()
-    const id=++revision
-    photo=null
-    region=r
-    const tiles=await readTiles(r)
-    if(id===revision){photo=tiles.photo;draw()}
+  on('wheel',e=>{
+    if(!departure?.route||!e.deltaY)return
+    e.preventDefault();adjust(-Math.sign(e.deltaY),e)
+  },{passive:false})
+  on('pointerdown',e=>{
+    moved=false
+    if(!departure?.route||zoom===1||!frame||drag)return
+    el.setPointerCapture(e.pointerId)
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY,frame}
+  })
+  on('pointermove',e=>{
+    if(!drag||drag.id!==e.pointerId)return
+    const dx=drag.x-e.clientX,dy=drag.y-e.clientY
+    if(!moved&&Math.hypot(dx,dy)<4)return
+    moved=true
+    pin(drag.frame,dx/drag.frame.scale,dy/drag.frame.scale)
+    draw()
+  })
+  on('lostpointercapture',e=>{if(drag?.id===e.pointerId)drag=null})
+  const observer=new ResizeObserver(draw)
+  observer.observe(el)
+  function dispose(){
+    revision++
+    globe?.dispose()
+    globe=photo=departure=drag=frame=null
+    zoom=1;manual=null;moved=false
   }
+  async function show(start){
+    // Keep coordinates and yaw from the same update while the live
+    // aircraft continues moving between map refreshes.
+    if(start.route?.lat!=null)start={...start,route:{...start.route}}
+    if(start.route&&departure?.route){departure=start;return draw()}
+    const r=start.region
+    if(!start.route&&region===r&&photo){departure=start;zoom=1;return draw()}
+    dispose()
+    departure=start;region=r
+    const id=revision
+    const title=start.route?'香港至羽田航线图，放大后拖动平移':'机场卫星底图与跑道、滑行道示意'
+    el.setAttribute('aria-label',title+'，按加减键缩放，按 0 复位')
+    if(el.style)el.style.touchAction=start.route?'none':''
+    if(start.route){
+      draw()
+      const atlas=await routeTiles()
+      if(id!==revision)return atlas.dispose()
+      globe=atlas
+    }else{
+      const tiles=await readTiles(r)
+      if(id!==revision)return
+      photo=tiles.photo
+    }
+    draw()
+  }
+  show.clear=dispose
+  show.dispose=()=>{dispose();observer.disconnect();controller.abort()}
+  return show
 }

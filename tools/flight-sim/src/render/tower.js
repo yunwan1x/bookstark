@@ -1,3 +1,4 @@
+import {obstacle} from './ground-obstacles.js'
 import * as T from 'three'
 import {mesh} from './primitives.js'
 import {structural,surfaceBatch} from './structures.js'
@@ -25,6 +26,10 @@ export function controlTower(root,x,z,parts,materials,dusk,shadow,haneda=false) 
   const rad=i=>i*Math.PI/12
   const point=(r,h,i)=>[x+r*Math.cos(rad(i)),h,z+r*Math.sin(rad(i))]
   const beam=(a,b,width,color=grey)=>beams.push([a,b,width,color])
+  obstacle(root,'tower',x,z,27,27,5)
+  obstacle(root,'tower',x,z,21.5,21.5,haneda?61:58,5)
+  obstacle(root,'tower',x,z,31,31,haneda?91:87,haneda?61:58)
+  if(!haneda)obstacle(root,'tower',x,z,2,2,109,87)
   // The body is circular. The outward raked glazing has discrete flat panes.
   const levels=haneda?[
     [0,13.8],[5,13.3,ivory],[6,11.25,grey],[9.65,11.25,ivory,'cab'],
@@ -150,6 +155,7 @@ export function controlTower(root,x,z,parts,materials,dusk,shadow,haneda=false) 
   }
   for(const [dx,dz,w,d,h] of [[-4,-20,49,18,9.4],[4,14,33,8,5.65],[-15,-7,10,16,7.66]]){
     const p=(u,v,y)=>[x+dx+u*w,y,z+dz+v*d]
+    obstacle(root,'tower',x+dx,z+dz,w,d,h)
     const corners=[[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]]
     for(let i=0;i<4;i++){
       const a=corners[i],b=corners[(i+1)%4],count=Math.max(1,Math.round((i%2?d:w)/32))

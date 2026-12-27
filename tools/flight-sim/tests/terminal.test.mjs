@@ -187,7 +187,7 @@ test('L2 arrival preview leads to L1, and a visit to a shop never completes secu
   const a=createFlight('circuitJP'),w=walkState(a,'transit')
   interact(w,a)
   travel(w,a,'immigration')
-  for(const key of ['duty','food','lounge','g03','g04','cab','carpark']){
+  for(const key of ['duty','food','lounge','g07','g08','cab','carpark']){
     placeAt(a,w,key)
     assert.equal(walkAction(w),stops[key][5])
     interact(w,a)

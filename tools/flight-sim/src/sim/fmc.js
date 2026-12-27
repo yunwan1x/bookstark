@@ -83,7 +83,10 @@ export function enter(a,key){
     else setTarget(a,field,value)
     f.pending=null;f.input=''
     if(field==='flightNo')return value?'航班号已更新 · '+value:'已清除航班号'
-    return field==='direct'?(a.ap.cmd?'正在直飞本场进近点':'已选择直飞本场进近点 · 可接通 CMD 跟随'):'已写入飞行目标'
+    if(field!=='direct')return '已写入飞行目标'
+    if(a.route&&a.missed&&!a.clearedField)return '复飞中 · 飞越跑道末端后再直飞羽田 34L 进近点'
+    const target=a.route?'羽田 34L 进近点':'本场进近点'
+    return a.ap.cmd?'正在直飞'+target:'已选择直飞'+target+' · 可接通 CMD 跟随'
   }
   return ''
 }

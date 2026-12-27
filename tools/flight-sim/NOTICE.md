@@ -20,3 +20,12 @@
 - 香港跑道与坐标参考[香港民航处 AIP AD 2.12–13](https://www.ais.gov.hk/eaip_20261126/2026-11-26-000000/html/eAIP/VH-AD-2-VHHH-en-US.html)。羽田 A 跑道尺寸参考[日本国土交通省](https://www.mlit.go.jp/english/civil_aviation/kuko03.html)，坐标取自 [OurAirports](https://ourairports.com/data/)。只重现示范跑道，航站楼、建筑、跨海桥、船舶、助航设施及灯位为示意。
 
 本工具仅供模拟体验，不能用于现实飞行、训练认证或导航。
+
+## 全球地景
+
+- 影像来自 [EOX 地图服务](https://maps.eox.at/) 的 [EOxCloudless](https://cloudless.eox.at/) 2016 图层，署名与 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 许可见上文。离线瓦片已转码为 WebP。
+- 高程来自 [AWS 托管的 Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/)，采用 Terrarium 编码。[各地区来源与许可](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)随瓦片覆盖范围而异。模拟器将负高程置零，离线包还对高程取区域均值并按平方根量化为 8 位。地形只适合远景展示，不能用于导航。
+- 美国 3DEP（原 NED）及全球 GMTED2010、SRTM 数据由美国地质调查局（USGS）提供。全球 ETOPO1 来自美国商务部国家海洋和大气管理局（DOC/NOAA/NESDIS/NCEI）。这些美国政府资料在美国境内不受版权保护。对数据的处理与模拟结果不代表这些机构的认可。
+- ArcticDEM 使用 DigitalGlobe, Inc. 的影像制作，获美国国家科学基金会项目 1043681、1559691、1542736 资助。加拿大数据依据 Open Government Licence – Canada 授权。墨西哥数据来自 INEGI，Continental relief，2016。
+- 欧洲 EU-DEM 使用欧盟资助的 Copernicus 数据和信息制作。奥地利数据 © offene Daten Österreichs – Digitales Geländemodell (DGM) Österreich。挪威数据 © Kartverket。英国数据 © Environment Agency，2015 年版权及／或数据库权利，保留所有权利。
+- 澳大利亚数据 © Commonwealth of Australia (Geoscience Australia) 2017。新西兰数据 © 2011 Crown copyright，Land Information New Zealand 与新西兰政府，保留所有权利。

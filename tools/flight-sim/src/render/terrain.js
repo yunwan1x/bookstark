@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {terrainPatches} from './terrain-patches.js'
 import { projection,chartRegion } from '../sim/regions.js'
 import { clamp } from '../sim/aero.js'
 import {cleanHeights,removeSpecks,terrainFaces} from './height-grid.js'
@@ -165,4 +166,26 @@ export async function geography(region) {
   }
   ground.userData.landHeight=floor
   return {ground,surface:floor,proj,photo}
+}
+
+// Shoreline generation needs the complete index in its original order.
+// Split only after the shore and the shared material have been set up.
+export function partitionGround(ground){
+  const {geometry:geo,material}=ground
+  // Shade the DEM after the opaque airport, but before the ocean.
+  ground.renderOrder=.5
+  for(const {indices,min,max} of terrainPatches(geo.attributes.position.array,geo.index.array)){
+    const piece=new T.BufferGeometry()
+    for(const [name,attribute] of Object.entries(geo.attributes))piece.setAttribute(name,attribute)
+    piece.setIndex(indices)
+    piece.boundingBox=new T.Box3(new T.Vector3(...min),new T.Vector3(...max))
+    piece.boundingSphere=piece.boundingBox.getBoundingSphere(new T.Sphere())
+    if(ground.geometry===geo)ground.geometry=piece
+    else{
+      const patch=new T.Mesh(piece,material)
+      patch.renderOrder=ground.renderOrder
+      patch.receiveShadow=true
+      ground.add(patch)
+    }
+  }
 }

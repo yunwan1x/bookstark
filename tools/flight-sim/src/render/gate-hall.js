@@ -27,7 +27,9 @@ function envelope(parts){
       float endDistance=min(vMapUv.y,2.-vMapUv.y);
       diffuseColor.rgb=vec3(grain*(.71+.29*smoothstep(.036,.15,endDistance)));`)
   }
-  mesh(root,lining.geometry(),veneer).name='Acoustic lining'
+  const ceiling=mesh(root,lining.geometry(),veneer)
+  ceiling.name='Acoustic lining'
+  ceiling.renderOrder=-2
   const paint=parts.maps[3]('alloy',{vertexColors:true,roughness:.57,metalness:.28,side:T.DoubleSide})
   mesh(root,girders.geometry(),roomMaterial(paint,night)).name='Painted arch sections'
   for(let i=0;i<=3;i++){
