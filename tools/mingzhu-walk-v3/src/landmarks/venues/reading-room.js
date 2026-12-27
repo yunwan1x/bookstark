@@ -1,10 +1,10 @@
 import {actor,seatActor,visitAt,walk} from '../../gameplay/daily-life.js';
 import {interiorContact,interiorFinish,interiorLight} from '../../buildings/interior-finishes.js';
 import {inRect,venueMap,venueScene,venueWalker} from './venue-walk.js';
+import {bookSpineRow,bookSpinePalette as spines} from './venue-room.js';
 
 const pi=Math.PI;
 const metal='#454c50';
-const spines=['#a05043','#91955d','#d2b77b','#577789','#dfd6c4','#715c4b','#496a5a','#a9969b'];
 const libraries={
   'visit-nanyanLibrary':{
     name:'悦·书房',wood:'#a8866b',accent:'#2e535b',floor:'oakFloor',tone:'#d9c9b3',
@@ -115,15 +115,7 @@ function cabinet(v,k,style,x,z,w,h,index){
     const y=.135+row*(h-.17)/rows;
     k.finishBox(wood,x,y,z,w,.073,.57,style.wood);
     if(row===rows)break;
-    let at=x-w/2+.15;
-    for(let j=0;j<38&&at<x+w/2-.23;j++){
-      const code=(j*11+row*13+index*17)%37,wide=.053+.008*(code%21),height=(h-.17)/rows*(.53+.020*(code%17));
-      const depth=.19+.01*(code%8),mid=at+wide/2,yaw=(code%7===0?.11:0);
-      if(j%9===7){at+=.16;continue;}
-      k.box(mid,y+.038+height/2,z+.045,wide,height,depth,spines[code%spines.length],yaw);
-      k.box(mid,y+.069,z+.048+depth*.509,wide*.83,.024,.003,'#e1dccc',yaw);
-      at+=wide+.014;
-    }
+    bookSpineRow(k,x,z,w,(h-.17)/rows,row,index,y);
   }
   k.finishBox(clad,x,h+.15,z+.16,w*.78,.245,.091,style.accent);
   titleBoard(v,k,x,h+.15,z+.213,w*.75,.22,style.books[index][1],'',style.accent);

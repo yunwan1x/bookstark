@@ -390,6 +390,36 @@ function timesStreetSampleRoom(T,materials,entry){
  };
 }
 
+const spines=['#a05043','#91955d','#d2b77b','#577789','#dfd6c4','#715c4b','#496a5a','#a9969b'];
+export {spines as bookSpinePalette};
+export function bookSpineRow(k,x,z,w,step,row,index,y,alignLabel=false){
+  let at=x-w/2+.15;
+  for(let j=0;j<38&&at<x+w/2-.23;j++){
+    const code=(j*11+row*13+index*17)%37,wide=.053+.008*(code%21),height=step*(.53+.020*(code%17));
+    const depth=.19+.01*(code%8),mid=at+wide/2,yaw=(code%7===0?.11:0);
+    if(j%9===7){at+=.16;continue;}
+    k.box(mid,y+.038+height/2,z+.045,wide,height,depth,spines[code%spines.length],yaw);
+    if(alignLabel&&yaw){
+      const offset=.003+depth*.509;
+      k.box(mid+Math.sin(yaw)*offset,y+.069,z+.045+Math.cos(yaw)*offset,wide*.83,.024,.003,'#e1dccc',yaw);
+    }else k.box(mid,y+.069,z+.048+depth*.509,wide*.83,.024,.003,'#e1dccc',yaw);
+    at+=wide+.014;
+  }
+}
+
+// Only generated, generic bookshop displays; not stock, price or a new store layout.
+function genericBookDisplay(bay,kind){
+ return kind==='books'&&bay?.type==='infill'&&bay.surveyedBay===true&&!bay.district&&
+   bay.surveyedTheme==null&&!bay.publicRoom&&bay.theme?.category==='books';
+}
+function bookcaseExtension(k,textured,wood,x,z,w,index){
+ // Keep the existing outer support faces and lower three rows as emitted.
+ textured(wood,x,1.04,z-.335,w-.184,2.03,.09,'#c3a780');
+ textured(wood,x,2.018,z,w-.182,.073,.80,'#c3a780');
+ textured(wood,x,1.64,z,w-.182,.074,.80,'#c3a780');
+ bookSpineRow(k,x,z,w-.18,.35,3,index,1.64,true);
+}
+
 // Existing display profile, wholly inside its old cabinet footprint.
 function genericReturnCabinet(bay,kind,kitchen,grillFit){
  return !!kitchen&&!grillFit&&(kind==='dining'||kind==='cafe')&&bay?.type==='infill'&&
@@ -427,6 +457,7 @@ export function visitRoom(T,materials,entry,actors,media,foodAccess,streetView){
  const cafeFit=kitchen&&entry.shop?.type==='european'&&!entry.shop.publicRoom&&entry.shop.surveyedTheme==null&&(menu===10||menu===12);
  // Existing fictitious Huijin-area retail bay; never a researched door or plan.
  const bay=entry.shop;
+ const bookcaseProfiles=genericBookDisplay(bay,kind)?[]:null;
  const grillFit=!!kitchen&&kind==='dining'&&menu===36&&bay?.type==='infill'&&bay.surveyedBay===true&&
    !bay.publicRoom&&bay.surveyedTheme==null&&bay.seed===3694228599&&
    Math.abs(bay.x-442.82)<.012&&Math.abs(bay.z+515.27)<.012;
@@ -488,6 +519,7 @@ export function visitRoom(T,materials,entry,actors,media,foodAccess,streetView){
     else b(px,h+.18,z+.085,category==='books'?.13:.16,.25+(j%3)*.04,.25,tone);
    }
   }
+  if(bookcaseProfiles&&category==='books'&&rows===3)bookcaseProfiles.push([x,z,w]);
  }
  const dark='#454e4c',metal='#7c8682';
  const floorKind=shopFloorFinish(kind);
@@ -754,6 +786,8 @@ export function visitRoom(T,materials,entry,actors,media,foodAccess,streetView){
  const queue=kitchen?pathLine([[0,deep-.51],[.04,2.36],[.12,-2.24],[-.92,-2.95]]):null;
  const counterPath=kitchen?pathLine([[-.92,-2.95],[.16,-2.58],[1.13,-2.92]]):null;
  const leaving=kitchen?pathLine([[1.13,-2.92],[.07,-2.26],[0,deep-.51]]):null;
+ if(bookcaseProfiles?.length===6)for(const [index,[x,z,w]] of bookcaseProfiles.entries())
+  bookcaseExtension(k,textured,wood,x,z,w,index);
  k.finish();
  let x=0,z=deep-1.38,yaw=Math.PI,pitch=.015,eye=1.62,chair=null;
  const near=(p,r=2.15)=>!!p&&Math.hypot(x-p.x,z-p.z)<r;
