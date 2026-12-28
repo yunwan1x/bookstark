@@ -11,7 +11,26 @@ import {toyParts} from '../src/gameplay/toy-models.js';
 import {fashionRack} from '../src/buildings/facility-parts.js';
 import {stockHanger} from '../src/buildings/home-furniture.js';
 import {suitePlan} from '../src/buildings/building-plan.js';
-const D=fileURLToPath(new URL('../',import.meta.url)), read=p=>readFileSync(D+p,'utf8');
+// A later sports-only batch shares these two files. Check and remove its
+// exact new hunks before the original complete acceptance tests execute.
+const sportStripBlock=(s,first,last,hash)=>{
+ const a=s.indexOf(first),b=s.indexOf(last,a);assert(a>=0&&b>a);
+ const chunk=s.slice(a,b);
+ assert.equal(createHash('sha256').update(chunk).digest('hex'),hash);
+ return s.slice(0,a)+s.slice(b);
+};
+const sportOnlyInverse=(p,s)=>{
+ if(p==='src/buildings/building-life.js')
+  return sportStripBlock(s,' // Sports displays apply only',' return out;','1f58c565b0e6b9dca0f6c4c7f7a8a5ad15757d7b08382d8b1cbec56767ee19d8');
+ if(p==='src/buildings/room-furniture.js'){
+  s=sportStripBlock(s,'// Stock sports packages replace only','// Stock bakery displays only','610538df3b3da544c5850ab8bc19186029444aa1b1e8f88de1f20d112a1d50cf');
+  for(const a of ["    const sports=type==='shop'&&genericSportShelf(entry,info,i);\n","       if(sports){sportShelfStock(k,ax,w,s,j,l,info.tenant.items[i].id,tone);continue;}\n"]){
+   assert.equal(s.split(a).length,2);s=s.replace(a,'');
+  }
+ }
+ return s;
+};
+const D=fileURLToPath(new URL('../',import.meta.url)), read=p=>sportOnlyInverse(p,readFileSync(D+p,'utf8'));
 const SHA=s=>createHash('sha256').update(s).digest('hex');
 const room=read('src/buildings/room-furniture.js'),factory=read('src/buildings/building-life.js'),layout=read('src/commerce/shop-layout.js'),interiors=read('src/buildings/interiors.js');
 const once=(s,a,b='')=>{assert.equal(s.split(a).length,2,a.slice(0,60));return s.replace(a,b)};

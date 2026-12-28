@@ -181,6 +181,14 @@ function shopBay(b){
   Number.isSafeInteger(row[0])&&!row[8]&&!row[10]&&!facilities.has(row[0])&&Number.isFinite(x)&&Number.isFinite(z)&&Number.isFinite(width)&&width>0&&
   !heldPlot(x-r,z-r,x+r,z+r)&&(row.arcade===true||!!row[11]&&Number.isFinite(row[1])&&Number.isFinite(row[2])&&!heldPlot(row[1],row[2])))
   out.genericBakeryDisplayQualified=true;
+ // Sports displays apply only to original generic merchandise in an eligible
+ // anonymous generated mother; do not grant the flag to any other bay.
+ if(shop?.category==='sport'&&shop.display==='ball'&&Number.isInteger(shop.brand)&&shop.brand>=63&&shop.brand<=71&&
+  shop===retailRecipe(shop.brand)&&shop.id==='chain/'+shop.brand&&[1,2,3,4,5].includes(shop.front)&&Array.isArray(shop.items)&&shop.items.length===3&&
+  shop.items.every(p=>['sport-0','sport-1','sport-2','sport-3','sport-4'].includes(p?.id))&&new Set(shop.items.map(p=>p.id)).size===3&&
+  Number.isSafeInteger(row[0])&&!row[8]&&!row[10]&&!facilities.has(row[0])&&Number.isFinite(x)&&Number.isFinite(z)&&Number.isFinite(width)&&width>0&&
+  !heldPlot(x-r,z-r,x+r,z+r)&&(row.arcade===true||!!row[11]&&Number.isFinite(row[1])&&Number.isFinite(row[2])&&!heldPlot(row[1],row[2])))
+  out.genericSportDisplayQualified=true;
  return out;
 }
 // The stock photo sheet supplies the light and depth behind the glass. Draw

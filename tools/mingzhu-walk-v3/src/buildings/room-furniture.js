@@ -12,6 +12,25 @@ const names=['方','沈','徐','梁','林','郑','周','陶','章','何','许','
 import {climate,heldPlot,household,householdAt} from '../world/district-mods.js';
 const covers=['#6a888c','#c08067','#647a9d','#a99978','#9c837e'];
 
+// Stock sports packages replace only the non-ball products on qualified bays.
+// The ball products, original counters, prices and checkout remain unchanged.
+const sportSKUs=['sport-0','sport-1','sport-2','sport-3','sport-4'];
+function genericSportShelf(entry,info,index){
+ const t=info.tenant,r=entry.width*.5;
+ return entry.genericSportDisplayQualified===true&&Number.isSafeInteger(entry.parent)&&entry.bay===true&&entry.generated===true&&!entry.facility&&!entry.spec&&
+  Number.isFinite(entry.x)&&Number.isFinite(entry.z)&&Number.isFinite(entry.width)&&entry.width>0&&!heldPlot(entry.x-r,entry.z-r,entry.x+r,entry.z+r)&&
+  t===entry.tenant&&t?.category==='sport'&&t.display==='ball'&&Number.isInteger(t.brand)&&t.brand>=63&&t.brand<=71&&t===retailRecipe(t.brand)&&
+  t.id==='chain/'+t.brand&&[1,2,3,4,5].includes(t.front)&&Array.isArray(t.items)&&t.items.length===3&&
+  t.items.every(p=>sportSKUs.includes(p?.id))&&new Set(t.items.map(p=>p.id)).size===3&&sportSKUs.slice(2).includes(t.items[index]?.id);
+}
+function sportShelfStock(k,x,z,side,j,l,sku,accent){
+ const i=sportSKUs.indexOf(sku)-2,floor=.10+j*.54+.059/2;
+ const h=Math.min(j===3?.10:Infinity,[.108,.074,.13][i]);
+ const emit=(u,y,v,w,H,d,c)=>k.box(x-side*v,y+floor-.5901,z+u,d,H,w,c);
+ const label=(u,y,v,w,H,c)=>{if(l===0)emit(u,y,v,w,H,.006,c)};
+ packageDisplay(emit,label,0,0,.20,h,.127,[covers[2],'#e0ded4',covers[1]][i],false,accent);
+}
+
 // Stock bakery displays only for qualified anonymous generated bays. The
 // tenant catalogue, stated prices, stock and checkout are still the old ones.
 const bakerySKUs=['bakery-0','bakery-1','bakery-2','bakery-3','bakery-4'];
@@ -303,6 +322,7 @@ export function furnishSuite(ctx,plan,info){
     const hanging=type==='shop'&&genericShirtRack(entry,info,i);
     const toys=type==='shop'&&genericToyShelf(entry,info,i);
     const bakery=type==='shop'&&genericBakeryShelf(entry,info,i);
+    const sports=type==='shop'&&genericSportShelf(entry,info,i);
     for(const sign of [-1,1])box(ax,.94,az+sign*.73,.78,1.88,.046,'#5a686b');
     for(let j=0;j<4;j++){
      if(hanging&&j)continue; // Keep the original bottom shelf and its five packages.
@@ -315,6 +335,7 @@ export function furnishSuite(ctx,plan,info){
        const y=.16+j*.54,w=az+l*.27,c=(l+j)%2?tone:covers[(i+j+l+variant+5)%5];
        if(toys){toyShelfStock(k,ax,w,s,j,l,c,info.tenant.items[i].id,tone);continue;}
        if(bakery){bakeryShelfStock(k,ax,w,s,j,l,info.tenant.items[i].id);continue;}
+       if(sports){sportShelfStock(k,ax,w,s,j,l,info.tenant.items[i].id,tone);continue;}
        if(info.tenant.front!=null&&merchandise(k,display,ax,y,w,c,l,wood))continue;
        if(display==='cup'||display==='vase'){
         cyl(ax,y+.14,w,.18,.28,.18,c);
