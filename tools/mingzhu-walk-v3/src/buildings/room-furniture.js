@@ -213,10 +213,19 @@ function shirtRack(k,x,z,paint){
  }
 }
 
+// These two existing box-stock families use the same middle-shelf labels.
+// The original anonymous priceboard producer is a required positive marker.
+const otherBoxStockSKUs={tech:['tech-0','tech-1','tech-2','tech-3','tech-4'],craft:['craft-0','craft-1','craft-2','craft-3','craft-4']};
+function qualifiedOtherBoxSKUs(entry,info,plan){
+ const t=info.tenant,skus=t?.category==='tech'?otherBoxStockSKUs.tech:t?.category==='craft'?otherBoxStockSKUs.craft:null;
+ return skus&&entry.storeDoor===true&&entry.kind===1&&!info.plan&&genericOtherPriceboard(entry,info,plan)&&
+  t.items.every(p=>skus.includes(p?.id)&&catalogueGoods.get(p.id)===p)?skus:null;
+}
+
 // Reuse the existing package label proportions on the original shelf box.
 // Only its label callbacks are needed; the body has already been emitted.
-function dailyShelfPackageLabels(rows,x,y,z,side,tone,sku){
- const accent=covers[dailyPriceSKUs.indexOf(sku)];
+function dailyShelfPackageLabels(rows,x,y,z,side,tone,sku,skus=dailyPriceSKUs){
+ const accent=covers[skus.indexOf(sku)];
  let line=false;
  packageDisplay(()=>{},(u,Y,v,w,h,c)=>{
   const e=line?.006:.002,depth=line?.004:.006;
@@ -231,7 +240,8 @@ export function furnishSuite(ctx,plan,info){
  const {k,v,entry,block,spot,person,dispatch,startJob}=ctx;
  const {box,cyl,ball}=k,{wood,color,variant,staff}=info,{kind}=entry;
  const fixedDailyPriceboards=dailyPriceCache(k,v,entry,info,plan);
- const dailyPackageLabels=genericDailyPriceboard(entry,info,plan)?[]:null;
+ const packageLabelSKUs=genericDailyPriceboard(entry,info,plan)?dailyPriceSKUs:qualifiedOtherBoxSKUs(entry,info,plan);
+ const dailyPackageLabels=packageLabelSKUs?[]:null;
  const foodSoupSamples=genericFoodSoup(entry,info,plan)?[]:null;
  const P=(...args)=>prop(k,...args);
  const sit=(x,z,yaw)=>()=>ctx.sit(x,z,yaw);
@@ -457,7 +467,7 @@ export function furnishSuite(ctx,plan,info){
        else{
         box(ax,y+.16,w,.45,.32,display==='book'?.13:.22,c);
         if(dailyPackageLabels&&type==='shop'&&(j===1||j===2))
-         dailyShelfPackageLabels(dailyPackageLabels,ax,y,w,s,c,info.tenant.items[i].id);
+         dailyShelfPackageLabels(dailyPackageLabels,ax,y,w,s,c,info.tenant.items[i].id,packageLabelSKUs);
        }
       }
      }else for(let l=-2;l<=2;l++)box(ax,.32+j*.54,az+l*.269,.57,.36,.23,covers[(i+j+l+variant+5)%5]);
