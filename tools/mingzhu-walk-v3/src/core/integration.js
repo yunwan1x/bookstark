@@ -585,6 +585,11 @@ const __mzTHREE = {
   LineBasicMaterial: si, LineSegments: hi, DynamicDrawUsage: 35048,
   InstancedBufferGeometry: class extends _r { isInstancedBufferGeometry = true; instanceCount = 0; },
 };
+// Only this stable, internal renderer opts into early Float32 instance staging.
+// Other Three namespaces keep the ordinary Matrix4 path.
+Object.defineProperty(__mzTHREE,Symbol.for('mz.landmark.matrix-staging'),{value:Object.freeze({
+  owner:__mzTHREE,mesh:ri,copy:ri.prototype.setMatrixAt,matrix:__mzTHREE.Matrix4,color:P
+})});
 loadCitySurfaces(__mzTHREE);
 
 function __mzSetOutfit(index) {

@@ -167,15 +167,57 @@ export function matchFixedPaint(owner,key,map){
   }catch{/* No readback proof: retain the newly painted independent source. */}
 }
 
+// Contiguous Float32 staging is valid only for the fixed internal renderer:
+// its original setMatrixAt copies each Number into a Float32 instance array.
+// Keep arbitrary other namespaces and non-Number inputs on the old clone path.
+const landmarkMatrixStagingKey=Symbol.for('mz.landmark.matrix-staging');
+const maxLandmarkStagedFloats=1<<24;
+function stageLandmarkMatrix(batch,matrix,color){
+  const at=batch.colors.length*16, values=matrix.elements;
+  let numeric=values.length===16;
+  for(let i=0;numeric&&i<16;i++)numeric=typeof values[i]==='number';
+  if(numeric&&!batch.capacityBlocked&&at+16<=maxLandmarkStagedFloats){
+    if(!batch.matrices||batch.matrices.length<at+16){
+      let capacity=Math.max(16,batch.matrices?.length??0);
+      while(capacity<at+16)capacity*=2;
+      try{
+        const next=new Float32Array(capacity);
+        if(batch.matrices)next.set(batch.matrices);
+        batch.matrices=next;
+      }catch(error){
+        if(!(error instanceof RangeError))throw error;
+        batch.capacityBlocked=true;
+      }
+    }
+    if(batch.matrices&&batch.matrices.length>=at+16){
+      batch.matrices.set(values,at);
+      batch.colors.push(color);
+      return;
+    }
+  }
+  // Preserve the original Matrix4 and deferred coercion for unusual values
+  // and for any row that cannot be staged. Do not disturb the row order.
+  const clone=matrix.clone();
+  (batch.legacy??=new Map()).set(batch.colors.length,clone);
+  batch.colors.push(color);
+}
 export function landmarkKit(T, materials, root, floor, addBarrier = () => {}) {
   const batches = new Map(), pose = new T.Object3D();
+  const token=T[landmarkMatrixStagingKey];
+  const staged=token?.owner===T&&token.mesh===T.InstancedMesh&&typeof token.copy==='function'&&
+    token.copy===T.InstancedMesh?.prototype?.setMatrixAt&&token.matrix===pose.matrix.constructor&&
+    token.color===T.Color&&Array.isArray(pose.matrix.elements)&&pose.matrix.elements.length===16;
   const m = materials;
   function item(geometry, material, x, y, z, w, h, d, color, yaw=0, pitch=0, roll=0) {
     const key = geometry.id + '/' + material.id;
-    if (!batches.has(key)) batches.set(key, {geometry, material, parts:[]});
+    if (!batches.has(key)) batches.set(key, staged
+      ? {geometry,material,matrices:null,colors:[],legacy:null,capacityBlocked:false}
+      : {geometry,material,parts:[]});
     pose.position.set(x, floor(x,z)+y, z);
     pose.rotation.set(pitch,yaw,roll,'YXZ'); pose.scale.set(w,h,d); pose.updateMatrix();
-    batches.get(key).parts.push([pose.matrix.clone(),color]);
+    const batch=batches.get(key);
+    if(staged)stageLandmarkMatrix(batch,pose.matrix,color);
+    else batch.parts.push([pose.matrix.clone(),color]);
   }
   const box=(...v)=>item(m.unit,m.shape,...v), cyl=(...v)=>item(m.round,m.shape,...v);
   const finishBox=(material,...parts)=>item(m.unit,material,...parts);
@@ -316,9 +358,16 @@ export function landmarkKit(T, materials, root, floor, addBarrier = () => {}) {
   }
   function finish(){
     fixedPrints=fixedTransitSources=fixedFaceSources=undefined; // Lookups end with this build; live panels still own their materials.
-    for(const {geometry,material,parts} of batches.values()){
-      const mesh=new T.InstancedMesh(geometry,material,parts.length);
-      parts.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,new T.Color(color));});
+    for(const {geometry,material,parts,matrices,colors,legacy} of batches.values()){
+      const mesh=new T.InstancedMesh(geometry,material,staged?colors.length:parts.length);
+      if(staged){
+        if(matrices)mesh.instanceMatrix.array.set(matrices.subarray(0,Math.min(matrices.length,colors.length*16)));
+        if(legacy)colors.forEach((color,i)=>{
+          const matrix=legacy.get(i);if(matrix)mesh.setMatrixAt(i,matrix);
+          mesh.setColorAt(i,new T.Color(color));
+        });
+        else colors.forEach((color,i)=>mesh.setColorAt(i,new T.Color(color)));
+      }else parts.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,new T.Color(color));});
       mesh.castShadow=material===m.shape;mesh.receiveShadow=true;mesh.computeBoundingSphere();root.add(mesh);
     }
   }
