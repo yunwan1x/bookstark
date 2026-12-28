@@ -4,7 +4,7 @@
 // Their smallest separation occurs at an endpoint or a projected vertex.
 import {corners} from './physics.js'
 import {frontTires,rearTires} from './footprint.js'
-import {section,obstacleContour,isKerb} from './vehicle-outline.js'
+import {section,obstacleContour,isKerb,tyresOnly} from './vehicle-outline.js'
 export const sonarRange=1.60
 function interval(poly,x){
   let lo=Infinity,hi=-Infinity
@@ -41,17 +41,17 @@ export function sonarDistance(s,layout,car){
   let body,best=Infinity
   for(const o of layout.obstacles){
     const q=local(o),delta=(o.yaw||0)-yaw,dc=Math.abs(Math.cos(delta)),ds=Math.abs(Math.sin(delta))
-    const low=isKerb(o)&&car.wb
+    const stop=tyresOnly(o,car),low=(stop||isKerb(o))&&car.wb
     if(!low&&Math.abs(q.x)>half+(dc*o.w+ds*o.l)/2)continue
     const extent=(ds*o.w+dc*o.l)/2
     if(q.z+extent<(low?0:car.l/2-.7)||q.z-extent>car.l/2+sonarRange)continue
     const ob=obstacleContour(layout,o),poly=(ob.outline||corners(ob)).map(local)
-    const lower=low&&section(car,s.pose,Math.round(o.h*1000))
-    if(lower){
+    const lower=low&&!stop&&section(car,s.pose,Math.round(o.h*1000))
+    if(lower||stop){
       // A kerb can pass under the bumper and still be in front of a tyre.
       // Use the same horizontal sections as contact, including steering
       // and loaded hub height. These are straight ranges, not arc lengths.
-      best=scan(lower.outline.map(local),poly,Infinity,best)
+      if(lower)best=scan(lower.outline.map(local),poly,Infinity,best)
       const axle=sign>0?frontTires(s.pose,car,s.wheel||0,o.h):rearTires(s.pose,car,o.h)
       for(const tyre of axle)best=scan(corners(tyre).map(local),poly,Infinity,best)
     }else{
@@ -64,12 +64,13 @@ export function sonarDistance(s,layout,car){
 
 // Repeating cadence while the driver is stationary is an audio clock, not a
 // reason to rescan a stationary scene. Practice prop changes replace obstacles.
+// The free street reuses the array while pedestrians and cars keep moving.
 export function parkingSonar(){
   let last
   return (s,layout,car)=>{
     if(s.gap>sonarRange+1e-8||Math.abs(s.v)>10/3.6)return Infinity
     const {x,z,yaw}=s.pose
-    if(last&&last.x===x&&last.z===z&&last.yaw===yaw&&last.gear===s.gear&&last.wheel===s.wheel&&
+    if(!layout.freeDrive&&last&&last.x===x&&last.z===z&&last.yaw===yaw&&last.gear===s.gear&&last.wheel===s.wheel&&
         last.car===car&&last.solids===layout.obstacles)return last.d
     const d=sonarDistance(s,layout,car)
     last={x,z,yaw,gear:s.gear,wheel:s.wheel,car,solids:layout.obstacles,d}

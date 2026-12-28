@@ -2,7 +2,7 @@
 // physical screens. Display only simulation state. Range, fuel and battery
 // are deliberately absent since this trainer has no powertrain model.
 import {litSignals,LEFT,RIGHT} from './turn-indicators.js'
-import {blocked} from './drive-status.js'
+import {blocked,drivingPace} from './drive-status.js'
 function label(c,str,x,y,px,color='#203644',weight=500){
   c.font=weight+' '+px+'px Arial,"Noto Sans CJK SC",sans-serif'
   c.fillStyle=color;c.textAlign='center';c.fillText(str,x,y)
@@ -113,9 +113,9 @@ export function dmiStatus(c,s,speed){
     if(g===s.gear)rect(c,x-26,43,52,55,13,dark?'#214f5c':'#a3d7d9')
     label(c,g,x,83,38,g===s.gear?active:dark?'#90a8b2':muted,g===s.gear?700:500)
   }
-  label(c,speed,144,202,92,text,600)
+  label(c,speed,144,202,speed.length>4?72:92,text,600)
   label(c,'km/h',275,195,29,text)
-  const status=gearLabel(s.gear)??(s.highway?.city?'限速  '+s.highway.target:s.highway?.mode==='manual'?'手动驾驶':s.highway?'巡航设定  '+s.highway.target:s.braking?'制动':s.hold?'驻车保持':blocked(s)?'受阻':s.gear==='R'?'倒车':'低速行驶')
+  const status=gearLabel(s.gear)??(s.highway?.city?'限速  '+s.highway.target:s.highway?.mode==='manual'?'手动驾驶':s.highway?'巡航设定  '+s.highway.target:s.braking?'制动':s.hold?'驻车保持':blocked(s)?'受阻':s.gear==='R'?'倒车':drivingPace(s))
   label(c,status,180,272,34,active)
 }
 // The physical strip below the camera is shallower than its texture.

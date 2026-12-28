@@ -7,7 +7,7 @@ import {indexStockShell,shareStockDmiShell,stockDmiShell} from './stock-dmi-inde
 import {cnBody,plateHeight,frontPlateHeight} from './cn-shell.js'
 import {wheelLoad} from '../physics/tire-load.js'
 import {tireWidth} from '../physics/footprint.js'
-import {roadWheel,wheelFinish,wheelSpec,sealSidewall} from './alloys.js'
+import {roadWheel,wheelFinish,wheelSpec,sealSidewall,alloyAtlas} from './alloys.js'
 import {isRoadCar} from './road-fleet.js'
 import {parkedGlass} from '../scenes/garage/parked-glass.js'
 import {turnOpticsGLSL} from './turn-optics.js'
@@ -30,9 +30,10 @@ const alloy={value:null},lampMap={value:null},sealLamps={value:null}
 const lampFamilies={su7:1,golf:2,b17:3,et5:5,m03:7,sealdmi:8,qinplus:9,yuanplus:10,seagull:11,songplus:12,magotan:13,g28:14,xtrail:15}
 export function wheelTexture(wheels,lights,dmi){
   for(const [uniform,image] of [[alloy,wheels],[lampMap,lights],[sealLamps,dmi]]){
-    if(!image||uniform.value?.image===image)continue
+    if(!image||uniform.value?.userData.original===image)continue
     uniform.value?.dispose()
-    const tex=new T.Texture(image)
+    const tex=new T.Texture(uniform===alloy?alloyAtlas(image):image)
+    tex.userData.original=image
     tex.colorSpace=T.SRGBColorSpace
     tex.anisotropy=8;tex.needsUpdate=true
     uniform.value=tex
@@ -55,11 +56,12 @@ varying vec3 n,p,eye,local;
 #include <fog_pars_vertex>
 void main(){
   vec3 vertex=position,axis=normal;
+  // Compensate for reflected wheel meshes on lettering only.
+  float hand=1.;
+  if(surface==16.||surface==17.||surface==20.)
+    hand=sign(dot(cross(modelMatrix[0].xyz,modelMatrix[1].xyz),modelMatrix[2].xyz));
   #ifdef SEAL_LAMPS
   lampUV=uv;
-  // A reflected left wheel shares the rolling geometry with the right
-  // wheel. Compensate for the reflection on the cast lettering only.
-  float hand=sign(dot(cross(modelMatrix[0].xyz,modelMatrix[1].xyz),modelMatrix[2].xyz));
   if(surface==20.&&length(position.yz)<.031){
     vertex.z*=-hand;
     axis.z*=-hand;
@@ -85,13 +87,17 @@ void main(){
   #if defined(SEAL_LAMPS) && defined(SHOWROOM)
   panelNormal=normal;
   #endif
-  #ifdef SEAL_LAMPS
-  if(surface==16.)local.z*=hand;
-  #endif
+  if(surface==16.||surface==17.)local.z*=hand;
   n = normalize(normalMatrix * axis);
   eye = -mvPosition.xyz;
   eyeLocal=(vec4(cameraPosition-p,0.)*modelMatrix).xyz;
   kind = surface;
+  #ifndef SEAL_LAMPS
+  if(surface==6.&&uv.y>.99){
+    kind=23.;
+    local.x=uv.x-.5;
+  }
+  #endif
   #include <fog_vertex>
 }`
 const probeShader=`float band(float dist,float radius,float feather) {
@@ -273,6 +279,15 @@ export function bonnetMaterial(car){
   })
 }
 const fragmentShader = `
+#if defined(SEAL_LAMPS) || defined(JOURNEY_LAMPS)
+// Share the journey exposure by reference. The garage and the separate
+// highway renderer keep their original calibration at fill=1.
+uniform vec2 lensExposure;
+float lensGain(vec3 view){
+  float night=1.-smoothstep(.21,.77,lensExposure.y);
+  return night*(.21+.79*smoothstep(.22,.94,-normalize(view).z));
+}
+#endif
 #ifdef SEAL_LAMPS
 uniform sampler2D sealLamps;
 ${sealHeadlampGLSL}
@@ -280,6 +295,9 @@ varying vec2 lampUV;
 #ifdef SHOWROOM
 varying vec3 panelNormal;
 #endif
+#endif
+#ifdef JOURNEY_LAMPS
+uniform float journeyBeam;
 #endif
 uniform vec3 paint,dimensions;
 ${parkedGlass}
@@ -381,6 +399,10 @@ void main(){
     float nearFlake=1.-smoothstep(.0014,.007,max(span.x,max(span.y,span.z)));
     float metallic=fract(52.982*fract(dot(local,vec3(123.61,87.484,154.03))));
     L+=.018*(metallic-.5)*nearFlake;
+    // Resolve the live surroundings along the belt and rolled shoulder.
+    // Lower panels stay broad where they reflect the road and rocker.
+    float sidePanel=smoothstep(.35,.477,abs(pos.x))*smoothstep(.18,.49,pos.y);
+    rough-=.034*sidePanel;
     #endif
     L*=.68+.32*smoothstep(.19,.52,pos.y);
     L*=1.-.13*band(pos.y-.34,.011,.11);
@@ -459,7 +481,9 @@ void main(){
   }
   else if(kind<4.5){
     base=vec3(.57,.66,.747);gloss=.22;
-    L=pos.z>.36?.32+signalState.x*1.35:.49+direct*.26+.11*band(fract(local.x*121.)-.5,.126,.058);
+    // The Golf's silver lower trim runs all the way to the outer lens.
+    // Only the recessed cell on the red assembly emits in reverse.
+    L=pos.z>.36?.32+(lampFamily==2.?0.:signalState.x*1.35):.49+direct*.26+.11*band(fract(local.x*121.)-.5,.126,.058);
     #ifdef SEAL_LAMPS
     if(pos.z>.35&&pos.y<.41){
       // Body coordinates: +X is vehicle right. Its clear bumper insert
@@ -493,14 +517,18 @@ void main(){
     }
     #endif
     // The imported meshes group some red and reversing optics into
-    // one surface. Illuminate a lateral segment, keeping reflectors dark.
+    // one surface. Keep bumper reflectors dark.
     if(pos.y>.40 && pos.z>.35){
       if(lampFamily>0.&&pos.y<.74){
         base=tailOptics(pos,normalize(eyeLocal),signalState.y);
         L=.81+.29*direct;gloss=.238;rough=.037;
       }else L+=1.47*signalState.y;
-      float reverse=lampFamily==8.?0.:band(abs(pos.x)-.282,.042,.004)*signalState.x;
-      base=mix(base,vec3(1.97,2.12,2.22),reverse);
+      if(lampFamily==1.||lampFamily==2.){
+        base=reverseOptics(pos,base,signalState.x);
+      }else if(lampFamily!=8.){
+        float reverse=band(abs(pos.x)-.282,.042,.004)*signalState.x;
+        base=mix(base,vec3(1.97,2.12,2.22),reverse);
+      }
       if(signalState.y>.5)base+=vec3(.03,.016,.006);
     }
     else gloss=.12;
@@ -575,7 +603,14 @@ void main(){
     gloss=.025+.17*returnLip;
   }
   else if(kind<15.5){base=vec3(.012,.016,.019);gloss=.16;rough=.025;}
-  else wheelSurface(kind,local,base,gloss,rough,L);
+  else {
+    // Tyre and disc lighting stays aligned with the road as the UVs roll.
+    float upright=0.;
+    #ifdef SEAL_LAMPS
+    upright=clamp((dot(contactPlane,vec4(p,1.))-tyreSize.z)/max(.01,length(local.yz)),-1.,1.);
+    #endif
+    wheelSurface(kind,local,upright,base,gloss,rough,L);
+  }
   if(lampFamily>0.&&pos.z<-.32&&abs(pos.x)>.208&&pos.y>.26&&
       ((kind>9.5&&kind<10.5)||(kind>10.5&&kind<11.5&&(lampFamily==1.||lampFamily==3.)))){
     vec3 optics=lightProjector(pos,normalize(eyeLocal));
@@ -617,10 +652,43 @@ void main(){
       float wings=smoothstep(.118,.221,abs(pos.z));
       rough+=drawn*(.018+.052*wings);
     }
-    if(outdoorStage&&kind>=1.5&&kind<2.5)
-      rough+=.133*smoothstep(.143,.307,pos.z);
+    if(outdoorStage&&kind>=1.5&&kind<2.5){
+      // Filter distant overhead lines by the reflected footprint on the curved screen.
+      float screen=(1.-smoothstep(-.045,.0,pos.z))*(1.-smoothstep(.326,.402,abs(pos.x)));
+      rough+=.133*smoothstep(.143,.307,pos.z)+screen*(.117+.217*smoothstep(.002,.018,length(fwidth(R))));
+    }
   #endif
+  #if defined(SHOWROOM) && !defined(SEAL_LAMPS)
+  if(outdoorStage&&kind<1.5&&gloss>.06){
+    // Broaden reflections on tight radii of the decimated wings.
+    // The painted panel still carries a sharper edge at a grazing view.
+    float spread=smoothstep(.016,.21,length(fwidth(R)));
+    rough+=(.084+.146*spread)*(1.-.43*F);
+  }
+  #endif
+  // The reduced Golf shell has long facets across the lower doors
+  // and bumper corners. Broaden only their existing reflection sample.
+  if(lampFamily==2.&&kind<1.5)rough+=.086*(1.-smoothstep(.47,.62,pos.y));
+  // The lacquer follows the SU7 rear haunch through several tight
+  // changes of radius. Filter the reflected footprint across the lip.
+  if(lampFamily==1.&&kind<1.5){
+    float rear=smoothstep(.338,.455,pos.z)*(1.-smoothstep(.702,.795,pos.y));
+    rough+=rear*(.15+.057*smoothstep(.26,.47,abs(pos.x)))*(1.-.29*F);
+  }
   vec3 env=probe(R,rough);
+  #ifndef SHOWROOM
+  if(outdoorEnv>.5){
+    // The street HDR sky peaks at 1.8. An isolated over-range cube
+    // texel can stretch across an entire crease. Reconstruct its broad
+    // ground/sky contribution; the direct glint is evaluated below.
+    float peak=max(env.r,max(env.g,env.b));
+    vec3 ambient=mix(vec3(.116,.123,.137),vec3(.52,.586,.673),smoothstep(.03,.67,R.y));
+    float threshold=mix(.83,1.85,smoothstep(-.1,.27,R.y));
+    // A non-finite texel also poisons arithmetic mix at weight one.
+    if(any(isnan(env))||any(isinf(env)))env=ambient;
+    else env=mix(env,ambient,smoothstep(threshold,threshold*1.75,peak));
+  }
+  #endif
   #if defined(SEAL_LAMPS) && defined(SHOWROOM)
   if(dmiTopFrit&&!outdoorStage&&R.z>.001){
     // The opaque print scatters part of the rear studio light bank.
@@ -644,8 +712,9 @@ void main(){
     vec3 flake=scatter*mix(vec3(1.),sqrt(base),.58);
     vec3 clear=vec3(.052+.656*F5);
     if(outdoorEnv>.5){
-      reflected=env*(clear+flake)*(.58+.82*gloss);
-      L*=(.86+.104*crown+.05*shoulder)*(1.-.38*F5);
+      float beltCoat=shoulder*(.036+.052*F)*(1.-.58*crown);
+      reflected=env*(clear+flake+beltCoat)*(.58+.82*gloss);
+      L*=(.86+.104*crown+.05*shoulder)*(1.-.38*F5-.47*beltCoat);
       L*=1.-vehicleCloud*(.041+.27*direct);
     }else{
       reflected=env*(clear+flake)*(.53+.58*gloss);
@@ -658,7 +727,9 @@ void main(){
     float edge=smoothstep(.606,.922,pos.y);
     float grazing=.61*F5+.23*F;
     base*=vec3(.87,.942,.949)*(.98-.74*grazing-.085*edge);
-    reflected=env*vec3(.893,.964,1.)*((.109+.098*edge)*gloss+grazing*(.44+.43*gloss));
+    float sidePane=smoothstep(.312,.405,abs(pos.x))*(1.-smoothstep(.48,.51,abs(pos.x)));
+    float outer=outdoorEnv>.5?sidePane*(.033+.032*edge):0.;
+    reflected=env*vec3(.893,.964,1.)*((.109+.098*edge)*gloss+outer+grazing*(.44+.43*gloss));
   }
   #endif
   vec3 c;
@@ -691,7 +762,6 @@ void main(){
   // reflectors and retroreflective registrations keep their full output.
   if(kind<2.5)c/=1.+max(c-.66,vec3(0.))*.72;
   #endif
-  if(lampFamily==1.&&kind<1.5)c=doorReturns(c,pos);
   #ifdef SEAL_LAMPS
   if(kind>15.5){
     float ground=dot(contactPlane,vec4(p,1.));
@@ -824,11 +894,11 @@ void main(){
         float vs=.027+.087*pane+.102*F;
         float glint=smoothstep(.09,.668,abs(normalize(eyeLocal).x));
         vec3 sky=vec3(.733,.892,.919);
-        vec3 haze=sky*(front*(.055+.198*glint+.058*skim+.081*pane)+side*(.019+.089*skim));
+        vec3 haze=sky*(front*(.019+.087*glint+.051*skim+.047*pane)+side*(.019+.089*skim));
         c=transmission+env*mix(vs,.068+.193*skim,side)+haze;
         c+=env*(front*(.011+.049*glint)+.028*quarter);
         c*=vec3(.913,.98,.969)*(1.-.108*dark-.171*(1.-side)*back);
-        c=mix(c,transmission+vec3(.262,.346,.357)*(.23+.74*glint+.407*pane),.357*front);
+        c=mix(c,transmission+vec3(.239,.296,.304)*(.19+.56*glint+.358*pane),.242*front);
         float backlight=back*(1.-side);
         c=mix(c,vec3(.04,.047,.056)+sky*.142*pane+.318*transmission,.448*backlight);
       }
@@ -872,10 +942,44 @@ void main(){
   }
   #endif
   #ifdef SEAL_LAMPS
-  c=sealLampFinish(c,pos,kind,lampUV,signalState.y);
+  c=sealLampFinish(c,pos,kind,lampUV,signalState.y,eyeLocal);
   #endif
   #ifdef FAIR_PAINT
+  if(kind<1.5)c=doorReturns(c,pos);
   c+=su7FrontHeadlampEmission(local,kind);
+  #endif
+  #ifdef JOURNEY_LAMPS
+  if(journeyBeam>.5){
+    float x=abs(pos.x);
+    // Golf: two cells on each original clear lens. Remain inboard of
+    // the amber blade (which starts at x/w=.306), above the lower grille.
+    if(lampFamily==2.&&abs(kind-10.)<.12&&pos.z<-.43){
+      vec2 cell=vec2(abs(local.x),local.y);
+      float r=length((cell-vec2(.516,.645))/vec2(.030,.043));
+      float q=length((cell-vec2(.464,.641))/vec2(.032,.028));
+      float dipped=1.-smoothstep(.69,1.,r);
+      float highCore=1.-smoothstep(.66,1.,q);
+      float core=dipped*.93+highCore*(journeyBeam>1.5?1.31:.12);
+      float bowl=1.-smoothstep(.64,2.28,min(r,q));
+      c+=vec3(1.,.976,.92)*core+vec3(.91,.974,1.)*lensGain(eyeLocal)*(2.51*core+.28*bowl);
+    }
+    // Follow the upper edge of each red assembly. Reversing sections
+    // keep their white output, and the stop lamp uses the brighter atlas.
+    if(abs(kind-5.)<.12&&pos.z>.38&&signalState.y<.5){
+      float guide;
+      if(lampFamily==1.){
+        // Continuous lower strip with a second, shorter upper return.
+        float end=smoothstep(.272,.423,x);
+        float lower=band(pos.y-(.555+.005*end),.0048,.0037);
+        float upper=band(pos.y-(.605-.034*end),.004,.003)*smoothstep(.232,.250,x);
+        guide=max(lower,upper);
+      }else{
+        float end=smoothstep(.384,.447,x);
+        guide=band(pos.y-(.626-.063*end),.006,.004);
+      }
+      c=mix(c,vec3(.71,.009,.004)+.12*c,.94*guide);
+    }
+  }
   #endif
   float turnSide=pos.x<0.?indicatorState.x:indicatorState.y;
   if(turnSide>.5){
@@ -1389,7 +1493,7 @@ export function makeCar(car={},displayOptions){
   const r=car.tireRadius||(suv?.355:.32), width=tireWidth(car), rearWidth=tireWidth(car,true)
   const spec=wheelSpec(car,r)
   function wheelMesh(width) {
-    const key=[r,width,spec.lip,spec.style].join('/')
+    const key=[r,width,spec.lip,spec.style,spec.wheelFace].join('/')
     if(!wheels.has(key))wheels.set(key,roadWheel(spec,width))
     return wheels.get(key)
   }
@@ -1406,11 +1510,20 @@ export function makeCar(car={},displayOptions){
     finish.dispose()
   }else{
   group.userData.contactPlane=finish.uniforms.contactPlane.value
-  if(finish.uniforms.sealBeamLevel)group.userData.headlampLevel=(level,rearFog=false)=>{
-    finish.uniforms.sealBeamLevel.value=level
-    finish.uniforms.sealRearFog.value=+(level>0&&!!rearFog)
+  // Compile the additional guides only for the player's two journey shells.
+  if(displayOptions?.journeyLamps&&!car.custom&&(kind==='su7'||kind==='golf')){
+    finish.defines.JOURNEY_LAMPS=1
+    finish.uniforms.journeyBeam=finish.uniforms.su7LightMode||{value:0}
   }
-  if(finish.uniforms.su7LightMode)group.userData.headlampLevel=level=>{finish.uniforms.su7LightMode.value=level}
+  const u=finish.uniforms,beam=u.sealBeamLevel||u.su7LightMode||u.journeyBeam
+  if(beam){
+    const exposure=u.lensExposure={value:new T.Vector2(1,1)}
+    group.userData.headlampLevel=(level,rearFog=false)=>{
+      beam.value=level
+      if(u.sealRearFog)u.sealRearFog.value=+(level>0&&!!rearFog)
+      if(u.coatLight)exposure.value=u.coatLight.value
+    }
+  }
   group.userData.signal=(reverse,braking,indicators=0)=>{
     finish.uniforms.signalState.value.set(+!!reverse,+!!braking)
     finish.uniforms.indicatorState.value.set(+(!!(indicators&1)),+(!!(indicators&2)))
@@ -1419,13 +1532,15 @@ export function makeCar(car={},displayOptions){
   if(imported){
     if(noHousing)finish.defines.MIRROR_CUTOUT=1
     finish.uniforms.panorama.value=0
-    const key=h+'/'+l
+    const key=kind+'/'+h+'/'+l
     if(!plateGeometry.has(key)){
       const extra=shell()
       for(const dir of [-1,1]){
         const height=h*(dir<0?.319:.396)
         const z=dir*(l/2-.004)
         extra.box(7,0,height,z-dir*.022,.467,.164,.041)
+        // The SU7 intake curves back 54–68 mm behind the lower half of the plate.
+        if(kind==='su7'&&dir<0)extra.box(7,0,height,z-dir*.052,.42,.126,.054)
         extra.box(8,0,height,z,.443,.139,.006)
       }
       plateGeometry.set(key,extra.build())

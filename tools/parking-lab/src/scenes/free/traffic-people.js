@@ -2,7 +2,9 @@ import {curb,wrap,smooth,clamp,busStation,schoolGate} from './traffic-path.js'
 import {actor,paced,moving,look,facing,blocker,commit} from './pedestrian-motion.js'
 import {raining} from './weather.js'
 import {walkAcross,inspection,busSight} from './street-activity.js'
-import {island,bench} from './boarding.js'
+import {mall,park} from './parking-paving.js'
+import {curbHeight} from './street-events.js'
+import {island,islandEdge,bench} from './boarding.js'
 
 function guardPoint(){return {x:101.09,y:.12,z:5.69,yaw:0}}
 
@@ -39,7 +41,7 @@ function zebra(light,n,id){
     const old=o.progress,step=sign*clamp(sign*(target-old),0,speed*dt)
     const next=old+step
     const p=road.pose(s+offset,next)
-    p.y+=.008+.12*smooth((Math.abs(next)-width+.06)/.45)
+    p.y+=.008+curbHeight(offset,Math.abs(next)-width)
     const flip=smooth(light.elapsed-duration+light.walkStart+1.46)*smooth((next*sign-width)/(span-width))
     p.yaw+=sign*Math.PI*(.5-flip)
     // Parent and child scan together, but the child also looks up at
@@ -82,18 +84,17 @@ function zebra(light,n,id){
   }
   return {o,update,base:light.frame}
 }
-function pavement(road,s,sign,id,rand,options,range=13,margin=1.52){
+function pavement(road,s,sign,id,rand,options,range=13,margin=1.52,path){
   const o=actor(id,options),off=rand()*35
   const v=.92+rand()*.44,pause=1+rand()*4.2,ramp=.46,travel=range*2/v+ramp,half=travel+pause
   let lead=0
-  return {o,base:road.pose(s),update(t,dt,others,rain){
+  return {o,base:path?path(s):road.pose(s),update(t,dt,others,rain){
     const elapsed=t+off-o.wait+lead,dir=wrap(elapsed,half*2)<half?1:-1
     const along=wrap(elapsed,half),d=range*2*paced(along,travel,ramp)
     const finish=along-travel
     const station=s+dir*(d-range)
-    const x=(road.edge?.(station,sign)??curb(road))+margin
-    const p=road.pose(station,x*sign)
-    p.y+=.128
+    const p=path?path(station):road.pose(station,sign*((road.edge?.(station,sign)??curb(road))+margin))
+    if(!path)p.y+=.128
     // Some people stop to check a message, others look into the window
     // or back at traffic. The courier always turns toward the storefront.
     const visit=Math.floor(elapsed/half)+id
@@ -117,7 +118,7 @@ function pavement(road,s,sign,id,rand,options,range=13,margin=1.52){
 function doorway(bus,along){
   const c=Math.cos(bus.yaw),s=Math.sin(bus.yaw)
   const x=bus.x+s*along+c*.2,z=bus.z-c*along+s*.2
-  const edge=bus.road.pose(bus.local+along,island.centre-island.width/2)
+  const edge=bus.road.pose(bus.local+along,islandEdge)
   return {x,z,kerb:(edge.x-x)*c+(edge.z-z)*s}
 }
 function crossDoor(o,p,door,progress,direction){
@@ -274,6 +275,37 @@ export function citizens(net,lights,rand){
     if(r.works)plans.push(inspection(r,id++))
   }
   if(road)plans.push(busSight(road,id++))
+  // Walk along the shop windows behind the planters, well beyond the
+  // parked cars. Keep the original street and bus passenger IDs stable.
+  const arcade=net.get('mallLot'),canopy=net.get('parkLot')
+  function stroll(r,s,range,depth,model,bag=false){
+    const gallery=r===arcade
+    plans.push(pavement(r,s,Math.sign(depth),id++,rand,{model,bag},range,0,d=>{
+      const q=r.pose(d,depth)
+      q.y+=gallery?.115:park.top
+      return q
+    }))
+  }
+  if(arcade){
+    stroll(arcade,239,10,21.7,'casual')
+    stroll(arcade,261,10,18.84,'mei',true)
+    stroll(arcade,278,6,22.57,'visitor')
+    stroll(arcade,305,12,22.52,'resident')
+    stroll(arcade,337,16,16.52,'mother')
+    stroll(arcade,370,13,21.37,'hiker',true)
+    stroll(arcade,404,15,16.96,'kenji')
+    // Use the gap between two bollards and turn back on the mat.
+    plans.push(pavement(arcade,19.91,1,id++,rand,{model:'elder'},6.72,0,d=>{
+      const q=arcade.pose(mall.s+.74,d)
+      q.y+=d>26.03?.142:.115
+      q.yaw+=Math.PI/2
+      return q
+    }))
+  }
+  if(canopy){
+    stroll(canopy,park.s,13.8,-22.78,'hiker')
+    stroll(canopy,park.s+2,10.3,-25.39,'visitor')
+  }
   let rain
   return {people,update(p,t,dt,others,city,driven,weather){
     const falling=+raining(weather)

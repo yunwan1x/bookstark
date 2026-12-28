@@ -37,7 +37,7 @@ export function courseProblem(m,api) {
   return ''
 }
 
-export function changes(m,{s,config:c}) {
+export function changes(m,{s,config:c,dipped}) {
   const d=m.driver,items=[]
   if(!same(m.s.prop?box(m.s.prop):null,s.prop?box(s.prop):null))items.push('障碍')
   if(d.height!==c.height||d.side!==c.side||d.seat!==c.seat)items.push('坐姿')
@@ -45,7 +45,10 @@ export function changes(m,{s,config:c}) {
   const {mirrorFit:oldFit,...oldEyes}=humanSettings(d),{mirrorFit:newFit,...newEyes}=humanSettings(c)
   if(!same(oldEyes,newEyes))items.push('眼点模式')
   if(d.fov!==c.fov)items.push('视场')
-  if(d.convex!==c.convex||d.radius!==c.radius||!same(d.mirror,c.mirror)||!same(oldFit,newFit))items.push('镜面')
+  // A stored UV refers to the active glass. Older captures always used
+  // the undipped mirror, even when taken with automatic dip enabled.
+  const dipChanged=m.frame?.i===2&&!!(d.autoDip&&m.s.gear==='R')!==(dipped??!!(c.autoDip&&s.gear==='R'))
+  if(dipChanged||d.convex!==c.convex||d.radius!==c.radius||!same(d.mirror,c.mirror)||!same(oldFit,newFit))items.push('镜面')
   if(d.cut!==c.cut)items.push('观察高度')
   if(d.camera!==c.camera)items.push('后摄')
   return items
@@ -103,9 +106,13 @@ export function reference(api,target) {
 export function landmark(api,point,frame,target) {
   const {car,index,s,config}=api
   const {pose,wheel,gear,hit,prop}=s
+  const eyes=driver(config)
+  // Restore the preference only for a right-mirror pick. Recompute the
+  // downward tilt from the recorded eye and the raw, saved calibration.
+  if(frame.i===2)eyes.autoDip=!!config.autoDip
   const models=[...new Set([car,...api.layout.parked].filter(o=>api.localCars?.has(o.id)).map(o=>o.name))]
   return {course:index,vehicle:car.name,geometry:geometryKey(car),layoutKey:courseKey(api),
     models,steeringMap:car.steeringMap?structuredClone(car.steeringMap):null,
-    modsOnly:config.modsOnly,point,frame,axisFov,lift:horizonLift(config),reference:reference(api,target),driver:driver(config),
+    modsOnly:config.modsOnly,point,frame,axisFov,lift:horizonLift(config),reference:reference(api,target),driver:eyes,
     s:{pose:{...pose},wheel,gear,hit,roll:s.roll?.slice(),contact:hit&&s.contact?{...s.contact}:undefined,v:0,hold:true,prop:prop?{...prop}:null,gap:nearest(pose,api.layout,car,null,wheel)}}
 }

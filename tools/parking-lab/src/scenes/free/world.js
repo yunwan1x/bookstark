@@ -1,3 +1,4 @@
+import {beamExposure,lampField} from './street-light.js'
 import * as T from 'three'
 import {buildGarage} from '../garage/garage.js'
 import {elevator} from '../../walk/lift.js'
@@ -48,7 +49,7 @@ export function streetStream(root,net,materials){
       if(mesh.name==='finish'||mesh.name==='pavers'||mesh.name==='lamps')mesh.visible=detail
       if(mesh.name==='finish')mesh.material=near?materials.finish:materials.solid
       if(['finish','solid','blockPhoto','pavers'].includes(mesh.name))mesh.receiveShadow=near
-      if(mesh.name==='finish'||mesh.name==='solid')mesh.castShadow=near
+      if(['finish','solid','blockPhoto','blockLeaf'].includes(mesh.name))mesh.castShadow=near
       // Only these meshes change between the main view and compact
       // cameras. Rebuild the mask when the slice changes detail level.
       if(!c.highway&&mesh.visible&&(
@@ -161,6 +162,7 @@ export function buildJourney(scene,layout,textures,hdr){
   const materials=streetMaterials(textures),gates=buildNodes(root,net,materials)
   // Extend the cutaway past the orbit camera. Hiding the ceiling from
   // an overhead parking view must not reveal open sky under the floor.
+  const lighting=lampField(net.roads,materials)
   const concrete=materials.pave.map.clone()
   concrete.repeat.set(10,8)
   const rim=new T.Mesh(new T.PlaneGeometry(58,44),new T.MeshBasicMaterial({color:0x767679,map:concrete,side:T.DoubleSide}))
@@ -229,11 +231,13 @@ export function buildJourney(scene,layout,textures,hdr){
     // toll plaza. The service lane shares the same air as the mainline.
     const valley=Math.min(1,Math.max(0,(-z-1660)/340))
     const skyLevel=Math.max(.025,d*d)*(1-.36*cloud)
+    data.beamExposure=beamExposure(d,cloud,open,tunnel)
     materials.entryGlass.userData.daylight.value=d
     materials.contact.userData.crownLight.value=Math.max(0,d-.16)*open*(1-.52*t)*(1-.88*cloud)
     materials.entryShade.opacity=.61+.22*d
     materials.entryPrint.emissiveIntensity=.27+.36*(1-d)
     materials.blockPhoto.userData.shopLight.value=.74*Math.max(0,.77-d)
+    lighting.update(p,d)
     materials.pool.visible=d<.72
     materials.pool.opacity=.73*Math.max(0,.72-d)
     materials.lamps.color.setScalar(1+(1-d)*1.2)
@@ -271,8 +275,15 @@ export function buildJourney(scene,layout,textures,hdr){
     service.update(p,dt,state)
     actors.update(p,dt,state,streetWidth)
   }
-  for(const name of ['headlamps','updateSensors','pauseHeadlamps','elevator'])data[name]=deck.userData[name]
+  for(const name of ['headlamps','pauseHeadlamps','elevator'])data[name]=deck.userData[name]
+  data.updateSensors=(p,car,reverse,brake,seal,fog)=>{
+    deck.userData.updateSensors(p,car,reverse,brake,seal,fog)
+    const q=layout.session
+    const street=lighting.gain.value&&!q.bus&&!q.walker&&q.info?.road.kind!=='garage'&&!car?.custom
+    lighting.rear.update(street?p:null,car,reverse,seal,fog,layout.obstacles)
+  }
   data.dispose=()=>{
+    lighting.dispose()
     rain?.dispose()
     scene.environmentIntensity=1
     service.dispose();actors.dispose()

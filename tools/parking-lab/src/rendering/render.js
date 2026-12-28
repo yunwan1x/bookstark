@@ -8,7 +8,7 @@ import {elevator} from '../walk/lift.js'
 import {walkStage} from '../walk/stage.js'
 import {parkingBudget} from './parking-budget.js'
 import {parkingBodyPose} from '../physics/parking-drive.js'
-import {supportsHeadlamps,headlampLevel} from '../vehicles/su7-headlamps.js'
+import {supportsHeadlamps,headlampLevel,su7LightSource,golfLightSource,golfLampPoints} from '../vehicles/su7-headlamps.js'
 import {sealLampPoints,supportsSealHeadlamps} from '../vehicles/sealdmi-control-lamps.js'
 import {bindSealReadingLamps,makeSealOutdoorProjector} from './seal-control-lights.js'
 import {supportsWipers} from '../controls/wipers.js'
@@ -32,7 +32,7 @@ import {makeCabinTrimHandoff,parkingCabinTrimKey} from '../cockpit/cabin-trim-ha
 import {makeField} from '../training/field.js'
 import {makeProp} from '../scenes/garage/practiceprops.js'
 import {makeConvex} from '../mirrors/convex.js'
-import {driverCamera,mirrorCamera,mirrorGeometry,roadOrbit} from '../mirrors/optics.js'
+import {driverCamera,mirrorCamera,mirrorGeometry,roadOrbit,trainingOrbit} from '../mirrors/optics.js'
 import {makeSensorCapture} from './sensor-render.js'
 import {makeRearFeed} from '../mirrors/rear-feed.js'
 import * as T from 'three'
@@ -276,7 +276,7 @@ export function makeRenderer(canvas,cabin,textures){
    }
  }
  let wipers,cabinView,mirrors,dashboard,lap,sight,propObject,currentProp,worldBounds,laminate,trimViews,sideViews
- let sealHeadlights=false,sealOutdoor,sealDome
+ let sealHeadlights=false,sealOutdoor,sealDome,journeyMount
  let bodyTilted=false,garage,roof,target,player,traffic,glassCar,windowMask,garageKey,capture
  function disposeObject(obj,keepGeometry=null){
    if(!obj)return
@@ -354,7 +354,9 @@ export function makeRenderer(canvas,cabin,textures){
    trimViews=cabinFrustum(cabinView.children[0])
    sealHeadlights=supportsSealHeadlamps(car,layout,localCars.has(car.id))
    sealDome=sealHeadlights?bindSealReadingLamps(cabinView,car):null
-   if(sealHeadlights&&layout.outdoor)sealOutdoor=makeSealOutdoorProjector(scene,!!layout.freeDrive)
+   journeyMount=layout.freeDrive&&supportsHeadlamps(car,layout,hasMod)?
+     (car.id==='golf'?golfLightSource:su7LightSource):null
+   if((sealHeadlights||journeyMount)&&layout.outdoor)sealOutdoor=makeSealOutdoorProjector(scene,!!layout.freeDrive)
    wipers?.attach(cabinView.getObjectByName('Bonnet'))
    mirrors=makeMirrors(car,ui.feeds,true)
    const shareSight=!layout.highway&&!car.custom&&!hasMod
@@ -417,11 +419,12 @@ export function makeRenderer(canvas,cabin,textures){
      enableCarShadows(obj)
      addParked(obj,p)
    }
-   player=makeCar({...bodySpec,color:car.color||0xf4f7fa})
+   const lampOptions=journeyMount?{journeyLamps:true}:undefined
+   player=makeCar({...bodySpec,color:car.color||0xf4f7fa},lampOptions)
    wipers?.attach(player.children[0])
    dashboard.captureCar(renderer,player)
    enableCarShadows(player);traffic.add(player)
-   glassCar=makeCar({...bodySpec,color:car.color||0xf4f7fa,noHousing:true})
+   glassCar=makeCar({...bodySpec,color:car.color||0xf4f7fa,noHousing:true},lampOptions)
    wipers?.attach(glassCar.children[0]);enableCarShadows(glassCar);traffic.add(glassCar)
    if(shareSight)prepareCabinSight(car,cabinView,glassCar)
    sideViews=(!layout.outdoor||layout.freeDrive)&&!layout.highway&&!car.custom&&!hasMod?
@@ -575,9 +578,10 @@ export function makeRenderer(canvas,cabin,textures){
    const beams=duty&&lit?headlampLevel(s.headlampMode):ownBeams
    sealDome?.(lit?personal.readingLights:0)
    if(duty&&beams&&!sealOutdoor)sealOutdoor=makeSealOutdoorProjector(scene,true)
-   if(!duty&&!sealHeadlights&&sealOutdoor){sealOutdoor.dispose();sealOutdoor=null}
-   sealOutdoor?.update(p,beams,duty?.heavy?drivingLamps(duty.heavy):duty?coachLightSource:undefined)
-   garage.userData.headlamps?.(p,beams,duty?.heavy?lampPoints(duty.heavy):duty?coachLampPoints:sealHeadlights?sealLampPoints:undefined)
+   if(!duty&&!sealHeadlights&&!journeyMount&&sealOutdoor){sealOutdoor.dispose();sealOutdoor=null}
+   sealOutdoor?.update(p,beams,duty?.heavy?drivingLamps(duty.heavy):duty?coachLightSource:journeyMount??undefined,
+     !!layout.freeDrive&&!duty,garage.userData.beamExposure)
+   garage.userData.headlamps?.(p,beams,duty?.heavy?lampPoints(duty.heavy):duty?coachLampPoints:sealHeadlights?sealLampPoints:journeyMount===golfLightSource?golfLampPoints:undefined)
    const rearFog=beams>0&&!!s.rearFog
    player.userData.headlampLevel?.(ownBeams,ownFog);glassCar.userData.headlampLevel?.(ownBeams,ownFog)
    garage.userData.updateSensors?.(p,car,s.gear==='R',!!s.braking,sealHeadlights,rearFog)
@@ -650,6 +654,10 @@ export function makeRenderer(canvas,cabin,textures){
        if(visibility)visibility.begin(camera,cityView++,!!shadowPass,beams?null:highway?.sun??garage.userData.freeSun)
        if(smallFeed)garage.userData.streetOverlays(false,camera,shadowPass)
        if(shadowPass){
+         // A cold reflection probe renders without the traffic group.
+         // Keep street traffic shadows current even at a stationary light.
+         if(layout.freeDrive&&!duty&&beams&&sealOutdoor)
+           for(const lamp of sealOutdoor.emitters)lamp.shadow.needsUpdate=true
          if(!parkedSun||sunDepth.needs(renderer,scene,camera,parkedSun))renderer.shadowMap.needsUpdate=true
          shadowPending=false
        }
@@ -694,7 +702,7 @@ export function makeRenderer(canvas,cabin,textures){
      if(view===1)paint(map(p.x,p.z,p.yaw,Math.max(26,22/aspect)+Math.abs(s.v)*1.5,aspect,p.y),null,true,true,true)
      else{
        const {traffic,info,car:spec}=layout.session
-       const {eye,aim,up,fov}=roadOrbit(p,config.orbit,spec,traffic.obstacles,info,aspect,config.low)
+       const {eye,aim,up,fov}=roadOrbit(p,config.orbit,spec,traffic.obstacles,info,aspect,config.low,layout)
        paint(perspective(eye,aim,fov,aspect,up),null,true)
      }
      return
@@ -714,8 +722,8 @@ export function makeRenderer(canvas,cabin,textures){
      }
      if(view===2){
        const {traffic,info,car:coachBody}=layout.session
-       const {eye,aim,up}=roadOrbit(p,config.orbit,coachBody,traffic.obstacles,info,aspect,config.low)
-       paint(perspective(eye,aim,Math.max(66,Math.min(91,aspect*49)),aspect,up),null,true)
+       const {eye,aim,up,fov}=roadOrbit(p,config.orbit,coachBody,traffic.obstacles,info,aspect,config.low,layout)
+       paint(perspective(eye,aim,Math.max(fov||0,66,Math.min(91,aspect*49)),aspect,up),null,true)
        return
      }
      coach.userData.displays??=busDisplays(coach)
@@ -865,10 +873,9 @@ export function makeRenderer(canvas,cabin,textures){
      return
    }
    if(layout.freeDrive&&view===2){
-     const {eye,aim,up}=roadOrbit(p,config.orbit,car,layout.session.traffic.obstacles,layout.session.info)
      const low=p.y< -1||config.low
-     if(low)eye.y-=.46
-     paint(perspective(eye,aim,Math.max(58,Math.min(93,aspect*47)),aspect,up),null,true,true)
+     const {eye,aim,up,fov}=roadOrbit(p,config.orbit,car,layout.session.traffic.obstacles,layout.session.info,aspect,config.low,layout)
+     paint(perspective(eye,aim,Math.max(fov||0,58,Math.min(93,aspect*47)),aspect,up),null,true,true)
      return low?'low':undefined
    }
    if(view===1&&layout.city){
@@ -926,10 +933,11 @@ export function makeRenderer(canvas,cabin,textures){
          paint(perspective(eye,aim,Math.max(63,Math.min(89,aspect*43)),aspect))
          return
        }
-       const {eye,aim,up}=roadOrbit(ground,config.orbit,car)
-       // Leave room above the signal heads in the urban chase view.
-       if(layout.city)aim.addScaledVector(up,.66*Math.min(1,1.95/aspect))
-       paint(perspective(eye,aim,layout.city?Math.min(92,Math.max(60,aspect*49)):Math.min(87,Math.max(57,aspect*46)),aspect,up))
+       // Use the same frame as the rendered fleet, including service
+       // parking and toll queues. Free drive uses its own indexed layout.
+       const {eye,aim,up,fov}=trainingOrbit(ground,config.orbit,car,highway.exposureScene.traffic,aspect,layout.city)
+       const normal=layout.city?Math.min(92,Math.max(60,aspect*49)):Math.min(87,Math.max(57,aspect*46))
+       paint(perspective(eye,aim,Math.max(normal,fov||0),aspect,up))
        return
      }
      if(config.low){

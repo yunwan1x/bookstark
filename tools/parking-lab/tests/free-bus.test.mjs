@@ -317,3 +317,38 @@ test('all coach trips end at the stop and the height barrier never grants a bus 
   layout.navigate(at('base'))
   assert.equal(q.destination.key,'base')
 })
+
+
+test('taking over a scheduled coach keeps its wheel phase before independent front and rear travel',()=>{
+  const car=driverCars[0]
+  const candidate={x:0,y:0,z:0,yaw:0,v:0,travel:33,turnTravel:1.4}
+  const layout={freeDrive:true,obstacles:[],session:{car,traffic:{city:[candidate]},remaining:[]}}
+  const state=takeCoach(layout,{gear:'P',v:0,pose:{x:9,z:0,yaw:0}},candidate)
+  for(let i=0;i<4;i++){
+    const side=i%2?1:-1
+    const phase=side*candidate.travel/coachSpec.tireRadius-candidate.turnTravel*1.088/coachSpec.tireRadius
+    assert.ok(Math.abs(-side*state.roll[i]-phase)<1e-9)
+  }
+  state.gear='D';state.wheel=coachSpec.lock
+  step(state,layout,coachSpec,{gas:1},1)
+  assert.ok(state.roll[0]<state.roll[2]&&state.roll[1]<state.roll[3])
+})
+
+test('公交关门指令与另一扇门到位交错时不会困在上下客流程',()=>{
+  for(const key of ['front','middle']){
+    const other=key==='front'?'middle':'front'
+    const {d,run,q,personal}=start(24)
+    assert.equal(toggleDoor(d,key),undefined)
+    run(30)
+    assert.equal(toggleDoor(d,other),undefined)
+    run(22)
+    assert.equal(toggleDoor(d,key),undefined)
+    run(160)
+    assert.equal(d[key],0)
+    assert.equal(d[other],1)
+    assert.ok(!d.served&&d.model.hold<0)
+    assert.equal(toggleDoor(d,other),undefined)
+    run(30)
+    assert.equal(returnCoach(q),personal)
+  }
+})

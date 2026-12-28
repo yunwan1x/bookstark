@@ -9,7 +9,7 @@ import {displayCover} from './display-cover.js'
 import {thumbControls} from './steering-detail.js'
 import {wheelImage,wheelSkin} from '../controls/wheel-input.js'
 import {litSignals,LEFT,RIGHT} from '../vehicles/turn-indicators.js'
-import {blocked,movementText} from '../vehicles/drive-status.js'
+import {blocked,drivingPace,movementText} from '../vehicles/drive-status.js'
 import {dmiCluster,dmiFace,dmiStatus,dmiBands,dmiRoadPower} from '../vehicles/sealdmi-display.js'
 
 export function gaugeText(s,cfg){
@@ -566,7 +566,7 @@ export function makeDashboard(car,feeds,highway=false,prepareWheel){
       dc.fillText(g,78+68*i,73)
     }
     dc.font=s.highway?'bold 96px Arial':'96px Arial';dc.fillStyle='#e1edef'
-    dc.fillText(speed,144,207)
+    dc.fillText(speed,144,207,204)
     dc.font='30px Arial';dc.fillStyle='#a6babe'
     dc.fillText('km/h',291,205)
     dc.font='30px Arial,"Noto Sans CJK SC",sans-serif'
@@ -656,7 +656,7 @@ export function makeDashboard(car,feeds,highway=false,prepareWheel){
     // Preserve the original combined invalidation for the moving traffic
     // map: controls/power can change it even within the same 12 Hz bucket.
     const key=s.gear+speed+info+!!s.braking+'/'+signals+'/'+(info.includes('cm')&&s.gap<.4)+(s.highway?s.highway.mode+'/'+s.highway.target+'/'+s.blink+'/'+Math.floor(s.highway.time*12):'')
-      +(dmi?'/'+power+'/'+Math.round(s.wheel||0)+'/'+!!s.hold+'/'+(s.headlampMode||'off')+'/'+!!s.rearFog:'')
+      +(dmi?'/'+power+'/'+Math.round(s.wheel||0)+'/'+!!s.hold+'/'+(s.headlampMode||'off')+'/'+!!s.rearFog:car.id==='golf'&&!s.highway?'/'+(s.headlampMode||'off'):'')
     const split=dmi&&s.highway&&dc.roundRect&&ctx.roundRect
     // The DM-i standby card has no wheel angle, power gauge or lamps.
     // Check this independent key even when the cluster didn't change:
@@ -701,6 +701,9 @@ export function makeDashboard(car,feeds,highway=false,prepareWheel){
       ctx.fillStyle=color;ctx.fillText(str,x,y)
     }
     const compact=car.id==='golf'
+    // Golf has no upper band on its centre display. Leave the camera
+    // and both indicator arrows clear by using the cluster above the unit.
+    if(compact&&!s.highway)drawBeamTelltale(ctx,s.headlampMode,631,55,.95)
     text(s.gear,245,compact?118:128,77,'#8df3ce')
     text(speed,436,compact?125:138,compact?105:116,'#f5ffff')
     text('km/h',622,compact?116:126,44,'#cadddf')
@@ -837,7 +840,8 @@ function screenBands(attach,group,w,h,picture,dmi,backlight){
     const trip=freeway?(freeway.ego.s/1000).toFixed(1):''
     const beam=!freeway?s.headlampMode:'off'
     const climate=cfg.occupant?.ac&&cfg.occupant.temperature
-    const key=[turn,climate,!!s.braking,!!s.gas,s.gear,!!cfg.camera,trip,!!s.hold,blocked(s),freeway?.mode,freeway?.target,freeway?.guidance,beam].join('/')
+    const pace=freeway||cfg.camera?null:drivingPace(s)
+    const key=[pace,turn,climate,!!s.braking,!!s.gas,s.gear,!!cfg.camera,trip,!!s.hold,blocked(s),freeway?.mode,freeway?.target,freeway?.guidance,beam].join('/')
     if(last===key)return
     last=key
     for(const [i,{ctx:c,map}] of rows.entries()){
@@ -858,7 +862,7 @@ function screenBands(attach,group,w,h,picture,dmi,backlight){
         line([[56,38],[56,48]]);line([[56,56],[56,67]])
         label(freeway?.city?'综合训练':freeway?(freeway.mode==='manual'?'手动驾驶':freeway.mode==='assist'?'辅助巡航':'自动巡航'):cfg.camera?'泊车影像':'驾驶状态',99,36)
         if(freeway?.guidance)label(freeway.guidance,470,34,'#92eed8','center')
-        label(freeway?(freeway.city?'已行 ':'')+trip+' km':cfg.camera?'后方    |    俯视':s.hold?'驻车保持':blocked(s)?'受阻':'低速行驶',821,30,'#a0c1d4','right')
+        label(freeway?(freeway.city?'已行 ':'')+trip+' km':cfg.camera?'后方    |    俯视':s.hold?'驻车保持':blocked(s)?'受阻':pace,821,30,'#a0c1d4','right')
       }else{
         c.save();c.translate(102,54);c.rotate(turn*Math.PI/180)
         c.beginPath();c.arc(0,0,23,0,Math.PI*2)

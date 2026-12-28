@@ -1,3 +1,4 @@
+import {clearStop} from './wheel-stop.js'
 import {roadsideFleet} from '../../vehicles/road-fleet.js'
 import {mirrorWidth} from '../../physics/footprint.js'
 import {trafficModel,trafficPaint} from '../highway/highway-sim.js'
@@ -93,6 +94,7 @@ export function parkRow(bays,first,seed){
       car.x+=Math.cos(yaw)*along
       car.z+=Math.sin(yaw)*along
       car.yaw+=(hash(s*2.13+seed)<.24?Math.PI:0)+(hash(s+seed+7.31)-.5)*.058
+      if(slot.stop)clearStop(car,car,0,slot.stop)
     }else if(!slot.fixed&&!slot.reserved)placeAlongKerb(slot,car,seed*.719+s*2.38+i*.53)
     chooseFinish(slot,i,seed,previous,occupied)
     previous=slot

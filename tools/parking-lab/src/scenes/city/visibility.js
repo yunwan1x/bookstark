@@ -140,6 +140,7 @@ export function cityVisibility(streets,vehicles){
     }
     gather(draw.geometry.attributes.trafficState,geometry.attributes.trafficState,order,total)
     gather(draw.geometry.attributes.trafficLight,geometry.attributes.trafficLight,order,total)
+    gather(draw.geometry.attributes.trafficSpin,geometry.attributes.trafficSpin,order,total)
   }
   function end(){
     for(const o of changed){

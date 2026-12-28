@@ -23,13 +23,29 @@ export function riverMaterial(images){
       vec3 ray=normalize(riverRay);
       float t=rippleTime, wave=sin(dot(p,vec2(1.4,7.))+t*1.7+sin(p.x*3.1+t))
         +.59*sin(dot(p,vec2(-3.8,18.))-t*2.3)+.28*sin(dot(p,vec2(6.,32.))+t*4.2);
-      float side=(71.-abs(p.x))/max(abs(ray.x),.007);
-      float end=(128.-p.y*sign(ray.z))/max(abs(ray.z),.007);
-      float distanceToBank=max(0.,min(side,end));
+      float width=72.+6.*cos(p.y*.031);
+      float side=max(0.,width-abs(p.x))/max(abs(ray.x),.007);
+      float end=max(0.,128.-p.y*sign(ray.z))/max(abs(ray.z),.007);
+      float distanceToBank=min(side,end);
       float h=clamp(-ray.y+wave*.012,0.,1.);
-      float along=side<end?p.y+side*ray.z:p.x-end*ray.x;
-      vec2 sampleUV=vec2(.5+(along+wave*.66)/132.,.25*(reach*2.+step(.0,p.x)+clamp(h*distanceToBank/19.,.018,.98)));
-      vec3 bank=texture2D(map,sampleUV).rgb;
+      // Two independent projections keep texture derivatives continuous
+      // where a reflected ray passes the corner of the two retaining walls.
+      float band=reach*2.+step(.0,p.x);
+      vec2 uvSide=vec2(.5+(p.y+side*ray.z+wave*.66)/144.,
+        .25*(band+clamp(h*side/18.,.018,.98)));
+      vec2 uvEnd=vec2(.5+(p.x-end*ray.x+wave*.57)/144.,
+        .25*(band+clamp(h*end/18.,.018,.98)));
+      float corner=6.+.14*distanceToBank;
+      float blend=smoothstep(-corner,corner,side-end);
+      vec3 bank=mix(texture2D(map,uvSide).rgb,texture2D(map,uvEnd).rgb,blend);
+      // Water already gets the camera-to-surface fog in Three. Attenuate
+      // only the additional path from the surface to the reflected bank.
+      float contrast=1.-1.55*blend*(1.-blend);
+      #if defined(USE_FOG) && defined(FOG_EXP2)
+        contrast*=exp(-fogDensity*fogDensity*distanceToBank*
+          (2.*length(riverRay)+distanceToBank));
+      #endif
+      bank=mix(vec3(.46,.55,.61),bank,contrast);
       float edge=smoothstep(4.,16.,abs(p.x))*smoothstep(.0,5.,distanceToBank);
       vec3 water=mix(vec3(.013,.057,.053),bank*vec3(.46,.57,.59),.18+.55*pow(1.-h,4.));
       float pier=abs(p.x);

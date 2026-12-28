@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {parkingBodyPose} from '../../physics/parking-drive.js'
 import {busWheel,coachWipers} from './bus-cab.js'
 import {busInterior} from './bus-interior.js'
 import {sheet,tex,label,stroke,quadBatch} from './geom.js'
@@ -199,6 +200,7 @@ export function busWheels(photo){
   const g=discs.geometry(),uv=g.attributes.uv
   const half=1.088,wheelbase=axles[1]-axles[0]
   const spinAngle={value:new T.Vector2()},front={value:new T.Vector4()}
+  const heights={value:new T.Vector4(0,0,0,0)},rotation={value:new T.Vector4(0,0,0,0)}
   for(const [i,[x,y]] of points.entries())uv.setXY(i,x,y)
   const material=new T.MeshLambertMaterial({map:photo,side:T.DoubleSide}),tire=rubber.clone()
   // Keep a single draw for all four tyres and one for all four rims.
@@ -207,11 +209,19 @@ export function busWheels(photo){
   material.onBeforeCompile=tire.onBeforeCompile=shader=>{
     shader.uniforms.roll=spinAngle
     shader.uniforms.frontRack=front
-    shader.vertexShader='uniform vec2 roll; uniform vec4 frontRack;\n'+shader.vertexShader
+    shader.uniforms.hubLift=heights
+    shader.uniforms.hubRoll=rotation
+    shader.vertexShader=`
+      uniform vec2 roll;
+      uniform vec4 frontRack, hubLift, hubRoll;
+      float busHub(vec4 values){
+        return position.z<0.?(position.x<0.?values.x:values.y):(position.x<0.?values.z:values.w);
+      }
+    `+shader.vertexShader
       .replace('#include <uv_vertex>',`
         #include <uv_vertex>
         #ifdef USE_MAP
-          float a=roll.x*sign(position.x)-roll.y;
+          float a=(roll.x-busHub(hubRoll))*sign(position.x)-roll.y;
           vMapUv=vec2(.7495,.253)+vec2(.225,.231)*(mat2(cos(a),sin(a),-sin(a),cos(a))*uv);
         #endif
       `)
@@ -223,6 +233,7 @@ export function busWheels(photo){
       `)
       .replace('#include <begin_vertex>',`
         #include <begin_vertex>
+        transformed.y+=busHub(hubLift);
         if(position.z<0.){
           vec2 pivot=vec2(sign(position.x)*${half},${axles[0]});
           transformed.xz=pivot+steer*(position.xz-pivot);
@@ -230,8 +241,18 @@ export function busWheels(photo){
       `)
   }
   const tread=rings.geometry()
-  return {tyres:new T.Mesh(tread,tire),rims:new T.Mesh(g,material),spin:(s,k,turn)=>{
-    spinAngle.value.set(s/tyre%(Math.PI*2),turn*half/tyre)
+  return {tyres:new T.Mesh(tread,tire),rims:new T.Mesh(g,material),spin:(s,k,turn,state)=>{
+    // Scheduled buses have route travel. A driven bus has four signed,
+    // unwrapped wheel rotations and four independent contact heights.
+    if(state?.roll){
+      spinAngle.value.set(0,0)
+      for(let i=0;i<4;i++)rotation.value.setComponent(i,state.roll[i]%(Math.PI*2))
+    }else{
+      spinAngle.value.set(s/tyre%(Math.PI*2),turn*half/tyre)
+      rotation.value.set(0,0,0,0)
+    }
+    if(state?.roadRide)heights.value.fromArray(state.roadRide.tyres)
+    else heights.value.set(0,0,0,0)
     for(const d of sides){
       const x=1-d*half*k,y=wheelbase*k,scale=1/Math.sqrt(x*x+y*y)
       front.value.setComponent(1+d,x*scale).setComponent(2+d,y*scale)
@@ -431,10 +452,29 @@ export function cityBus(kit,number,photo,id,upholstery,polymer){
     fragmentShader:'varying vec2 p;void main(){vec2 d=max(abs(p)-vec2(.304,.393),0.);gl_FragColor=vec4(.009,.011,.017,.74*(1.-smoothstep(.0,.122,length(d*vec2(.81,1.36)))));}'
   }))
   shadow.position.y=.006
-  base.add(body,tyres,rims,glazing(photo),rearWindow(photo),livery(number,color,dest,plate),shadow,...leaves,
+  // Keep the root as the frame of the driver, passengers, doors,
+  // displays and mirrors. Cancel its suspension motion for the wheels
+  // and their shadow before adding individual hub travel in the shader.
+  const ground=new T.Group(),roadAttitude=new T.Euler(),roadRotation=new T.Quaternion()
+  ground.name='公交轮组'
+  ground.add(tyres,rims,shadow)
+  base.add(body,ground,glazing(photo),rearWindow(photo),livery(number,color,dest,plate),...leaves,
     lightsSet.red,lightsSet.running,...lightsSet.blink)
-  base.userData.drive=(distance,brake,time,signal=0,door=0,curve=0,turn=0,middle=door)=>{
-    spin(distance,curve,turn)
+  base.userData.drive=(distance,brake,time,signal=0,door=0,curve=0,turn=0,middle=door,state)=>{
+    if(state){
+      const p=state.pose,q=parkingBodyPose(state,{view:0})
+      base.position.set(q.x,q.y,q.z)
+      base.rotation.set(q.gradeAngle,-q.yaw,q.bankAngle,'YXZ')
+      ground.quaternion.setFromEuler(roadAttitude.set(p.gradeAngle,-p.yaw,p.bankAngle,'YXZ'))
+      ground.position.set(p.x-q.x,p.y-q.y,p.z-q.z)
+      const inverse=roadRotation.copy(base.quaternion).invert()
+      ground.position.applyQuaternion(inverse)
+      ground.quaternion.premultiply(inverse)
+    }else{
+      ground.position.set(0,0,0)
+      ground.quaternion.identity()
+    }
+    spin(distance,curve,turn,state)
     base.userData.instruments(Math.atan(curve*6.675)*22.5*180/Math.PI)
     lightsSet.red.visible=!!brake
     const phase=time%1.06<.53,travel=Math.min(1,Math.max(0,door))

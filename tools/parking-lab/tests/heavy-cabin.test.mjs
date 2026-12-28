@@ -5,6 +5,8 @@ import {makeNetwork} from '../src/scenes/free/network.js'
 import {addExpress} from '../src/scenes/free/express.js'
 import {configureStreets} from '../src/scenes/free/streets.js'
 import {heavyStations} from '../src/scenes/free/heavy-stations.js'
+import {settleRoad} from '../src/physics/road-contact.js'
+import {gateHumps,hump} from '../src/scenes/free/road-features.js'
 import {heavySpec} from '../src/vehicles/heavy-spec.js'
 
 const vendor=new URL('../../../static/vendor/three/0.185.1/three.module.min.js',import.meta.url).href
@@ -94,6 +96,24 @@ for(const id of ['coach','stake']){
     d.baggage=d.load=0
     update()
     assert.equal(get(load),undefined)
+  })
+  test(id+' instanced hubs follow a speed hump once per axle, including both tyres of a twin pair',t=>{
+    const {s,model,update}=setup(t,id)
+    const car=heavySpec(id),wheels=model.group.getObjectByName('独立轮组')
+    const road={id:'ramp',pose:(s,x=0)=>({x,z:-s,yaw:0})}
+    const gate=gateHumps[0],matrix=new T.Matrix4()
+    for(let row=0;row<=car.axles.length;row++){
+      const at=gate.s+(car.axles[row]??12)
+      s.pose=road.pose(at,gate.x)
+      settleRoad(s,car,{s:at,road},0)
+      update();update()
+      let index=0
+      for(let i=0;i<car.axles.length;i++)for(let n=0;n<(i<car.steering?2:4);n++){
+        wheels.getMatrixAt(index++,matrix)
+        const expected=car.tireRadius+(i===row?hump.height:0)
+        assert.ok(Math.abs(matrix.elements[13]-expected)<1e-6)
+      }
+    }
   })
   test(id+' dashboard keys and steering match their projected meshes, mirrors and reverse update',t=>{
     const {model,d,q,s,update,labels}=setup(t,id)

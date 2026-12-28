@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {quadBatch,tex} from '../city/geom.js'
 import {signalAtlas} from '../city/signal-optics.js'
+import {stopPaint} from './street-events.js'
 import {kit} from '../city/people.js'
 
 function crossing(light,materials){
@@ -32,9 +33,10 @@ function crossing(light,materials){
     }
     faces.push({start:faces.length*4,row:ped?1:bike?4:0,last:-1})
   }
-  for(const {dir} of light.stopBars){
+  for(const bar of light.stopBars){
+    const {dir}=bar,mark=stopPaint(road,bar,width)
     const x=dir*(width+.61),z=-2.7*dir
-    const head=dir*road.width*.22,mid=(head+x)/2
+    const head=dir*mark.head,mid=(head+x)/2
     const yaw=dir>0?0:Math.PI
     b.cyl(x,3.28,z,.077,.117,6.48,metal)
     b.cyl(x,.39,z,.138,.177,.64,foot)
@@ -49,7 +51,7 @@ function crossing(light,materials){
       b.tube([x,3.67,z],[x-dir*1.33,3.67,z],.043,metal)
       face(x-dir*1.21,3.23,z+.18*dir,yaw,false,true)
     }
-    stripe((width*.5+.03)*dir,3.25*dir,width-.26,.36,1)
+    for(const [lo,hi] of mark.spans)stripe((lo+hi)*.5*dir,s-bar.s,hi-lo,.36,1)
   }
   if(light.walk){
     for(const dir of [-1,1]){

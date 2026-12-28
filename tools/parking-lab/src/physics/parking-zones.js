@@ -18,6 +18,12 @@ export function zoneReading(s,layout,car){
     const report={}
     const distance=nearest(s.pose,layout,car,report,s.wheel,[o])
     if(distance>.45||best&&distance>best.distance+1e-8)continue
+    if(o.kind==='wheelStop'){
+      // A trailing axle already seated on a stop is moving away from it.
+      const tyre=report.a
+      if(dir*((tyre.x-x)*sn-(tyre.z-z)*cs)>0)best={label:dir>0?'前轮限位器':'后轮限位器',distance}
+      continue
+    }
     const {a,b}=report,pair=[{},{}]
     convexGap(a.outline||corners(a),b.outline||corners(b),null,pair)
     const p=pair[0],u=(p.x-x)*cs+(p.z-z)*sn,f=(p.x-x)*sn-(p.z-z)*cs
@@ -46,7 +52,7 @@ export function parkingZones(){
   let last
   return (s,layout,car)=>{
     const {x,z,yaw}=s.pose
-    if(last&&last.layout===layout&&last.gap===s.gap&&last.x===x&&last.z===z&&last.yaw===yaw&&last.wheel===s.wheel&&
+    if(!layout.freeDrive&&last&&last.layout===layout&&last.gap===s.gap&&last.x===x&&last.z===z&&last.yaw===yaw&&last.wheel===s.wheel&&
         last.gear===s.gear&&last.solids===layout.obstacles&&last.car===car&&
         last.mirrors===layout.includeMirrors&&last.fast===(Math.abs(s.v)>10/3.6))return last.reading
     const reading=zoneReading(s,layout,car)

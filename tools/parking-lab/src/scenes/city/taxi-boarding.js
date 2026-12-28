@@ -5,6 +5,17 @@ import {rise,edge} from './route.js'
 export const doorRange=48
 export const bay=6240,taxiOffset=3.51
 export const hingeX=.82,hingeZ=.168,closedAt=4.94
+// Same hinge and angle as taxi-door.js. Free driving uses either side of
+// the car for the roadside door and taxi stop encounters.
+export function placeRearDoor(leaf,car,side,angle){
+  const c=Math.cos(car.yaw),s=Math.sin(car.yaw)
+  const x=side*(hingeX+leaf.l*.5*Math.sin(angle)),z=hingeZ+leaf.l*.5*Math.cos(angle)
+  leaf.x=car.x+c*x-s*z
+  leaf.z=car.z+s*x+c*z
+  leaf.yaw=car.yaw-side*angle
+  leaf.y=car.y
+  return leaf
+}
 export const taxiAngle=age=>1.055*(rise(1.57,2.46,age)-rise(4.09,closedAt,age))
 
 // Keep the actual parking time for the turn signal. The passenger, door

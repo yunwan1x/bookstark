@@ -288,7 +288,7 @@ test('指路牌与步行碰撞共用支柱，避开盲道，驾驶位可看清�
     const a=Math.max(0,s-32),z=Math.min(r.length,s+32)
     const b=buildSlice(m,r,{a,z,segments:r.stretches.filter(seg=>seg.m>=a&&seg.m<z)})
     const near=net.nearest(support.x,support.z,support.y)
-    assert.ok(net.nearby(support.x,support.z).includes(support)&&support.walkOnly,id)
+    assert.ok(net.nearby(support.x,support.z).includes(support)&&support.kind==='fixture'&&!support.walkOnly&&!support.carOnly,id)
     const edge=near.dist-r.edge(near.s,side)
     assert.ok(edge>support.w/2&&edge+support.w/2<1.8-.3,id)
     ray.set(new Vector3(support.x,support.y+.75,support.z),new Vector3(1,0,0))
@@ -417,7 +417,15 @@ test('parking stops remain below the sill and the contact atlas only reaches the
       if(level.getX(i)!==coats.get('rubber')||position.getY(i)>.14)continue
       const q=net.nearest(position.getX(i),position.getZ(i))
       if(q?.road!==r||q.dist>r.edge(q.s,Math.sign(q.offset)))continue
-      assert.ok(q.dist>r.width*.5+4.8)
+      // Check both the aisle clearance and the actual surveyed tyre stop.
+      // The rubber footprint is 188 mm deep, tapering to 116 mm at the top.
+      const stop=net.nearby(position.getX(i),position.getZ(i)).find(o=>o.kind==='wheelStop'&&
+        Math.hypot(o.x-position.getX(i),o.z-position.getZ(i))<1)
+      assert.ok(stop&&q.dist>r.width*.5+4.54&&q.dist<r.width*.5+4.78)
+      const depth=(position.getX(i)-stop.x)*Math.sin(stop.yaw)-(position.getZ(i)-stop.z)*Math.cos(stop.yaw)
+      const top=position.getY(i)-stop.y
+      assert.ok(top>=-.001&&top<=stop.h+.002)
+      assert.ok(Math.abs(depth)<=(top>.10?stop.l/2:.094)+.001)
       stops++
     }
     assert.ok(stops>200)

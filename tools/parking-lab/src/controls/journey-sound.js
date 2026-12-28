@@ -42,7 +42,7 @@ export function acousticFrame(net,q,exterior=false,look=0){
     // when road speed stays almost constant.
     engineHz:diesel?Math.max(30,(diesel.rpm||600)/20):petrol?28+throttle*46+Math.min(1,speed/18)*30:44+drive*40+roll*26,
     airBrake:diesel?nearby*((diesel.exhaust||0)+(diesel.fault==='air'&&diesel.air>20?.22:0)):0,
-    retarder:diesel?.engine&&s.v>0&&!drive?nearby*(diesel.retarder||0)/3*sat(speed/10):0,
+    retarder:diesel?.engine&&s.gear==='D'&&s.v>0?nearby*sat(diesel.retarderLoad||0):0,
     motorHz:(q.bus?125:208)+speed*(q.bus?12:19),
     motor:petrol||diesel?0:(.16+.84*throttle)*sat(speed*.6)*(1-.72*fires),
     fan:exterior||q.bus?0:Math.max(air.fan,air.ac?.33+.018*Math.abs(air.temperature-23):0),

@@ -1,3 +1,4 @@
+import {junctionPaint} from './junction-paint.js'
 import {StreetBatch as Batch} from './finishes.js'
 import {offset,rand} from '../city/geom.js'
 import {planted,grass,house,courtWall,skyline} from './blocks.js'
@@ -23,12 +24,15 @@ function corner(b,p,i,old){
   pad(h,h,4.5,4.5,.118,'pave',0xc4c1b7)
   if(h>a)pad(a,h,h-a,4.5,.117,'pave',0xcac7bc)
   if(h>c)pad(h,c,4.5,h-c,.117,'pave',0xcac7bc)
-  if(h>a&&h>c){
-    const arc=(k,y)=>at(h-(h-a)*Math.cos(k*pi/12),h-(h-c)*Math.sin(k*pi/12),y)
-    for(let k=0;k<6;k++){
-      const A=arc(k,.119),B=arc(k+1,.119)
-      b.quad('solid',arc(k,0),arc(k+1,0),B,A,0xb7b6ae)
-      b.quad('pave',A,B,at(h,h),at(h,h),0xb7b4ab,[0,0,.12,0,0,1,0,1])
+  const path=p.kerbs[i]
+  if(path){
+    const arc=(k,y)=>[path[k].x,y,path[k].z]
+    const centre=at(h,h)
+    for(let k=1;k<path.length;k++){
+      const A=arc(k-1,.119),B=arc(k,.119)
+      b.quad('solid',arc(k-1,0),arc(k,0),B,A,0xb7b6ae)
+      const uv=[A,B,centre,centre].flatMap(([x,,z])=>[x/4,z/4])
+      b.quad('pave',A,B,centre,centre,0xb7b4ab,uv)
     }
   }
   // Keep the first sight triangle empty at the two vehicle gates.
@@ -92,6 +96,7 @@ export function crossroads(parent,p,materials){
     corner(b,p,i,old)
     if(!p.arms.has(i))boundary(b,p,i,old)
   }
+  junctionPaint(b,p)
   for(const _ of b.bake()){}
   b.freeze()
   b.root.name='路口街景 · '+p.id

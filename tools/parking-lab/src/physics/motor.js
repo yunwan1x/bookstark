@@ -5,7 +5,7 @@ import {roadUnder,setRoadGrip,settleRoad} from './road-contact.js'
 import {wheelLoad} from './tire-load.js'
 import { advance, angles, clearance, curvature, measuredWheels } from './physics.js'
 import { frontTires, rearTires, mirrors, mirrorWidth, tireRadius, tireWidth } from './footprint.js'
-import {section,isKerb,builtObstacle,obstacleContour} from './vehicle-outline.js'
+import {section,isKerb,tyresOnly,builtObstacle,obstacleContour} from './vehicle-outline.js'
 import { contactInfo, firstContact } from './sweep.js'
 import {contactFrame,edgeSpeed,grounded,impulse,incoming,relocate,resting,staysOutside,twistPose,twistVelocity} from './contact-response.js'
 export { mirrors }
@@ -70,9 +70,9 @@ function pairs(pose,layout,car,wheel,visit,limit,turning=false,obstacles=layout.
     // rectangular calibration and an unrecognised body falls back to its box.
     const low=isKerb(obstacle)
     const solid=builtObstacle(layout,obstacle)
-    // The skirt and tanks of these high-floor vehicles clear street kerbs.
+    // Rubber stops and the low street kerbs clear the underside of the stock bodies.
     // Both rear patches of a tandem and each steering knuckle can touch.
-    if(car.heavy&&(low||obstacle.kind==='kerb'&&obstacle.h<=.18)){
+    if(tyresOnly(obstacle,car)){
       for(const tire of rearTires(pose,car,obstacle.h))
         visit(tire,obstacle,obstacle,clearance(tire,obstacle))
       const front=frontTires(pose,car,wheel,obstacle.h)
@@ -134,7 +134,10 @@ export function createState(layout,car) {
   const pose = {...layout.start}
   if(layout.freeDrive)groundPose(pose,layout,car)
   const gear=layout.freeDrive?'P':layout.route?.[0]?.ds>0?'D':'R'
-  const state={pose,wheel:0,roll:Array(car.heavy?2*car.axles.length:4).fill(0),gear,v:0,gap:nearest(pose,layout,car),hit:false,hold:true}
+  // A restored front tyre may just clear an angled parking stop. Use
+  // exactly the rack angle which passed the save's contact test.
+  const wheel=layout.freeDrive&&layout.session?.car===car&&layout.session.restored?layout.session.wheel??0:0
+  const state={pose,wheel,roll:Array(car.heavy?2*car.axles.length:4).fill(0),gear,v:0,gap:nearest(pose,layout,car,null,wheel),hit:false,hold:true}
   if(layout.freeDrive)settleRoad(state,car,roadUnder(layout,pose),0)
   return state
 }
@@ -346,24 +349,65 @@ function fixedState(s,v,car) {
   if(car.id==='sealdmi')s.driveAcceleration=undefined
   // Do not set hold, select Park, or release driver inputs here.
 }
+// A square arrival can produce two simultaneous contacts across one
+// axle. Use their common support span so the first tyre visited cannot
+// impart a fictitious yaw. An offset or oblique strike stays one-sided.
+function impactFrame(hit,layout,car){
+  const {a,b,pose}=hit,frame=contactFrame(a,b,pose)
+  const c=Math.cos(pose.yaw),s=Math.sin(pose.yaw)
+  // A street kerb usually runs along local Z, a wheel stop along X.
+  // Test the face normal, not the arbitrary long axis of the box.
+  if((tyresOnly(b,car)||isKerb(b)&&a.part)&&Math.abs(c*frame.n.x+s*frame.n.z)<1e-7&&
+      Math.abs(Math.sin(a.yaw-pose.yaw))<1e-7){
+    const dx=(a.x-pose.x)*c+(a.z-pose.z)*s
+    const other={...a,x:a.x-2*dx*c,z:a.z-2*dx*s}
+    // The opposite wheel may land on the next tile of the same kerb.
+    if(clearance(other,b)<1e-7||layout.obstacles.some(o=>{
+      if(o===b||o.kind!==b.kind||o.h!==b.h||clearance(other,o)>=1e-7)return false
+      const {n}=contactFrame(other,o,pose)
+      return n.x*frame.n.x+n.z*frame.n.z>1-1e-12
+    })){
+      const offset=(pose.x-frame.x)*frame.t.x+(pose.z-frame.z)*frame.t.z
+      frame.x+=frame.t.x*offset
+      frame.z+=frame.t.z*offset
+    }
+  }
+  return frame
+}
+
 // Report the actual pre-impulse closing speed at the witness, including
 // angular velocity. An observational callback never selects the response.
-function reportImpact(notify,v,hit,frame){
-  if(!notify)return
+function closingSpeed(v,hit,frame){
   const {n}=frame
   const arm=(frame.x-hit.pose.x)*n.z-(frame.z-hit.pose.z)*n.x
-  const closing=-(v.vx*n.x+v.vz*n.z+v.omega*arm)
+  return -(v.vx*n.x+v.vz*n.z+v.omega*arm)
+}
+function reportImpact(notify,v,hit,frame){
+  if(!notify)return
+  const closing=closingSpeed(v,hit,frame)
   if(closing>1e-7)notify(hit.obstacle,closing,hit)
 }
 
 function move(s,layout,car,ds,nextWheel,prev,span,physical=false,onImpact,clear=false,profile=null) {
   const rim=(s.wheel+nextWheel)/2
-  const wheel=profile?.road?freeArc(s,car,profile,rim,Math.abs(ds/span),(Math.abs(s.v)-Math.abs(prev))/span):rim
+  const wheel=profile?.road?freeArc(s,car,profile,rim,Math.abs(ds/span),(Math.abs(s.v)-Math.abs(prev))/span,prev):rim
   const horizontal=profile?.road?Math.cos(s.pose.gradeAngle):1
   ds*=horizontal
   const turn=clear||nextWheel===s.wheel&&wheel===rim ? null :
     rollingTurn(car,s.wheel,nextWheel,Math.abs(prev),Math.abs(s.v),Math.abs(ds))
   const hit = clear?null:sweep(s.pose,layout,car,wheel,ds,turn)
+  // An upright can pivot its tyre into the rubber while the hub is
+  // pulling away. Constrain only this rack increment. Sweep the full
+  // substep again at the held angle, including any obstacle behind us.
+  // With the rack held turn.extra is zero, so there is at most one retry.
+  if(physical&&hit&&turn?.extra&&tyresOnly(hit.obstacle,car)){
+    const motion=incoming(hit.pose,car,curvature(car,s.wheel),Math.sign(ds))
+    if(closingSpeed(motion,hit,contactFrame(hit.a,hit.b,hit.pose))< -1e-7){
+      s.targetReached=false
+      s.returnMotion=null
+      return move(s,layout,car,ds/horizontal,s.wheel,prev,span,physical,onImpact,false,profile)
+    }
+  }
   const start = s.pose
   let travel,retreat = 1e-7
   do {
@@ -385,8 +429,19 @@ function move(s,layout,car,ds,nextWheel,prev,span,physical=false,onImpact,clear=
     if(physical){
       const speed=(prev+(s.v-prev)*elapsed/span)*horizontal
       s.returnMotion=null
+      const v=incoming(hit.pose,car,curvature(car,wheel),speed),frame=impactFrame(hit,layout,car)
+      // At parking pace the tyres settle against the rubber together.
+      // Avoid an off-centre impulse at whichever tyre was enumerated first.
+      // Keep the contact sound, without a crash report or a second launch.
+      if(hit.obstacle.kind==='wheelStop'&&Math.abs(speed)<=1.15&&
+          Math.abs(Math.cos(hit.obstacle.yaw-hit.pose.yaw))>.94&&
+          Math.abs(frame.n.x*Math.sin(hit.pose.yaw)-frame.n.z*Math.cos(hit.pose.yaw))>.94){
+        s.v=0
+        s.hold=true
+        if(onImpact&&Math.abs(speed)>.035)reportImpact((o,closing)=>onImpact(o,closing),v,hit,frame)
+        return elapsed
+      }
       touch(s,hit)
-      const v=incoming(hit.pose,car,curvature(car,wheel),speed),frame=contactFrame(hit.a,hit.b,hit.pose)
       fixedState(s,impulse(v,frame,hit.pose,car),car)
       reportImpact(onImpact,v,hit,frame)
     }else stop(s,hit)
@@ -438,8 +493,9 @@ function steer(s,layout,car,target,physical=false,onSteerTouch,turnRate=TURN_RAT
   }
   s.wheel=target
   if (hit) {
-    if(physical){touch(s,hit);onSteerTouch?.(hit.obstacle,0,hit)}
-    else stop(s,hit)
+    if(physical){
+      if(hit.obstacle.kind!=='wheelStop'){touch(s,hit);onSteerTouch?.(hit.obstacle,0,hit)}
+    }else stop(s,hit)
     let retreat = .0001
     do {
       s.wheel=from+Math.sign(target-from)*Math.max(0,u*Math.abs(target-from)-retreat)
@@ -489,7 +545,7 @@ function contactStep(s,layout,car,wheelTarget,free,target,rate,dt,onImpact,onSte
     const from=s.pose,hit=rigidHit(from,layout,car,s.wheel,v,remaining)
     const used=hit?hit.time:remaining
     const atContact=twistVelocity(v,used)
-    const frame=hit&&contactFrame(hit.a,hit.b,hit.pose)
+    const frame=hit&&impactFrame(hit,layout,car)
     const after=hit&&impulse(atContact,frame,hit.pose,car)
     // A nearly head-on load can leave a tiny lateral/yaw residual on
     // curved bumpers. Static tyre friction resists this only on a verified
@@ -666,7 +722,10 @@ export function step(s, layout, car, input, dt) {
         // A full substep verified the same stationary constraint. Repeating
         // identical pressure on a fixed obstacle within this frame cannot
         // move it. Recheck from scratch on the very next input/frame.
-        if(restingLoad&&s.rigid?.still&&s.pose===startPose&&time!==undefined)return first
+        if(restingLoad&&s.rigid?.still&&s.pose===startPose&&time!==undefined){
+          if(road)s.axleThrust=0
+          return first
+        }
         // Contact recovery may already have removed the settled rigid state.
         if(brake && !s.v && (!s.rigid||s.rigid.still))s.hold=true;
         break;
@@ -703,7 +762,10 @@ export function step(s, layout, car, input, dt) {
     }
     if(road){
       if(!s.v){s.lateralLoad=s.cornerDemand=s.pathCurvature=0}
-      if(s.rigid||!s.v&&!gas)s.axleThrust=0
+      // Glancing contact can leave the car travelling along a wall.
+      // Brake pressure and drive force still build over successive steps.
+      // Unload only once pinned, including signed torque in reverse.
+      if(s.rigid?.still||!s.v&&!gas)s.axleThrust=0
       const gradeLoad=9.80665*Math.sin(s.pose.gradeAngle)*Math.min(1,Math.abs(s.v))
       settleRide(s,startSpeed,0,h,car,gradeLoad,s.lateralLoad||0)
       if(s.pose!==substepPose)survey=roadUnder(layout,s.pose)

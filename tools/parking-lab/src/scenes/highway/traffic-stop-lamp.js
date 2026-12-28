@@ -19,6 +19,19 @@ const mounts={
   xtrail:  [.938,.451,.112,15]
 }
 
+// Normalized centres and half extents of the visible projector area,
+// checked from ahead against the close and clustered shells.
+// Position is a rendering fit, not photometry. The ET5's lower projector
+// is well below its running-light guide.
+const projectors={
+  su7:     [.410,.466,.041,.033],golf:    [.345,.442,.044,.032],
+  b17:     [.340,.434,.046,.036],m03:     [.425,.385,.033,.039],
+  et5:     [.426,.345,.028,.028],qinplus: [.355,.402,.034,.026],
+  yuanplus:[.345,.390,.032,.026],seagull: [.302,.402,.034,.027],
+  songplus:[.340,.458,.032,.024],magotan: [.420,.434,.045,.034],
+  g28:     [.385,.446,.042,.036],xtrail:  [.420,.446,.044,.033]
+}
+
 // Use the shell itself as the depth-tested lens. The shader runs after
 // ambient exposure and before tone mapping, fog and the coverage fade.
 const centreStop=`
@@ -61,6 +74,7 @@ const centreStop=`
 
 export function installStopLamp(material,base){
   const mount=mounts[base.id]
+  material.uniforms.trafficProjector={value:new Vector4(...(projectors[base.id]||[.357,.437,.046,.035]))}
   material.uniforms.stopMount={value:mount?new Vector4(...mount):new Vector4(0,0,0,-1)}
   // Keep the raw pedal signal available to the simulation. The same
   // occupied flag masks stale pedal data on near and instanced parked cars.

@@ -1,10 +1,12 @@
+import {garageHint,parkingHint} from './parking-guide.js'
+import {laneAdvice} from './lane-guidance.js'
 import {heavyPanel} from './heavy-panel.js'
 import {heavyHandback} from './heavy-duty.js'
 import {phases,workHint,workLabel,atBay,nextBay} from './heavy-work.js'
 import {heavyRestriction,heavyTarget} from './navigation.js'
 import {conditions} from './weather.js'
 import {driveHint} from './access.js'
-import {streetAdvisory} from './street-events.js'
+import {streetAdvisory,signalHint} from './street-events.js'
 import {routeAtlas} from './atlas.js'
 import {doorLock,handbackHint} from './bus-duty.js'
 import {clockLabel,metres,previewRoute,itineraries,coachItineraries,garageStop} from './navigation.js'
@@ -288,19 +290,17 @@ export function journeyPanel({app,notify,roadAudio,exit,freeze,lift,coachChange,
     }
     stamp=q.time
     const road=q.info?.road,ex=net.express,s=q.vehicle
-    const garage=road?.kind==='garage',home=q.destination?.key==='base'
-    const bay=garage&&Math.hypot(s.pose.x,s.pose.z-6.15)<.75
-    const returning=home||Math.sin(s.pose.yaw)<-.6
-    const hint=bay&&s.gear==='P'?(home?'已回到 026 · 停稳可下车  Y':'踩刹车 + F 挂 D · M 地图'):
-      returning?(bay?'026 车位 · 停稳挂 P':'地下车库 · 返回 026 车位'):'向右驶出 · 沿坡道上行'
+    const garage=road?.kind==='garage'
     const gate=q.gates[Math.sin(s.pose.yaw)<0?1:0]
     const access=gate.side*s.pose.z<.2?'请靠右驶入本车道':
       gate.angle>=.92?'已抬杆 · 请慢行':gate.wait?'正在抬杆 · 请稍候':'靠右慢行 · 车牌识别'
-    const tip=d&&road?.id==='ramp'?coachWarning:ex.message||(garage?hint:road?.id==='ramp'&&s.pose.x>83&&s.pose.x<109?
-      access:streetAdvisory(q.info,s)||q.route?.label||driveHint(layout))
+    const tip=d&&road?.id==='ramp'?coachWarning:ex.message||(garage?garageHint(q,layout.target):road?.id==='ramp'&&s.pose.x>83&&s.pose.x<109?
+      access:streetAdvisory(q.info,s)||parkingHint(q)||q.route?.label||driveHint(layout))
     set(limit,String(road?.limit||10))
     limit.classList.toggle('over',Math.abs(s.v)*3.6>(road?.limit||10)+1)
-    set(title,(road?.name||'自由行驶')+'　'+clockLabel(q.seconds))
+    const advice=tip===q.route?.label?laneAdvice(q.route,q.info,s):''
+    const signal=signalHint(q)
+    set(title,(road?.name||'自由行驶')+'　'+(signal||advice||clockLabel(q.seconds)))
     set(sub,tip)
     const work=heavy&&(heavy.operation||atBay(heavy,nextBay(heavy)))&&workLabel(heavy)
     const label=ex.actionLabel||work

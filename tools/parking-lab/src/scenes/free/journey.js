@@ -1,6 +1,7 @@
+import {clearStop} from './wheel-stop.js'
 import {cabinAir,advanceAir} from './cabin-air.js'
 import {weatherFor,sheltered,raining} from './weather.js'
-import {from520} from './migrate.js'
+import {from520,releaseFixture} from './migrate.js'
 import {parkingPlace} from '../highway/highway-stops.js'
 import {pickupLayout} from '../../driver/trip.js'
 import {nearest} from '../../physics/motor.js'
@@ -149,6 +150,10 @@ export function freeLayout(car,modsOnly=false,ids=[],storage,restart=false){
     net.express.update(dt,state)
     traffic.update(walker||p,dt,state)
     collect();contacts(p)
+    // Auto hold and waiting in Park skip the motor step. Traffic, walkers
+    // and rising gates can still enter or leave the sensor range. Refresh
+    // the common broad-phase distance, preserving the actual rack angle.
+    if(!walker&&s.v===0)s.gap=nearest(p,layout,state.car,null,s.wheel)
     const parked=s.gear==='P'&&!s.v
     if((parked&&!wasParked&&wasParked!=null)||state.time-lastSave>12)persist()
     wasParked=parked
@@ -165,7 +170,15 @@ export function freeLayout(car,modsOnly=false,ids=[],storage,restart=false){
     const {x,y,z,yaw}=saved.pose
     const near=[x,y,z,yaw].every(Number.isFinite)&&net.nearest(x,z,y)
     if(near&&Math.abs(y-near.y)<1&&near.dist<(near.road.searchWidth||16)){
-      for(const b of net.bays)if(inRange({x,z},b.car,1.1))b.busy=false
+      const wheel=Number.isFinite(saved.wheel)?clamp(saved.wheel,-car.lock,car.lock):0
+      // An epoch change can put another car in the space we saved in.
+      // Keep the neighbours used as references for parallel parking.
+      const displaced=[]
+      for(const b of localBays(saved.pose)){
+        if(!b.busy||!sameFloor(saved.pose,b.car)||nearest({x,y,z,yaw},layout,car,null,wheel,[b.car])>0)continue
+        displaced.push(b)
+        b.busy=false
+      }
       for(const g of gates)if(Math.abs(x-102)<5&&Math.abs(z-g.side*1.8)<2)g.angle=1
       collect();contacts(saved.pose)
       let spawn={x,y,z,yaw}
@@ -178,12 +191,24 @@ export function freeLayout(car,modsOnly=false,ids=[],storage,restart=false){
         spawn={x:q.x,y:q.y,z:q.z,yaw}
         contacts(spawn)
       }
-      if(nearest(spawn,layout,car)>0){
+      // An older save may predate the tyre stops. Only correct this new
+      // overlap, then require clearance against the entire street again.
+      const stops=layout.obstacles.filter(o=>o.kind==='wheelStop')
+      if(stops.length&&nearest(spawn,layout,car,null,wheel,stops)===0&&
+          nearest(spawn,layout,car,null,wheel,layout.obstacles.filter(o=>o.kind!=='wheelStop'))>0){
+        for(const stop of stops)clearStop(spawn,car,wheel,stop)
+        contacts(spawn)
+      }
+      releaseFixture(spawn,near,layout,car,wheel)
+      contacts(spawn)
+      if(nearest(spawn,layout,car,null,wheel)>0){
         layout.start=spawn
         state.restored=true
-        state.wheel=Number.isFinite(saved.wheel)?clamp(saved.wheel,-car.lock,car.lock):0
+        state.wheel=wheel
         state.lights=saved.lights
         net.express.restore?.(saved.express)
+      }else{
+        for(const b of displaced)b.busy=true
       }
     }
   }

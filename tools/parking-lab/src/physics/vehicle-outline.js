@@ -66,7 +66,7 @@ const postNormals=Array.from({length:postSides},(_,i)=>{
   const a=i*2*Math.PI/postSides
   return [Math.cos(a),Math.sin(a)]
 })
-export const roundPost=o=>o.kind==='bollard'&&o.w===o.l&&o.w>0&&o.w<=.8&&!o.outline
+export const roundPost=o=>(o.kind==='bollard'||o.kind==='fixture'&&o.round)&&o.w===o.l&&o.w>0&&o.w<=.8&&!o.outline
 // Clip a sight line in post-local coordinates against the same tangent
 // planes as the collision polygon. The caller has clipped height already.
 export function postBlocks(radius,x,z,dx,dz,lo,hi){
@@ -184,7 +184,15 @@ export function convexGap(a,b,contact,pair){
   return apart?Math.sqrt(min):0
 }
 
-export const isKerb=o=>o.kind==='curb'&&(o.h===.16||o.h===.18)
-export const builtObstacle=(layout,obstacle)=>isKerb(obstacle)||obstacle.kind==='perimeter'||
+// All three stock bodies clear the 120 mm street kerb in the mesh
+// survey. The 160/180 mm practice kerbs still need full lower sections.
+// A high-floor vehicle clears those as well.
+// At the 128 mm boarding island only some cars have a low body section.
+// The other bodies clear the slab and use the tyre chords alone.
+export const tyresOnly=(o,car)=>!!car.wb&&(o.kind==='wheelStop'||
+  o.boardingIsland&&!profiles[car.id]?.[128]||
+  o.kind==='kerb'&&o.h<=(car.heavy?.18:.12)||car.heavy&&isKerb(o))
+export const isKerb=o=>o.boardingIsland===true||o.kind==='curb'&&(o.h===.16||o.h===.18)
+export const builtObstacle=(layout,obstacle)=>isKerb(obstacle)||obstacle.kind==='perimeter'||obstacle.kind==='fixture'||
   layout.pillars?.includes(obstacle)||layout.walls?.includes(obstacle)
   ||layout.decor?.includes(obstacle)||layout.parked?.includes(obstacle)

@@ -5,12 +5,6 @@ import {island,islandFence} from './boarding.js'
 import {stopLine,curbHeight} from './street-events.js'
 
 const white=0xe7e6da,amber=0xe8ac39
-const directions={
-  village:['左右','直右'],school:['直左','右'],avenue:['左','左直'],
-  south:['直右','右'],bridge:['左','直右'],river:['直左','右'],
-  home:['左','直右'],shops:['左右','直右'],yard:['左右',null],
-  hutong:['直左',null],old:[null,'左右']
-}
 export function paintStencils(){
   const map=tex(sheet(1024,768,c=>{
     for(let i=0;i<80;i++){
@@ -43,12 +37,38 @@ export function bayNumber(b,p,number,side){
 function arrow(b,p,text){
   const pt=(x,y)=>offset(p,x,.021,y)
   const draw=(...points)=>b.quad('paint',...points.map(([x,y])=>pt(x,y)),white)
-  const end=text.includes('直')?1.01:.45
-  draw([-.102,-2.08],[.102,-2.08],[.102,end],[-.102,end])
-  if(text.includes('直'))draw([-.45,.98],[.45,.98],[.01,2.34],[-.01,2.34])
-  for(const sign of [-1,1])if(text.includes(sign===1?'右':'左')){
-    draw([-.102,-.18],[.102,-.18],[.102+sign*.45,.62],[-.102+sign*.45,.62])
-    draw([sign*.34,-.018],[sign*1.12,1.12],[sign*.34,1.03],[sign*.34,.54])
+  const through=text.includes('直')
+  const end=through?1.1:.27
+  draw([-.104,-2.16],[.104,-2.16],[.104,end],[-.104,end])
+  if(through)draw([-.456,1.07],[.456,1.07],[.009,2.34],[-.009,2.34])
+  for(const d of [-1,1])if(text.includes(d===1?'右':'左')){
+    const y=through?-.45:.25
+    draw([-.104,y],[.104,y],[.104+d*.48,y+.66],[-.104+d*.48,y+.66])
+    // The reflex vertex must meet the tip on the quad's 0–2 diagonal.
+    draw([d*.41,y+.56],[d*.72,y+.36],[d*1.06,y+1.49],[d*.12,y+.86])
+  }
+}
+// Hatch the space surrendered by the disappearing lane. The edge is
+// tangent to the surviving lane at 38 m, clear of the traffic envelope.
+function taper(b,r,{s,dir,merge,lanes,stop},inside){
+  const width=r.width/4,inner=lanes.find(l=>!l.label)
+  for(const d of [107,78]){
+    if(!inside(s-dir*d))continue
+    const p=r.pose(s-dir*d,inner.offset)
+    if(dir<0)p.yaw+=Math.PI
+    arrow(b,p,merge>0?'右':'左')
+  }
+  if(!inside(s-dir*38))return
+  const start=merge>0?.34:r.width/2-.39,end=width-merge*.075
+  const edge=d=>start+(end-start)*Math.min(1,(65-d)/27)
+  const point=(d,x)=>offset(r.pose(s-dir*d,dir*x),0,.017)
+  b.quad('paint',point(65,start),point(65,start+.14*merge),
+    point(38,end+.14*merge),point(38,end),white)
+  const limit=stop==null?17:Math.abs(s-stop)+.42
+  for(let d=60;d>limit+1.55;d-=2.55){
+    const x=edge(d)-.08*merge,skew=Math.abs(x-start)*.5
+    if(d-skew<limit)continue
+    b.quad('paint',point(d,start),point(d+.34,start),point(d+.34-skew,x),point(d-skew,x),white)
   }
 }
 function diamond(b,p){
@@ -116,31 +136,36 @@ export function roadMarkings(b,r,a,z){
       if(dir<0)p.yaw+=Math.PI
       stencil(b,p,6,1.34,2.73,.021)
       for(const d of [18,34])diamond(b,r.pose(s-dir*d,x))
-      const edge=(d,depth)=>offset(r.pose(s+d,dir*(half+depth)),0,curbHeight(d,depth)+.008)
-      // A warning field across the walking line joins the through strip.
-      for(const [k,l,t,u] of [[-1.45,1.45,.33,.88],[-.19,.19,.88,1.42],[-.19,.19,1.42,1.8]]){
-        b.quad('pavers',edge(k,t),edge(l,t),edge(l,u),edge(k,u),0xffbd52,
-          [0,0,0,(l-k)/4,(u-t)/4,(l-k)/4,(u-t)/4,0])
-      }
+    }
+  }
+  for(const s of r.guidance?.ramps||[])if(inside(s))for(const dir of [-1,1]){
+    const edge=(d,depth)=>offset(r.pose(s+d,dir*(r.edge(s+d,dir)+depth)),0,curbHeight(d,depth)+.008)
+    // A warning field across the walking line joins the through strip.
+    for(const [k,l,t,u] of [[-1.45,1.45,.33,.88],[-.19,.19,.88,1.42],[-.19,.19,1.42,1.8]]){
+      b.quad('pavers',edge(k,t),edge(l,t),edge(l,u),edge(k,u),0xffbd52,
+        [0,0,0,(l-k)/4,(u-t)/4,(l-k)/4,(u-t)/4,0])
     }
   }
   if(r.cycle){
     for(const sign of [-1,1])for(let s=43;s<r.length-32;s+=119){
-      if(!inside(s)||r.id==='school'&&Math.abs(s-busStation)<35)continue
+      if(!inside(s)||r.id==='school'&&Math.abs(s-busStation)<35||
+        r.guidance?.ramps.some(k=>Math.abs(k-s)<6)||r.crossings?.some(c=>Math.abs(c.s-s)<c.half+2))continue
       const p=r.pose(s,sign*(r.width/2+.9))
       if(sign<0)p.yaw+=Math.PI
       stencil(b,p,7,1.09,2.42,.022)
     }
   }
-  for(const sign of [-1,1]){
-    const s=sign===1?r.length-29:29
-    const options=directions[r.id]?.[sign===1?1:0]
-    if(options&&inside(s))for(let i=0;i<r.lanes;i++){
-      const p=r.pose(s,(i+.5)*r.width*.5/r.lanes*sign)
-      if(sign<0)p.yaw+=Math.PI
-      const text=options.length===2&&r.lanes===2?(options.includes('左')?(i?'直':'直左'):(i?'直右':'直')):options
-      arrow(b,p,text)
+  for(const guide of r.guidance?.guides||[]){
+    const {dir,lanes,arrows,merge}=guide
+    if(merge)taper(b,r,guide,inside)
+    for(const s of arrows)if(inside(s))for(const lane of lanes){
+      if(!lane.label)continue
+      const p=r.pose(s,lane.offset)
+      if(dir<0)p.yaw+=Math.PI
+      arrow(b,p,lane.label)
     }
+  }
+  for(const sign of [-1,1]){
     if(r.id==='school'){
       for(const d of [18,44])if(inside(schoolGate-sign*d)){
         for(let i=0;i<2;i++)diamond(b,r.pose(schoolGate-sign*d,sign*(1.875+i*3.75)))

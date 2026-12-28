@@ -1,3 +1,4 @@
+import {receiveHeadlights} from '../../rendering/traffic-lighting.js'
 import {taxiDoor} from '../city/taxi-door.js'
 import {coachBody,stakeBody,coachWindow,coachOptics,frontPlate} from '../../vehicles/intercity.js'
 import {largeBody,heavyHalfTrack} from '../../vehicles/heavy-spec.js'
@@ -350,9 +351,13 @@ function passengerLight(material,instanced,panorama){
   }
   // This body shader includes baked sky, paint and glass reflections.
   // Preserve plates, running lamps, brakes and the amber overlay below.
-  material.fragmentShader=material.fragmentShader.replace('gl_FragColor.a=trafficMix;',`
-    bool running=litLamp>.5&&(kind>7.5||occupied>.5);
-    if(!running&&!(kind>9.5&&kind<10.5&&brakeLamp>.5&&pos.z>.35)){
+  material.fragmentShader='uniform vec4 trafficProjector;\n'+material.fragmentShader.replace('gl_FragColor.a=trafficMix;',`
+    // Reverse lenses and low red bumper reflectors are passive even
+    // when the driver is present. Never turn them into running lights.
+    bool rearGuide=abs(kind-5.)<.5&&pos.z>.35&&pos.y>.40;
+    bool frontGuide=abs(kind-4.)<.5&&pos.z<-.33&&pos.y>.30;
+    bool running=litLamp>.5&&(kind>7.5||(occupied>.5&&(frontGuide||rearGuide)));
+    if(!running){
       vec3 tint=mix(vec3(.82,1.,1.24),vec3(1.),vehicleExposure);
       gl_FragColor.rgb*=vehicleExposure*tint;
       // The same warm source that lights the paving travels across
@@ -369,32 +374,45 @@ function passengerLight(material,instanced,panorama){
     // Imported cars have the projector and reflector on different
     // surface tags. Restrict the light to the existing optical inserts,
     // leaving parked cars, brake lights and the amber overlay independent.
-    if(occupied>.5&&vehicleExposure<.76){
-      float night=1.-smoothstep(.47,.76,vehicleExposure);
-      if(pos.z<-.33&&abs(pos.x)>.22&&pos.y>.31&&pos.y<.63&&
-          (abs(kind-4.)<.5||(kind>9.5&&kind<12.5))){
-        float wing=abs(pos.x);
-        float axis=lampFamily==2.?.455:.437+.13*(wing-.31);
-        vec2 lens=vec2(wing-.357,pos.y-axis)/vec2(.053,.048);
-        float bulb=kind<4.5?.74:kind>11.5?1.12:.94*(1.-smoothstep(.12,1.42,dot(lens,lens)));
-        gl_FragColor.rgb+=vec3(.91,.974,1.)*night*(bulb+.071+.38*base.g);
+    float night=1.-smoothstep(.47,.76,vehicleExposure);
+    if(occupied>.5&&night>0.&&pos.z<-.33&&abs(pos.x)>.205&&pos.y>.245&&pos.y<.63){
+      float wing=abs(pos.x);
+      if(frontGuide){
+        // The narrow day guide remains distinct from the low beam.
+        gl_FragColor.rgb+=vec3(.61,.69,.78)*night;
+      }else if(kind>9.5&&kind<12.5){
+        vec2 lens=(vec2(wing,pos.y)-trafficProjector.xy)/trafficProjector.zw;
+        float radius=dot(lens,lens);
+        float core=1.-smoothstep(.05,1.05,radius);
+        float bowl=1.-smoothstep(.52,4.15,radius);
+        // The secondary insert still catches light on split stacks.
+        // No emission over paint or across the central grille.
+        float insert=kind>11.5?.56:0.;
+        float aim=smoothstep(-.12,.89,-normalize(eyeLocal).z);
+        float source=core*1.54+.38*bowl+insert+.055+.25*base.g;
+        #ifdef PASSING_CABIN
+          // Scatter a little of the hotspot into the wet optical cover.
+          // The same distance fade as the windscreen removes it before LOD.
+          source+=trafficWater.y*trafficWater.z*(.078*(1.-smoothstep(.44,6.,radius))-.206*core);
+        #endif
+        gl_FragColor.rgb+=vec3(.91,.974,1.)*night*source*(.32+.68*aim);
       }
     }
     // Leave headlamps, bumper reflectors and the later amber overlay
     // alone. A dim marker may run across the whole car, but the outer
     // red segments carry the conspicuous increase on a brake demand.
-    if(occupied>.5&&abs(kind-5.)<.5&&pos.z>.35&&pos.y>.40){
+    if(occupied>.5&&rearGuide){
       float red=smoothstep(.026,.136,base.r-base.g);
       if(brakeLamp>.5){
         float wing=smoothstep(.176,.33,abs(pos.x));
         gl_FragColor.rgb+=vec3(.67,.008,.002)*red*wing;
       }else{
-        float night=1.-smoothstep(.47,.76,vehicleExposure);
         gl_FragColor.rgb*=1.-.37*night;
         gl_FragColor.rgb+=vec3(.127,.003,.001)*night*red;
       }
     }
     gl_FragColor.a=trafficMix;`)
+  receiveHeadlights(material)
 }
 
 // Fade at subpixel coverage. The coarse body is a continuous, opaque
@@ -690,24 +708,24 @@ function passenger(base,color,id,environment,l,w,stockTraffic=false){
         float shade=deckShade(p,sDir);
         float sideView=smoothstep(.362,.461,abs(pos.x));
         if(kind<1.5){
-          // Door shuts are narrow clearcoat breaks. Integrate their projected
-          // width at a distance, otherwise they shimmer between adjacent pixels.
-          float boot=abs(pos.z-.223+.14*max(.0,.506-pos.y)+.25*max(.0,pos.y-.56));
-          float door=min(abs(pos.z-.014+(pos.y-.41)*.018),min(boot,abs(pos.z+.225+.014*pos.y)));
-          float size=max(.00052,fwidth(pos.z));
-          float joint=(1.-smoothstep(.00018,.00065+.74*size,door))*min(1.,.0022/size);
-          float panels=lampFamily>=9.?0.:sideView*smoothstep(.125,.204,pos.y)*(1.-smoothstep(.59,.686,pos.y));
-          L*=1.-.53*joint*panels;
-          env*=1.-.67*joint*panels;
+          // The scanned, procedural and taxi shells already have door
+          // cuts. A shared second set of seams crosses the actual handles
+          // and breaks up into dots during a close pedestrian fly-by.
           gloss=.49+.23*sideView;
           float trace=smoothstep(.25,.62,pos.y);
           L*=.88+.14*trace;
         }else if(kind<2.5){
           // Less reflection at normal incidence keeps the transmission
           // through both panes and the edges of the seats legible.
-          base*=vec3(.94,.98,1.);
-          gloss=.248+.12*sideView+.29*F;
-          env*=vec3(.84,.97,1.);
+          float header=smoothstep(.683,.942,pos.y);
+          float across=smoothstep(.45,.92,abs(normalize(eyeLocal).x));
+          // The opposite pane is brightest looking squarely through
+          // both front doors. Keep seat backs and the near driver in
+          // shadow under the roof, including during the LOD crossfade.
+          float transmission=across*sideView*(1.-smoothstep(.034,.128,pos.z));
+          base*=vec3(.96,1.,1.02)*(1.+.28*transmission-.16*header);
+          gloss=.366+.154*sideView+.24*F+.069*header;
+          env*=vec3(.87,.979,1.);
         }else if(kind>4.5&&kind<5.5){
           L*=.84+.24*smoothstep(.376,.58,pos.y);
         }
@@ -716,17 +734,26 @@ function passenger(base,color,id,environment,l,w,stockTraffic=false){
       float litLamp=(kind>3.5&&kind<5.5||kind>7.5&&kind<8.5)?1.:0.;
       gl_FragColor.rgb*=mix(vec3(.41,.48,.57),vec3(1.),max(shade,litLamp));
       gl_FragColor.a=trafficMix;
-      if(trafficBlink*pos.x>.338 && pos.y>.29 && pos.y<.67 &&
-         ((pos.z>.35 && abs(kind-5.)<.5) ||
-          (pos.z<-.34 && (abs(kind-4.)<.5 || (kind>9.5 && kind<13.5)))))
-        gl_FragColor.rgb=vec3(2.28,.4,.003);
+      if(occupied>.5&&trafficBlink*pos.x>.294&&pos.y>.32&&pos.y<.70){
+        // Keep the white projector and red brake cells visible around
+        // the flashing element. Do not flash parked cars on stale input.
+        float indicator=turnLens(pos,kind,lampFamily);
+        if(lampFamily==3.||lampFamily==5.||(lampFamily>=7.&&lampFamily<=12.)){
+          bool front=pos.z<-.34&&(abs(kind-4.)<.5||abs(kind-10.)<.5||abs(kind-11.)<.5);
+          bool rear=pos.z>.35&&abs(kind-5.)<.5&&pos.y>.42;
+          float outboard=smoothstep(.338,.395,abs(pos.x));
+          if(front)indicator=outboard*smoothstep(.397,.455,pos.y);
+          if(rear)indicator=outboard;
+        }
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(2.28,.4,.003),indicator);
+      }
       #include <tonemapping_fragment>`)
     installStopLamp(finish,base)
   }
   const wheels=[left,right,rearLeft,rearRight].filter(Boolean)
   let door
   return {body,canBlend:!!finish,update(v,blink,travel,coverage){
-    if(finish)finish.uniforms.occupied.value=v.fare?2:v.parked&&!v.taxi?0:1
+    if(finish)finish.uniforms.occupied.value=v.parked&&!v.taxi?0:v.fare?2:1
     if(base.id==='b17'&&(v.taxi&&v.rearDoor||v.leftDoor))door??=taxiDoor(body,v.leftDoor?-1:1)
     door?.update(v.leftDoor||v.rearDoor||0)
     mix.value=coverage
@@ -923,15 +950,17 @@ export function makeHighwayTraffic(sky=null,rotation=0,textures={},forest=null,s
     const key=(city?'City ':'Car LOD '+(far?0:1)+' ')+base.id
     if(!fleetModels.has(key)){
       const car=passenger(base,0xffffff,1,environment,base.l,base.w,true)
-      const material=streetFinish(car.body.children[0].material)
-      if(exposureAt)passengerLight(material,true,panorama)
       // Align the clustering grid to each thin tail light strip. A denser
       // grid alone can bury a strip in the boot (especially on the SU7).
       const density=city?(base.id==='m03'?1.06:1)
         :far?(base.id==='et5'?.89:.61)
         :base.id==='su7'?1.14:1.236
       const geometry=distanceBody(car.body,base,density)
+      const material=streetFinish(car.body.children[0].material,base,geometry)
+      if(exposureAt)passengerLight(material,true,panorama)
       const mesh=batch(key,geometry,96,material,!far)
+      geometry.setAttribute('trafficSpin',new T.InstancedBufferAttribute(new Float32Array(mesh.instanceMatrix.count*4),4)
+        .setUsage(T.DynamicDrawUsage))
       fleetModels.set(key,mesh)
     }
     return fleetModels.get(key)
@@ -954,7 +983,9 @@ export function makeHighwayTraffic(sky=null,rotation=0,textures={},forest=null,s
         else light.setX(i,exposure)
       }
       const parked=(street||v.heavy)&&v.parked&&!v.taxi
-      const serial=(street?1+v.id%31:v.id%32)+(ev?32:0)+(parked?64:0)
+      // Plate atlas rows occupy six low bits. Keep the rear taxi
+      // passenger with the driver through the detail transition.
+      const serial=(street?1+v.id%31:v.id%32)+(ev?32:0)+(parked?64:street&&v.fare?128:0)
       mesh.geometry.attributes.trafficState.setXYZW(i,blink,+!!v.brake,serial,v.visibility<1?v.visibility-1:coverage)
     }
   }
@@ -1081,7 +1112,14 @@ export function makeHighwayTraffic(sky=null,rotation=0,textures={},forest=null,s
       else root.scale.set(v.w/base.w,(v.h??base.h)/base.h,v.l/base.l)
       root.updateMatrix()
       if(!isTruck){
-        instance(fleetModel(base,!!sim.city,d),root.matrix,v,blink,coverage,base.ev||base.phev,true)
+        const proxy=fleetModel(base,!!sim.city,d)
+        // Match the near car's YXZ rotation, including differential
+        // travel on bends. Reduce the large common phase before upload.
+        const k=v.steerCurve??0,half=base.track*v.w/base.w/2,lever=k*base.wb*v.l/base.l
+        proxy.geometry.attributes.trafficSpin.setXYZW(proxy.count,-travel/base.tireRadius%tau,
+          (v.turnTravel??0)*v.w/base.w/base.tireRadius,
+          k?-Math.atan2(lever,1+k*half):0,k?-Math.atan2(lever,1-k*half):0)
+        instance(proxy,root.matrix,v,blink,coverage,base.ev||base.phev,true)
         if(!coverage&&!(v.visibility<.5))instance(shade,contact(.012,v.w*1.57,v.l*1.27,base),v)
         continue
       }
@@ -1120,6 +1158,8 @@ export function makeHighwayTraffic(sky=null,rotation=0,textures={},forest=null,s
       if(!m.visible)continue
       activePrefix(m.instanceMatrix,m.count)
       activePrefix(m.geometry.attributes.trafficState,m.count)
+      const spin=m.geometry.attributes.trafficSpin
+      if(spin)activePrefix(spin,m.count)
       if(m.instanceColor){
         activePrefix(m.instanceColor,m.count)
         if(exposureAt)activePrefix(m.geometry.attributes.trafficLight,m.count)

@@ -7,7 +7,7 @@ import {rearOpening} from '../cockpit/rear-opening.js'
 import {sealLightSource} from '../vehicles/sealdmi-control-lamps.js'
 
 const smooth=(a,b,v)=>{const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t)}
-const halfAngle=.41,spread=Math.tan(halfAngle),size=64
+const halfAngle=.41,spread=Math.tan(halfAngle)
 // Relative training pattern for right-hand traffic; not factory photometry.
 // y is up; straight ahead is (0,0); low has a soft cut-off and a right step.
 export function sealOutdoorPattern(high,x,y){
@@ -17,19 +17,31 @@ export function sealOutdoorPattern(high,x,y){
   const far=high?Math.exp(-(((y-.003)/.067)**2)-(x/.14)**2):0
   return Math.min(1,low+far*.90)
 }
-function cookie(high){
-  const a=new Uint8Array(size*size*4)
+function cookie(high,street=false){
+  // A linear 8-bit mask drops the dim skirt to zero in visible steps
+  // on nearby asphalt. Preserve sub-byte precision for the brighter
+  // free-drive pair. Other rigs retain their original calibration.
+  const size=street?128:64
+  const a=street?new Uint16Array(size*size*4):new Uint8Array(size*size*4)
+  const encode=street?T.DataUtils.toHalfFloat:x=>Math.round(255*x)
+  const alpha=encode(1)
   for(let j=0;j<size;j++)for(let i=0;i<size;i++){
-    const x=(2*(i+.5)/size-1)*spread,y=(2*(j+.5)/size-1)*spread,v=Math.round(255*sealOutdoorPattern(high,x,y)),k=4*(j*size+i)
-    a.set([v,v,v,255],k)
+    const x=(2*(i+.5)/size-1)*spread,y=(2*(j+.5)/size-1)*spread
+    // Grazing rays need more throw to compete with street lighting. Keep
+    // the short, steeply downward rays subdued on paint and wet pavement.
+    const focus=street?1.-.89*smooth(.038,.16,-y):1
+    const v=encode(sealOutdoorPattern(high,x,y)*focus),k=4*(j*size+i)
+    a[k]=a[k+1]=a[k+2]=v
+    a[k+3]=alpha
   }
-  const tex=new T.DataTexture(a,size,size,T.RGBAFormat)
+  const tex=new T.DataTexture(a,size,size,T.RGBAFormat,street?T.HalfFloatType:T.UnsignedByteType)
   tex.magFilter=tex.minFilter=T.LinearFilter;tex.needsUpdate=true
   return tex
 }
 export function makeSealOutdoorProjector(scene,keepLights=false){
   const rig=new T.Group();rig.name='Seal headlamp projectors';rig.visible=false
   const maps=[null,cookie(false),cookie(true)]
+  let streetMaps
   const [x,h,z]=sealLightSource
   const emitters=[-1,1].map(side=>{
     const lamp=new T.SpotLight(0xfff8e8,0,45,halfAngle,.12,2)
@@ -42,8 +54,8 @@ export function makeSealOutdoorProjector(scene,keepLights=false){
   })
   scene.add(rig)
   let old=0,lastX=NaN,lastY=NaN,lastZ=NaN,lastA=NaN,lastPitch=NaN,lastRoll=NaN
-  let mount=sealLightSource
-  return {rig,emitters,update(p,level,source=sealLightSource){
+  let mount=sealLightSource,focused=false
+  return {rig,emitters,update(p,level,source=sealLightSource,streetCar=false,exposure=1){
     // A journey crosses daylight, tunnels and night streets in one pass.
     // Keep the same shader light count through a switch. A zero-intensity
     // lamp still needs a valid depth sampler on the very first frame.
@@ -59,6 +71,10 @@ export function makeSealOutdoorProjector(scene,keepLights=false){
     }
     // Reuse the same pair when taking the wheel of a bus. Move the cookie
     // and shadow targets with the lenses, even when the pose is unchanged.
+    if(streetCar!==focused){
+      focused=streetCar;old=0
+      if(focused)streetMaps??=[null,cookie(false,true),cookie(true,true)]
+    }
     if(mount!==source){
       mount=source;old=0
       const [x,h,z]=mount
@@ -74,9 +90,14 @@ export function makeSealOutdoorProjector(scene,keepLights=false){
     // actual car. Avoid re-rendering either shadow for stationary re-views.
     const changed=level!==old||Math.abs(p.x-lastX)+Math.abs(p.z-lastZ)+Math.abs(y-lastY)>.002||
       Math.abs(p.yaw-lastA)+Math.abs(pitch-lastPitch)+Math.abs(roll-lastRoll)>.0002
+    // The eye can adapt while stopped at the lights. Changing exposure
+    // alone does not move the projected pattern or invalidate its depth.
+    const power=focused?(level===2?11000:5580)*exposure:(level===2?190:120)
+    for(const lamp of emitters)lamp.intensity=power
     if(changed){
       for(const lamp of emitters){
-        lamp.intensity=level===2?190:120;lamp.map=maps[level];lamp.distance=level===2?43:25
+        lamp.map=(focused?streetMaps:maps)[level]
+        lamp.distance=focused?(level===2?85:48):(level===2?43:25)
         lamp.shadow.needsUpdate=true
       }
       lastX=p.x;lastZ=p.z;lastY=y;lastA=p.yaw;lastPitch=pitch;lastRoll=roll;old=level
@@ -84,6 +105,7 @@ export function makeSealOutdoorProjector(scene,keepLights=false){
   },dispose(){
     scene.remove(rig);for(const lamp of emitters)lamp.dispose()
     maps[1].dispose();maps[2].dispose()
+    streetMaps?.[1].dispose();streetMaps?.[2].dispose()
   }}
 }
 

@@ -140,3 +140,41 @@ test('简模只采样主车身，近景小件共享顶点时也不会拉歪灯�
     assert.deepEqual(g.attributes.position.array,ref.attributes.position.array)
   }
 })
+
+test('雨夜投射灯中心随车型匹配，近中远四档照亮可见灯罩并保留白色倒车片',t=>{
+  const entries=Array.from(new Set(roadsideFleet),spec=>{
+    const id=Array.from({length:28},(_,i)=>i).find(i=>trafficModel(i)===spec)
+    return {spec,v:car(id)}
+  })
+  const {sim,obj,view}=fleet(t,entries.map(e=>e.v))
+  sim.weather='rain'
+  const surface=new MeshBasicMaterial({side:DoubleSide})
+  t.after(()=>surface.dispose())
+  const ray=new Raycaster(new Vector3(),new Vector3(0,0,1))
+  for(const [dist,prefix] of [[7,''],[35,'City '],[100,'Car LOD 1 '],[220,'Car LOD 0 ']]){
+    sim.city=dist<76
+    view(dist)
+    for(const e of entries){
+      const {spec,v}=e
+      const mesh=prefix?obj(prefix+spec.id):obj('Highway car '+v.id).children[0]
+      const {x,y,z:w,w:h}=mesh.material.uniforms.trafficProjector.value
+      assert.ok(x>.27&&x<.46&&y>.31&&y<.56)
+      const shader=mesh.material.fragmentShader
+      assert.ok(shader.includes('occupied>.5&&night>0.'))
+      assert.ok(shader.includes('frontGuide=abs(kind-4.)<.5&&pos.z<-.33'))
+      assert.ok(shader.includes('occupied>.5&&trafficBlink*pos.x'))
+      const body=new Mesh(mesh.geometry,surface)
+      for(const sign of [-1,1]){
+        let hits=0
+        for(const [du,dv] of [[0,0],[.45,0],[-.45,0],[0,.45],[0,-.45]]){
+          ray.ray.origin.set(sign*(x+w*du)*spec.w,(y+h*dv)*spec.h,-5)
+          const hit=ray.intersectObject(body,false)[0]
+          if(!hit||hit.point.z>-.33*spec.l)continue
+          const kind=mesh.geometry.attributes.surface.getX(hit.face.a)
+          if(kind>=10&&kind<=12)hits++
+        }
+        assert.ok(hits>=1,spec.id+' '+dist+'m '+sign+' lamp blocked')
+      }
+    }
+  }
+})

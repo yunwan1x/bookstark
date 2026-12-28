@@ -1,3 +1,7 @@
+import {boardingFixtures} from './boarding.js'
+import {wheelStop} from './wheel-stop.js'
+import {indexParking} from './parking-guide.js'
+import {planLanes} from './lane-guidance.js'
 import {stationLanes,stationAt,laneEdge} from './heavy-stations.js'
 import {atJunction} from './districts.js'
 import {streetEvents} from './street-events.js'
@@ -41,7 +45,9 @@ export function lampType(road,s,dir){
 
 // Junction aprons continue across the entire gap between the arms. Only the
 // closed sides get a kerb. This includes the back of each T-junction.
-export const junctionSize={gate:7,jade:11,ave:11,split:11,hubEast:11,stop:8,corner:8,curb:6,endYard:5}
+// A 4.5 m inside fillet at the return to the garage leaves room for
+// the inner rear tyre on a right turn off the village street.
+export const junctionSize={gate:8.5,jade:11,ave:11,split:11,hubEast:11,stop:8,corner:8,curb:6,endYard:5}
 // Place the boards between lamp posts, with a clear approach in the
 // direction of travel. Keep the support on the kerb side of the guide strip.
 const wayfinding={
@@ -63,7 +69,7 @@ function guidePosts(net,r){
     if(side<0)p.yaw+=Math.PI
     const c=Math.cos(p.yaw),t=Math.sin(p.yaw)
     const support=net.solid({...p,x:p.x-.62*c+.15*t,z:p.z-.62*t-.15*c,
-      w:.269,l:.269,h:3.86,name:'指路牌',walkOnly:true})
+      w:.269,l:.269,h:3.86,name:'指路牌',kind:'fixture'})
     return {s,side,index,p,support}
   })
 }
@@ -92,7 +98,7 @@ function sideWidth(r,s,side){
   return lane?laneEdge(lane,s,w):w
 }
 export function between(a,b,w,h,kind){
-  return {x:(a.x+b.x)/2,z:(a.z+b.z)/2,y:(a.y+b.y)/2,w,l:Math.hypot(a.x-b.x,a.z-b.z)+.012,h,
+  return {x:(a.x+b.x)/2,z:(a.z+b.z)/2,y:(a.y+b.y)/2,w,name:kind==='kerb'?'路缘石':undefined,l:Math.hypot(a.x-b.x,a.z-b.z)+.012,h,
     yaw:Math.atan2(b.x-a.x,a.z-b.z),kind}
 }
 export function configureStreets(net,seed){
@@ -100,29 +106,43 @@ export function configureStreets(net,seed){
   stationLanes(net)
   net.junctions={...junctionSize}
   for(const p of net.nodes.values())if(p.half)net.junctions[p.id]=p.half
+  for(const [id,half] of Object.entries(net.junctions)){
+    const node=net.nodes.get(id)
+    if(node)node.half=half
+  }
+  const plan=planLanes(net)
   for(const r of net.roads){
     r.bays=r.id==='forecourt'?[1,-1].map(side=>[r.length/2-54,r.length/2+54,side,9.7,22]):shoulders[r.id]||[]
     r.pitch=r.lot?2.85:r.id==='shops'?7:6.6
     r.edge=(s,side)=>sideWidth(r,s,side)
     r.startTrim=net.junctions[r.from]||0
     r.endTrim=net.junctions[r.to]||0
-    if(r.custom)continue
+    // A toll outlet can meet a signal even though its surface is built
+    // by the expressway, outside the standard street tiler.
+    if(r.custom){plan(r);continue}
+    if(r.id==='school')boardingFixtures(net,r,busStation,schoolGate)
     streetEvents(net,r)
+    plan(r)
     r.furniture=[]
     r.guides=guidePosts(net,r)
     if(cityRoad(r)&&r.id!=='ramp'){
       const fixture=(s,side,lamp,variant=0)=>{
         if(stationAt(r,s,side,lamp?2:7))return
         if(r.zebra&&Math.abs(s-r.zebra.s)<(lamp?5:10))return
+        if(r.guidance?.ramps.some(k=>Math.abs(s-k)<4.2))return
         if(atJunction(r,s,5)||bridgeAt(r,s)||r.id==='forecourt'&&Math.abs(s-r.length/2)<55)return
         const p=r.pose(s,side*(r.edge(s,side)+(lamp?.37:.71)))
         if(!lamp&&side<0)p.yaw+=Math.PI
         r.furniture.push({s,p,lamp,variant,side})
-        net.solid({...p,w:lamp?.23:.34,l:lamp?.23:.34,h:3,name:lamp?'路灯':'行道树',walkOnly:true})
+        // The low concrete shoe is wider than the steel column. Mirrors
+        // pass above it, but a bumper or tyre can strike either one.
+        if(lamp)net.solid({...p,w:.34,l:.34,h:.34,name:'路灯基座',carOnly:true,kind:'fixture'})
+        const w=lamp?.234:.34
+        net.solid({...p,w,l:w,h:3,name:lamp?'路灯':'行道树',round:!lamp,kind:'fixture'})
       }
       for(const side of [-1,1]){
         if(r.id==='yard'){
-          for(let i=0;i<4;i++)net.solid({...r.pose(21+i*16,side*4.85),w:.34,l:.34,h:3,walkOnly:true,name:'行道树'})
+          for(let i=0;i<4;i++)net.solid({...r.pose(21+i*16,side*4.85),w:.34,l:.34,h:3,kind:'fixture',round:true,name:'行道树'})
           continue
         }
         for(let s=30;s<r.length-24;s+=40){
@@ -147,7 +167,7 @@ export function configureStreets(net,seed){
     const a=r.startTrim,b=r.length-r.endTrim
     const marks=new Set([a,b])
     for(const k of r.stations||[])for(const s of [k.start,k.begin,k.end,k.finish])marks.add(s)
-    if(r.zebra)for(const d of [-2,-1.45,1.45,2])marks.add(r.zebra.s+d)
+    for(const v of r.guidance?.ramps||[])for(const d of [-2,-1.45,1.45,2])marks.add(v+d)
     if(r.channel)for(const d of [-78,78])marks.add(r.channel+d)
     for(const c of r.crossings||[])for(const t of [-1,1])marks.add(c.s+t*c.half)
     if(r.id==='ramp')for(const d of [75,83])marks.add(d)
@@ -163,7 +183,10 @@ export function configureStreets(net,seed){
         if(r.lot)p.yaw-=side*Math.PI/2
         else if(side<0)p.yaw+=Math.PI
         const slot={...p,s,side,road:r,w:width,l:r.pitch,key:r.id+'-'+side+'-'+j}
-        if(r.lot)Object.assign(slot,{w:r.pitch,l:5.6})
+        if(r.lot){
+          Object.assign(slot,{w:r.pitch,l:5.6,number:j+1})
+          slot.stop=net.solid(wheelStop(r,s,side,width))
+        }
         // Change occupancy only while the kerb is out of view. Keep a
         // marked arrival space and a training gap between two parked cars.
         slot.reserved=r.lot&&j===11||(r.id==='shops'&&side===1&&j===9)||(r.id==='river'&&j===5)
@@ -208,19 +231,36 @@ export function configureStreets(net,seed){
       const dir=Math.round((pos.yaw+(from?0:Math.PI))*2/Math.PI+4)%4
       arms.set(dir,r.width/2+(r.cycle||0))
     }
+    p.arms=arms
+    p.kerbs=[]
+    // The raised paving and tyre contacts share a surveyed outline.
+    // Omit the two straight caps under a rounded corner.
+    for(let i=0;i<4;i++){
+      const a=arms.get(i),b=arms.get((i+1)%4)
+      if(!(a<half&&b<half)||id==='endYard')continue
+      const yaw=i*Math.PI/2,c=Math.cos(yaw),s=Math.sin(yaw)
+      const path=[]
+      for(let j=0;j<=6;j++){
+        const x=half-(half-a)*Math.cos(j*Math.PI/12)
+        const z=half-(half-b)*Math.sin(j*Math.PI/12)
+        const q={x:p.x+x*c+z*s,z:p.z+x*s-z*c,y:0}
+        if(j)net.solid(between(path[j-1],q,.16,.12,'kerb'))
+        path.push(q)
+      }
+      p.kerbs[i]=path
+    }
     for(let side=0;side<4;side++){
       const width=arms.get(side)||0,yaw=side*Math.PI/2,c=Math.cos(yaw),s=Math.sin(yaw)
       for(const sign of [-1,1]){
-        if(width>=half)continue
+        if(width>=half||p.kerbs[(side+(sign>0?0:3))%4])continue
         const off=sign*(width+half)/2
         const o={x:p.x+c*off+s*half,z:p.z+s*off-c*half,y:0,yaw,w:half-width,l:.18,h:id==='endYard'&&side!==0?2.45:.12,kind:id==='endYard'&&side!==0?'wall':'kerb'}
         net.solid(o);ends.push(o)
       }
     }
-    p.half=half
-    p.arms=arms
   }
   net.ends=ends
+  indexParking(net,bays)
   net.bays=bays
   return net
 }

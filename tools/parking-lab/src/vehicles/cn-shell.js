@@ -179,7 +179,7 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
       if (prev){
         if(!gap || !prev.gap){
           strip(DARK,prev.sec.slice(0,2),sec.slice(0,2))
-          if(dmi&&prev.sec[0][2]<-.424*l)dmiCurtainPanel(s,h,l,quad,prev.sec.slice(1,4),sec.slice(1,4))
+          if(dmi&&prev.sec[0][2]<-.424*l)dmiCurtainPanel(s,h,l,quad,prev.sec.slice(1,4),sec.slice(1,4),tri)
           else strip(PAINT,prev.sec.slice(1,4),sec.slice(1,4))
           if(dmi){
             // Leave the rear valance open towards the suspension. The
@@ -204,7 +204,7 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
           strip(suv?RUBBER:PAINT,edge(prev.sec[3]),edge(sec[3]))
         }
         if(dmi){
-          if(prev.sec[0][2]<-.424*l)dmiCurtainPanel(s,h,l,quad,prev.sec.slice(3,-2),sec.slice(3,-2))
+          if(prev.sec[0][2]<-.424*l)dmiCurtainPanel(s,h,l,quad,prev.sec.slice(3,-2),sec.slice(3,-2),tri)
           else strip(PAINT,prev.sec.slice(3,-2),sec.slice(3,-2))
           strip(PAINT,dmiDeck(prev.sec,l),dmiDeck(sec,l))
         }else strip(PAINT,prev.sec.slice(3),sec.slice(3))

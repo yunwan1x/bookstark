@@ -25,6 +25,15 @@ export function contactLight(renderer,camera){
         vec4 v=inverseLens*vec4(screen*2.-1.,d*2.-1.,1.);
         return v.xyz/v.w;
       }
+      vec3 offsetAt(vec2 stepPx,vec3 p){
+        vec2 s=uv0+stepPx/size;
+        return pointAt(s,texture2D(distanceTex,s).r)-p;
+      }
+      float shadowTap(vec3 normal,vec3 dp,float pitch){
+        float r=length(dp);
+        float toward=max(0.,(dot(normal,dp)-.37*pitch)/max(.0001,r)-.074);
+        return toward*(1.-smoothstep(.013,.144,r));
+      }
       float noise(vec2 p){return fract(52.982*fract(dot(p,vec2(.06711,.00584))));}
       void main(){
         vec3 c=texture2D(photo,uv0).rgb;
@@ -36,17 +45,27 @@ export function contactLight(renderer,camera){
           normal=normalize(normal+vec3(0.,0.,1e-12));
           float pitch=2.*inverseLens[1][1]*abs(p.z)/size.y;
           float radius=clamp(.105/pitch,6.,48.);
-          float sum=0.;
+          // A derivative from one fragment quad can follow a single
+          // decimated sliver, darkening a continuous panel. Estimate
+          // the tangent over a few millimetres. Keep the local estimate
+          // at silhouettes and reuse the four taps in the visibility sum.
+          float stepPx=clamp(floor(.006/pitch+.5),2.,5.);
+          vec2 u0=vec2(stepPx,0.);
+          vec3 xp=offsetAt(u0,p),xm=offsetAt(-u0,p);
+          vec3 yp=offsetAt(u0.yx,p),ym=offsetAt(-u0.yx,p);
+          float depth=max(max(abs(xp.z),abs(xm.z)),max(abs(yp.z),abs(ym.z)));
+          if(depth<stepPx*pitch*3.){
+            vec3 broad=cross(xp-xm,yp-ym);
+            normal=normalize(broad+vec3(0.,0.,1e-12));
+          }
+          float sum=shadowTap(normal,xp,pitch)+shadowTap(normal,xm,pitch)
+                   +shadowTap(normal,yp,pitch)+shadowTap(normal,ym,pitch);
           float angle=6.283*jitter;
           vec2 axis=vec2(cos(angle),sin(angle));
-          for(int i=0;i<16;i++){
+          for(int i=4;i<16;i++){
             float f=(float(i)+.5)/16.;
-            vec2 offset=axis*(1.21+radius*f*f)/size;
-            vec2 s=uv0+offset;
-            vec3 dp=pointAt(s,texture2D(distanceTex,s).r)-p;
-            float r=length(dp);
-            float toward=max(0.,(dot(normal,dp)-.37*pitch)/max(.0001,r)-.074);
-            sum+=toward*(1.-smoothstep(.013,.144,r));
+            vec3 dp=offsetAt(axis*(1.21+radius*f*f),p);
+            sum+=shadowTap(normal,dp,pitch);
             axis=mat2(-.737369,.67549,-.67549,-.737369)*axis;
           }
           float visibility=1.-min(.53,.128*sum);

@@ -92,17 +92,22 @@ export function settleRoad(s,car,info,dt,speed=0){
   if(dt&&speed===0&&!last?.active)return
   const ds=speed*dt
   const input=info?.road?.pose&&contacts(s.pose,car,info,ds)
-  if(!input&&!last)return
+  const offsets=s.pose.hubOffsets
+  if(!input&&!last&&!offsets)return
   const tyres=input?.tyres||Array(car.heavy?2*car.axles.length:4).fill(0),mask=input?.mask||0
   const z=[],v=[]
   const w=car.heavy?7.6-1.1*(s.payloadFraction||0):car.id==='citybus'?7.4:car.suv?8.6:9.7,damping=1.06*w
   const h=dt/2,denom=1+damping*h+w*w*h*h
   let active=false
   for(let i=0;i<tyres.length;i++){
+    // Add articulation over a crest without a false impact event.
+    const offset=offsets?.[i]||0
+    tyres[i]+=offset
     const y=tyres[i],prev=last?.tyres[i]||0
     // Integrate contact height through the substep. In particular a
     // motorway joint must not appear wider at a lower display rate.
-    const base=Math.abs(ds)>.135?(prev+4*(input?.load[i]||0)+y)/6:.5*(prev+y)
+    const mid=(input?.load[i]||0)+.5*(offset+(last?.offsets?.[i]||0))
+    const base=Math.abs(ds)>.135?(prev+4*mid+y)/6:.5*(prev+y)
     const x=last?.z[i]||0,u=last?.v[i]||0
     const rate=(u+damping*base+h*w*w*(base-x))/denom
     const level=x+dt*rate,next=2*(rate-damping*base)-u
@@ -112,7 +117,7 @@ export function settleRoad(s,car,info,dt,speed=0){
       active=true;z.push(level);v.push(next)
     }
   }
-  if(!active&&!input){
+  if(!active&&!input&&!offsets){
     delete s.roadRide
     return
   }
@@ -134,7 +139,7 @@ export function settleRoad(s,car,info,dt,speed=0){
     heave=(y-sum*pitch)/n
     bank=side/n
   }
-  s.roadRide={tyres,mask,z,v,pitch,heave,bank,active}
+  s.roadRide={tyres,mask,z,v,pitch,heave,bank,active,offsets}
   const hits=mask&~(last?.mask||0)
   if(hits&&Math.abs(speed)>.12){
     const kind=input.kinds[31-Math.clz32(hits&-hits)]

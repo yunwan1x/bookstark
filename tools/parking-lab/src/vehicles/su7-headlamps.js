@@ -1,20 +1,26 @@
-// First-generation stock 2024 SU7 Max, underground parking only.
+// Original SU7 Max parking optics and shared imported journey lamp mounts.
 // No measured intensity, cutoff/pattern, aim, or ADB behaviour is claimed.
 export const supportsHeadlamps=(car,layout,hasLocalMod=false)=>
-  car?.id==='su7'&&!car.custom&&!hasLocalMod&&!!layout&&!layout.outdoor&&!layout.highway
+  !!layout&&!layout.highway&&!car?.custom&&!hasLocalMod&&
+  (layout.freeDrive?car?.id==='su7'||car?.id==='golf':car?.id==='su7'&&!layout.outdoor)
 export const headlampLevel=mode=>mode==='high'?2:mode==='low'?1:0
 
 // Close to the four light elements in the imported SU7 lens (local metres).
 // Advance the effective point to the front of the clear cover, not inside
 // the painted nose. -Z is forward in the model.
-const lens=[.707,.624,-2.291]
+export const su7LightSource=Object.freeze([.707,.624,-2.291])
+// The two Golf cells span 464–516 mm from the centreline. Move the
+// source just ahead of the inboard cover (z = -2.02 m).
+export const golfLightSource=Object.freeze([.500,.642,-2.031])
 const stockBody=[1.963,1.440,4.997]
 const constants=[.017,.032,.039,.010,.084,.222,.098,.040,.110,.048,.68,23,42,3.05,3.15,220,238]
 const [cut,step,lowAim,cutEdge,lowWidth,spillWidth,down,
   highAim,highWidth,highHeight,near,lowEnd,highEnd,lowFade,highFade,lowPower,highPower]=constants
 const gl=v=>v.toFixed(4)
 const [lc,rs,la,ce,lw,sw,lo,ha,hw,hh,ne,le,he,lf,hf,lp,hp]=constants.map(gl)
-export function su7LampPoints(pose){
+export const su7LampPoints=pose=>lampPair(pose,su7LightSource)
+export const golfLampPoints=pose=>lampPair(pose,golfLightSource)
+function lampPair(pose,lens){
   const c=Math.cos(pose.yaw),s=Math.sin(pose.yaw)
   return [1,-1].map(side=>{
     const [x,y,z]=lens
@@ -104,7 +110,14 @@ float su7FourModules(vec3 p){
   float lower=(1.-smoothstep(.015,.027,abs(y-.602)))*(1.-smoothstep(.617,.624,y));
   float internal=1.-smoothstep(.028,.042,abs(x-.636));
   float exterior=1.-smoothstep(.032,.046,abs(x-.769));
-  return (upper+lower*(su7LightMode>1.5?1.30:.44))*(internal+exterior);
+  float modules=(upper+lower*(su7LightMode>1.5?1.30:.44))*(internal+exterior);
+  #ifdef JOURNEY_LAMPS
+  float dx=min(abs(x-.636),abs(x-.769));
+  float dy=min(abs(y-.662),abs(y-.602));
+  float skirt=1.-smoothstep(.51,1.56,length(vec2(dx/.042,dy/.028)));
+  modules+=lensGain(eyeLocal)*(2.43*modules+.30*skirt);
+  #endif
+  return modules;
 }
 float su7FrontIndicator(vec3 relative,float surface){
   // The painted shell scales with adjusted dimensions but its material
@@ -115,8 +128,7 @@ float su7FrontIndicator(vec3 relative,float surface){
   return smoothstep(.551,.570,x)*(1.-smoothstep(.844,.879,x))*
     (1.-smoothstep(.0038,.0064,abs(y-.632)));
 }
-// Do not route this control into the rear lens. Position, reverse and stop
-// optics need a separately verified map of their shared rear assembly.
+// The journey position guide is separate from the four front modules.
 vec3 su7FrontHeadlampEmission(vec3 p,float surface){
   if(su7LightMode<.5)return vec3(0.);
   if(abs(surface-11.)<.12&&p.z<-1.91)

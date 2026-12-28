@@ -103,7 +103,7 @@ function shopping(b,p){
     if(j!==0){
       const sign=store+(j>0?8:0)
       slab(15.977,4.05,d,.58,.93,10.69,0x3a4041)
-      wall(15.667,3.646,d,9.96,.82,'fascia',0xf6f1e4,cell(sign,4,10,.004))
+      wall(15.667,3.646,d,3.418,.82,'fascia',0xf6f1e4,cell(sign,4,10,.004))
       glass(15.93,d,10.53,.23,3.36)
       slab(15.86,.22,d,.52,.23,10.56,0x6b6763,'stone')
       for(const offset of [-4.97,-2.91,-1.49,0,1.49,2.91,4.97])

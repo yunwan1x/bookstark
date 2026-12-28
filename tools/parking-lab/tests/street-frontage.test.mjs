@@ -64,7 +64,11 @@ test('店招两面方向相反，前后回边相接，紧邻指路牌的同一�
 test('公交乘客实际站在铺装岛面和座椅，岛后护栏给前后门人行横道留出空间',()=>{
   const b=new StreetBatch({}),origin=r.pose(busStation)
   roadMarkings(b,r,500,600)
-  const [top]=faces(b,'pavers')
+  // The same tile now contains tactile paving at the next crossing.
+  const [top,...extra]=faces(b,'pavers').filter(f=>f.y.every(y=>close(y,island.top))&&
+    close(Math.max(...f.z)-Math.min(...f.z),island.length))
+  assert.ok(top)
+  assert.deepEqual(extra,[])
   assert.ok(close(Math.min(...top.x)-origin.x,7.5)&&close(Math.max(...top.x)-origin.x,9.15))
   assert.ok(close(Math.max(...top.z)-Math.min(...top.z),24))
   assert.ok(top.y.every(y=>close(y,island.top)))
@@ -134,8 +138,9 @@ test('实走候车岛与校门，护栏挡人、两处斑马线通行、非机�
     space.move(person,1.46,0)
     assert.ok(person.x<p.x-.31&&person.x>p.x-.43,name)
     assert.ok(!space.open(p.x,p.z))
-    assert.equal(layout.contacts(p,[],true).filter(o=>o.name===name&&o.walkOnly&&Math.abs(o.z-p.z)<o.l/2).length,1)
-    assert.ok(!layout.contacts(p).some(o=>o.name===name))
+    const fence=layout.contacts(p,[],true).filter(o=>o.name===name&&Math.abs(o.z-p.z)<o.l/2)
+    assert.equal(fence.length,1)
+    assert.ok(layout.contacts(p).includes(fence[0]))
   }
   for(const door of [island.front,island.rear])for(const shift of [-.92,0,.92]){
     const person=road.pose(busStation+door+shift,7.8)

@@ -184,18 +184,25 @@ export function horizon(root,textures){
   // Close the urban gaps as well, leaving a real opening for the B2
   // deck and ramp. A single indexed surface uses one draw in both views.
   const ground=new T.BufferGeometry(),points=[],uv=[],indices=[]
-  function patch(left,right,near,far){
-    const n=points.length/3
-    for(const [x,z] of [[left,near],[right,near],[right,far],[left,far]]){
-      points.push(x,-.63,z)
-      uv.push(x/10,-z/10)
+  // Kilometre-scale triangles spanning both clip planes can win the
+  // depth test over the pavement in the low-resolution reversing camera.
+  // Share grid edges across the B2 opening and preserve the world UVs.
+  function axis(...edges){
+    const values=[edges[0]]
+    for(let i=1;i<edges.length;i++){
+      const start=edges[i-1],span=edges[i]-start,n=Math.ceil(Math.abs(span)/384)
+      for(let j=1;j<=n;j++)values.push(start+span*j/n)
     }
-    indices.push(n,n+1,n+2,n,n+2,n+3)
+    return values
   }
-  patch(-5160,9040,-27,-9330)
-  patch(-5160,9040,1200,27)
-  patch(-5160,-63,27,-27)
-  patch(97,9040,27,-27)
+  const xs=axis(-5160,-63,97,9040),zs=axis(1200,27,-27,-9330)
+  for(const z of zs)for(const x of xs){
+    const i=points.length/3,j=i+xs.length
+    points.push(x,-.63,z)
+    uv.push(x/10,-z/10)
+    if(x===xs.at(-1)||z===zs.at(-1)||x===-63&&z===27)continue
+    indices.push(i,i+1,j+1,i,j+1,j)
+  }
   ground.setAttribute('position',new T.Float32BufferAttribute(points,3))
   ground.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
   ground.setIndex(indices)

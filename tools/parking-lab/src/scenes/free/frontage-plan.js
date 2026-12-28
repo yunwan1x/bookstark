@@ -83,6 +83,7 @@ export function plots(road,start,end,side,visit){
   const id=road.id,phase=id==='school'?9:0
   const seed=road.length*.371+road.width+side*15.63
   for(let s=phase+18*Math.ceil((Math.max(30,start)-phase)/18);s<Math.min(end,road.length-30);s+=18){
+    if(id==='mallLot'&&side===1&&s===288)continue
     if(id==='depot'||id==='mall'&&side===-1&&Math.abs(s-311)<68||nearChannel(road,s,25)||id==='hutong'&&s>294&&s<514)continue
     const station=stationAt(road,s,side)
     if(station&&s>station.begin-10&&s<station.end+10)continue

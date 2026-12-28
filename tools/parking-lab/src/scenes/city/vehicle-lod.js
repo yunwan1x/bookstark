@@ -122,7 +122,7 @@ export function streetBody(car,spec,density=1){
   // wheel in the full car gets its coordinates from a separate mesh.
   // In this single batch store just its local YZ in the spare UV slot.
   const wheelStart=part.length,coords=[]
-  const {lip,style}=wheelSpec(spec,r)
+  const {lip,style,wheelFace}=wheelSpec(spec,r)
   const steps=density<1?8:density>1.1?20:16
   const spokes=[5,6,10,10][style]||5,split=style===0||style===3
   for(const wheel of [left,right,rearLeft,rearRight]){
@@ -161,6 +161,30 @@ export function streetBody(car,spec,density=1){
     profile(21,[[.431,lip-.046],[.134,.77*lip,.7]])
     profile(18,[[.134,.77*lip],[.134,0]])
     profile(17,[[.394,.33*lip],[.421,0]],10)
+    if(wheelFace){
+      // Two halves per aero insert, one vane per swept blade. Keep their
+      // bright edges on the same carrier for the transition to instancing.
+      function strip(inner,lo,hi,a,b,tag){
+        const x=tag===20?.423:.411
+        const u=point(x,inner*lip,lo,tag,0,-.22),v=point(x,inner*lip,hi,tag,0,.22)
+        const h=point(.446,.96*lip,b,tag,0,.22),k=point(.446,.96*lip,a,tag,0,-.22)
+        idx.push(u,v,h,u,h,k)
+      }
+      if(wheelFace==='aero'){
+        for(let j=0;j<5;j++){
+          const a=j*.4*Math.PI
+          strip(.30,a-.232,a,a-.313,a,19)
+          strip(.30,a,a+.232,a,a+.313,19)
+          strip(.30,a-.49,a-.232,a-.355,a-.313,20)
+          strip(.30,a+.232,a+.49,a+.313,a+.355,20)
+        }
+      }else for(let j=0;j<10;j++){
+        const a=j*.2*Math.PI
+        strip(.28,a-.09,a+.159,a+.203,a+.576,19)
+        strip(.28,a-.159,a-.09,a+.152,a+.203,20)
+      }
+      continue
+    }
     // The same spoke count, split and swept tips as the garage wheel.
     const sweep=[.15,.32,.023,.09][style]||0
     const apex=[.059,.263,.094,.037][style]||.1
@@ -188,6 +212,7 @@ export function streetBody(car,spec,density=1){
   g.setAttribute('normal',new T.BufferAttribute(axes,3,true))
   g.setAttribute('surface',new T.Uint8BufferAttribute(part,1))
   g.setIndex(idx)
+  g.userData.wheelStart=wheelStart
   g.computeBoundingSphere()
   return g
 }
@@ -195,32 +220,77 @@ export function streetBody(car,spec,density=1){
 // Use the very same garage optics, street reflections, licence atlas and
 // signalling logic as the nearby car. Rebind per-car uniforms as attributes
 // for the single draw shared by all other cars of that make.
-export function streetFinish(material){
-  const vary='flat varying vec4 fleetState; flat varying vec3 fleetPaint;\n'
+export function streetFinish(material,spec,geometry){
+  // Static sidewall polygons keep their circular silhouette between
+  // frames. Move real spoke vertices, but only counter-rotate texture
+  // coordinates on the distant closed hub. The original UV is the
+  // offset from the axle, including the negative side of the wheel.
+  material.uniforms.streetHub={value:new T.Vector3(geometry.userData.wheelStart,spec.track*.5,spec.rearTrack*.5)}
+  const carrier=`
+    vec2 wheelUV=uv;
+    if(gl_VertexID>=int(streetHub.x)){
+      float side=sign(position.x);
+      bool front=position.z<0.;
+      float hub=side*(front?streetHub.y:streetHub.z);
+      float spin=trafficSpin.x+trafficSpin.y*hub;
+      if(surface==19.||surface==20.){
+        float c=cos(spin),s=sin(spin);
+        mat2 roll=mat2(c,s,-s,c);
+        vertex.yz+=roll*uv-uv;
+        axis.yz=roll*axis.yz;
+      }
+      if(surface==17.||surface==16.){
+        float c=cos(spin),s=sin(spin);
+        wheelUV=mat2(c,-s,s,c)*uv;
+        wheelUV.y*=side;
+      }
+      if(front){
+        float steer=side<0.?trafficSpin.z:trafficSpin.w;
+        float c=cos(steer),s=sin(steer);
+        mat2 yaw=mat2(c,-s,s,c);
+        vec2 pivot=vec2(hub,position.z-uv.y);
+        vertex.xz=pivot+yaw*(vertex.xz-pivot);
+        axis.xz=yaw*axis.xz;
+      }
+    }
+  `
+  const vary=`flat varying vec4 fleetState; flat varying vec3 fleetPaint;
+  #ifdef FAIR_PAINT
+  flat varying mat3 fleetNormal;
+  #endif
+  `
   const patched=material.vertexShader
     .replace(/\bmodelMatrix\b/g,'vehicleMatrix')
     .replace(/\bmodelViewMatrix\b/g,'(viewMatrix*vehicleMatrix)')
     .replace(/\bnormalMatrix\b/g,'mat3(viewMatrix*vehicleMatrix)')
     // The wheel shader samples local.yz. Keep height above the road in
     // local.x for contact shading so it doesn't darken the entire rim.
-    .replace('local=position;','local=surface>15.5?vec3(position.y,uv):position;')
+    .replace('vec3 vertex=position,axis=normal;','$&'+carrier)
+    .replace('local=position;','local=surface>15.5?vec3(vertex.y,wheelUV):position;')
     .replace('float below=dot(contactPlane,vec4(p,1.));','float below=position.y;')
     .replace('void main(){',`void main(){
       fleetPaint=instanceColor;fleetState=trafficState;
       mat4 vehicleMatrix=modelMatrix*instanceMatrix;
+      #ifdef FAIR_PAINT
+      fleetNormal=mat3(viewMatrix*vehicleMatrix);
+      #endif
     `)
     .replace('gl_Position = projectionMatrix * mvPosition;',`
       gl_Position = projectionMatrix * mvPosition;
       gl_Position.z-=projectionMatrix[3].z*max(0.,trafficState.w)*.31/max(1.,gl_Position.w);
     `)
-  material.vertexShader=vary+'attribute vec4 trafficState;\n'+patched
+  material.vertexShader=vary+'uniform vec3 streetHub;attribute vec4 trafficState,trafficSpin;\n'+patched
   material.fragmentShader=vary+material.fragmentShader
     .replace('void main(){',`void main(){
       if(fleetState.w<0.&&fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005838))))>1.+fleetState.w)discard;
     `)
+    // The SU7 door normal belongs to the individual vehicle, even when
+    // several cars with different headings share the same draw call.
+    .replace('uniform mat3 normalMatrix;','')
+    .replace(/\bnormalMatrix\b/g,'fleetNormal')
     .replace('uniform vec3 paint,dimensions;','uniform vec3 dimensions;\n#define paint fleetPaint\n')
     .replace('uniform float id,panorama;','uniform float panorama;\n#define id mod(fleetState.z,64.)\n')
-    .replace('uniform float tallRoof,occupied;','uniform float tallRoof;\n#define occupied (fleetState.z>63.5?0.:1.)\n')
+    .replace('uniform float tallRoof,occupied;','uniform float tallRoof;\n#define occupied (fleetState.z>127.5?2.:fleetState.z>63.5?0.:1.)\n')
     .replace('uniform vec2 signalState,indicatorState;','uniform vec2 indicatorState;\n#define signalState vec2(0.,fleetState.y)\n')
     .replace('uniform float trafficBlink,trafficMix;','\n#define trafficBlink fleetState.x\n#define trafficMix 1.\n')
     .replaceAll('dot(contactPlane,vec4(p,1.))','(kind>15.5?local.x:local.y)')

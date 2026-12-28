@@ -1,3 +1,4 @@
+import {boardingOffset,islandEdge,island} from './boarding.js'
 import {createState,nearest} from '../../physics/motor.js'
 import {curvature} from '../../physics/physics.js'
 import {busStation} from './traffic-path.js'
@@ -31,7 +32,7 @@ function reserve(layout,s){
   // A relief vehicle may start in the bay, or just past it when occupied.
   // Never move a running scheduled vehicle or overlap the parked private car.
   for(const at of [busStation,busStation+31,busStation+52,busStation+82]){
-    const offset=at===busStation?6.5:5.55
+    const offset=at===busStation?boardingOffset:5.55
     const p={...road.pose(at,offset),...coachSpec}
     const props=layout.contacts(p,[])
     if(overlaps(p,{...s.pose,...q.car},.45)||q.traffic.city.some(v=>overlaps(p,v,1.3)))continue
@@ -62,6 +63,11 @@ export function takeCoach(layout,s,candidate){
     const i=q.traffic.city.indexOf(o)
     if(i>=0)q.traffic.city.splice(i,1)
     const state=createState({...layout,start:{x,y,z,yaw},obstacles:[]},coachSpec)
+    // Preserve the visible route wheel phase when control passes to the
+    // player. The solver tracks each front and rear hub separately from here.
+    const spin=-(o.travel||0)/coachSpec.tireRadius
+    const turn=(o.turnTravel||0)*coachSpec.track/(2*coachSpec.tireRadius)
+    state.roll=[spin-turn,spin+turn,spin-turn,spin+turn]
     // Keep the scheduled coach's service phase, including the short
     // interval after the doors have closed and before it pulls away.
     const door=o.door||0,served=o.hold>=serviceEnd||!!o.leftStop
@@ -140,15 +146,23 @@ export function updateCoach(q,dt){
     door:d.front,middleDoor:d.middle,signal:s.hazards?3:s.indicatorLever===1?-1:s.indicatorLever===2?1:0})
   const r=q.info
   v.road=r?.road;v.local=r?.s
-  const aligned=v.road?.id==='school'&&Math.abs(v.local-busStation)<.87&&
-    Math.abs(p.x-v.road.pose(busStation,6.25).x)<.47&&Math.cos(p.yaw-r.yaw)>.997
+  // A centre inside the stop marker can still put the front doorway
+  // across the kerb, or leave a wide gap under the middle doorway.
+  const angle=p.yaw-(r?.yaw??0)
+  const aligned=v.road?.id==='school'&&Math.abs(v.local-busStation)<.87&&Math.cos(angle)>.997&&
+    [island.front,island.rear].every(along=>{
+      const gap=islandEdge-r.offset-Math.sin(angle)*along-Math.cos(angle)*coachSpec.w/2
+      return gap>=0&&gap<=.32
+    })
   d.atStop=aligned
   if(!aligned){
     v.hold=-1
     // Keep the completed visit through small parking corrections. Match
     // the scheduled coach's 14 m departure before serving this stop again.
     if(v.road?.id!=='school'||Math.abs(v.local-busStation)>14)d.served=false
-  }else if(!d.served&&d.front>.91&&d.middle>.91){
+  // A closing leaf can still be above 91% when the other one reaches
+  // the boarding threshold. Never start a service cycle during reversal.
+  }else if(!d.served&&d.frontOpen&&d.middleOpen&&d.front>.91&&d.middle>.91){
     v.hold=Math.max(.99,v.hold)+dt
     if(v.hold>=serviceEnd)d.served=true
   }else if(!doorLock(d))v.hold=-1

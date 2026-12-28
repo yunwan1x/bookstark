@@ -1,12 +1,14 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
+import {nearest} from '../src/physics/motor.js'
+import {fleet} from '../src/vehicles/fleet.js'
 import {makeNetwork} from '../src/scenes/free/network.js'
 import {configureStreets} from '../src/scenes/free/streets.js'
 import {addExpress} from '../src/scenes/free/express.js'
 import {vehicle,flowStep,overlaps} from '../src/scenes/free/traffic-flow.js'
 import {createTraffic,localCircuits} from '../src/scenes/free/traffic.js'
 import {citizens} from '../src/scenes/free/traffic-people.js'
-import {buildCrossings,busStation,circuit,lightTime,motorway,outside,schoolGate} from '../src/scenes/free/traffic-path.js'
+import {buildCrossings,busStation,circuit,lightTime,inside,motorway,outside,sample,schoolGate} from '../src/scenes/free/traffic-path.js'
 
 const net=configureStreets(makeNetwork(addExpress),7)
 const motorwayRoute=circuit(net,motorway,false,[])
@@ -235,4 +237,282 @@ test('突然降雨时步行者加快脚步并低头，切回晴天没有滑移�
     prev={x:o.x,z:o.z,phase:o.options.phase}
   }
   assert.ok(dry>.7&&wet>dry*1.06)
+})
+
+test('商场右转让同向外侧车道和骑行道，校区左转让对向直行，入弯后清空路口',()=>{
+  const track=circuit(net,['school','avenue','-avenue','-school'],false,[])
+  for(const kind of ['cycle','outer','oncoming']){
+    const left=kind==='oncoming'
+    const path=localCircuits.find(r=>r[0]===(left?'campus':'mall'))
+    const route=circuit(net,path,left,[])
+    const entry=route.legs.find(l=>l.road.id===(left?'school':'avenue'))
+    const straight=kind==='cycle'?track:outer
+    const inbound=straight.legs.find(l=>l.road.id===(left?'village':'avenue'))
+    const junction=left?inbound.end:inbound.local(entry.origin+entry.span)
+    for(const committed of [false,true]){
+      const car=vehicle(268,route,entry.end-(committed?7:22),'car',rand)
+      const through=vehicle(223,straight,junction-(committed?42:kind==='outer'?14:22),kind==='cycle'?'cycle':'car',rand,1)
+      const row=[car,through]
+      let first
+      for(let i=0;i<340;i++){
+        const a=car.v,b=through.v
+        flowStep(row,[],[],i*.05,.05)
+        if(car.leg!==entry)first??=car
+        if(through.s>junction)first??=through
+        assert.ok(!overlaps(car,through))
+        assert.ok(a-car.v<.366&&b-through.v<.366)
+      }
+      assert.equal(first?.id,committed?car.id:through.id,kind)
+      assert.ok(car.travel>50&&through.travel>70)
+    }
+  }
+})
+
+test('公交和出租停靠时按剩余距离制动，最后一帧也不突停',()=>{
+  for(const dt of [1/60,.05,.2])for(const type of ['bus','car']){
+    const v=vehicle(11,outer,school.local(busStation-47),type,rand,1)
+    v.stopAt=school.local(busStation)
+    v.taxi=type==='car'
+    for(let i=0;i<9/dt&&v.hold<0;i++){
+      const before=v.v
+      flowStep([v],[],[],i*dt,dt)
+      assert.ok(before-v.v<(v.taxi?3.2:2.8)*dt)
+    }
+    assert.ok(v.hold>=0&&v.v===0)
+    assert.ok(Math.abs(v.local-busStation)<.025)
+  }
+})
+
+test('在红灯前生成的车按停车距离初始化，车头在停车线前平稳停下',()=>{
+  const lights=buildCrossings(net)
+  for(const light of lights)lightTime(light,0)
+  const route=circuit(net,outside,false,lights),leg=route.legs.find(l=>l.road.id==='school')
+  const bar=lights.find(l=>l.key==='school').stopBars.find(b=>b.dir===1)
+  const car=vehicle(80,route,leg.local(bar.s-16),'car',rand)
+  assert.ok(car.v>5)
+  for(let i=0;i<120;i++){
+    const before=car.v
+    flowStep([car],[],[],i*.05,.05)
+    assert.ok(before-car.v<.16)
+  }
+  assert.equal(car.v,0)
+  assert.ok(Math.abs(bar.s-car.local-car.l*.5-.77)<.03)
+})
+
+test('长青大道与南环双向双车道并排行驶，直行过路口不往中央线挤',()=>{
+  for(const reverse of [false,true]){
+    const route=reverse?circuit(net,outside,true,[]):outer
+    const leg=route.legs.find(l=>l.road.id===(reverse?'south':'avenue'))
+    const row=[0,1].map(lane=>vehicle(12+lane,route,leg.end-82,'car',rand,lane))
+    for(let i=0;i<190;i++){
+      flowStep(row,[],[],i*.05,.05)
+      assert.ok(row.every(v=>v.v>12&&!v.signal))
+      assert.ok(Math.abs(row[0].s-row[1].s)<.05)
+      const width=Math.hypot(row[0].x-row[1].x,row[0].z-row[1].z)
+      assert.ok(width>3.7&&width<4.05)
+    }
+    assert.ok(row.every(v=>v.leg===leg.next))
+  }
+})
+
+test('南环右转入单车道先打灯给外侧并排车辆留车距，进路口前完成并线',()=>{
+  const leg=outer.legs.find(l=>l.road.id==='south')
+  const row=[0,1].map(lane=>vehicle(11+lane,outer,leg.end-122,'car',rand,lane))
+  const [inside,through]=row
+  let indicated,started,aligned
+  for(let i=0;i<420;i++){
+    const before=inside.v
+    flowStep(row,[],[],i*.05,.05)
+    assert.ok(!overlaps(inside,through))
+    assert.ok(before-inside.v<.366)
+    if(inside.signal===1)indicated??=i
+    if(inside.offset>2.01)started??=i
+    if(leg.end-inside.s<34&&inside.leg===leg&&inside.offset>5.95){
+      aligned=true
+      assert.ok(through.s-inside.s>7)
+    }
+  }
+  assert.ok(started-indicated>23&&aligned)
+  assert.ok(row.every(v=>v.leg===leg.next))
+})
+
+test('明珠路双道右弯各自车身扫过范围互不相交，公交前后角避开骑行道和路缘',()=>{
+  const track=circuit(net,['school','avenue','-avenue','-school'],false,[])
+  function sweep(route,id,type,lane){
+    const leg=route.legs.find(l=>l.road.id==='school')
+    const v=vehicle(id,route,leg.end-20,type,rand,lane)
+    return Array.from({length:161},(_,i)=>({...v.body,...sample(v,leg.end-20+i*.25)}))
+  }
+  const bus=sweep(outer,11,'bus',1)
+  for(const other of [sweep(outer,9,'car',0),sweep(track,13,'cycle',0)]){
+    for(const b of bus){
+      assert.ok(!other.some(o=>overlaps(b,o,.18)))
+      assert.ok(!net.nearby(b.x,b.z).some(o=>overlaps(b,o,.09)))
+    }
+  }
+})
+
+test('玩家侧身过街按真实位移预判，车道仍空时提前刹车，等人走开再起步',()=>{
+  const district=configureStreets(makeNetwork(),7)
+  const sim=createTraffic(district,7),route=circuit(district,outside,false,[])
+  const leg=route.legs.find(l=>l.road.id==='school')
+  const v=vehicle(87,route,leg.local(282),'car',rand)
+  sim.city.length=0
+  sim.city.push(v)
+  const parked=leg.road.pose(244,-12)
+  const walker=leg.road.pose(304,v.offset+2.4)
+  const state={walker,vehicle:{pose:parked,v:0}}
+  sim.update(walker,0,state)
+  for(let i=1;i<=220;i++){
+    if(i<=32||i>116)walker.x-=.075
+    const old=v.v
+    sim.update(walker,.05,state)
+    assert.ok(!overlaps(v,{...walker,w:.59,l:.59,h:1.79},.2))
+    assert.ok(old-v.v<.366)
+    if(i===1)assert.ok(v.brake&&walker.x-v.x>2)
+    if(i===116)assert.ok(!v.v&&v.local>297&&v.local<301)
+  }
+  assert.ok(v.local>312&&v.v>4)
+})
+
+test('住宅区转角后方排队使用实体距离，车头不冲进停在出口的车尾',()=>{
+  const approach=outer.legs.find(l=>l.road.id==='home')
+  const leader=vehicle(107,outer,approach.next.local(11.2),'car',rand)
+  leader.v=0
+  leader.stopAt=leader.s
+  leader.hold=0
+  const bus=vehicle(13,outer,approach.end-35,'bus',rand,1)
+  const tail=vehicle(81,outer,approach.end-58,'car',rand)
+  const row=[leader,bus,tail]
+  for(let i=0;i<470;i++){
+    const a=bus.v,b=tail.v
+    flowStep(row,[],[],i*.05,.05)
+    assert.ok(!overlaps(bus,leader,.2)&&!overlaps(tail,bus,.2))
+    assert.ok(a-bus.v<.366&&b-tail.v<.366)
+  }
+  assert.ok(row.every(v=>v.leg===approach.next&&v.v>3))
+})
+
+test('骑手从骑行道驶入校园侧街时，两条机动车道都能沿原方向通过',()=>{
+  const path=circuit(net,localCircuits.find(r=>r[0]==='campus'),false,[])
+  const side=path.legs.find(l=>l.road.id==='campus')
+  const rider=vehicle(253,path,side.start+.53,'cycle',rand)
+  const through=[0,1].map(lane=>vehicle(112+lane,outer,school.local(side.prev.span-5),'car',rand,lane))
+  const row=[rider,...through]
+  for(let i=0;i<70;i++){
+    flowStep(row,[],[],i*.05,.05)
+    assert.ok(through.every(v=>v.v>9&&!overlaps(v,rider)))
+  }
+  assert.ok(through.every(v=>v.travel>30))
+})
+
+test('长青大道左弯的两条车道和骑行道都与路口导线同心',()=>{
+  const node=net.nodes.get('ave'),h=node.half
+  const route=circuit(net,outside,true,[])
+  const track=circuit(net,['school','avenue','-avenue','-school'],false,[])
+  for(const [path,type,lane,offset] of [[route,'car',0,1.875],[route,'car',1,5.625],[track,'cycle',0,8.4]]){
+    const leg=path.legs.find(l=>l.road.id==='avenue'&&l.dir===-1)
+    const car=vehicle(15,path,leg.end-28,type,rand,lane)
+    for(let i=-110;i<=110;i++){
+      const p=sample(car,leg.end+h*i/110)
+      const radius=Math.hypot(p.x-node.x-h,p.z-node.z-h)
+      assert.ok(Math.abs(radius-h-offset)<.01)
+    }
+  }
+})
+
+test('西郊路弯道车头平滑过测点，20–120 Hz 的横向加速度一致',()=>{
+  const route=circuit(net,localCircuits.find(r=>r[0]==='outer'),false,[])
+  const leg=route.legs.find(l=>l.road.id==='outer')
+  const peaks=[]
+  for(const hz of [20,60,120]){
+    const v=vehicle(703,route,leg.local(1100),'car',rand)
+    v.v=10.43;v.speedFactor=v.v/leg.speed
+    let peak=0
+    for(let i=0;i<7*hz;i++){
+      const yaw=v.yaw
+      flowStep([v],[],[],i/hz,1/hz)
+      peak=Math.max(peak,v.v*Math.abs(Math.sin(v.yaw-yaw))*hz)
+    }
+    assert.ok(peak>.65&&peak<1.25)
+    peaks.push(peak)
+  }
+  assert.ok(Math.max(...peaks)-Math.min(...peaks)<.02)
+})
+
+test('南环提前预判并道区停放的玩家车辆，平稳停车并在空出时驶离',()=>{
+  const leg=outer.legs.find(l=>l.road.id==='south')
+  const ego={...leg.road.pose(leg.road.length-68,6),w:1.94,l:4.97,h:1.51,v:0,external:true}
+  const positions=[]
+  for(const hz of [20,60,120]){
+    const v=vehicle(87,outer,leg.end-160,'car',rand,0)
+    for(let i=0;i<12*hz;i++){
+      const old=v.v
+      flowStep([v],[],[ego],i/hz,1/hz)
+      assert.ok((old-v.v)*hz<5)
+      assert.ok(!overlaps(v,ego,.24))
+    }
+    assert.ok(v.v===0&&v.brake&&v.local<leg.road.length-68)
+    positions.push(v.s)
+    for(let i=0;i<7*hz;i++)flowStep([v],[],[],12+i/hz,1/hz)
+    assert.ok(v.local>leg.road.length-50&&v.offset>5.4)
+  }
+  assert.ok(Math.max(...positions)-Math.min(...positions)<.04)
+})
+
+test('并排经过玩家车时按真实双侧后视镜避让，有净距时保持通行',()=>{
+  const leg=outer.legs.find(l=>l.road.id==='south'),car=fleet.find(o=>o.id==='su7')
+  for(const gap of [.241,.25,.27,.28,.5]){
+    const v=vehicle(87,outer,leg.local(260),'car',rand,0)
+    const offset=v.offset+(v.w+car.w)*.5+gap
+    const ego={...car,...leg.road.pose(310,offset),station:{road:leg.road,s:310,offset,yaw:v.yaw},v:0,external:true}
+    const layout={includeMirrors:true,obstacles:[v.body]}
+    for(let i=0;i<1200;i++){
+      const before=v.v
+      flowStep([v],[],[ego],i/120,1/120)
+      assert.ok(nearest(ego,layout,car)>.025)
+      assert.ok((before-v.v)*120<7.31)
+    }
+    if(gap<.3)assert.ok(!v.v&&v.local<310)
+    else assert.ok(v.local>340)
+  }
+})
+
+test('公交和大型轿车通过住宅区、河堤与南环匝口时，前后角不扫上圆弧路缘',()=>{
+  const quay=localCircuits.find(r=>r[0]==='quay')
+  const inner=circuit(net,inside,false,[])
+  for(const [route,type] of [[outer,'bus'],[inner,'car'],[circuit(net,quay,true,[]),'car']]){
+    for(const leg of route.legs){
+      if(leg.turn<.5||leg.turn>2)continue
+      const v=vehicle(11,route,leg.end-20,type,rand,1)
+      const body={...v.body}
+      if(type==='car'){body.w=2.02;body.l=5.06}
+      for(let i=-160;i<=160;i++){
+        const p=sample(v,leg.end+i*.1,body)
+        assert.ok(!net.nearby(p.x,p.z).some(o=>overlaps(p,o,.09)),leg.road.id+' → '+leg.next.road.id)
+      }
+    }
+  }
+})
+
+test('双桥路末端直行车队过街后，滨河街左转车才开始越过对向车道',()=>{
+  const back=circuit(net,inside,true,[])
+  const bridge=outer.legs.find(l=>l.road.id==='bridge')
+  const river=back.legs.find(l=>l.road.id==='river')
+  for(const [dist,speed,turn] of [[20,6,26],[26,5.5,18],[34,0,29]]){
+    const left=vehicle(394,back,river.end-turn,'car',rand)
+    const first=vehicle(59,outer,bridge.end-dist,'car',rand)
+    const last=vehicle(60,outer,bridge.end-dist-12,'car',rand)
+    const row=[left,first,last]
+    first.v=last.v=speed
+    left.v=Math.min(speed,5)
+    for(let i=0;i<340;i++){
+      const before=row.map(v=>v.v)
+      flowStep(row,[],[],i*.05,.05)
+      assert.ok(row.every((v,j)=>before[j]-v.v<.366))
+      assert.ok(!overlaps(left,first,.2)&&!overlaps(left,last,.2))
+      if(last.leg===bridge)assert.ok(left.s<river.end-river.blend)
+    }
+    assert.ok(left.leg===river.next&&last.leg===bridge.next)
+  }
 })

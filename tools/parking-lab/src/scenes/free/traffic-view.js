@@ -1,3 +1,4 @@
+import {streetSources} from './street-light.js'
 import * as T from 'three'
 import {makeHighwayTraffic} from '../highway/highway-traffic.js'
 import {photo} from '../highway/highway-texture.js'
@@ -26,32 +27,25 @@ export function trafficExposure(v,day=1){
   const roof=tunnelMix({road:v.road,s:v.local})
   return sky+(.47-sky)*roof
 }
-// Draw the exact pose used by the street contact index. Vacancy is the
-// only mutable state of a parked entry, including after a coach handover.
+// Parked contacts own the pose. A neighbour returning to a different
+// space keeps its plate, paint and the wheel phase from the moving car.
 export function parkedEntry(bay){
-  return {bay,view:{...bay.car,id:bay.trafficId,type:'car',parked:true,travel:0,brake:false,signal:0,detailRange:12}}
+  return {bay,view:{...bay.car,id:bay.trafficId,type:'car',parked:true,travel:bay.car.travel||0,brake:false,signal:0,detailRange:12}}
 }
 // Index the existing streetLamp fittings once. Each lamp overlaps only
 // the cells touched by its pool, so each vehicle needs a single lookup.
 // The two sides blend continuously as a car crosses the centre line.
 export function streetLampLight(roads=[]){
   const cells=new Map(),key=(i,j)=>i*131072+j,size=16
-  for(const road of roads){
-    if(!road.furniture||road.kind==='highway')continue
-    const small=road.kind==='alley',along=small?6.9:11.4,across=small?4.76:7.18
-    for(const {lamp,p,side} of road.furniture){
-      if(!lamp)continue
-      const c=Math.cos(p.yaw),s=Math.sin(p.yaw),offset=side*(small?1.37:2.72)
-      const x=p.x-offset*c,z=p.z-offset*s
-      const source={x,z,y:p.y,c,s,along,across,h:small?5.8:9.25}
-      for(let i=Math.floor((x-along)/size);i<=Math.floor((x+along)/size);i++)
-        for(let j=Math.floor((z-along)/size);j<=Math.floor((z+along)/size);j++){
-          const id=key(i,j)
-          let list=cells.get(id)
-          if(!list)cells.set(id,list=[])
-          list.push(source)
-        }
-    }
+  for(const source of streetSources(roads)){
+    const {x,z,along}=source
+    for(let i=Math.floor((x-along)/size);i<=Math.floor((x+along)/size);i++)
+      for(let j=Math.floor((z-along)/size);j<=Math.floor((z+along)/size);j++){
+        const id=key(i,j)
+        let list=cells.get(id)
+        if(!list)cells.set(id,list=[])
+        list.push(source)
+      }
   }
   return (v,out,strength)=>{
     const sources=cells.get(key(Math.floor(v.x/size),Math.floor(v.z/size)))
@@ -143,7 +137,7 @@ export function buildTraffic(root,textures,net,traffic,prepareTraffic,vault,stre
     spot.s=v.local??0
     return sheltered(net,v,spot)
   }
-  function draw(v,p,range,operated=false){
+  function draw(v,p,range,operated=false,driverState){
     const distance2=range2(v,p)
     // Start before the 580 m cut, also for trucks parked in rest areas.
     if(v.type==='truck'&&distance2<900*900)approach()
@@ -155,9 +149,11 @@ export function buildTraffic(root,textures,net,traffic,prepareTraffic,vault,stre
       coach.userData.board(passengerModels,Math.sqrt(distance2),traffic.time,v)
       if(operated)root.userData.reliefCoach=coach
       coach.visible=true
-      coach.position.set(v.x,v.y,v.z)
-      coach.rotation.set(v.gradeAngle,-v.yaw,v.bankAngle||0,'YXZ')
-      coach.userData.drive(v.travel,v.brake,traffic.time,v.signal,v.door,v.steerCurve,v.turnTravel,v.middleDoor)
+      if(!driverState){
+        coach.position.set(v.x,v.y,v.z)
+        coach.rotation.set(v.gradeAngle,-v.yaw,v.bankAngle||0,'YXZ')
+      }
+      coach.userData.drive(v.travel,v.brake,traffic.time,v.signal,v.door,v.steerCurve,v.turnTravel,v.middleDoor,driverState)
       return
     }
     cars.push(v)
@@ -171,13 +167,15 @@ export function buildTraffic(root,textures,net,traffic,prepareTraffic,vault,stre
       cars.length=cyclists.length=0
       for(const o of coaches.values())o.visible=false
       for(const {bay,view} of parked)if(bay.busy){
+        if(view.id!==bay.trafficId)Object.assign(view,parkedEntry(bay).view)
         if(bay.doorRisk)view.leftDoor=bay.leftDoor
         view.detailRange=view.leftDoor?40:streetWidth&&streetWidth<=736?9:12
         draw(view,p,218)
       }
+      if(traffic.lot?.car)draw(traffic.lot.car,p,218)
       if(traffic.events?.rider)draw(traffic.events.rider,p,138)
       for(const v of traffic.city)draw(v,p,310)
-      if(state.standbyBus)draw(state.standbyBus.model,p,310)
+      if(state.standbyBus)draw(state.standbyBus.model,p,310,false,state.standbyBus.state)
       for(const truck of state.heavyParked||[])draw(truck,p,310)
       const active=state.bus?.heavy
       if(activeHeavy&&activeHeavy.id!==active){
@@ -194,7 +192,7 @@ export function buildTraffic(root,textures,net,traffic,prepareTraffic,vault,stre
           group.add(activeHeavy.group)
         }
         activeHeavy.update(state.bus,state,passengerModels,trafficExposure(state.bus.model,state.day))
-      }else if(state.duty)draw(state.duty.model,p,310,true)
+      }else if(state.duty)draw(state.duty.model,p,310,true,state.duty.state)
       // A motorway save may be much closer than the usual approach.
       if(highway)approach()
       for(const row of traffic.highways)for(const v of row)draw(v,p,highway?580:320)
