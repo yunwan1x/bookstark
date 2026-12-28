@@ -1,6 +1,6 @@
 import {assignFronts} from './frontage-plan.js';
 import {groundFinish} from '../rendering/ground-finishes.js';
-import {precinct,roll,streetStyles} from '../world/district-mods.js';
+import {precinct,roll,streetStyles,heldPlot} from '../world/district-mods.js';
 import {canopy,facadeDetails} from '../roads/street-detail-art.js';
 import {frontage} from './roof-profile.js';
 import {shopUnit} from '../commerce/tenants.js';
@@ -159,10 +159,19 @@ function shopBay(b){
  const {row,pos:[x,z,exitYaw,width],index,shop,seed}=b;
  const hint=shopAddress(row,index);
  const districtId=shop.front==null?null:precinct(b.anchor[0],b.anchor[1]).id;
- return {bay:true,districtId,storeDoor:true,building:true,tenant:shop,seed,kind:1,size:0,levels:1,x,z,width,exitYaw,road:row[9],
+ const out={bay:true,districtId,storeDoor:true,building:true,tenant:shop,seed,kind:1,size:0,levels:1,x,z,width,exitYaw,road:row[9],
   arcade:!!row.arcade,depth:row.depth,parent:row[0],unit:index+1,number:row.number??(row[0]%900+100),
   hint,accent:shop.tone,generated:true,zone:palette[row[13]-1],name:shop.name+' · '+hint,label:row.arcade?'街坊商铺':'沿街商铺',
   text:'模拟 · '+shop.name+' · '+hint,key:'block-'+seed,coords:[x,z,exitYaw+Math.PI,0]};
+ // Only an explicitly eligible generated bay can enable decorative toy stock.
+ // Consult the existing parent model map after the ordinary catalogue setup;
+ // missing parent IDs, any named/spec mother record or mapped parent fail closed.
+ if(shop?.category==='play'&&shop.display==='ball'&&Number.isInteger(shop.brand)&&shop.brand>=99&&shop.brand<=107&&
+  shop.id==='chain/'+shop.brand&&[0,1,3,4].includes(shop.front)&&Array.isArray(shop.items)&&shop.items.length===3&&
+  shop.items.every(p=>['play-0','play-1','play-2','play-3','play-4'].includes(p?.id))&&new Set(shop.items.map(p=>p.id)).size===3&&
+  Number.isSafeInteger(row[0])&&!row[8]&&!row[10]&&!facilities.has(row[0])&&Number.isFinite(x)&&Number.isFinite(z)&&!heldPlot(x,z))
+  out.genericToyDisplayQualified=true;
+ return out;
 }
 // The stock photo sheet supplies the light and depth behind the glass. Draw
 // specialist racks once into that same canvas, before mullions and reflections.

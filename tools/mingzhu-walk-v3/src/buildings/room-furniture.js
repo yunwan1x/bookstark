@@ -2,12 +2,39 @@ import {facilityPart,facilityFinish,fashionRack} from './facility-parts.js';
 import {stockHanger} from './home-furniture.js';
 import {interiorParts} from './interior-parts.js';
 import {prop} from '../world/city-props.js';
+import {packageDisplay} from '../commerce/shop-layout.js';
+import {toyParts} from '../gameplay/toy-models.js';
 
 const goods=['城市明信片','纪念手账','合肥画册'],prices=[8,14,22];
 const jobs=['住户','店员','职员','老师','库管员','客房服务员','医生'];
 const names=['方','沈','徐','梁','林','郑','周','陶','章','何','许','朱','马','顾','吴','陈'];
 import {climate,heldPlot,household,householdAt} from '../world/district-mods.js';
 const covers=['#6a888c','#c08067','#647a9d','#a99978','#9c837e'];
+
+// Only anonymous, ordinary generated toy displays. The room's stock and
+// checkout remain the existing tenant products; these models are decorative.
+const toyFronts=[0,1,3,4],toySKUs=['play-0','play-1','play-2','play-3','play-4'];
+function genericToyShelf(entry,info,index){
+ const t=info.tenant;
+ return entry.genericToyDisplayQualified===true&&Number.isSafeInteger(entry.parent)&&entry.bay===true&&entry.generated===true&&!entry.facility&&!entry.spec&&Number.isFinite(entry.x)&&Number.isFinite(entry.z)&&!heldPlot(entry.x,entry.z)&&
+  t===entry.tenant&&t?.category==='play'&&t.display==='ball'&&Number.isInteger(t.brand)&&t.brand>=99&&t.brand<=107&&
+  t.id==='chain/'+t.brand&&toyFronts.includes(t.front)&&Array.isArray(t.items)&&t.items.length===3&&
+  t.items.every(p=>toySKUs.includes(p?.id))&&new Set(t.items.map(p=>p.id)).size===3&&toySKUs.includes(t.items[index]?.id);
+}
+function toyShelfStock(k,x,z,side,j,l,tone,sku,accent){
+ // The original steel edges, shelf, slot and blocked footprint are unchanged.
+ // Sink each display by 0.1 mm into its original board, avoiding coplanar faces.
+ const floor=.10+j*.54+.059/2;
+ if(sku==='play-2'&&j===2&&l===0){
+  const yaw=-side*Math.PI/2,scale=.26,bottom=.0145;
+  for(const [shape,u,y,v,w,h,d,c]of toyParts({kind:'van',color:tone},false))
+   k[shape](x+scale*(Math.cos(yaw)*u+Math.sin(yaw)*v),floor-.0001-bottom*scale+scale*y,z+scale*(-Math.sin(yaw)*u+Math.cos(yaw)*v),w*scale,h*scale,d*scale,c,yaw);
+ }else{
+  const h=j===3?.105:.18+((l+2)%3)*.03,dy=floor-.0001-.59;
+  const emit=(u,y,v,w,H,d,c)=>k.box(x-side*v,y+dy,z+u,d,H,w,c);
+  packageDisplay(emit,(u,y,v,w,H,c)=>emit(u,y,v,w,H,.006,c),0,0,.22,h,.127,tone,false,accent);
+ }
+}
 
 // The catalogue has already excluded surveyed and protected bays. Only one
 // existing apparel SKU gets hanging display; the stock and checkout stay put.
@@ -230,6 +257,7 @@ export function furnishSuite(ctx,plan,info){
    for(let i=0;i<3;i++){
     const az=z+(i-1)*1.65,ax=x+s*.36;
     const hanging=type==='shop'&&genericShirtRack(entry,info,i);
+    const toys=type==='shop'&&genericToyShelf(entry,info,i);
     for(const sign of [-1,1])box(ax,.94,az+sign*.73,.78,1.88,.046,'#5a686b');
     for(let j=0;j<4;j++){
      if(hanging&&j)continue; // Keep the original bottom shelf and its five packages.
@@ -239,6 +267,7 @@ export function furnishSuite(ctx,plan,info){
       const {display,tone}=info.tenant;
       for(let l=-2;l<=2;l++){
        const y=.16+j*.54,w=az+l*.27,c=(l+j)%2?tone:covers[(i+j+l+variant+5)%5];
+       if(toys){toyShelfStock(k,ax,w,s,j,l,c,info.tenant.items[i].id,tone);continue;}
        if(info.tenant.front!=null&&merchandise(k,display,ax,y,w,c,l,wood))continue;
        if(display==='cup'||display==='vase'){
         cyl(ax,y+.14,w,.18,.28,.18,c);
