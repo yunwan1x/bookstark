@@ -5,12 +5,72 @@ import {prop} from '../world/city-props.js';
 import {packageDisplay,bakeryLoaf} from '../commerce/shop-layout.js';
 import {retailRecipe} from '../commerce/tenants.js';
 import {toyParts} from '../gameplay/toy-models.js';
+import {printBoard} from '../landmarks/landmark-kit.js';
 
 const goods=['城市明信片','纪念手账','合肥画册'],prices=[8,14,22];
 const jobs=['住户','店员','职员','老师','库管员','客房服务员','医生'];
 const names=['方','沈','徐','梁','林','郑','周','陶','章','何','许','朱','马','顾','吴','陈'];
 import {climate,heldPlot,household,householdAt} from '../world/district-mods.js';
 const covers=['#6a888c','#c08067','#647a9d','#a99978','#9c837e'];
+
+// Static paired price artwork in this one ordinary generated room. No global
+// texture cache, comparison paint/readback, font loading or change of text.
+const dailyPriceSKUs=['daily-0','daily-1','daily-2','daily-3','daily-4'];
+function genericDailyPriceboard(entry,info,plan){
+ const t=info.tenant,r=entry.width*.5;
+ return entry.genericDailyPriceboardQualified===true&&Number.isSafeInteger(entry.parent)&&entry.bay===true&&entry.generated===true&&!entry.facility&&!entry.spec&&
+  !info.decor&&!info.program&&Number.isFinite(entry.x)&&Number.isFinite(entry.z)&&Number.isFinite(entry.width)&&entry.width>0&&!heldPlot(entry.x-r,entry.z-r,entry.x+r,entry.z+r)&&
+  t===entry.tenant&&t?.category==='daily'&&t.display==='box'&&Number.isInteger(t.brand)&&t.brand>=0&&t.brand<=8&&t===retailRecipe(t.brand)&&
+  t.id==='chain/'+t.brand&&[0,1,2,4,5].includes(t.front)&&Array.isArray(t.items)&&t.items.length===3&&
+  t.items.every(p=>dailyPriceSKUs.includes(p?.id)&&typeof p.name==='string'&&p.name.length>0&&Number.isFinite(p.price))&&new Set(t.items.map(p=>p.id)).size===3&&
+  typeof info.color==='string'&&plan.zones.filter(z=>z.type==='shop').length===2;
+}
+function dailyPriceFonts(){
+ // With no registered web-font faces, the original synchronous owner uses
+ // the same system fallback. Do not wait for fonts or trigger a font load.
+ try{
+  const f=globalThis.document?.fonts;
+  return f&&f.status==='loaded'&&f.size===0?f:null;
+ }catch{return null}
+}
+function dailyPriceCache(k,v,entry,info,plan){
+ if(!genericDailyPriceboard(entry,info,plan)||typeof k.face!=='function'||typeof k.staticFaceFromSource!=='function'||!Array.isArray(v.root?.children))return null;
+ const fonts=dailyPriceFonts();
+ return fonts?{fonts,rows:new Map(),disabled:false}:null;
+}
+function dailyPriceSource(source){
+ return source?.isTextureSource===true&&source.version===1&&source.dataReady&&typeof source.data?.getContext==='function'&&source.data.width===384&&source.data.height===187;
+}
+function dailyPriceboard(k,v,cache,x,z,product,color){
+ const title=product.name,sub='¥ '+product.price,old=()=>v.board(k,x,1.50,z,.74,.36,title,sub,'',color);
+ if(!cache||cache.disabled)return old();
+ const stop=()=>{cache.disabled=true;cache.rows.clear()};
+ if(dailyPriceFonts()!==cache.fonts){stop();return old()}
+ const signature=JSON.stringify(['',title,sub,color,.74,.36,384,0,true]),prior=cache.rows.get(product);
+ if(prior){
+  if(prior.signature!==signature||!dailyPriceSource(prior.source)){stop();return old()}
+  const n=v.root.children.length;
+  try{
+   if(k.staticFaceFromSource(x,1.50,z,.74,.36,prior.source,0,true,384)===true){cache.rows.delete(product);return;}
+  }catch(error){
+   // If a renderer failed after actually mounting a mesh, preserve its
+   // original exception; never insert a second face over that mesh.
+   if(v.root.children.length!==n)throw error;
+  }
+  stop();return old();
+ }
+ const n=v.root.children.length;
+ k.face(x,1.50,z,.74,.36,printBoard({tag:'',title,sub,color}),0,true,384,true);
+ // This first original artwork is already painted even if the capture is
+ // unsupported. Keep it, disable reuse and draw subsequent faces normally.
+ try{
+  const panel=v.root.children.at(-1),source=panel?.material?.map?.source;
+  if(v.root.children.length===n+1&&panel.geometry===v.materials.panel&&dailyPriceSource(source)&&dailyPriceFonts()===cache.fonts){
+   cache.rows.set(product,{signature,source});return;
+  }
+ }catch{/* Unavailable source provenance: leave the original first face. */}
+ stop();
+}
 
 // Stock sports packages replace only the non-ball products on qualified bays.
 // The ball products, original counters, prices and checkout remain unchanged.
@@ -124,6 +184,7 @@ function shirtRack(k,x,z,paint){
 export function furnishSuite(ctx,plan,info){
  const {k,v,entry,block,spot,person,dispatch,startJob}=ctx;
  const {box,cyl,ball}=k,{wood,color,variant,staff}=info,{kind}=entry;
+ const fixedDailyPriceboards=dailyPriceCache(k,v,entry,info,plan);
  const P=(...args)=>prop(k,...args);
  const sit=(x,z,yaw)=>()=>ctx.sit(x,z,yaw);
  const book=(x,y,z)=>P('book_encyclopedia_set_01',x,y,z,.47,.32,.25);
@@ -356,7 +417,7 @@ export function furnishSuite(ctx,plan,info){
       if(face===0)box(ax+s*.364,.98,az,.05,1.82,1.43,color);
       if(face===1)box(ax,1.92,az,.81,.095,1.51,wood);
       if(face===2)for(const side of [-1,1])box(ax-s*.35,.96,az+side*.67,.08,1.81,.075,color);
-      v.board(k,ax,1.50,az+.764,.74,.36,product.name,'¥ '+product.price,'',color);
+      dailyPriceboard(k,v,fixedDailyPriceboards,ax,az+.764,product,color);
      }
      spot(ax-s*.69,az,product.name+' · ¥'+product.price+' · 选购',()=>ctx.checkout(info.tenant),1.22);
     }else if(type==='shop')spot(ax-s*.69,az,goods[i]+' · ¥'+prices[i],toast=>{

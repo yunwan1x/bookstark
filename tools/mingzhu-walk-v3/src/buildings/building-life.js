@@ -189,6 +189,14 @@ function shopBay(b){
   Number.isSafeInteger(row[0])&&!row[8]&&!row[10]&&!facilities.has(row[0])&&Number.isFinite(x)&&Number.isFinite(z)&&Number.isFinite(width)&&width>0&&
   !heldPlot(x-r,z-r,x+r,z+r)&&(row.arcade===true||!!row[11]&&Number.isFinite(row[1])&&Number.isFinite(row[2])&&!heldPlot(row[1],row[2])))
   out.genericSportDisplayQualified=true;
+ // Repeated fixed price artwork may share a source only in a qualified
+ // nameless generated daily shop; every product and interaction stays original.
+ if(shop?.category==='daily'&&shop.display==='box'&&Number.isInteger(shop.brand)&&shop.brand>=0&&shop.brand<=8&&
+  shop===retailRecipe(shop.brand)&&shop.id==='chain/'+shop.brand&&[0,1,2,4,5].includes(shop.front)&&Array.isArray(shop.items)&&shop.items.length===3&&
+  shop.items.every(p=>['daily-0','daily-1','daily-2','daily-3','daily-4'].includes(p?.id)&&typeof p.name==='string'&&p.name.length>0&&Number.isFinite(p.price))&&new Set(shop.items.map(p=>p.id)).size===3&&
+  Number.isSafeInteger(row[0])&&!row[8]&&!row[10]&&!facilities.has(row[0])&&Number.isFinite(x)&&Number.isFinite(z)&&Number.isFinite(width)&&width>0&&
+  !heldPlot(x-r,z-r,x+r,z+r)&&(row.arcade===true||!!row[11]&&Number.isFinite(row[1])&&Number.isFinite(row[2])&&!heldPlot(row[1],row[2])))
+  out.genericDailyPriceboardQualified=true;
  return out;
 }
 // The stock photo sheet supplies the light and depth behind the glass. Draw
