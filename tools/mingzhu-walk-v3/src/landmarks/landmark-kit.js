@@ -172,7 +172,14 @@ export function matchFixedPaint(owner,key,map){
 // Keep arbitrary other namespaces and non-Number inputs on the old clone path.
 const landmarkMatrixStagingKey=Symbol.for('mz.landmark.matrix-staging');
 const maxLandmarkStagedFloats=1<<24;
-function stageLandmarkMatrix(batch,matrix,color){
+// Same internal-renderer capability gate for both landmark and street owners.
+export function landmarkMatrixStaging(T,pose){
+  const token=T[landmarkMatrixStagingKey];
+  return token?.owner===T&&token.mesh===T.InstancedMesh&&typeof token.copy==='function'&&
+    token.copy===T.InstancedMesh?.prototype?.setMatrixAt&&token.matrix===pose.matrix.constructor&&
+    token.color===T.Color&&Array.isArray(pose.matrix.elements)&&pose.matrix.elements.length===16;
+}
+export function stageLandmarkMatrix(batch,matrix,color){
   const at=batch.colors.length*16, values=matrix.elements;
   let numeric=values.length===16;
   for(let i=0;numeric&&i<16;i++)numeric=typeof values[i]==='number';
@@ -201,12 +208,19 @@ function stageLandmarkMatrix(batch,matrix,color){
   (batch.legacy??=new Map()).set(batch.colors.length,clone);
   batch.colors.push(color);
 }
+// Only the owner's color conversion differs. Keep deferred legacy matrix
+// coercion and color application interleaved in the original row order.
+export function finishLandmarkMatrix(mesh,matrices,colors,legacy,makeColor){
+  if(matrices)mesh.instanceMatrix.array.set(matrices.subarray(0,Math.min(matrices.length,colors.length*16)));
+  if(legacy)colors.forEach((color,i)=>{
+    const matrix=legacy.get(i);if(matrix)mesh.setMatrixAt(i,matrix);
+    mesh.setColorAt(i,makeColor(color));
+  });
+  else colors.forEach((color,i)=>mesh.setColorAt(i,makeColor(color)));
+}
 export function landmarkKit(T, materials, root, floor, addBarrier = () => {}) {
   const batches = new Map(), pose = new T.Object3D();
-  const token=T[landmarkMatrixStagingKey];
-  const staged=token?.owner===T&&token.mesh===T.InstancedMesh&&typeof token.copy==='function'&&
-    token.copy===T.InstancedMesh?.prototype?.setMatrixAt&&token.matrix===pose.matrix.constructor&&
-    token.color===T.Color&&Array.isArray(pose.matrix.elements)&&pose.matrix.elements.length===16;
+  const staged=landmarkMatrixStaging(T,pose);
   const m = materials;
   function item(geometry, material, x, y, z, w, h, d, color, yaw=0, pitch=0, roll=0) {
     const key = geometry.id + '/' + material.id;
@@ -360,14 +374,8 @@ export function landmarkKit(T, materials, root, floor, addBarrier = () => {}) {
     fixedPrints=fixedTransitSources=fixedFaceSources=undefined; // Lookups end with this build; live panels still own their materials.
     for(const {geometry,material,parts,matrices,colors,legacy} of batches.values()){
       const mesh=new T.InstancedMesh(geometry,material,staged?colors.length:parts.length);
-      if(staged){
-        if(matrices)mesh.instanceMatrix.array.set(matrices.subarray(0,Math.min(matrices.length,colors.length*16)));
-        if(legacy)colors.forEach((color,i)=>{
-          const matrix=legacy.get(i);if(matrix)mesh.setMatrixAt(i,matrix);
-          mesh.setColorAt(i,new T.Color(color));
-        });
-        else colors.forEach((color,i)=>mesh.setColorAt(i,new T.Color(color)));
-      }else parts.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,new T.Color(color));});
+      if(staged)finishLandmarkMatrix(mesh,matrices,colors,legacy,color=>new T.Color(color));
+      else parts.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,new T.Color(color));});
       mesh.castShadow=material===m.shape;mesh.receiveShadow=true;mesh.computeBoundingSphere();root.add(mesh);
     }
   }

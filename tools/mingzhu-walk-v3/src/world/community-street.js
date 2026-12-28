@@ -2,6 +2,7 @@ import { walkDisplay } from '../traffic/walk-signal.js';
 import { atmosphere } from '../environment/atmosphere.js';
 import {benchSlats,binBodyAndLid} from '../landmarks/landmark-kit.js';
 import {benchFrame} from '../landmarks/landmark-kit.js';
+import {landmarkMatrixStaging,stageLandmarkMatrix,finishLandmarkMatrix} from '../landmarks/landmark-kit.js';
 
 const communityBinProfile={body:{y:.62,w:.46,h:.78,d:.47},lid:{y:.994,w:.52,h:.08,d:.52}};
 const communityBenchSlats={
@@ -88,12 +89,17 @@ export function furnishStreet(T,s,m,loadModel){
   const y0=s.ground(0,0);group.position.set(s.x,y0,s.z);group.rotation.y=s.yaw;
   const rnd=randomFor(814+s.index*738), pools=new Map(),pose=new T.Object3D();
   const tone=new T.Color(),edge=s.width/2,plantColors=colorSets[s.index%3];
+  const staged=landmarkMatrixStaging(T,pose);
   function item(geometry,mat,x,y,z,w,h,d,color,yaw=0,pitch=0,roll=0) {
     const id=geometry.id+'-'+mat.id;
-    if(!pools.has(id))pools.set(id,{geometry,mat,items:[]});
+    if(!pools.has(id))pools.set(id,staged
+      ? {geometry,mat,matrices:null,colors:[],legacy:null,capacityBlocked:false}
+      : {geometry,mat,items:[]});
     pose.position.set(x,s.ground(x,z)-y0+y,z);pose.scale.set(w,h,d);
     pose.rotation.set(pitch,yaw,roll,'YXZ');pose.updateMatrix();
-    pools.get(id).items.push([pose.matrix.clone(),color]);
+    const batch=pools.get(id);
+    if(staged)stageLandmarkMatrix(batch,pose.matrix,color);
+    else batch.items.push([pose.matrix.clone(),color]);
   }
   const box=(...v)=>item(m.unit,m.shape,...v),tube=(...v)=>item(m.round,m.shape,...v);
   const mark=(x,z,w,d,color,y=.208)=>item(m.flat,m.paint,x,y,z,w,1,d,color);
@@ -213,9 +219,10 @@ export function furnishStreet(T,s,m,loadModel){
     lamps.push(shades);
     readouts.push(walkDisplay(T,group,x,s.ground(x,z)-y0+2.08,z,-side*Math.PI/2,.46,true));
   }
-  for(const {geometry,mat,items} of pools.values()){
-    const mesh=new T.InstancedMesh(geometry,mat,items.length);
-    items.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,tone.set(color));});
+  for(const {geometry,mat,items,matrices,colors,legacy} of pools.values()){
+    const mesh=new T.InstancedMesh(geometry,mat,staged?colors.length:items.length);
+    if(staged)finishLandmarkMatrix(mesh,matrices,colors,legacy,color=>tone.set(color));
+    else items.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,tone.set(color));});
     mesh.castShadow=mat===m.shape;mesh.receiveShadow=true;
     if(mat===m.shadow)mesh.renderOrder=3;
     group.add(mesh);
