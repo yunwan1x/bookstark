@@ -15,7 +15,7 @@ const {makeDashboard}=await import('../src/cockpit/dashboard.js')
 hooks.deregister()
 const car=driverCars.find(c=>c.id==='sealdmi')
 
-function setup(t){
+function setup(t,model=car){
   const prior=globalThis.document
   globalThis.document={
     createElement(){
@@ -30,7 +30,7 @@ function setup(t){
   t.after(()=>{if(prior===undefined)delete globalThis.document;else globalThis.document=prior})
   const feeds=Array.from({length:5},()=>({texture:new Texture()}))
   return (highway=false)=>{
-    const dash=makeDashboard(car,feeds,highway)
+    const dash=makeDashboard(model,feeds,highway)
     let standby,cluster,upper,lower
     dash.group.traverse(m=>{
       if(m.material?.uniforms?.digits)standby=m
@@ -210,4 +210,32 @@ test('自由驾驶预编译两种中控画面，不改页面状态，失败也�
   assert.throws(()=>dash.prepareScreens(renderer,cabin,eye,feeds[0]),/link failed/)
   assert.equal(active,previous)
   assert.deepEqual(shown(),before)
+})
+
+test('自由驾驶退出泊车影像后 DM-i 和 SU7 不在 90 km/h 标示低速，降速恢复',t=>{
+  const cfg={camera:false,freeDrive:true}
+  const dmi=setup(t)(),su=setup(t,driverCars.find(c=>c.id==='su7'))()
+  const s={gear:'D',wheel:0,hold:false}
+  let previous
+  for(const [speed,text] of [[6.2,'低速行驶'],[12,'行驶中'],[90,'行驶中'],[119.5,'行驶中'],[8,'低速行驶']]){
+    s.v=speed/3.6
+    dmi.dash.update(s,cfg);su.dash.update(s,cfg)
+    assert.equal(dmi.digits.image.words.get('180,272'),text)
+    assert.equal(su.upper.image.words.get('821,65'),text)
+    if(speed>=90)assert.equal(su.upper.version,previous)
+    previous=su.upper.version
+  }
+})
+
+test('高尔夫自由驾驶远近光切换更新仪表，显示泊车影像时仍保留灯号',t=>{
+  const {dash,cluster,upper}=setup(t,driverCars.find(c=>c.id==='golf'))()
+  assert.equal(upper,undefined)
+  const ctx=cluster.image.getContext('2d'),inks=[]
+  ctx.stroke=()=>{if(['#60a6ff','#65ed9a'].includes(ctx.strokeStyle))inks.push(ctx.strokeStyle)}
+  const s={gear:'D',v:0,hold:true,gap:.41,wheel:0},cfg={coach:true,camera:true,freeDrive:true}
+  for(const mode of ['off','low','low','high','off']){
+    s.headlampMode=mode
+    dash.update(s,cfg)
+  }
+  assert.deepEqual(inks,['#65ed9a','#65ed9a','#60a6ff','#60a6ff'])
 })

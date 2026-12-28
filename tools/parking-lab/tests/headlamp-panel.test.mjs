@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
 import {bindHeadlampPanel,selectHeadlamp} from '../src/controls/headlamp-panel.js'
-import {blocked} from '../src/vehicles/drive-status.js'
+import {blocked,drivingPace} from '../src/vehicles/drive-status.js'
 
 function rig(){
   let allowed=true,current={},changes=0
@@ -62,7 +62,7 @@ test('the training centre status bar refreshes only on change, using four level 
   const rows=[]
   function context(){
     let points=[],pos=null;const strokes=[]
-    const c={strokes,save(){},restore(){},fillText(){},translate(){},rotate(){},arc(){},
+    const c={strokes,save(){},restore(){},labels:[],fillText(value){this.labels.push(value)},translate(){},rotate(){},arc(){},
       fillRect(){this.paints=(this.paints??0)+1},beginPath(){points=[];pos=null},
       moveTo(x,y){pos=[x,y]},lineTo(x,y){if(pos)points.push([pos,[x,y]]);pos=[x,y]},
       stroke(){strokes.push([this.strokeStyle,points.slice()])}}
@@ -70,7 +70,7 @@ test('the training centre status bar refreshes only on change, using four level 
   }
   const T=new Proxy({},{get:()=>class {}})
   const src=readFileSync(new URL('../src/cockpit/dashboard.js',import.meta.url),'utf8')
-  const c={T,drawBeamTelltale,blocked,wheelLeatherMat:()=>({}),document:{createElement(){
+  const c={T,drawBeamTelltale,blocked,drivingPace,wheelLeatherMat:()=>({}),document:{createElement(){
     const ctx=context();rows.push(ctx);return {getContext:()=>ctx}
   }},attach:()=>({rotation:{}})}
   runInNewContext(src.slice(src.indexOf('function screenBands('))+'\n globalThis.draw=screenBands(attach,{},1,.7,.48,false)',c)
@@ -82,6 +82,12 @@ test('the training centre status bar refreshes only on change, using four level 
   const rays=rows[0].strokes.filter(([t,p])=>['#60a6ff','#65ed9a'].includes(t)&&p.length===4)
   assert.deepEqual(rays.map(([t])=>t),['#65ed9a','#60a6ff'])
   for(const [colour,segments] of rays)for(const [[x,y],[u,v]] of segments){assert.ok(u<x);assert.equal(v-y,colour==='#60a6ff'?0:8)}
+  paint('off',{gear:'D',hold:false,v:1})
+  assert.ok(rows[0].labels.includes('低速行驶'))
+  rows[0].labels.length=0
+  paint('off',{gear:'D',hold:false,v:10})
+  assert.ok(rows[0].labels.includes('行驶中'))
+  assert.ok(!rows[0].labels.includes('低速行驶'))
   assert.equal(rows[1].strokes.filter(([t])=>['#60a6ff','#65ed9a'].includes(t)).length,0)
 })
 
@@ -123,4 +129,28 @@ test('only the stock SU7 gets manual beams in the 14 underground exercises in th
     active+=+expected;total++
   }
   assert.deepEqual([active,total],[14,66])
+})
+
+test('自由驾驶两款原车菜单和快捷键共用灯光，普通训练、高速和 MOD 保持原范围',async()=>{
+  const {supportsHeadlamps}=await import('../src/vehicles/su7-headlamps.js')
+  const journey={freeDrive:true,outdoor:true}
+  for(const id of ['su7','golf']){
+    const car={id}
+    assert.ok(supportsHeadlamps(car,journey))
+    assert.equal(supportsHeadlamps(car,{...journey,highway:true}),false)
+    assert.equal(supportsHeadlamps(car,{outdoor:true}),false)
+    assert.equal(supportsHeadlamps(car,{}),id==='su7')
+    assert.equal(supportsHeadlamps({...car,custom:true},journey),false)
+    assert.equal(supportsHeadlamps(car,journey,true),false)
+    const buttons=['off','low','high'].map(beam=>({dataset:{beam},setAttribute(n,v){this[n]=v}}))
+    const opts={querySelectorAll:()=>buttons},state={gear:'R',braking:true,indicatorBits:3}
+    const ui=bindHeadlampPanel(opts,{state:()=>state,supported:()=>supportsHeadlamps(car,journey),changed(){}})
+    buttons[2].onclick();assert.equal(state.headlampMode,undefined)
+    buttons[1].onclick();assert.equal(state.headlampMode,'low')
+    assert.equal(ui.key({...ev(),shiftKey:true}),true)
+    assert.equal(state.headlampMode,'high')
+    assert.equal(buttons[2]['aria-pressed'],'true')
+    buttons[0].onclick()
+    assert.deepEqual(state,{gear:'R',braking:true,indicatorBits:3,headlampMode:'off'})
+  }
 })

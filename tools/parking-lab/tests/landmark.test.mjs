@@ -1,4 +1,6 @@
 import test from 'node:test'
+import {readFileSync} from 'node:fs'
+import {runInNewContext} from 'node:vm'
 import assert from 'node:assert/strict'
 import {changes,courseProblem,landmark,targets,reference} from '../src/training/landmark.js'
 import {createState,nearest} from '../src/physics/motor.js'
@@ -130,7 +132,7 @@ test('三维座舱取点与显示共用实际镜片，裁切、座椅和横竖�
   const {makeSight}=await import('../src/camera/sight.js')
   const {makeMirrors}=await import('../src/mirrors/mirror-mesh.js')
   const {makeCabin}=await import('../src/cockpit/cabin3d.js')
-  const {driverCamera,lookAtMirror}=await import('../src/mirrors/optics.js')
+  const {driverCamera,lookAtMirror,kerbMirror}=await import('../src/mirrors/optics.js')
   hook.deregister()
   const a=setup(),c=a.config
   const cabin=makeCabin(a.car),mirrors=makeMirrors(a.car,[0,1,2].map(()=>({texture:new T.Texture()})))
@@ -178,6 +180,54 @@ test('三维座舱取点与显示共用实际镜片，裁切、座椅和横竖�
     sync(1235/1008)
     const q=markPosition(mirror,a)
     assert.ok(Math.hypot(q.x*1235-869,q.y*1008-496)<1)
+
+    // Run the same synchronous pick as the application. This call used
+    // to replace the dipped glass with the driver's stored calibration.
+    const source=readFileSync(new URL('../src/main.js',import.meta.url),'utf8')
+    const methods=source.slice(source.indexOf('function applyMirrorView('),source.indexOf('function notify('))
+    const noop=()=>{}
+    let actual
+    const renderer={sight:eye,draw(st,settings){
+      actual=settings
+      const cam=driverCamera(new T.PerspectiveCamera(),{x:0,z:0,yaw:0},a.car,settings,1.6)
+      mirrors.update(settings)
+      cabin.updateMatrixWorld(true)
+      eye.sync(cam,settings)
+    }}
+    const runtime=runInNewContext(methods+';({markApi,applyMirrorView})',{...a,renderer,cfg:c,state:()=>a.s,
+      film:null,panel:'',quiz:null,measure:{active:false},kerbLook:false,kerbMirror,assisted:noop,
+      close:noop,notify:noop,refresh:noop,$:noop})
+    Object.assign(c,{autoDip:true,convex:true,view:0,expand:-1})
+    Object.assign(c,lookAtMirror(a.car,c,2))
+    a.s.gear='R'
+    const calibrated=structuredClone(c.mirror)
+    const active=runtime.applyMirrorView({...c},a.s)
+    renderer.draw(a.s,active)
+    const centre=eye.project({i:2,u:.5,v:.5})
+    assert.ok(centre&&active.mirror[2][1]<-1)
+    const api=runtime.markApi(active)
+    api.capture()
+    assert.deepEqual(c.mirror,calibrated)
+    assert.deepEqual(actual.mirror,active.mirror)
+    const picked=eye.pick(centre.x,centre.y)
+    assert.ok(picked.i===2&&Math.hypot(picked.u-.5,picked.v-.5)<1e-6)
+    const saved={...landmark(api,centre,picked,targets(api)[0]),inCabin:true}
+    assert.deepEqual(saved.driver.mirror,calibrated)
+    assert.equal(saved.driver.autoDip,true)
+    assert.ok(markPosition(saved,api))
+    assert.equal(markPosition(saved,runtime.markApi({kerb:false})),null)
+    a.s.gear='D'
+    assert.deepEqual(changes(saved,a),['镜面'])
+    a.s.gear='R';c.autoDip=false
+    assert.deepEqual(changes(saved,a),['镜面'])
+    const legacy=structuredClone(saved)
+    delete legacy.driver.autoDip
+    assert.deepEqual(changes(legacy,a),[])
+    Object.assign(c,structuredClone(saved.driver))
+    runtime.markApi().capture()
+    assert.deepEqual(actual.mirror,active.mirror)
+    assert.deepEqual(changes(legacy,a),['镜面'])
+    assert.deepEqual(changes({...legacy,frame:{...picked,i:0}},a),[])
   }finally{
     if(prior===undefined)delete globalThis.document
     else globalThis.document=prior

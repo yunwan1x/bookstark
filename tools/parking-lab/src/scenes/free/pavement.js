@@ -19,14 +19,16 @@ function coating(mat,road){
       float worn=smoothstep(.44,.79,tread.r*.68+pore.b*.52);
       float closeUp=1.-smoothstep(14.,52.,length(vViewPosition));
       float chip=smoothstep(.42,.75,pore.b+.29*tread.r);
-      float grain=clamp((pore.g-.5)*.58+(tread.g-.5)*.32,-.24,.29);
+      float grain=clamp((pore.g-.5)*.79+(tread.g-.5)*.39,-.29,.28);
       float border=1.-smoothstep(.0,.091,min(min(stripeUV.x,1.-stripeUV.x),min(stripeUV.y,1.-stripeUV.y)));
       float coloured=step(vColor.g*2.3,vColor.r);
       float tyre=1.-smoothstep(.07,.35,abs(stripeUV.x-.5+.1*(tread.r-.5)));
       float faded=1.-smoothstep(.025,.097,abs(abs(stripeUV.x-.5)-.41));
       grain*=1.-.42*coloured;
-      diffuseColor.rgb*=.969+grain-.18*worn-.48*closeUp*chip*border*(1.-.73*coloured);
-      float cycleWear=.065+.15*worn+.19*chip+.14*tyre+.16*faded*chip;
+      float fleck=smoothstep(.63,.83,pore.b+.26*tread.b-.16*pore.r);
+      float edgeLoss=.45*chip*border+.37*fleck;
+      diffuseColor.rgb*=clamp(.927+grain-.215*worn-closeUp*edgeLoss*(1.-.81*coloured),.18,1.09);
+      float cycleWear=.104+.17*worn+.21*chip+.12*tyre+.14*faded*chip;
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.085,.078,.069),coloured*cycleWear);
     `)
   }

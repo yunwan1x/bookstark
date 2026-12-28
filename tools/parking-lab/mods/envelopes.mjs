@@ -59,7 +59,13 @@ for(const c of fleet){
   const model=makeCar(c)
   shape[c.id]={dims:[c.l,c.w,c.h],body:contour(c,model,Infinity)}
   if(drivable(c)){
-    for(const h of [160,180])shape[c.id][h]=contour(c,model,h/1000)
+    // Contact at the height of a street kerb currently uses tyre chords.
+    // A lower body would need its own 120 mm section in the solver.
+    if(contour(c,model,.12).some(Number.isFinite))throw Error(c.id+' body reaches 120 mm kerb')
+    for(const h of [128,160,180]){
+      const support=contour(c,model,h/1000)
+      if(support.every(Number.isFinite))shape[c.id][h]=support
+    }
   }
 }
 const code=['// Generated from the 3D meshes by mods/envelopes.mjs. Distances in mm.',

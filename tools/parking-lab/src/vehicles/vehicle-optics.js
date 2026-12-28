@@ -1,3 +1,13 @@
+// Centre and half extents in body coordinates, followed by dy/dx.
+// SU7 has a narrow shelf between two red guides ending at the .300
+// panel seam. Golf shares one cover below the upper guide.
+export const reverseLenses={
+  su7:[.267,.5779,.027,.0046,-.042],
+  golf:[.282,.598,.035,.0100,-.062]
+}
+const aperture=([x,y,w,h,slope])=>
+  `vec2((a-${x})/${w},(pos.y-${y}-(${slope})*(a-${x}))/${h})`
+
 // A lens is not a flat decal. Coordinates follow the front and rear
 // corners in car space. Shift the image of the reflector behind the outer
 // clear cover with the refracted viewing angle. Brake, reverse and turn
@@ -52,6 +62,22 @@ vec3 tailOptics(vec3 pos,vec3 eye,float braking){
     lit=max(lit,.58*reflector);
   }
   return fillet*plate+braking*lit*vec3(1.72,.031,.003)*(.44+.86*lens.r);
+}
+vec3 reverseOptics(vec3 pos,vec3 red,float reversing){
+  float a=abs(pos.x);
+  vec2 q=lampFamily==1.?${aperture(reverseLenses.su7)}:
+    ${aperture(reverseLenses.golf)};
+  // Slanted ends and a narrow rim around the recessed prism array.
+  vec2 d=abs(vec2(q.x-.072*q.y,q.y));
+  float edge=max(d.y,d.x+.15*d.y*d.y);
+  float feather=clamp(.5*fwidth(edge),.065,.55);
+  float cover=1.-smoothstep(1.-feather,1.+feather,edge);
+  float rib=q.x*15.708;
+  float facets=cos(rib)*(1.-smoothstep(1.,3.14,fwidth(rib)));
+  float core=1.-smoothstep(.35,1.,edge);
+  vec3 lens=vec3(.106,.121,.132)*(.73+.32*core+.18*facets);
+  lens+=vec3(1.,1.035,1.071)*reversing*(.96+1.28*core+.24*facets);
+  return mix(red,lens,cover);
 }
 vec3 lightProjector(vec3 pos,vec3 eye){
   float x=abs(pos.x),s=x+.83*(pos.z+.5)-sign(pos.x)*.015*eye.x;

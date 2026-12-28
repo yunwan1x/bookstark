@@ -1,3 +1,4 @@
+import {plazaPlot} from './parking-paving.js'
 import {stationAt} from './heavy-stations.js'
 import {streetDrains,streetCovers} from './road-features.js'
 import {market,nearChannel,onStreet,template,frontage,plots,plotSite} from './frontage-plan.js'
@@ -39,16 +40,18 @@ export function grass(b,frame,u,x,h,v){
   if(h>4)return shadeTree(b,p,h,false,v===1)
   groundCover(b,p,h,v,X+z*31)
 }
+export function gardenPlan(r,seed,width){
+  const park=r.district==='park'
+  const open=park||rand(seed,31)<.36
+  return {park,open,span:Math.min(17.83,width),verge:open?3.3:1.32}
+}
 function garden(b,p,seed,r={},width=17.83){
   const box=(x,y,d,w,h,l,c,mat='stone')=>{
     const [X,Y,Z]=offset(p,x,y,d)
     b.cuboid({x:X,y:Y,z:Z,yaw:p.yaw},w,h,l,c,mat)
   }
-  const park=r.district==='park'
-  const open=park||rand(seed,31)<.36
-  const span=Math.min(17.83,width)
+  const {park,open,span,verge}=gardenPlan(r,seed,width)
   const low=park?.14:.34+rand(seed,6)*.21
-  const verge=open?3.3:1.32
   const top=(d,x)=>offset(p,x,.13,d)
   const half=span*.5
   b.quad('stone',top(-half,-.2),top(half,-.2),top(half,verge),top(-half,verge),0xb8b4a6)
@@ -87,17 +90,21 @@ function garden(b,p,seed,r={},width=17.83){
     }
     contact(b,p,2.86,1.92,.14,.43)
   }else if(r.lot&&!park&&open){
-    for(let i=0;i<3;i++){
-      const d=i*.694-.69
-      box(2.72,.56,d,.53,.84,.572,[0x406e58,0x456573,0x616463][i],'plastic')
-      box(2.71,1.02,d,.58,.104,.607,0x414846,'rubber')
-      box(2.444,.72,d,.02,.14,.26,0xdad9c5,'enamel')
-    }
-    box(2.92,1.72,0,.12,.91,2.12,0x4e6567,'metal')
+    recyclingBins(box)
     const pt=(u,v)=>offset(p,2.852,v,u)
     b.quad('blockPhoto',pt(-.96,1.37),pt(.96,1.37),pt(.96,2.09),pt(-.96,2.09),0xd7e5de,photoUV('banner'))
-    for(const d of [-.99,.99])box(2.92,.68,d,.068,1.25,.068,0x666869,'metal')
   }
+}
+
+export function recyclingBins(box){
+  for(let i=0;i<3;i++){
+    const d=i*.694-.69
+    box(2.72,.56,d,.53,.84,.572,[0x406e58,0x456573,0x616463][i],'plastic')
+    box(2.71,1.02,d,.58,.104,.607,0x414846,'rubber')
+    box(2.444,.72,d,.02,.14,.26,0xdad9c5,'enamel')
+  }
+  box(2.92,1.72,0,.12,.91,2.12,0x4e6567,'metal')
+  for(const d of [-.99,.99])box(2.92,.68,d,.068,1.25,.068,0x666869,'metal')
 }
 
 function laneFront(b,p,seed){
@@ -193,6 +200,7 @@ export function courtWall(b,point,w,seed){
 }
 
 function lot(b,r,s,side,seed){
+  if(plazaPlot(r,s,side))return
   const {frame,width,front,wall,scale}=frontage(r,s,side)
   if(wall){
     // Follow both kerbs through the two blind corners, leaving the full

@@ -1,3 +1,4 @@
+import {nearest} from '../../physics/motor.js'
 import {survey520} from './legacy-survey.js'
 const {abs,hypot,atan2}=Math
 // A taper shares its first metres with the through lane. Use the original
@@ -63,4 +64,36 @@ export function from520(net,p){
     offset=Math.sign(offset)*r.width*.25
   const q=r.pose(station,offset)
   return {...q,yaw:q.yaw+rotation}
+}
+
+// Old street saves could put the overhang inside a tree or light. Only
+// back out towards this road, on the same station, and never cross a
+// different obstacle. A clear position must survive a reload unchanged.
+export function releaseFixture(p,near,layout,car,wheel){
+  const fixtures=layout.obstacles.filter(o=>o.kind==='fixture')
+  if(!fixtures.length||nearest(p,layout,car,null,wheel,fixtures)>0)return
+  const rest=layout.obstacles.filter(o=>o.kind!=='fixture')
+  if(nearest(p,layout,car,null,wheel,rest)<=0)return
+  const side=Math.sign(near.offset),x=side*Math.cos(near.yaw),z=side*Math.sin(near.yaw)
+  const at=d=>({...p,x:p.x-d*x,z:p.z-d*z})
+  const clear=d=>nearest(at(d),layout,car,null,wheel,fixtures)>=.015
+  // A car could previously drive across the entire raised island into
+  // the cycle lane. Allow a longer retreat only for this specific overlap.
+  const onIsland=fixtures.some(o=>o.boardingIsland&&!nearest(p,layout,car,null,wheel,[o]))
+  const steps=onIsland?200:60
+  for(let i=1;i<=steps;i++){
+    let hi=i*.025
+    if(!clear(hi)){
+      if(nearest(at(hi),layout,car,null,wheel,rest)<=0)return
+      continue
+    }
+    let lo=hi-.025
+    for(let j=0;j<20;j++){
+      const m=(lo+hi)/2
+      if(clear(m))hi=m
+      else lo=m
+    }
+    if(nearest(at(hi),layout,car,null,wheel,rest)>0)Object.assign(p,at(hi))
+    return
+  }
 }

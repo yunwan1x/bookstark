@@ -13,10 +13,11 @@ const hooks=registerHooks({resolve(id,ctx,next){
   if(id==='three'||ctx.parentURL===vendor)result.format='module'
   return result
 }})
+const {Group,Triangle,Box3}=await import('three')
 const {StreetBatch}=await import('../src/scenes/free/finishes.js')
 const {landscape}=await import('../src/scenes/free/landscape.js')
 const {expressRoad}=await import('../src/scenes/free/express-road.js')
-const {interchangeWoods}=await import('../src/scenes/free/express-terrain.js')
+const {horizon,interchangeWoods}=await import('../src/scenes/free/express-terrain.js')
 const {canopyFootprints,courtMaterials}=await import('../src/scenes/highway/stop-materials.js')
 const {stopModel}=await import('../src/scenes/highway/stop-model.js')
 const {tollCourt}=await import('../src/scenes/highway/toll-court.js')
@@ -24,6 +25,31 @@ const {charging}=await import('../src/scenes/highway/service-charge.js')
 const {serviceGraphics}=await import('../src/scenes/highway/service-graphics.js')
 hooks.deregister()
 const net=makeNetwork(addExpress)
+
+test('倒车小屏下的河谷底面限制三角形跨度，保留车库开口、地面高度与原始纹理坐标',t=>{
+  const root=new Group(),terrain=horizon(root,{})
+  t.after(()=>terrain.dispose())
+  const geometry=root.getObjectByName('北岭河谷').geometry
+  const {position:p,uv}=geometry.attributes
+  const {array:index}=geometry.index
+  assert.ok(index.length/3<3000)
+  for(let i=0;i<p.count;i++){
+    assert.equal(p.getY(i),Math.fround(-.63))
+    assert.ok(Math.abs(p.getX(i)/10-uv.getX(i))<.0001)
+    assert.ok(Math.abs(-p.getZ(i)/10-uv.getY(i))<.0001)
+  }
+  const triangle=new Triangle(),box=new Box3()
+  let area=0
+  for(let i=0;i<index.length;i+=3){
+    triangle.setFromAttributeAndIndices(p,index[i],index[i+1],index[i+2])
+    assert.ok(triangle.isFrontFacing({x:0,y:-1,z:0}))
+    area+=triangle.getArea()
+    const {min,max}=box.setFromPoints([triangle.a,triangle.b,triangle.c])
+    assert.ok(max.x-min.x<=512&&max.z-min.z<=512)
+    assert.ok(max.x<=-63||min.x>=97||max.z<=-27||min.z>=27)
+  }
+  assert.ok(Math.abs(area-(14200*10530-160*54))<.01)
+})
 
 test('两条隧道各用独立墙面色带，双向消防箱和风机避开车道与环绕镜头',()=>{
   for(const [id,start] of tunnels){

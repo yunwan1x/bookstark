@@ -20,7 +20,8 @@ const hooks=registerHooks({resolve(id,ctx,next){
 const {makeCar,suspendBody,resetSuspension}=await import('../src/vehicles/cars.js')
 const {buildSlice}=await import('../src/scenes/free/street-model.js')
 const {coats}=await import('../src/scenes/free/finishes.js')
-const {MeshBasicMaterial}=await import('three')
+const {bus}=await import('../src/scenes/city/people.js')
+const {MeshBasicMaterial,Texture,Vector3,Quaternion,Euler,ShaderLib}=await import('three')
 hooks.deregister()
 
 const car=driverCars.find(c=>c.id==='sealdmi')
@@ -239,4 +240,46 @@ test('water softens a road-speed turn, limits the saturated arc in either direct
     if(speed>1)assert.ok(rain<clear)
     else close(clear,rain)
   }
+})
+
+
+test('the operated city bus carries its cab and mirrors on the sprung frame while both wheel batches follow each hub',t=>{
+  const old=globalThis.document
+  const gradient=()=>({addColorStop(){}})
+  const ctx=new Proxy({createLinearGradient:gradient,createRadialGradient:gradient,measureText:()=>({width:5})},
+    {get:(o,k)=>o[k]??(()=>{})})
+  globalThis.document={createElement:()=>({getContext:()=>ctx})}
+  t.after(()=>{if(old)globalThis.document=old;else delete globalThis.document})
+  const coach=bus(12,new Texture(),0,{},{}),ground=coach.getObjectByName('公交轮组')
+  const [tread,face]=ground.children.map(mesh=>mesh.material).slice(0,2).map(material=>{
+    const shader={...ShaderLib.lambert,uniforms:{}}
+    material.onBeforeCompile(shader)
+    assert.match(shader.vertexShader,/transformed.y\+=busHub\(hubLift\)/)
+    return shader.uniforms
+  })
+  assert.equal(tread.hubLift,face.hubLift)
+  assert.equal(tread.hubRoll,face.hubRoll)
+  const cover=roadFeatures(net.get('school')).find(f=>f.kind==='cover'&&f.s===144)
+  const l=layout('school',cover.s-3.255,cover.x-coachSpec.track/2)
+  const s=createState(l,coachSpec)
+  assert.deepEqual(s.roadRide.tyres,[0,.014,0,0])
+  Object.assign(s,{pitchMotion:.012,rollMotion:-.008,roll:[-.4,-.5,-.3,-.2]})
+  Object.assign(s.pose,{gradeAngle:.058,bankAngle:-.045,yaw:1.53})
+  const body=parkingBodyPose(s,{view:0})
+  const check=(o,p)=>{
+    const attitude=new Quaternion().setFromEuler(new Euler(p.gradeAngle,-p.yaw,p.bankAngle,'YXZ'))
+    close(o.getWorldPosition(new Vector3()).distanceTo(new Vector3(p.x,p.y,p.z)),0)
+    close(Math.abs(o.getWorldQuaternion(new Quaternion()).dot(attitude)),1)
+  }
+  for(let i=0;i<3;i++){
+    coach.userData.drive(5,true,1,3,0,.05,.2,0,s)
+    check(coach,body);check(ground,s.pose)
+    assert.deepEqual(tread.hubLift.value.toArray(),s.roadRide.tyres)
+    assert.deepEqual(face.hubRoll.value.toArray(),s.roll)
+  }
+  coach.userData.drive(5,false,2)
+  assert.deepEqual(face.hubLift.value.toArray(),[0,0,0,0])
+  assert.deepEqual(face.hubRoll.value.toArray(),[0,0,0,0])
+  close(ground.position.length(),0)
+  close(ground.quaternion.w,1)
 })

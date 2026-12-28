@@ -1,3 +1,4 @@
+import {boardingOffset} from './boarding.js'
 import {narrowedOffset} from './street-events.js'
 // Metres in the same world as the player. Going around the circuit never
 // replaces the car, its wheel travel or the driver's selected destination.
@@ -17,7 +18,7 @@ export const throughSignals=[['schoolSide','campus',12],['mallNorth','mall',29],
 
 // A protected pedestrian interval follows the last vehicle clearance.
 // The actual stop lines and the signal faces use this same clock.
-export function buildCrossings(net){
+export function crossingPlan(net){
   const lights=[]
   function add(id,station,dirs,key,phase,side=false,walk=true){
     const road=net.get(id)
@@ -32,12 +33,6 @@ export function buildCrossings(net){
     const duration=walkStart+(walk?(junction||key==='jade'||key==='school'?21:14):0)
     const a={road,s,width,key,side,walk,phase,greenEnd,sideStart,bike,bikeStart,walkStart,duration,
       stopBars:dirs.map(dir=>({s:s-dir*3.25,dir})),frame:road.pose(s)}
-    const pole=(station,offset,r)=>{
-      const p=road.pose(station,offset)
-      net.solid({...p,w:r,l:r,h:3.3,kind:'signal',name:'信号灯杆'})
-    }
-    for(const dir of dirs)pole(s+dir*2.7,dir*(width+.61),.24)
-    if(walk)for(const dir of [-1,1])pole(s-dir*2.13,dir*(width+.48),.13)
     lights.push(a)
   }
   add('village',villageGate,[1,-1],'gate',8)
@@ -68,6 +63,20 @@ export function buildCrossings(net){
     add(road.id,s+16,[-1],key,phase)
     const from=net.get(branch).from===key
     add(branch,from?16:-16,[from?-1:1],key,phase,true)
+  }
+  return lights
+}
+// The renderer also needs the surveyed stop lines before traffic starts.
+// Only the live simulation registers posts in the collision grid.
+export function buildCrossings(net){
+  const lights=crossingPlan(net)
+  for(const {road,s,width,stopBars,walk} of lights){
+    const pole=(station,offset,r)=>{
+      const p=road.pose(station,offset)
+      net.solid({...p,w:r,l:r,h:3.3,kind:'signal',name:'信号灯杆'})
+    }
+    for(const {dir} of stopBars)pole(s+dir*2.7,dir*(width+.61),.24)
+    if(walk)for(const dir of [-1,1])pole(s-dir*2.13,dir*(width+.48),.13)
   }
   return lights
 }
@@ -120,14 +129,55 @@ export function circuit(net,ids,reverse,lights){
     const pa=a.road.pose(a.origin+a.dir*a.span),pb=b.road.pose(b.origin)
     if(Math.hypot(pa.x-pb.x,pa.z-pb.z)>1)return null
     a.turn=angle(pb.yaw-pa.yaw+(a.dir===b.dir?0:Math.PI))
-    a.blend=freeway?0:Math.min(a.road.district||b.road.district?9:13,a.span*.32,b.span*.32)
+    const wide=a.road.lanes>1||b.road.lanes>1
+    const tight=!wide&&(a.road.district||b.road.district)
+    // Parallel turning lanes need room for the overhang of an 11 m bus.
+    // Keep the cycle track on its own tighter radius inside the kerb.
+    a.parallelTurn=wide&&a.road.lanes===b.road.lanes&&a.turn>.5&&ids[0]!=='school'
+    // Both cycle tracks and the outside pair of car lanes follow the
+    // concentric quarter circles of the marked Mingzhu bend.
+    const circle=a.road.id==='avenue'&&b.road.id==='school'&&a.dir<0||
+      ids[0]==='school'&&a.road.id==='school'&&b.road.id==='avenue'
+    const size=circle?(net.nodes.get('ave')?.half||11):a.parallelTurn?15:tight?9:13
+    a.blend=freeway?0:Math.min(size,a.span*.32,b.span*.32)
+    // Tune the tangent handles once per approach. A longer handle
+    // keeps the inside rear wheel clear of a rounded kerb.
+    a.handle=(a.turn<-.5?1.31:1)*4/3/(1+Math.cos(a.turn/2))
+    if(circle)a.handle=4/3*Math.tan(Math.PI/8)
+    else if(wide&&a.turn>.5)a.handle=.62
+    const pair=a.road.id+'>'+b.road.id
+    if(pair==='home>village'||pair==='old>river'||pair==='bridge>old')a.handle=.85
+    if(pair==='quay>south')a.handle=.68
+    if(pair==='south>bridge')a.busHandle=.693
+    if(!freeway&&wide&&a.road.lanes!==b.road.lanes){
+      const lane=a.turn>.5?1:0
+      if(a.road.lanes>1)a.exitLane=lane
+      else b.entryLane=lane
+    }
     // A branch in the middle of a street can either cross opposing
     // lanes on the way out or merge with a through lane on entry.
     const branch=a.origin+a.dir*a.span
     if(a.turn<-.5&&branch>12&&branch<a.road.length-12){
       a.conflict={road:a.road,s:branch,dir:-a.dir,merge:false}
+    }else if(a.turn>.5&&branch>12&&branch<a.road.length-12){
+      // A right turn off a through road crosses the outside lane and
+      // (where present) the protected cycle track in the same direction.
+      a.conflict={road:a.road,s:branch,dir:a.dir,right:true}
     }else if(Math.abs(a.turn)>.5&&b.origin>12&&b.origin<b.road.length-12){
       a.conflict={road:b.road,s:b.origin,dir:b.dir,merge:true}
+    }
+    if(!freeway&&!a.conflict&&a.turn<-.5){
+      // At a T junction the oncoming approach can have a different
+      // road id. Find the continuation using the surveyed end tangents.
+      const node=net.nodes.get(a.dir>0?a.road.to:a.road.from)
+      for(const {road,sign} of node?.edges||[]){
+        if(road.oneWay||road===b.road||road===a.road)continue
+        const s=sign>0?0:road.length
+        if(Math.cos(road.pose(s).yaw-pa.yaw)*sign*a.dir>.9){
+          a.conflict={road,s,dir:-sign,opposing:true}
+          break
+        }
+      }
     }
     a.speed=Math.max(1,a.road.limit/3.6)
   }
@@ -139,7 +189,7 @@ export function circuit(net,ids,reverse,lights){
   return {length,legs,legAt,freeway,reverse,stops,cycleRoute:ids[0]==='school'}
 }
 
-function onRoad(v,leg,d,out){
+function laneOffset(v,leg,d){
   const {road,dir,span}=leg,s=leg.origin+d*dir,side=road.width/2
   let offset
   if(v.route.freeway)offset=2.4+3.75*v.lane
@@ -153,21 +203,38 @@ function onRoad(v,leg,d,out){
     // The through cycle track passes behind the raised boarding island.
     if(road.id==='school'&&dir>0)offset+=1.65*smooth((21-Math.abs(s-busStation))/9)
   }else{
-    const near=Math.min(d,span-d),spread=smooth((near-16)/46)
-    offset=road.lanes>1?1.84+(side-3.70)*v.lane*spread:Math.min(2.12,side*.51)
+    const near=Math.min(d,span-d)
+    if(road.lanes>1){
+      let lane=v.lane
+      if(leg.entryLane!=null&&d<93)lane+=(leg.entryLane-lane)*smooth((93-d)/55)
+      if(leg.exitLane!=null&&span-d<93)lane+=(leg.exitLane-lane)*smooth((93-span+d)/55)
+      offset=side*(.25+.5*lane)
+      const bend=leg.parallelTurn?span-d:leg.prev.parallelTurn?d:Infinity
+      if(bend<40)offset-=(.51-.16*lane)*smooth((40-bend)/25)
+    }else offset=Math.min(2.12,side*.51)
     if(road.kind==='alley')offset=Math.min(1.48,side*.49)
     if(road.id==='hutong'&&v.verge)offset+=v.verge*smooth((near-9)/12)
-    if(dir<0&&road.kind!=='alley')offset+=.27*smooth((36-near)/19)
+    if(dir<0&&road.kind!=='alley'&&road.lanes===1)offset+=.27*smooth((36-near)/19)
     if(v.type==='bus'){
-      if(road.id==='school'&&dir>0)offset+=.36*smooth((35-Math.abs(s-busStation))/21)
-      offset+=(road.lanes>1?.56:-.29)*smooth((35-near)/20)
+      if(road.id==='school'&&dir>0)offset+=(boardingOffset-side*.75)*smooth((35-Math.abs(s-busStation))/21)
+      if(road.lanes===1&&leg.prev.road.lanes===1)offset-=.29*smooth((35-near)/20)
     }else if(v.taxi&&road.id==='river')offset+=.62*smooth((23-Math.abs(s-v.taxiAt))/17)
     else if(v.pickupAt&&road.id==='mall')offset+=1.09*smooth((26-Math.abs(s-v.pickupAt))/24)
   }
   if(road.works&&dir>0)offset=narrowedOffset(road.works,s,offset)
-  const p=road.pose(s,dir*offset,out)
+  return offset
+}
+function onRoad(v,leg,d,out){
+  const {road,dir}=leg,offset=laneOffset(v,leg,d)
+  const p=road.pose(leg.origin+d*dir,dir*offset,out)
   if(dir<0){
     p.yaw+=Math.PI;p.gradeAngle=-(p.gradeAngle||0);p.bankAngle=-(p.bankAngle||0)
+  }
+  // The surveyed yaw is continuous between polyline segments. Add only
+  // the tangent of the lane's lateral profile, including stops and tapers.
+  if(!v.route.freeway){
+    const delta=laneOffset(v,leg,d+.2)-laneOffset(v,leg,d-.2)
+    if(delta)p.yaw+=Math.atan2(delta,.4)
   }
   p.offset=offset
   return p
@@ -193,9 +260,10 @@ export function sample(v,s,out){
   const dx=q.x-p.x,dz=q.z-p.z,det=v0x*v1z-v0z*v1x
   let h0=d*.66,h1=d*.66
   if(Math.abs(det)>.34){
-    const k=(a.turn<-.5?1.31:1)*4/3/(1+Math.cos(a.turn/2))
-    h0=clamp((dx*v1z-dz*v1x)/det*k,d*.28,d*1.35)
-    h1=clamp((dz*v0x-dx*v0z)/det*k,d*.28,d*1.35)
+    const k=a.parallelTurn?(v.lane?.65:.7):v.type==='bus'&&a.busHandle||a.handle
+    const minimum=v.route.cycleRoute?0:d*.28
+    h0=clamp((dx*v1z-dz*v1x)/det*k,minimum,d*1.35)
+    h1=clamp((dz*v0x-dx*v0z)/det*k,minimum,d*1.35)
   }
   const t0=3*r*r*t,t1=3*t*t*r,u=t*t*(1+2*r)
   const ax=v0x*h0,az=v0z*h0,bx=v1x*h1,bz=v1z*h1

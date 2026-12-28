@@ -117,6 +117,9 @@ export function routeTo(net,info,yaw,target,coach=false){
   }
   for(const sign of [1,-1]){
     if(direction&&sign!==direction)continue
+    // These parking aisles loop back to a through street. Continue to
+    // the exit instead of asking for a U-turn between occupied spaces.
+    if(road.lot&&goal!==road&&sign!==forward)continue
     // Keep an 11 m bus moving through the next junction instead of
     // asking it to turn around in the middle of a bridge or avenue.
     if(coach&&!direction&&sign!==forward&&net.nodes.get(forward>0?road.to:road.from).edges.length>1)continue

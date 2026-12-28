@@ -103,33 +103,53 @@ export function dmiCurtainReturn(u,v){
 // outline in profile. Refine only the participating bumper cells in their
 // original two triangle planes and sample the physical return afterwards.
 // This preserves the rest of the car, including the central grille and lights.
-export function dmiCurtainPanel(s,h,l,quad,a,b){
+export function dmiCurtainPanel(s,h,l,quad,a,b,tri=quad){
   for(let i=1;i<a.length;i++){
     const corners=[a[i-1],b[i-1],b[i],a[i]]
     const u0=a[i][2]/l,u1=b[i][2]/l,v0=Math.min(...corners.map(p=>p[1]))/h,v1=Math.max(...corners.map(p=>p[1]))/h
     if(u0>=-.424||v1<=.161||v0>=.402){
       quad(PAINT,...corners);continue
     }
-    const uc=(u0+u1)/2,vc=(v0+v1)/2
-    const depths=[dmiCurtainReturn(uc,vc),...corners.map(p=>dmiCurtainReturn(p[2]/l,p[1]/h))]
-    if(Math.max(...depths)<.00018){quad(PAINT,...corners);continue}
-    // Only the small bracket of steeply changing negative draft needs
-    // close stations. The shallow approach and the surrounding paint
-    // can keep the existing broad panels.
-    const steep=Math.max(...depths)-Math.min(...depths)
-    const step=steep>.022?.009:steep>.009?.014:.028
-    const nu=Math.max(1,Math.ceil((u1-u0)*l/step)),nv=Math.max(1,Math.ceil((v1-v0)*h/step))
+    // Pick the knots from each shared edge alone. Adjacent patches can
+    // have very different gradients. Independent grids left cracks in
+    // the painted sheet after the final bumper warp.
+    const divisions=(a,b,span)=>{
+      const u=a[2]/l,v=a[1]/h,x=b[2]/l,y=b[1]/h
+      const mid=dmiCurtainReturn((u+x)/2,(v+y)/2)
+      const lo=dmiCurtainReturn(u,v),hi=dmiCurtainReturn(x,y)
+      if(Math.max(lo,hi,mid)<.00018)return 1
+      const slope=Math.max(lo,hi,mid)-Math.min(lo,hi,mid)
+      return Math.max(1,Math.ceil(span/(slope>.016?.008:slope>.006?.012:.022)))
+    }
+    const [sw,se,ne,nw]=corners
+    const bottom=divisions(sw,se,se[2]-sw[2]),top=divisions(nw,ne,ne[2]-nw[2])
+    const west=divisions(sw,nw,nw[1]-sw[1]),east=divisions(se,ne,ne[1]-se[1])
+    const nu=Math.max(bottom,top),nv=Math.max(west,east)
+    if(nu===1&&nv===1){quad(PAINT,...corners);continue}
     const p=corners.map(([x,y,z])=>[x+s*dmiCurtainReturn(z/l,y/h),y,z])
     const point=(u,v)=>{
+      if(u===0||u===1){
+        const n=u===0?west:east
+        v=Math.round(v*n)/n
+      }else if(v===0||v===1){
+        const n=v===0?bottom:top
+        u=Math.round(u*n)/n
+      }
       const w=u>=v?[1-u,u-v,v,0]:[1-v,0,u,v-u]
       const q=[0,1,2].map(k=>w.reduce((val,t,j)=>val+t*p[j][k],0))
       q[0]-=s*dmiCurtainReturn(q[2]/l,q[1]/h)
       return q
     }
+    const area=(a,b,c)=>(b[2]-a[2])*(c[1]-a[1])-(b[1]-a[1])*(c[2]-a[2])
     let left=Array.from({length:nv+1},(_,j)=>point(0,j/nv))
     for(let k=1;k<=nu;k++){
       const right=Array.from({length:nv+1},(_,j)=>point(k/nu,j/nv))
-      for(let j=1;j<=nv;j++)quad(PAINT,left[j-1],right[j-1],right[j],left[j])
+      for(let j=1;j<=nv;j++){
+        const a=left[j-1],b=right[j-1],c=right[j],d=left[j]
+        // Emit the original diagonal, skipping collapsed boundary edges.
+        if(area(a,b,c)>1e-12)tri(PAINT,a,b,c)
+        if(area(a,c,d)>1e-12)tri(PAINT,a,c,d)
+      }
       left=right
     }
   }

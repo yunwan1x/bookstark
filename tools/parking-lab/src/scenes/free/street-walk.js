@@ -1,7 +1,7 @@
 import {offset} from '../city/geom.js'
 import {shopDetails,shopProps} from '../city/building-plan.js'
-import {busStation,schoolGate} from './traffic-path.js'
-import {island,islandFence,bench,schoolFence} from './boarding.js'
+import {busStation} from './traffic-path.js'
+import {island} from './boarding.js'
 import {frontage,onStreet,plots,plotSite,shopFixtures,template} from './frontage-plan.js'
 import {curbHeight} from './street-events.js'
 
@@ -46,35 +46,32 @@ function shopRow(net,r,a,z,side){
     }
   })
 }
-function school(net,r){
-  const put=(name,s,x,y,w,l,h)=>{
-    const p=r.pose(s,x)
-    p.y+=y
-    net.solid({...p,name,w,l,h,walkOnly:true})
+// Walk the same six straight facets that the front tyres touch. At the
+// back of a T the closest road is still the main street, even on the path.
+function cornerHeight(node,x,z){
+  if(!node?.kerbs)return
+  const dx=x-node.x,dz=z-node.z,h=node.half
+  if(Math.abs(dx)>h||Math.abs(dz)>h){
+    const side=Math.abs(dx)>Math.abs(dz)?(dx>0?1:3):(dz>0?2:0)
+    const width=node.arms.get(side)
+    if(!width||(side%2?Math.abs(dz):Math.abs(dx))>width)return .12
+    return 0
   }
-  const {offset:spacing,x,pitch,post,top}=schoolFence
-  for(const side of [-1,1]){
-    const s=schoolGate+side*spacing
-    put('校门护栏',s,r.edge(s,1)+x,.12,post,4*pitch+post,top)
+  const arc=node.kerbs[dx>=0?(dz<=0?0:1):(dz>0?2:3)]
+  if(!arc)return 0
+  for(let i=1;i<arc.length;i++){
+    const a=arc[i-1],b=arc[i]
+    if((b.x-a.x)*(z-a.z)>(b.z-a.z)*(x-a.x))return 0
   }
-  for(const [a,z] of islandFence.sections){
-    const {x,top,cap}=islandFence
-    put('候车岛护栏',busStation+(a+z)/2,x,island.top,cap,z-a+cap,top+.0285)
-  }
-  // The bench is on the pavement across the cycle track, not the island.
-  const edge=r.edge(busStation,1)
-  put('候车座椅',busStation,edge+bench.depth,bench.pavement,.518,4*bench.pitch+.634,.811)
-  put('候车亭背板',busStation,edge+2.51,bench.pavement,.194,12,2.64)
-  put('站牌立柱',busStation+5.96,edge+.81,bench.pavement,.095,.095,3.3)
+  return .119
 }
 
-export function walkStreet(net,q){
+export function walkStreet(net,q,worldX,worldZ){
   const {road:r,s,offset:x}=q
   if(!onStreet(r))return
   let ready=sections.get(r)
   if(!ready){
     sections.set(r,ready=new Set())
-    if(r.id==='school')school(net,r)
   }
   // A shop or a wall can straddle a section boundary. Load both
   // neighbours before the first footstep at that boundary.
@@ -85,5 +82,14 @@ export function walkStreet(net,q){
   }
   if(r.id==='school'&&Math.abs(s-busStation)<=island.length/2&&Math.abs(x-island.centre)<=island.width/2)
     return q.y+island.top
-  if(r.zebra&&Math.abs(s-r.zebra.s)<2)return q.y+curbHeight(s-r.zebra.s,Math.abs(x)-r.zebra.half)
+  const mouth=r.guidance?.ramps.find(v=>Math.abs(s-v)<2)
+  if(mouth!=null)return q.y+curbHeight(s-mouth,Math.abs(x)-r.edge(s,Math.sign(x)))
+  if(worldX!=null){
+    const junction=s<=r.startTrim?r.from:r.length-s<=r.endTrim?r.to:
+      r.crossings?.find(c=>Math.abs(c.s-s)<=c.half)?.id
+    if(junction){
+      const h=cornerHeight(net.nodes.get(junction),worldX,worldZ)
+      if(h!=null)return q.y+h
+    }
+  }
 }

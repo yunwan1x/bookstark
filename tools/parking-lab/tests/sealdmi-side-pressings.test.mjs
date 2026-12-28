@@ -118,3 +118,28 @@ test('the inner lip is pressed after local tessellation; untouched panels stay t
     assert.deepEqual(outer,[[a[0],b[0],b[1],a[1]]])
   }
 })
+
+test('相邻进气口面片共享弯曲边界，变化的细分密度不留下裂缝或重叠',()=>{
+  const xs=[-.5,-.492,-.476,-.461,-.451,-.445,-.438,-.43,-.422]
+  const ys=[.131,.175,.18,.192,.256,.27,.295,.333,.365,.415]
+  const sections=xs.map(u=>ys.map(v=>[.92-dmiCurtainReturn(u,v),v*c.h,u*c.l]))
+  const edges=new Map()
+  const key=p=>p.map(x=>Math.round(x*1e7)).join(',')
+  const face=(kind,...points)=>{
+    const [a,b,d]=points
+    assert.ok((b[2]-a[2])*(d[1]-a[1])-(b[1]-a[1])*(d[2]-a[2])>1e-12,
+      'collapsed or inverted face '+JSON.stringify(points))
+    for(const [i,p] of points.entries()){
+      const q=points[(i+1)%points.length]
+      const id=[key(p),key(q)].sort().join('/')
+      edges.set(id,(edges.get(id)||0)+1)
+    }
+  }
+  for(let j=1;j<sections.length;j++)dmiCurtainPanel(1,c.h,c.l,face,sections[j-1],sections[j],face)
+  for(const [edge,count] of edges){
+    if(count===2)continue
+    const [[,a,b],[,d,e]]=edge.split('/').map(k=>k.split(',').map(Number))
+    const end=(p,axis,scale)=>[axis[0],axis.at(-1)].some(q=>Math.round(q*scale*1e7)===p)
+    assert.ok(count===1&&(a===d&&end(a,ys,c.h)||b===e&&end(b,xs,c.l)),edge+' used '+count+' times')
+  }
+})

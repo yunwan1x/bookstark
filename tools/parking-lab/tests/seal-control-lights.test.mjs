@@ -15,6 +15,7 @@ const {buildGarage}=await import('../src/scenes/garage/garage.js')
 const {bus}=await import('../src/scenes/city/people.js')
 const {coachLightSource,coachLampPoints}=await import('../src/scenes/city/bus.js')
 const {bindSealReadingLamps,makeSealOutdoorProjector,sealOutdoorPattern}=await import('../src/rendering/seal-control-lights.js')
+const {beamExposure}=await import('../src/scenes/free/street-light.js')
 hook.deregister()
 const car=fleet.find(c=>c.id==='sealdmi'),zero={x:0,y:0,z:0,yaw:0}
 function withCanvas(fn){
@@ -210,4 +211,128 @@ test('free drive retains the projection program and a valid shadow map when the 
   }
   projector.dispose()
   assert.equal(scene.children.length,0)
+})
+
+test('海豹贯穿灯在真实模型中从中线延伸至两翼，后杠反光片不随近光点亮',async()=>{
+  const {sealGuideHeight:[lo,hi]}=await import('../src/vehicles/sealdmi-control-lamps.js')
+  const {position:p,surface:k}=exteriorBody(car).body.attributes
+  let left=0,right=0,guide=0,reflector=0
+  for(let i=0;i<k.count;i++){
+    if(k.getX(i)!==5||p.getZ(i)<.35*car.l)continue
+    const y=p.getY(i)/car.h
+    if(y<.4){assert.ok(y<lo);reflector++;continue}
+    assert.ok(y>lo&&y<hi)
+    left=Math.min(left,p.getX(i));right=Math.max(right,p.getX(i));guide++
+  }
+  assert.ok(guide>150&&reflector>15&&left<-.9&&right>.9)
+})
+
+test('自由驾驶灯位对准实车灯罩，近光和远光无遮挡，交接驾驶后恢复原车光型',async()=>{
+  const {golfLampPoints,golfLightSource,su7LightSource}=await import('../src/vehicles/su7-headlamps.js')
+  const {sealLightSource}=await import('../src/vehicles/sealdmi-control-lamps.js')
+  const scene=new T.Scene(),pair=makeSealOutdoorProjector(scene,true)
+  for(const [id,source,points] of [['su7',su7LightSource,su7LampPoints],['golf',golfLightSource,golfLampPoints],['sealdmi',sealLightSource,sealLampPoints]]){
+    const model=fleet.find(c=>c.id===id)
+    const vehicle=makeCar(model,{journeyLamps:true}),shell=vehicle.children[0]
+    const {surface:k}=shell.geometry.attributes
+    const u=shell.material.uniforms
+    // The player receives the live exposure object only after the garage
+    // has attached its reflection shader. Lighting updates precede capture.
+    vehicle.userData.headlampLevel(1)
+    assert.equal(u.lensExposure.value.y,1)
+    u.coatLight={value:new T.Vector2(1,1)}
+    vehicle.userData.headlampLevel(1)
+    u.coatLight.value.set(0,.16)
+    assert.equal(u.lensExposure.value.y,.16)
+    assert.equal(makeCar(model).children[0].material.uniforms.lensExposure?.value.y??1,1)
+    pair.update(zero,0,source,true)
+    assert.ok(pair.emitters.every(m=>m.shadow.needsUpdate&&m.intensity===0&&m.map))
+    const pose={x:24,y:2,z:426,yaw:1.9}
+    pair.update(pose,1,source,true)
+    scene.updateMatrixWorld(true)
+    for(const [i,light] of pair.emitters.entries()){
+      const actual=light.getWorldPosition(new T.Vector3())
+      assert.ok(actual.distanceTo(new T.Vector3(...points(pose)[1-i]))<1e-8)
+      for(const [x,y] of [[0,0],[.3,-.17],[-.3,-.17],[0,-.05],[0,.03]]){
+        const ray=new T.Raycaster(light.position.clone(),new T.Vector3(x,y,-1).normalize(),0,.45)
+        assert.equal(ray.intersectObject(shell,false).length,0,id)
+      }
+    }
+    const low=pair.emitters[0].map
+    assert.equal(low.type,T.HalfFloatType)
+    const sample=(x,y)=>{
+      const {data,width}=low.image
+      const index=q=>Math.floor(width*(.5+q*.5/Math.tan(.41)))
+      return T.DataUtils.fromHalfFloat(data[(index(y)*width+index(x))*4])
+    }
+    const skirt=sample(.01,-.27)
+    assert.ok(skirt>0&&skirt<1/510)
+    assert.ok(sample(-.08,.012)<sample(.11,.012))
+    const short=pair.emitters[0].distance
+    pair.update(pose,2,source,true)
+    assert.ok(pair.emitters[0].distance>short)
+    const high=pair.emitters[0].map
+    assert.notEqual(low,high)
+    pair.update(pose,2,coachLightSource)
+    assert.notEqual(pair.emitters[0].map,high)
+    pair.update(pose,2,source,true)
+    assert.equal(pair.emitters[0].map,high)
+    if(id==='sealdmi')continue
+    const mirror=makeCar({...model,noHousing:true},{journeyLamps:true}),parked=makeCar(model)
+    assert.equal(parked.children[0].material.uniforms.journeyBeam,undefined)
+    for(const v of [vehicle,mirror]){
+      const u=v.children[0].material.uniforms
+      for(const mode of [0,1,2])for(const brake of [true,false])for(const reverse of [true,false]){
+        v.userData.signal(reverse,brake,3);v.userData.headlampLevel(mode)
+        assert.equal(u.journeyBeam.value,mode)
+        assert.deepEqual(u.signalState.value.toArray(),[+reverse,+brake])
+        assert.deepEqual(u.indicatorState.value.toArray(),[1,1])
+      }
+    }
+    for(const sign of [-1,1]){
+      if(id==='golf')for(const [x,y] of [[.516,.645],[.464,.641]]){
+        const ray=new T.Raycaster(new T.Vector3(x*sign,y,-3),new T.Vector3(0,0,1))
+        assert.equal(k.getX(ray.intersectObject(shell,false)[0].face.a),10)
+      }
+      for(const x of [.20,.265,.34,.38,.413]){
+        const y=id==='golf'?.626-.063*T.MathUtils.smoothstep(x,.384,.447):.555+.005*T.MathUtils.smoothstep(x,.272,.423)
+        const ray=new T.Raycaster(new T.Vector3(x*sign*model.w,y*model.h,3),new T.Vector3(0,0,-1))
+        assert.equal(k.getX(ray.intersectObject(shell,false)[0].face.a),5,id+' '+x)
+      }
+    }
+  }
+  pair.dispose()
+})
+
+test('同一对近远光灯适应日照和隧道，原地改天气不重绘深度，光锥外无矩形亮斑',()=>{
+  const rig=makeSealOutdoorProjector(new T.Scene(),true)
+  const sun=beamExposure(1,0,1,0),rain=beamExposure(1,1,1,0)
+  const evening=beamExposure(.37,0,1,0),night=beamExposure(.12,0,1,0)
+  assert.ok(sun>0&&sun<.01&&sun<rain&&rain<evening&&evening<night)
+  assert.equal(night,1)
+  assert.equal(beamExposure(1,0,0,0),night)
+  assert.equal(beamExposure(.56,0,1,1),night)
+  for(const level of [1,2]){
+    rig.update(zero,level,undefined,true,night)
+    const [first]=rig.emitters,original=first.intensity,map=first.map
+    for(const lamp of rig.emitters){
+      lamp.shadow.needsUpdate=false
+      const cone=Math.cos(lamp.angle),inner=Math.cos(lamp.angle*(1-lamp.penumbra))
+      const falloff=(x,y)=>T.MathUtils.smoothstep(1/Math.hypot(1,x,y),cone,inner)
+      const edge=Math.tan(lamp.angle)
+      assert.equal(falloff(0,0),1)
+      assert.equal(falloff(edge*.997,edge*.25),0)
+      const partial=falloff(.946*edge,0)
+      assert.ok(partial>0&&partial<1)
+    }
+    for(const gain of [sun,rain,evening,night]){
+      rig.update(zero,level,undefined,true,gain)
+      for(const lamp of rig.emitters){
+        assert.equal(lamp.intensity,original*gain)
+        assert.equal(lamp.map,map)
+        assert.equal(lamp.shadow.needsUpdate,false)
+      }
+    }
+  }
+  rig.dispose()
 })

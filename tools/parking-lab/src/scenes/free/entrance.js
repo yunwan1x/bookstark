@@ -11,7 +11,7 @@ const sides=[-1,1],white=0xfffcf1,metal=0x3a4141,bronze=0x97754f,
 // One trim atlas shared by the lane heads, the plate readers, the
 // intercom and parcel cabinets. Keep the glowing portions off the stone.
 export function entranceMaterials(textures){
-  const print=sheet(1536,1280,c=>{
+  const print=sheet(1536,1536,c=>{
     const tile=(id,draw)=>{
       c.save();c.translate(id%3*512,Math.floor(id/3)*256)
       c.beginPath();c.rect(0,0,512,256);c.clip();draw();c.restore()
@@ -89,6 +89,29 @@ export function entranceMaterials(textures){
       fill('#263130');label(c,'人行通道',256,85,88,'#f4dfb4')
       label(c,'门禁刷卡',256,189,48)
     })
+    tile(15,()=>{
+      fill('#213637')
+      fill('#c3a675',0,10,512,4)
+      fill('#c3a675',0,242,512,4)
+      label(c,'长 青 广 场',256,99,87,'#faedd3',454)
+      label(c,'东 入 口    /    EAST',256,193,41,'#d6c199',383,500)
+    })
+    // Reuse the lightbox sheet for the parking totems. Three colours
+    // identify the sites, the second digit identifies an 18-space zone.
+    for(let i=0;i<2;i++)tile(16+i,()=>{
+      for(let j=0;j<6;j++){
+        c.save();c.translate(j%3*512/3,Math.floor(j/3)*128)
+        const k=i*6+j,group=Math.floor(k/4)
+        const hue=['#07566a','#316049','#6c4e3e'][group]
+        fill(hue,0,0,512/3,128)
+        fill('#e9e8dd',0,91,512/3,37)
+        fill('#f2efe1',13,28,41,42)
+        label(c,'P',34,49,35,hue,39)
+        label(c,String.fromCharCode(65+group)+(k%4+1),110,48,69,'#fffdef',94)
+        label(c,['长青广场','滨河公园','榆林新苑'][group],85,109,23,hue,132)
+        c.restore()
+      }
+    })
     tile(14,()=>{
       fill('#1e454b');fill('#b5cfc3',12,12,488,232);fill('#1e454b',17,17,478,222)
       label(c,'访 客 登 记',256,89,79,'#f8f4df',430)
@@ -112,7 +135,7 @@ export function entranceMaterials(textures){
 }
 
 const box=(b,x,y,z,w,h,d,color,id='enamel')=>b.cuboid({x,y,z,yaw:0},w,h,d,color,id)
-const face=(b,x,y,z,yaw,w,h,i)=>b.plane('entryPrint',{x,y,z,yaw},w,h,white,0,cell(i,3,5,.002))
+const face=(b,x,y,z,yaw,w,h,i)=>b.plane('entryPrint',{x,y,z,yaw},w,h,white,0,cell(i,3,6,.002))
 const front=(b,x,y,z,dir,w,h,i)=>face(b,x,y,z,dir*Math.PI/2,w,h,i)
 function cylinder(b,x,y,z,r,h,c,id='metal'){
   const point=(i,t)=>[x+Math.cos(i*Math.PI/6)*r,t,z+Math.sin(i*Math.PI/6)*r]

@@ -1,4 +1,4 @@
-import {hingeX,hingeZ} from '../city/taxi-boarding.js'
+import {placeRearDoor} from '../city/taxi-boarding.js'
 import {clamp,smooth} from './traffic-path.js'
 import {overlaps} from './traffic-flow.js'
 
@@ -14,12 +14,6 @@ function opening(slot){
   const car=slot.car,c=Math.cos(car.yaw),s=Math.sin(car.yaw)
   const leaf={kind:'traffic',name:'路边车门',y:car.y,w:.134,h:1.39,l:1,v:0}
   let age=-1
-  function place(angle){
-    const x=-hingeX-.5*Math.sin(angle),z=hingeZ+.5*Math.cos(angle)
-    leaf.x=car.x+c*x-s*z
-    leaf.z=car.z+s*x+c*z
-    leaf.yaw=car.yaw+angle
-  }
   return (p,dt,city,others)=>{
     if(!slot.busy){age=-1;slot.leftDoor=0;return}
     const dx=car.x-p.x,dz=car.z-p.z,d=dx*s-dz*c
@@ -28,9 +22,9 @@ function opening(slot){
     if(age<0||age>=6.25){slot.leftDoor=0;return}
     const t=age+dt
     const angle=.14*smooth(t/.52)+.94*smooth((t-.66)/.84)-1.08*smooth((t-5.1)/1.14)
-    place(angle)
+    placeRearDoor(leaf,car,-1,angle)
     if(angle>.001&&occupied(leaf,city,others)){
-      place(slot.leftDoor||0)
+      placeRearDoor(leaf,car,-1,slot.leftDoor||0)
     }else{
       slot.leftDoor=angle
       age=t

@@ -44,8 +44,18 @@ export function asphalt(textures,journey=false){
       .replace('void main() {',relief+'void main() {')
       .replace('#include <map_fragment>',`
         vec2 uv=vMapUv;
-        vec4 surface=texture2D(roughnessMap,uv);
-        vec3 stone=texture2D(map,uv).rgb;
+        // The original scan is narrower than a two-lane journey tile.
+        // Register colour, roughness and normal at the aggregate scale,
+        // independently of the survey used for water and tyre tracks.
+        vec2 grainUV=uv;
+        #ifdef JOURNEY_TRACKS
+          grainUV=uv*1.66;
+        #endif
+        vec4 surface=texture2D(roughnessMap,grainUV);
+        vec3 stone=texture2D(map,grainUV).rgb;
+        #ifdef JOURNEY_TRACKS
+          stone=mix(stone,min(stone,vec3(.123)),.57);
+        #endif
         float cover=1.-smoothstep(16.,82.,abs(vViewPosition.z));
         vec2 sheet=uv*vec2(.207,.164);
         float tyre=texture2D(cityWear,sheet+vec2(.243,.16)).r-.5;
@@ -78,7 +88,14 @@ export function asphalt(textures,journey=false){
             standing=standingWater(m,laneWidth,grain,storm)*cover;
             water=mix(water,.904+.094*rainFilm,standing);
           }
-          bitumen*=1.-rut-.14*seal-.19*standing;
+          // Parallel paving passes meet close to the lane division.
+          // Interrupt the sealed joint in resurfaced stretches and fade
+          // it before the seam could be narrower than a screen pixel.
+          float jointDist=abs(abs(m.x)-width+.19+.025*tyre+.018*pores.g);
+          float joint=(1.-smoothstep(.012,.041,jointDist))*step(3.5,width)*step(width,4.3);
+          joint*=smoothstep(.28,.59,scatter.x+.23*tyre)*cover;
+          bitumen*=1.-rut-.123*seal-.19*standing-.18*joint;
+          bitumen*=1.+min(.04,.11*tyre)*cover;
           bitumen*=1.-water*vec3(.55,.49,.43);
           bitumen+=vec3(.014,.011,.007)*smoothstep(.65,.95,pores.b+tyre)*cover;
         #endif
@@ -128,7 +145,7 @@ export function asphalt(textures,journey=false){
         #ifdef JOURNEY_TRACKS
           reliefDepth*=1.-.95*standing;
         #endif
-        normal=reliefNormal(normal,uv,surface.rg,reliefDepth);
+        normal=reliefNormal(normal,grainUV,surface.rg,reliefDepth);
       `)
       .replace('#include <lights_fragment_end>',`
         #include <lights_fragment_end>

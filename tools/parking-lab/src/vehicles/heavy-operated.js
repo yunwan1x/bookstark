@@ -307,10 +307,11 @@ export function operatedHeavy(id,parts,textures){
     for(const [i,z] of axles.entries())for(const side of sides){
       const half=heavyHalfTrack(spec,i),turn=i<steering
       const angle=turn?Math.atan2((l/2-rear-z)*k,1-side*half*k):0
-      const theta=s.roll[2*i+ +(side>0)]||0
+      const hub=2*i+ +(side>0)
+      const theta=s.roll[hub]||0,lift=s.roadRide?.tyres[hub]||0
       for(let j=0;j<(turn?1:2);j++){
         const flat=d.fault==='tyre'&&i===0&&side===1
-        axle.position.set((half-j*.306)*side,flat?radius*.777:radius,z)
+        axle.position.set((half-j*.306)*side,(flat?radius*.777:radius)+lift,z)
         axle.rotation.set(theta*side,(side<0?Math.PI:0)-angle,0,'YXZ')
         axle.scale.set(1,1,1)
         axle.updateMatrix()

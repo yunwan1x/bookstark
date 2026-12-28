@@ -24,7 +24,7 @@ const {groundOcclusion}=await import('../src/scenes/highway/highway-ground.js')
 const {registerMesh}=await import('../src/vehicles/mod-mesh.js')
 const {makeHighwayTraffic}=await import('../src/scenes/highway/highway-traffic.js')
 const {makeCar,alignContact,suspendBody}=await import('../src/vehicles/cars.js')
-const {driverCamera,mirrorGeometry,roadOrbit}=await import('../src/mirrors/optics.js')
+const {driverCamera,mirrorGeometry,roadOrbit,trainingOrbit}=await import('../src/mirrors/optics.js')
 const {vehicleReflections}=await import('../src/scenes/highway/highway-glass.js')
 const {reflectionCamera}=await import('../src/scenes/highway/highway-radiance.js')
 const {drivingCamera}=await import('../src/scenes/highway/highway-camera.js')
@@ -383,4 +383,62 @@ test('自由行驶跟车镜头避开近处公交车，邻道、前方、桥下�
   assert.deepEqual(roadOrbit(p,Math.PI/2,car,[bus]),roadOrbit(p,Math.PI/2,car))
   const side=roadOrbit(p,Math.PI/2,car,[{...bus,x:p.x-9,z:p.z,yaw:Math.PI/2}])
   close(near.eye.y,side.eye.y)
+})
+
+test('独立城市与高速训练的车外机位躲避并行和跟行高车，桥上和淡出车辆不改变取景',()=>{
+  const car=driverCars.find(c=>c.id==='sealdmi'),sim=createHighway(car,{interchanges:true})
+  const truck=sim.traffic.find(v=>v.type==='truck')
+  const pose={x:6.7,y:-.1,z:14.6,yaw:.71,gradeAngle:.04,bankAngle:-.02}
+  for(const city of [false,true])for(const aspect of [9/16,16/9,2.3]){
+    for(const angle of [-Math.PI/2,0,Math.PI/2]){
+      const d=angle===0?truck.l/2+car.l/2+.7:3.75
+      const v=Object.freeze({...truck,...pose,type:city?'bus':'truck',
+        x:pose.x-Math.sin(angle+pose.yaw)*d,z:pose.z+Math.cos(angle+pose.yaw)*d})
+      const orbit=traffic=>trainingOrbit(pose,angle,car,traffic,aspect,city)
+      const base=orbit([])
+      assert.deepEqual(base.eye,roadOrbit(pose,angle,car).eye)
+      for(const change of [{visibility:0},{y:pose.y+7.865},{y:pose.y-4},{x:pose.x+84}]){
+        assert.deepEqual(orbit([{...v,...change}]),base)
+      }
+      const corrected=orbit(Object.freeze([v]))
+      assert.ok(corrected.eye.y>base.eye.y)
+      assert.ok(corrected.eye.distanceTo(asVec(pose))>.5)
+      const inverse=new T.Quaternion().setFromEuler(new T.Euler(v.gradeAngle,-v.yaw,v.bankAngle,'YXZ')).invert()
+      function intersects(view){
+        for(let t=0;t<=1;t+=.01){
+          const a=view.eye.clone().lerp(view.aim,t).sub(asVec(v)).applyQuaternion(inverse)
+          if(Math.abs(a.x)<v.w/2+.05&&Math.abs(a.z)<v.l/2+.05&&a.y<v.h+.05)return true
+        }
+        return false
+      }
+      assert.ok(intersects(base))
+      assert.ok(!intersects(corrected))
+      const fov=Math.max(corrected.fov,city?Math.min(92,Math.max(60,aspect*49)):Math.min(87,Math.max(57,aspect*46)))
+      const camera=new T.PerspectiveCamera(360/Math.PI*Math.atan(Math.tan(fov*Math.PI/360)/aspect),aspect,.045,100)
+      camera.position.copy(corrected.eye)
+      camera.up.copy(corrected.up)
+      camera.lookAt(corrected.aim)
+      camera.updateMatrixWorld()
+      for(const x of [-car.w/2,car.w/2])for(const z of [-car.l/2,car.l/2])for(const y of [0,car.h]){
+        const q=new T.Vector3(x,y,z).applyEuler(new T.Euler(pose.gradeAngle,-pose.yaw,pose.bankAngle,'YXZ'))
+          .add(asVec(pose)).project(camera)
+        assert.ok(Math.max(Math.abs(q.x),Math.abs(q.y),Math.abs(q.z))<1)
+      }
+    }
+  }
+})
+
+test('高速实车流从右侧经过镜头时提前抬高并平滑还原',()=>{
+  const car=driverCars.find(c=>c.id==='sealdmi')
+  const sim=createHighway(car,{interchanges:true})
+  let peak=0,previous
+  for(let i=0;i<390;i++){
+    sim.tick(1/30)
+    const v=trainingOrbit(sim.ego,-Math.PI/2,car,sim.traffic,16/9,false)
+    const relative=v.eye.sub(sim.ego)
+    if(previous)assert.ok(relative.distanceTo(previous)<.45)
+    peak=Math.max(peak,relative.y)
+    previous=relative
+  }
+  assert.ok(peak>4.5&&previous.y<3)
 })

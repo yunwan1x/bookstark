@@ -2,6 +2,7 @@
 // used for parking. Pedals, tyre loads and steering depend on the car and
 // road under the wheels, never on a scene boundary or a posted speed limit.
 import {curvature} from './physics.js'
+import {heavyMass} from './heavy-drive.js'
 import {parkingDrive,turningCreep} from './parking-drive.js'
 import {roadProfile,roadAcceleration,lateralCapacity,liftOff} from './road-drive.js'
 
@@ -14,30 +15,59 @@ function blend(v,low,high){
 
 export function freeProfile(layout,car){
   const parking=parkingDrive(car)??parkingDrive({id:'sealdmi'})
-  return {...parking,road:roadProfile(car,layout.grip)}
+  const road=roadProfile(car,layout.grip),bus=layout.session?.bus
+  // The same mass-normalised drag must reach both sides of the grip
+  // calculation. Passenger and cargo loads change only between steps.
+  if(car.heavy&&bus?.heavy===car.heavy)road.aero*=car.massKg/heavyMass(bus,car)
+  return {...parking,road}
 }
 
-// On the transition between a ramp and either landing, a single ground
-// tangent can lift one axle or bury it. Fit a common contact plane to
-// front and rear. Iterate the projected wheelbase for the known gradient.
+// A centre tangent can lift an axle off a bridge crest or bury it at a
+// grade change. Fit the projected wheelbase to the surveyed heights,
+// including the level tangent at the top of an elevated span.
 export function groundPose(pose,layout,car,previousY=pose.y){
   const {x,z,yaw=0}=pose
   const floor=layout.surface?.(x,z,yaw,previousY)
   pose.y=floor?.y??0
   pose.gradeAngle=floor?.gradeAngle??0
   pose.bankAngle=floor?.bankAngle??0
-  if(floor?.kind==='ramp'){
-    const rear=car.l/2-car.rear,front=car.wb-rear,s=Math.sin(yaw),c=Math.cos(yaw)
-    let cosine=Math.cos(pose.gradeAngle)
-    for(let i=0;i<3;i++){
-      const a=layout.surface(x+front*s*cosine,z-front*c*cosine,yaw,pose.y)?.y
-      const b=layout.surface(x-rear*s*cosine,z+rear*c*cosine,yaw,pose.y)?.y
-      if(!Number.isFinite(a)||!Number.isFinite(b)||Math.abs(a-b)>car.wb*.45)break
-      const slope=(a-b)/car.wb,next=Math.sqrt(1-slope*slope)
-      pose.gradeAngle=Math.asin(slope)
-      pose.y=b+rear*slope
-      if(Math.abs(next-cosine)<1e-7)break
-      cosine=next
+  if(pose.hubOffsets)delete pose.hubOffsets
+  if(!floor||floor.kind!=='ramp'&&(!layout.net||!pose.gradeAngle&&!pose.bankAngle&&pose.y<=0))return pose
+  const rear=car.l/2-car.rear,front=car.wb-rear,s=Math.sin(yaw),c=Math.cos(yaw)
+  const height=(d,r=0)=>layout.surface(x+d*s+r*c,z-d*c+r*s,yaw,floor.y)?.y
+  let cosine=Math.cos(pose.gradeAngle)
+  const tangent=Math.sin(pose.gradeAngle)
+  for(let i=0;i<3;i++){
+    const a=height(front*cosine),b=height(-rear*cosine)
+    // Don't bridge to an unrelated road where two decks overlap.
+    if(!Number.isFinite(a)||!Number.isFinite(b)||Math.abs(a-b)>car.wb*.45||
+      Math.abs(a-floor.y-front*tangent)>.18||Math.abs(b-floor.y+rear*tangent)>.18)return pose
+    const slope=(a-b)/car.wb,next=Math.sqrt(1-slope*slope)
+    pose.gradeAngle=Math.asin(slope)
+    pose.y=b+rear*slope
+    if(Math.abs(next-cosine)<1e-7)break
+    cosine=next
+  }
+  // On a curved slope the second steering axle and the tandem can sit
+  // above or below this plane. During a U-turn also resolve each side.
+  // Use the same local YXZ frame as the hubs in the renderer.
+  const multi=car.heavy&&car.axles.length>2
+  if(layout.net&&(multi||pose.bankAngle||pose.y>0)){
+    const sg=Math.sin(pose.gradeAngle),cg=Math.cos(pose.gradeAngle)
+    const sb=Math.sin(pose.bankAngle),cb=Math.cos(pose.bankAngle)
+    const n=multi?car.axles.length:2
+    for(let i=0;i<n;i++){
+      const along=multi?-car.axles[i]:i?-rear:front
+      const track=i<(car.steering||1)?car.track:car.rearTrack??car.track
+      for(let j=0;j<2;j++){
+        const across=(j-.5)*track
+        const y=height(along*cg-across*sg*sb,across*cb)
+        const offset=(y-pose.y-along*sg-across*sb*cg)*cg*cb
+        if(Math.abs(offset)>.00001&&Math.abs(offset)<.18){
+          pose.hubOffsets??=Array(2*n).fill(0)
+          pose.hubOffsets[2*i+j]=offset
+        }
+      }
     }
   }
   return pose
@@ -103,20 +133,44 @@ export function freePedals(s,car,profile,dir,gas,brake,creep,h){
   // Reverse is integrated in its own positive direction so both downhill
   // braking and rolling drag remain correct after a shift.
   const axle={v,thrust:s.axleThrust??0,cornerDemand:s.cornerDemand}
-  const a=roadAcceleration(axle,h,grade,throttle,pedal,p,bank)
+  let a=roadAcceleration(axle,h,grade,throttle,pedal,p,bank)
+  // Govern positive wheel torque only. On a descent the residual gravity
+  // after rolling and aero drag can still accelerate an unpowered axle.
+  const limit=(car.id==='citybus'?(dir<0?8:70):(dir<0?18:160))/3.6
+  const drag=g+p.aero*v*v
+  // Above the limit, coast until the remaining excess speed fits the
+  // triangle swept by restoring drive at its normal take-up rate.
+  // Integrate that last ramp to zero acceleration without undershooting.
+  const coastRate=drag+rolling
+  let allowed=Math.max((limit-v)/h,-coastRate),end=allowed
+  if(v>limit&&coastRate>0){
+    const wait=(v-limit)/coastRate-coastRate/(2*p.rise)
+    if(wait<h){
+      const ramp=h-Math.max(0,wait)
+      const rate=wait>0?coastRate:Math.sqrt(2*p.rise*(v-limit))
+      end=Math.min(0,p.rise*ramp-rate)
+      if(end<0)allowed=-rate+.5*p.rise*ramp*ramp/h
+    }
+  }
+  if(throttle&&a>allowed){
+    a=allowed
+    axle.thrust=end+drag
+  }
   s.axleThrust=axle.thrust
-  const limit=car.id==='citybus'?(dir<0?8:70):(dir<0?18:160)
-  let goal=a>0?limit/3.6:0
+  let goal=a>0?Math.max(limit,v+.5):0
   if(!brake&&!gas&&idle&&(v<idle&&a>0||v>=idle&&a<0))goal=idle
-  if(!a||a>0&&v>=goal)goal=v
+  if(!a)goal=v
   return {target:dir*goal,rate:Math.abs(a)||1}
 }
 
 // Resolve the combined demand on the tyre friction circle. The requested
 // lateral force is shared with the next longitudinal step; the available
 // residual is checked again immediately before sweeping this arc.
-export function freeArc(s,car,profile,handwheel,v,acceleration){
-  const grade=(s.gear==='R'?-1:1)*s.pose.gradeAngle,bank=s.pose.bankAngle
+export function freeArc(s,car,profile,handwheel,v,acceleration,initial=s.v){
+  // Midpoint speed sets turn rate. Drag used the initial speed, and
+  // gravity follows the actual travel direction during hill rollback.
+  const direction=Math.sign(initial||s.v)||(s.gear==='R'?-1:1)
+  const grade=direction*s.pose.gradeAngle,bank=s.pose.bankAngle
   const side=gravity*Math.cos(grade)*Math.sin(bank)
   const v2=v*v
   // Water softens turn-in progressively, even before reaching the limit.
@@ -124,7 +178,7 @@ export function freeArc(s,car,profile,handwheel,v,acceleration){
   const compliance=(car.heavy?.0021+.0008*(s.payloadFraction||0):car.suv?1/102-1/119:1/117-1/134)*(1+.29*(s.roadWet||0))
   const command=curvature(car,handwheel)
   let k=command/(1+Math.max(0,v2-4)*compliance/car.wb)
-  const available=Math.max(Math.abs(side),lateralCapacity(profile.road,v,acceleration,grade,bank))
+  const available=Math.max(Math.abs(side),lateralCapacity(profile.road,Math.abs(initial??v),acceleration,grade,bank))
   const request=k*v2+side
   // A wheel dragged against its stop at motorway speed must not convert
   // all the driver's braking effort into lateral force.

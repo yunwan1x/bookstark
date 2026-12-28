@@ -15,8 +15,9 @@ const hooks=registerHooks({resolve(id,ctx,next){
 const {StreetBatch:Batch}=await import('../src/scenes/free/finishes.js')
 const {guideUV,streetLamp}=await import('../src/scenes/free/roadside.js')
 const {treeShadow}=await import('../src/scenes/free/pavement.js')
-const {MeshBasicMaterial,DoubleSide,Vector3,Raycaster}=await import('three')
+const {MeshBasicMaterial,DoubleSide,Vector3,Raycaster,Group}=await import('three')
 const {buildSlice}=await import('../src/scenes/free/street-model.js')
+const {horizon}=await import('../src/scenes/free/express-terrain.js')
 hooks.deregister()
 const net=configureStreets(makeNetwork(addExpress),33)
 const lights=buildCrossings(net)
@@ -158,4 +159,59 @@ test('行道树投影跟随太阳方向，路缘两侧的纹理连续且不溢�
   assert.ok(p[0]<r.pose(387,1).x)
   assert.equal(p[1],.029)
   assert.equal(p[13],.141)
+})
+
+test('双桥路两处河面在地形上方，桥下贯通、远岸收进河堤下方',t=>{
+  const root=new Group(),terrain=horizon(root,{}),road=net.get('bridge')
+  t.after(()=>terrain.dispose())
+  const earth=root.getObjectByName('北岭河谷'),down=new Vector3(0,-1,0)
+  for(const mid of [334,788]){
+    const a=mid-138,z=mid+138
+    const b=buildSlice(library,road,{a,z,segments:road.stretches.filter(o=>o.m>=a&&o.m<z)})
+    t.after(()=>b.dispose())
+    b.root.updateMatrixWorld()
+    const water=b.root.getObjectByName('water')
+    for(const dir of [-1,1])for(const offset of [-118,-59,0,64,117]){
+      const along=mid+offset,edge=72+6*Math.cos(offset*.031)
+      const ray=d=>{
+        const p=road.pose(along,dir*d)
+        return new Raycaster(new Vector3(p.x,6,p.z),down)
+      }
+      for(const d of [.04,2,8,31,edge-1]){
+        const [hit]=ray(d).intersectObjects([earth,water])
+        assert.equal(hit?.object.name,'water',[mid,dir,offset,d].join(' '))
+        assert.ok(hit.point.y<0)
+      }
+      const [bank]=ray(edge+1).intersectObjects([earth,...b.root.children])
+      assert.ok(bank.point.y>0)
+      assert.equal(ray(edge+37).intersectObject(water).length,0)
+    }
+  }
+})
+
+test('每排车位渲染首尾实线及每条共边，末位之外不会画出无编号空位',()=>{
+  for(const r of net.roads.filter(r=>r.lot)){
+    const spaces=r.parking
+    assert.equal(r.parkingLines.length,spaces.length+1)
+    const {side,s:first}=spaces[0]
+    const edges=Array.from({length:spaces.length+1},(_,i)=>first+(i-.5)*r.pitch)
+    const [begin,end]=r.bays[0]
+    // Force a tile boundary to coincide with a shared line.
+    const marks=[begin,edges[11],edges[20]+.65,end],paint=[]
+    const slices=[]
+    for(let i=1;i<marks.length;i++){
+      const a=marks[i-1],z=marks[i]
+      const b=buildSlice(library,r,{a,z,segments:r.stretches.filter(o=>o.m>=a&&o.m<z)})
+      b.root.updateMatrixWorld()
+      slices.push(b)
+      paint.push(b.root.getObjectByName('paint'))
+    }
+    for(const d of [first-1.5*r.pitch,...edges,edges.at(-1)+r.pitch]){
+      const q=r.pose(d,side*6.5)
+      const ray=new Raycaster(new Vector3(q.x,1,q.z),new Vector3(0,-1,0))
+      const hits=ray.intersectObjects(paint).filter(o=>o.point.y>.022&&o.point.y<.024)
+      assert.equal(new Set(hits.map(o=>o.object)).size,Number(edges.includes(d)),r.id+' '+d)
+    }
+    slices.forEach(b=>b.dispose())
+  }
 })

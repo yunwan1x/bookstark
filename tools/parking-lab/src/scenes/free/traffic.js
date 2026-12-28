@@ -1,3 +1,4 @@
+import {lotDeparture} from './traffic-lot.js'
 import {buildCrossings,lightTime,circuit,outside,inside,motorway,busStation} from './traffic-path.js'
 import {vehicle,flowStep,overlaps} from './traffic-flow.js'
 import {citizens} from './traffic-people.js'
@@ -116,16 +117,17 @@ function districtClock(net,ids,horizon){
   }
 }
 function player(p,car={},v=0){
-  return {...p,w:car.w||1.96,l:car.l||5,h:car.h||1.53,yaw:p.yaw||0,v,external:true}
+  return {...p,w:car.w||1.96,l:car.l||5,h:car.h||1.53,mirrorOverhang:car.mirrorOverhang,yaw:p.yaw||0,v,external:true}
 }
 export function createTraffic(net,seed=1){
   const rand=generator(seed),lights=buildCrossings(net)
+  for(const light of lights)lightTime(light,0)
   const {city,highways}=district(net,lights,rand),crowd=citizens(net,lights,rand)
   const obstacles=[],others=[]
-  const events=encounters(net)
+  const events=encounters(net),lot=lotDeparture(net)
   const urban=districtClock(net,[...outside,'outer'],490),express=districtClock(net,motorway,850)
   const empty=[]
-  let time=0,started=false
+  let time=0,started=false,previousWalker
   const people=crowd.people
   function update(p,dt,state={}){
     others.length=0
@@ -138,7 +140,22 @@ export function createTraffic(net,seed=1){
     for(const o of state.heavyParked||[])others.push({...o,external:true})
     if(state.standbyBus)others.push({...state.standbyBus.model,v:0,external:true})
     const walker=state.walker
-    if(walker)others.push(player(walker,{w:.59,l:.59,h:1.79}))
+    if(walker){
+      const person=player(walker,{w:.59,l:.59,h:1.79})
+      person.kind='pedestrian'
+      // The driver can sidestep or walk backwards while looking at the
+      // car. Measure travel separately from the orientation of the hull.
+      if(previousWalker&&dt>0&&dt<=.25){
+        const vx=(walker.x-previousWalker.x)/dt,vz=(walker.z-previousWalker.z)/dt
+        const speed=Math.hypot(vx,vz)
+        if(speed>.12&&speed<5){
+          person.walk=1
+          person.vx=vx;person.vz=vz
+        }
+      }
+      others.push(person)
+      previousWalker=person
+    }else previousWalker=null
     if(!started){
       // Loading a parked car from the last run can place it on a seeded
       // spawn. Only before the very first view, choose the empty slots.
@@ -160,6 +177,8 @@ export function createTraffic(net,seed=1){
       platformPeople(state.bus,people)
       for(const o of people)if(!o.onBoard)others.push(o)
       events.update(p,step,city,others)
+      lot?.update(p,step,others)
+      if(lot?.body)others.push(lot.body)
       for(const o of net.expressTraffic||[])others.push(o)
       if(step>0){
         const local=urban(p,step),fast=express(p,step)
@@ -172,11 +191,15 @@ export function createTraffic(net,seed=1){
       if(Math.abs(o.y-pose.y)>Math.max(2,o.h)&&!walker)return
       if((o.x-pose.x)**2+(o.z-pose.z)**2<38**2||walker&&(o.x-p.x)**2+(o.z-p.z)**2<32**2)obstacles.push(o)
     }
-    for(const v of city)near(v.body)
+    for(const v of city){
+      near(v.body)
+      if(v.taxi&&v.rearDoor>.001)near(v.leaf)
+    }
     for(const row of highways)for(const v of row)near(v.body)
     for(const o of people)if(!o.onBoard)near(o)
     if(events.leaf)near(events.leaf)
+    if(lot?.body)near(lot.body)
     if(events.rider)near(events.rider)
   }
-  return {update,obstacles,lights,city,highways,people,events,get time(){return time}}
+  return {update,obstacles,lights,city,highways,people,events,lot,get time(){return time}}
 }

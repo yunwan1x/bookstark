@@ -1,5 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
+import {heavySpec} from '../src/vehicles/heavy-spec.js'
 import {driverCars} from '../src/controls/drivers.js'
 import {makeNetwork,floorY} from '../src/scenes/free/network.js'
 import {createState,shiftGear,step,nearest} from '../src/physics/motor.js'
@@ -213,3 +214,115 @@ for(const car of driverCars){
     assert.ok(s.v<0&&!s.hit&&s.gap>.45)
   })
 }
+
+
+test('actual hub contacts stay on bridge crests and across the B2 slope throughout a U-turn',()=>{
+  const l=layout()
+  l.net=streets
+  l.surface=(x,z,yaw,y)=>{
+    const info=streets.nearest(x,z,y),a=yaw-info.yaw
+    return {kind:info.road.kind,y:info.y,gradeAngle:info.gradeAngle*Math.cos(a),bankAngle:-info.gradeAngle*Math.sin(a)}
+  }
+  for(const car of [...driverCars,heavySpec('coach'),heavySpec('stake')]){
+    const rear=car.l/2-car.rear,rows=car.axles||[rear-car.wb,rear]
+    for(const [id,at] of [['home',207.5],['south',1096.5],['bridge',787],['ramp',36]]){
+      const road=streets.get(id)
+      for(let deg=0;deg<=180;deg+=15){
+        l.start=road.pose(at,1.5)
+        l.start.yaw+=deg*Math.PI/180
+        const state=createState(l,car),p=state.pose
+        assert.equal(state.roadHit,undefined)
+        const sa=Math.sin(p.gradeAngle),ca=Math.cos(p.gradeAngle)
+        const sb=Math.sin(p.bankAngle),cb=Math.cos(p.bankAngle)
+        const sn=Math.sin(p.yaw),cs=Math.cos(p.yaw)
+        for(const [row,z] of rows.entries())for(let j=0;j<2;j++){
+          const x=(j-.5)*(row<(car.steering||1)?car.track:car.rearTrack??car.track)
+          const h=state.roadRide?.tyres[2*row+j]||0
+          const across=x*cb-h*sb,up=x*sb+h*cb,along=-z*ca-up*sa
+          const worldX=p.x+across*cs+along*sn,worldZ=p.z+across*sn-along*cs
+          close(p.y+up*ca-z*sa,l.surface(worldX,worldZ,p.yaw,p.y).y,.0001)
+        }
+      }
+    }
+  }
+})
+
+for(const car of driverCars){
+  test(car.id+' overspeed from a descent coasts back to governed speed in both gears',()=>{
+    const p=roadProfile(car),rolling=(p.rolling??.012)*g
+    for(const dir of [1,-1])for(const hz of [30,144]){
+      const limit=(dir>0?160:18)/3.6
+      const l=layout(-dir*.12),s=setup(l,car,dir*limit,dir>0?'D':'R')
+      drive(s,l,car,.5,{gas:1})
+      const peak=dir*s.v
+      assert.ok(peak>limit+.2)
+      const flat=layout()
+      s.pose.gradeAngle=0
+      drive(s,flat,car,1/120,{gas:1})
+      close((peak-dir*s.v)*120,rolling+p.aero*peak*peak)
+      close(s.axleThrust,-rolling)
+      for(let i=0;i<6*hz;i++){
+        const v=dir*s.v
+        drive(s,flat,car,1/hz,{gas:1})
+        assert.ok(dir*s.v>=limit-1e-10&&dir*s.v<=v+1e-10)
+        assert.ok(v-dir*s.v<=(rolling+p.aero*v*v)/hz+1e-10)
+      }
+      close(dir*s.v,limit)
+      close(s.axleThrust,p.aero*limit*limit)
+    }
+  })
+
+  test(car.id+' reverse governor limits drive torque while preserving downhill forces',()=>{
+    for(const gas of [0,1]){
+      const grade=.12,l=layout(grade),s=setup(l,car,-5,'R')
+      const p=roadProfile(car)
+      const drag=p.aero*25,rolling=(p.rolling??.012)*g*Math.cos(grade)
+      s.axleThrust=gas?2:-p.lift-rolling
+      drive(s,l,car,1/120,{gas})
+      close((-s.v-5)*120,g*Math.sin(grade)-rolling-drag-(gas?0:p.lift))
+      close(s.axleThrust,-rolling-(gas?0:p.lift))
+      drive(s,l,car,1,{gas})
+      assert.ok(s.v< -5.3)
+      drive(s,l,car,4,{brake:true})
+      assert.ok(!s.v&&s.hold)
+    }
+  })
+}
+
+test('轻擦护墙时制动力连续建立，前进和倒车都可刹停，停止后不积攒牵引力',()=>{
+  for(const car of driverCars)for(const gear of ['D','R'])for(const hz of [30,60,144,240]){
+    const dir=gear==='D'?1:-1
+    const l=layout()
+    l.includeMirrors=true
+    l.start.yaw=dir*.003
+    const s=setup(l,car,dir>0?10:-5,gear)
+    const wall={w:.1,x:car.w/2+.4,yaw:0,l:500,z:0,h:2}
+    l.obstacles.push(wall)
+    wall.x-=nearest(s.pose,l,car)-.001
+    for(let i=0;i<hz*.2;i++)drive(s,l,car,1/hz,{gas:1})
+    const before=s.pose
+    assert.ok(s.rigid&&!s.rigid.still&&s.gap>0)
+    for(let i=0;i<hz*3;i++)drive(s,l,car,1/hz,{brake:1})
+    assert.equal(s.v,0)
+    assert.ok(s.hold&&s.gap>0)
+    const distance=Math.abs(before.z-s.pose.z)
+    assert.ok(distance<(dir>0?9:3),car.id+' '+gear+' '+hz+' Hz '+distance)
+    assert.equal(s.axleThrust,0)
+    assert.equal(shiftGear(s,dir>0?'R':'D',false,true),undefined)
+  }
+})
+
+test('正抵墙体踩住油门时不积蓄牵引力，清空障碍后从零开始起步',()=>{
+  for(const car of driverCars)for(const dir of [1,-1]){
+    const l=layout()
+    const s=setup(l,car,dir*1.5,dir>0?'D':'R')
+    l.obstacles.push({w:40,x:0,yaw:0,l:.05,z:-dir*(car.l/2+.3),h:2})
+    for(let i=0;i<60;i++)drive(s,l,car,1/30,{gas:1})
+    assert.ok(s.rigid.still)
+    assert.equal(s.axleThrust,0)
+    assert.equal(s.v,0)
+    l.obstacles.length=0
+    drive(s,l,car,1/30,{gas:1})
+    assert.ok(s.v*dir>0&&s.v*dir<.03)
+  }
+})

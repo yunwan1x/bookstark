@@ -153,9 +153,22 @@ function leaveFilm(){
   restoreEyes(initialEyes)
   setObstacle(layout,s.prop)
 }
-const markApi=()=>({sight:renderer.sight,lookAtMirror:i=>lookAtMirror(car,cfg,i),config:cfg,localCars,film:!!film,onAssist:assisted,car,layout,index,s:state(),close,refresh,notify,flat:renderer.flat,
+// Recreate the same optical pose on a synchronous mark pick as on the
+// previous driving frame. Never overwrite the calibrated carrier angles.
+function applyMirrorView(settings,st,inspected){
+  const normal=settings.view===0&&settings.expand<0
+  settings.kerb=kerbLook||!!inspected?.kerb||
+    !!(settings.autoDip&&st.gear==='R'&&normal&&!measure.active&&!panel&&!quiz&&!settings.unassisted)
+  if(settings.kerb)settings.mirror=kerbMirror(car,settings)
+  return settings
+}
+const markApi=settings=>({dipped:settings?.kerb,sight:renderer.sight,lookAtMirror:i=>lookAtMirror(car,cfg,i),config:cfg,localCars,film:!!film,onAssist:assisted,car,layout,index,s:state(),close,refresh,notify,flat:renderer.flat,
   pause(){if(film)takeover();halt()},
-  capture(){renderer.draw(state(),cfg,layout,car);return $('#world')},
+  capture(){
+    const st=state()
+    renderer.draw(st,applyMirrorView({...cfg},st),layout,car)
+    return $('#world')
+  },
   restore(snapshot){
     close();beginSegment(snapshot)
   }})
@@ -235,6 +248,10 @@ function recordPedalEdge(){
   // Tie-break simultaneous controls without inserting a visible 25 ms hold.
   if(last.gas!==gas||last.braking!==braking)record(false,.000001)
 }
+function stockHeadlamps(){
+  const mod=localCars.has(car.id)
+  return supportsHeadlamps(car,layout,mod)||supportsSealHeadlamps(car,layout,mod)
+}
 function reset(rebuild=false,exam=false,pickup=false,travel=false){
   if(layout?.freeDrive){layout.persist();roadAudio.close();journey.attach(null)}
   settleViewAt=0
@@ -270,8 +287,7 @@ function reset(rebuild=false,exam=false,pickup=false,travel=false){
   s=createState(layout,car);film=null;fixedAngle=false;halt()
   if(pickup)s.gear='P'
   if(travel){
-    s.wheel=layout.session.wheel||0
-    if(layout.session.lights!=null)s.headlampMode=layout.session.lights
+    if(stockHeadlamps()&&['off','low','high'].includes(layout.session.lights))s.headlampMode=layout.session.lights
     if(layout.session.resumeHeavy){
       const restored=takeHeavy(layout,s,layout.session.resumeHeavy)
       if(typeof restored!=='string')s=restored
@@ -1116,9 +1132,7 @@ function sync(){
   // the seat calibration nor overwrites a saved mirror angle.
   const inspected=cfg.view!==0&&film?.inspection
   if(inspected)settings.expand=inspected.expand
-  settings.kerb=kerbLook||!!inspected?.kerb||
-    !!(cfg.autoDip&&st.gear==='R'&&normal&&!measure.active&&!panel&&!quiz&&!settings.unassisted)
-  if(settings.kerb)settings.mirror=kerbMirror(car,cfg)
+  applyMirrorView(settings,st,inspected)
   const movement=movementText(st)
   if(!film&&(settings.quiz||!coaching&&cfg.view!==3&&panel!=='precision')){
     settings.coach=false
@@ -1162,7 +1176,7 @@ function sync(){
   heightView.textContent=!cfg.low?'低机位':stage==='low'?'返回高位':'空间不足 · 取消低机位'
   driving.sync(st,settings.viewportWidth,settings.viewportHeight)
   quick.sync(st)
-  updateMarks(markApi())
+  updateMarks(markApi(settings))
   freeLook.sync()
   outdoorCard?.sync({
     visible:!!layout.outdoor&&!layout.freeDrive&&!panel&&!quiz&&!cfg.exam&&!film&&!trial.submitted&&cfg.expand<0&&cfg.view!==3&&!measure.active&&!freeLook.active()&&!menu.active(),
@@ -1319,7 +1333,6 @@ function coachChange(candidate){
   cfg.look=cfg.headPitch=cfg.orbit=cfg.autoOrbit=0
   cfg.expand=-1
   layout.advance(s,0)
-  s.gap=nearest(s.pose,layout,currentCar())
   impactHUD.reset()
   parkAlerts.reset()
   view(0)
@@ -1368,7 +1381,7 @@ function initEvents(){
     available:()=>!!s&&!highway&&!renderer.flat&&!film&&!isLocked()&&!panel&&!measure?.active&&!localCars.has(car.id),
     onSignal:bits=>{if(supportsWipers(car,localCars.has(car.id)))cockpit?.manualSignal(bits)},
     wiperAvailable:()=>!!layout?.session?.bus||supportsWipers(car,localCars.has(car.id)),
-    headlampAvailable:()=>!!layout?.session?.bus||supportsHeadlamps(car,layout,localCars.has(car.id))||supportsSealHeadlamps(car,layout,localCars.has(car.id)),changed:()=>{record();refresh()}})
+    headlampAvailable:()=>!!layout?.session?.bus||stockHeadlamps(),changed:()=>{record();refresh()}})
   const sealCap=fn=>fn(car,highway?{highway:true}:layout,localCars.has(car.id))
   cockpit=bindSealCockpit({app:$('#app'),world:$('#world'),sight:()=>renderer.sight,sound:carSound,
     active:()=>!!s&&!layout?.session?.bus&&!renderer.flat&&!film&&!panel&&!measure?.active&&!menu?.active()&&!document.body.classList.contains('showroom')

@@ -12,9 +12,9 @@ const hooks=registerHooks({resolve(name,ctx,next){
   if(name==='three'||ctx.parentURL===vendor)result.format='module'
   return result
 }})
-const {Vector3,Box3}=await import('three')
+const {Vector3,Box3,Raycaster}=await import('three')
 const {streetBody}=await import('../src/scenes/city/vehicle-lod.js')
-const {wheelSpec}=await import('../src/vehicles/alloys.js')
+const {wheelSpec,alloyAtlas}=await import('../src/vehicles/alloys.js')
 const {makeCar}=await import('../src/vehicles/cars.js')
 const {registerMesh}=await import('../src/vehicles/mod-mesh.js')
 hooks.deregister()
@@ -154,4 +154,210 @@ test('迎面和跟车时，日行灯、灯罩和细尾灯保留轮廓，格栅�
       assert.ok(plate>.88*size.x*size.y*pixels**2,name+' plate '+side+' '+plate)
     }
   }
+})
+
+test('近景整车与轮组逐面隔离材质，纵沟与胎肩使用同一接地平面',t=>{
+  const checked=new Set()
+  let count=0
+  for(const {car,spec} of samples){
+    for(const mesh of car.children){
+      const g=mesh.geometry
+      if(!g?.attributes.surface||checked.has(g))continue
+      checked.add(g)
+      const {surface:k,position:p,uv}=g.attributes
+      const idx=g.index?.array
+      for(let i=0;i<(idx?.length??k.count);i+=3){
+        const a=k.getX(idx?.[i]??i),b=k.getX(idx?.[i+1]??i+1),c=k.getX(idx?.[i+2]??i+2)
+        if(a!==b||a!==c)assert.fail(spec.id+' 面 '+i/3+' 混合材质 '+[a,b,c])
+      }
+      if(mesh!==car.userData.left&&mesh!==car.userData.rearLeft)continue
+      count++
+      const width=tireWidth(spec,mesh===car.userData.rearLeft)
+      const grooves=new Set()
+      for(let i=0;i<p.count;i++){
+        const r=Math.hypot(p.getY(i),p.getZ(i))/spec.tireRadius
+        if(r<.98)continue
+        assert.equal(k.getX(i),6,spec.id)
+        assert.equal(uv.getY(i),1)
+        assert.ok(Math.abs(uv.getX(i)-.5-p.getX(i)/width)<.002)
+        if(Math.abs(r-.982)<1e-5)grooves.add(uv.getX(i))
+      }
+      assert.equal(grooves.size,width<.21?3:4)
+    }
+  }
+  assert.ok(count>=6)
+  t.diagnostic(models.size+' 款车，共用 '+count+' 套轮组几何')
+})
+
+
+test('轮胎浮字采样各自的规格，前后异宽和未知规格留空',()=>{
+  const old=globalThis.document,marks=[]
+  const ctx={fillRect(){},drawImage(){},fillText:(text,x,y)=>marks.push({text,x,y})}
+  globalThis.document={createElement:()=>({getContext:()=>ctx})}
+  try{
+    const {width,height}=alloyAtlas({})
+    for(const spec of models){
+      const {sidewall:v}=wheelSpec(spec,spec.tireRadius)
+      const actual=marks.find(m=>Math.abs(m.x-v.x*width)<.01&&Math.abs(m.y-(1-v.y)*height)<.01)
+      assert.equal(actual?.text,spec.tyre,spec.id)
+      for(const override of [{rearTyre:'255/40 R19'},{tyre:'unknown'}])
+        assert.equal(wheelSpec({...spec,...override},spec.tireRadius).sidewall.x,0)
+    }
+  }finally{
+    if(old)globalThis.document=old
+    else delete globalThis.document
+  }
+})
+
+test('导入车漆法线减少相邻小角度折变，保留灯具、玻璃和镀铬的原法线',t=>{
+  for(const {car,spec,density} of samples){
+    if(density!==1.236&&density!==1.14)continue
+    if(!['su7','golf'].includes(spec.id))continue
+    const g=car.children[0].geometry,raw=g.clone()
+    raw.computeVertexNormals()
+    const {surface:k,normal:n}=g.attributes,original=raw.attributes.normal
+    const a=new Vector3(),b=new Vector3()
+    const dot=(x,y,i,j)=>a.fromBufferAttribute(x,i).dot(b.fromBufferAttribute(y,j))
+    const panels=spec.id==='golf'?{front:[0,0],rear:[0,0],arch:[0,0],door:[0,0]}:
+      {lid:[0,0],bumper:[0,0]}
+    let before=0,after=0
+    for(let i=0;i<n.count;i++){
+      if(k.getX(i)!==1){
+        assert.equal(n.getX(i),original.getX(i))
+        assert.equal(n.getY(i),original.getY(i))
+        assert.equal(n.getZ(i),original.getZ(i))
+      }else if(dot(original,original,i,i)>.99)
+        assert.ok(dot(n,original,i,i)>.94)
+    }
+    for(let j=0;j<g.index.count;j++){
+      const i=g.index.getX(j),m=g.index.getX(j%3===2?j-2:j+1)
+      if(k.getX(i)!==1||dot(original,original,i,m)<.90)continue
+      const was=1-dot(original,original,i,m),now=1-dot(n,n,i,m)
+      before+=was;after+=now
+      const p=g.attributes.position
+      const x=Math.abs(p.getX(i))/spec.w,z=p.getZ(i)/spec.l,y=p.getY(i)/spec.h
+      if(spec.id==='golf'&&(y<.185||y>.56))continue
+      const row=spec.id==='su7'?
+        (z>.423&&y>.23&&y<.71?(y>.54?panels.lid:panels.bumper):null):
+        z<-.41&&x<.4?panels.front:z>.407&&x>.15?panels.rear:
+        x>.4&&z>.18?panels.arch:x>.45&&Math.abs(z)<.14?panels.door:null
+      if(row){row[0]+=was;row[1]+=now}
+    }
+    for(const [part,[was,now]] of Object.entries(panels)){
+      t.diagnostic(spec.id+' '+part+' '+(now/was).toFixed(3))
+      assert.ok(was>1&&now<.59*was,part+' '+now+'/'+was)
+    }
+    assert.ok(after<.91*before)
+    t.diagnostic(spec.id+' 相邻法线差平方和下降 '+Math.round(100*(1-after/before))+'%')
+    raw.dispose()
+  }
+})
+
+test('280TSI 保留前后中央车标，隐藏运动版铭牌及双圆形排气口',()=>{
+  const {car,spec}=samples.find(x=>x.spec.id==='golf')
+  const shell=car.children[0],{surface:k,position:p}=shell.geometry.attributes
+  for(let i=0;i<p.count;i++){
+    if(k.getX(i)!==3&&k.getX(i)!==11)continue
+    const x=p.getX(i)/spec.w,y=p.getY(i)/spec.h,z=p.getZ(i)/spec.l
+    assert.ok(!(Math.abs(x)<.035&&y>.499&&y<.52&&z>.475),'hatch')
+    assert.ok(!(x>.183&&x<.225&&y>.429&&y<.444&&z<-.471),'grille')
+    assert.ok(!(Math.abs(x)>.483&&y>.519&&y<.544&&z>-.237&&z<-.189),'wing')
+  }
+  for(const side of [-1,1]){
+    const centre=new Raycaster(new Vector3(0,(side<0?.403:.555)*spec.h,4*side),new Vector3(0,0,-side))
+    assert.ok(centre.intersectObject(shell,false)[0].point.z*side>.475*spec.l)
+    for(const h of [.17,.18,.19,.20]){
+      const ray=new Raycaster(new Vector3(side*.314*spec.w,h*spec.h,4),new Vector3(0,0,-1))
+      const [hit]=ray.intersectObject(shell,false)
+      assert.equal(k.getX(hit.face.a),15)
+      assert.ok(hit.point.z>.45*spec.l&&hit.point.z<.476*spec.l)
+    }
+  }
+})
+
+test('SU7 前牌托在左右两侧均接到弧形保险杠，车牌仍处于车长范围内',()=>{
+  const {car,spec}=samples.find(x=>x.spec.id==='su7')
+  const [shell,mount]=car.children
+  for(const x of [-.19,-.15,.15,.19]){
+    const ray=new Raycaster(new Vector3(x,.319*spec.h,-4),new Vector3(0,0,1))
+    const [nose]=ray.intersectObject(shell,false),hits=ray.intersectObject(mount,false).filter(hit=>hit.point.z<0)
+    assert.ok(hits[0].point.z>=-spec.l/2)
+    assert.ok(hits.at(-1).point.z>nose.point.z)
+  }
+})
+
+test('SU7 和高尔夫采用独立轮面，左右共用几何，实心螺栓与城市车流的切削边随轮转动',()=>{
+  const checked=new Set()
+  for(const {spec,car,g,density} of samples){
+    if(spec.id!=='su7'&&spec.id!=='golf')continue
+    const {wheelFace,lip,r}=wheelSpec(spec,spec.tireRadius),aero=spec.id==='su7'
+    assert.equal(wheelFace,aero?'aero':'turbine')
+    assert.equal(car.userData.left.geometry,car.userData.right.geometry)
+    if(!checked.has(spec.id)){
+      checked.add(spec.id)
+      const w=car.userData.left.geometry
+      const {position:p,surface:k}=w.attributes
+      const fillets=new Set(),tips=new Set()
+      const count=aero?5:10
+      for(let j=0;j<k.count;j++){
+        const x=p.getX(j)/tireWidth(spec),y=p.getY(j),z=p.getZ(j)
+        const d=Math.hypot(y,z)/(r*lip),a=Math.atan2(z,y)/Math.PI/2
+        if(k.getX(j)===18&&d<.32&&x>.441)fillets.add((Math.floor(a*5)+5)%5)
+        if(k.getX(j)===19&&d>.81&&d<.92)tips.add((Math.round((a-(aero?0:.05))*count)+count)%count)
+      }
+      assert.equal(fillets.size,5)
+      assert.equal(tips.size,count)
+    }
+    const {surface:k}=g.attributes
+    let lands=0
+    for(let j=g.userData.wheelStart;j<k.count;j++)if(k.getX(j)===20)lands++
+    assert.equal(lands,density>=1?4*10*4:0)
+  }
+  assert.equal(checked.size,2)
+})
+
+test('SU7 后备厢翻边法线与竖直外板分离，三角形位置及灯板分界仍与原包一致',()=>{
+  const {car,spec}=samples.find(x=>x.spec.id==='su7')
+  const {attributes:{position:p,surface:k,normal:n},index}=car.children[0].geometry
+  const packet=readFileSync(new URL('../mods/su7.bin',import.meta.url))
+  const count=packet.readUInt32LE(),faces=packet.readUInt32LE(4)
+  assert.equal(index.count,faces*3)
+  assert.ok(p.count>count&&p.count<count*1.06)
+  const normals=new Vector3(),e1=new Vector3(),e2=new Vector3()
+  let checked=0,fillets=0
+  for(let i=0;i<index.count;i++){
+    const before=packet.readUInt16LE(8+count*8+i*2),after=index.getX(i)
+    if(before!==after){
+      assert.equal(p.getX(after),p.getX(before))
+      assert.equal(p.getY(after),p.getY(before))
+      assert.equal(p.getZ(after),p.getZ(before))
+      assert.equal(k.getX(before),1)
+      assert.equal(k.getX(after),1)
+    }
+    if(i%3)continue
+    const b=index.getX(i+1),c=index.getX(i+2)
+    if(k.getX(after)!==1||p.getZ(after)<spec.l*.46||p.getY(after)<.91||
+       p.getY(after)>1.02||Math.abs(p.getX(after))>.53)continue
+    const a=new Vector3().fromBufferAttribute(p,after)
+    e1.fromBufferAttribute(p,b).sub(a)
+    e2.fromBufferAttribute(p,c).sub(a)
+    const length=Math.max(e1.lengthSq(),e2.lengthSq(),e2.distanceToSquared(e1))
+    const cross=e1.cross(e2),area=cross.length()
+    // In the packet, a 2–3 mm wide taper cuts diagonally down the
+    // boot from the return edge. The lower corner must not inherit
+    // the normal of the thin upper deck at the other end of the cut.
+    if(area>0&&area<.0006&&length>.081**2&&cross.z>.8*area&&
+       Math.max(a.y,p.getY(b),p.getY(c))-Math.min(a.y,p.getY(b),p.getY(c))>.04&&
+       [after,b,c].every(t=>Math.abs(p.getX(t))<.21&&p.getZ(t)>2.39&&p.getY(t)>.923)){
+      for(const t of [after,b,c])assert.ok(n.getZ(t)>.96,'boot taper '+t)
+      fillets++
+    }
+    if(area<.001||cross.normalize().z<.96)continue
+    for(const vertex of [after,b,c]){
+      const dot=normals.fromBufferAttribute(n,vertex).dot(cross)
+      assert.ok(dot>.74,'facing '+dot+' vertex '+vertex)
+      checked++
+    }
+  }
+  assert.ok(checked>30&&fillets>0)
 })

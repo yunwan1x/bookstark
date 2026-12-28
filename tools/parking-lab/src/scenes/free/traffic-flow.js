@@ -1,3 +1,5 @@
+import {placeRearDoor} from '../city/taxi-boarding.js'
+import {mirrorWidth} from '../../physics/footprint.js'
 import {trafficModel,freightSize} from '../highway/highway-sim.js'
 import {angle,clamp,sample,smooth,wrap} from './traffic-path.js'
 import {roadCover} from './weather.js'
@@ -48,6 +50,12 @@ export function vehicle(id,route,s,type,rand,lane=0){
   // point. Start at the same approach speed as an arriving vehicle.
   if(v.leg.conflict)v.v=Math.min(v.v,Math.sqrt(4.61**2+5.4*Math.max(0,v.leg.end-v.s-13)))
   if(v.road.works)v.v=Math.min(v.v,workSpeed(v,v.road.works))
+  if(!route.freeway)for(const stop of v.leg.stops){
+    const lamp=route.cycleRoute&&stop.light.bike?stop.light.bikeLamp:stop.light.lamp
+    if(lamp!==0)continue
+    const d=wrap(stop.s-v.s-v.l*.5,route.length)
+    v.v=Math.min(v.v,Math.sqrt(2*normalBraking(v)*Math.max(0,d-.77)))
+  }
   syncBody(v)
   return v
 }
@@ -77,6 +85,16 @@ export function overlaps(a,b,pad=.05){
     Math.abs(dx*az-dz*ax)*2<a.l+b.w*s+b.l*c+2*pad&&
     Math.abs(dx*bx+dz*bz)*2<b.w+a.w*c+a.l*s+2*pad&&
     Math.abs(dx*bz-dz*bx)*2<b.l+a.w*s+a.l*c+2*pad
+}
+function normalBraking(v){
+  return (v.type==='bus'?2.45:v.type==='cycle'?1.9:2.95)-.36*v.caution
+}
+// Match the two mirror overhangs included in the player's contact checks.
+// Walkers and bicycles retain their separate body clearance.
+function playerMargin(v,o){
+  if(o.w<1||v.type==='cycle')return .24
+  const own=v.type==='bus'?.24:v.body.mirrorOverhang??mirrorWidth
+  return own+(o.mirrorOverhang??mirrorWidth)+.035
 }
 function constrain(v,gap,speed=0,reserve=1.62,delay=.95){
   const clear=Math.max(0,gap-reserve)
@@ -110,9 +128,13 @@ function turnClearance(v,o,range2,reserve){
   const {leg}=v
   const entering=Math.abs(leg.turn)>.32&&leg.end-v.s<leg.blend+18
   const leaving=Math.abs(leg.prev.turn)>.32&&v.s-leg.start<leg.prev.blend
-  if(!entering&&!leaving)return false
+  const changing=v.type!=='cycle'&&leg.road.lanes>1&&(
+    leg.exitLane!=null&&leg.exitLane!==v.lane&&leg.end-v.s<173||
+    leg.entryLane!=null&&leg.entryLane!==v.lane&&v.s-leg.start<93)
+  if(!entering&&!leaving&&!changing)return false
   const look=Math.max(12,v.v*v.v/(6.72-.9*v.caution)+v.v*(.95+.49*v.caution)+reserve+4)
   if(range2>(look+(v.l+v.w+o.l+o.w)*.5)**2)return false
+  const margin=playerMargin(v,o)+.095
   let last=v,s=v.s,travel=0
   for(let i=0;i<128&&travel<look;i++){
     // A corner of the rear bumper may only graze the clearance envelope
@@ -121,14 +143,15 @@ function turnClearance(v,o,range2,reserve){
     const p=sample(v,s+span)
     p.w=v.w;p.l=v.l;p.h=v.h
     const distance=Math.hypot(p.x-last.x,p.z-last.z)
-    if(overlaps(p,o,.28)){
+    if(overlaps(p,o,margin)){
       // Resolve the first contact within the step to avoid quantising
       // the headway (and hence the commanded speed) in whole metres.
       let lo=0,hi=1
-      for(let j=0;j<5;j++){
+      const iterations=travel<reserve+1?13:6
+      for(let j=0;j<iterations;j++){
         const f=(lo+hi)/2,q=sample(v,s+span*f)
         q.w=v.w;q.l=v.l;q.h=v.h
-        if(overlaps(q,o,.28))hi=f
+        if(overlaps(q,o,margin))hi=f
         else lo=f
       }
       constrain(v,travel+distance*lo,0,reserve)
@@ -146,12 +169,31 @@ function crossingTurn(turner,through,ours){
   const road=through.road||through.station?.road
   if(point.road!==road||through.route===turner.route)return false
   const dir=through.leg?.dir||Math.sign(Math.cos(through.yaw-through.station?.yaw))
-  if(dir!==point.dir)return false
+  // On a right turn the oncoming lane is beyond the centre line.
+  // A tangent drawn mid-turn points across it, but the vehicle never does.
+  // A left turn from a feeder crosses the near side before merging
+  // into the far side. Both traffic streams must have a suitable gap.
+  const across=point.merge&&leg.turn<0&&dir===-point.dir
+  if(dir!==point.dir&&!across)return !!through.leg&&point.merge&&leg.turn>0
+  const merge=point.merge&&!across
   const d=(point.s-(through.local??through.station.s))*dir
-  if(d<-(through.l/2+3)||through.leg&&through.leg.end-through.s<d)return false
+  // A junction at the exact end of a leg is on the through route.
+  // Subtracting the circuit origin can lose a fraction of a micrometre.
+  if(d<-(through.l/2+3)||through.leg&&through.leg.end-through.s<d-1e-6)return false
   const remaining=leg===turner.leg?leg.end-turner.s:0
-  const waiting=remaining>leg.blend+1
-  if(point.merge&&!waiting&&d<=0)return false
+  if(point.right){
+    // The incoming lane is retained by sample throughout the arc.
+    // A rider exiting into a side street must never stop the main lanes.
+    if(!remaining&&turner.s-turner.leg.start>=leg.blend)return false
+    const offset=through.offset??through.station?.offset*dir
+    // On a narrow street a bicycle may be following in the same lane.
+    // Keep its normal headway until the car has actually turned away.
+    if(offset-turner.offset<(turner.w+through.w)*.5+.3)return false
+  }
+  if(point.opposing&&through.leg&&Math.abs(through.leg.turn)>.5)return false
+  // A vehicle too close to stop short of the curve has already committed.
+  const waiting=remaining>leg.blend+1+turner.v*turner.v/12
+  if(merge&&!waiting&&d<=0)return false
   if(waiting&&ours){
     const gap=remaining-leg.blend-2.5
     const eta=Math.max(0,gap)/Math.max(4.4,turner.v)
@@ -164,12 +206,23 @@ function crossingTurn(turner,through,ours){
       turner.clear=Math.min(before,remaining-leg.blend-1)
     }
   }else if(!waiting&&!ours&&d>0){
-    const ahead=point.merge&&turner.leg!==leg?turner.s-turner.leg.start:0
-    const offset=point.merge?turner.l/2+1:leg.next.road.width*.25+turner.w/2
+    const ahead=merge&&turner.leg!==leg?turner.s-turner.leg.start:0
+    const offset=merge?turner.l/2+1:leg.next.road.width*.25+turner.w/2
     constrain(through,d+ahead-through.l/2-offset,ahead?turner.v:0,1.62,.71)
   }
   // Still evaluate the walking driver's and player car's actual hulls.
   return !through.external
+}
+// Indicate before leaving a lane. The route joins its selected approach
+// between 93 and 38 metres before the junction, then makes the reverse
+// transition on the way out of a single-lane feeder.
+function laneChange(v){
+  if(v.type==='cycle'||v.road.lanes<2)return 0
+  const {leg,lane,s}=v
+  const inLane=leg.entryLane,outLane=leg.exitLane
+  if(inLane!=null&&s-leg.start>=20&&s-leg.start<93)return lane-inLane
+  if(outLane!=null&&leg.end-s<117&&leg.end-s>=38)return outLane-lane
+  return 0
 }
 function follow(v,o){
   if(o===v||Math.abs((v.y||0)-(o.y||0))>Math.max(v.h,o.h)+.1)return
@@ -179,16 +232,30 @@ function follow(v,o){
   if(Math.abs(dx)<14&&Math.abs(dz)<14)v.near.push(o)
   if(v.cross&&crossingTurn(v,o,true)||o.cross&&crossingTurn(o,v,false))return
   const reserve=v.type==='cycle'?.75:v.road.kind==='alley'?.86:1.6
-  if(o.external&&!v.route.freeway&&Math.abs(o.v||0)<1.8&&turnClearance(v,o,range2,reserve))return
   const station=v.route.freeway&&o.station?.road===v.road?o.station:null
   const x=station?station.offset*v.leg.dir-v.offset:dz*v.fx-dx*v.fz
   const z=station?(station.s-v.local)*v.leg.dir:dx*v.fx+dz*v.fz
+  if(o.kind==='pedestrian'&&o.walk>.12&&z>0&&z<26){
+    const c=Math.abs(Math.cos(v.yaw-o.yaw)),s=Math.abs(Math.sin(v.yaw-o.yaw))
+    const width=(v.w+o.w*c+o.l*s)*.5,half=(v.l+o.l*c+o.w*s)*.5
+    // Check the moving person's crossing path before a shoulder or wheel
+    // is actually inside the vehicle envelope. Ignore people on parallel
+    // walks and those already leaving the lane.
+    const across=o.vx==null?o.v*Math.sin(o.yaw-v.yaw):o.vz*v.fx-o.vx*v.fz
+    const ahead=Math.min(1.4+v.caution*.45,(z-half)/Math.max(1,v.v)+.32)
+    if(z>half&&x*across<0&&Math.abs(x)-Math.abs(across)*ahead<width+.28){
+      constrain(v,z-half,0,reserve)
+      return
+    }
+  }
+  if(o.external&&!v.route.freeway&&Math.abs(o.v||0)<1.8&&turnClearance(v,o,range2,reserve))return
   const same=v.route===o.route
   if(v.road.id==='hutong'&&v.type==='car'&&o.w>1.25&&Math.abs(x)<4.5&&
      z>-(v.l+o.l)*.5-1&&z<31&&Math.cos(v.yaw-o.yaw)<-.82){
     v.meeting=true
     v.aim=Math.min(v.aim,1.72+2.44*smooth((z-7)/22))
-    if(z>0&&Math.abs(x)<(v.w+o.w)*.5+.19)constrain(v,z-(v.l+o.l)*.5,0,.95)
+    const clearance=o.road===v.road&&o.leg&&o.leg.dir!==v.leg.dir?v.offset+o.offset:Math.abs(x)
+    if(z>0&&clearance<(v.w+o.w)*.5+.19)constrain(v,z-(v.l+o.l)*.5,0,.95)
   }
   if(v.route.freeway&&same){
     const distance=v.road===o.road?(o.local-v.local)*v.leg.dir:z
@@ -219,35 +286,50 @@ function follow(v,o){
   if(o.route&&v.leg.dir!==o.leg.dir&&!v.route.cycleRoute&&!o.route.cycleRoute){
     // Opposing lanes have their own swept paths even while both round
     // the same 90 degree corner. Their tangents intersect there.
-    if(v.road===o.road||v.route.length===o.route.length)return
+    if(v.road===o.road||v.route.length===o.route.length||
+       v.leg.next.road===o.road&&o.leg.next.road===v.road)return
   }
   if(z<-.05)return
   const common=o.leg&&v.road===o.road&&v.leg.dir===o.leg.dir
   const c=Math.cos(v.yaw-o.yaw),s=Math.abs(Math.sin(v.yaw-o.yaw))
   const width=(v.w+o.w*Math.abs(c)+o.l*s)*.5
   const half=(v.l+o.l*Math.abs(c)+o.w*s)*.5
-  if(o.kind==='pedestrian'&&o.walk>.12&&z>half&&z<26){
-    // Check the moving person's crossing path before a shoulder or wheel
-    // is actually inside the vehicle envelope. Ignore people on parallel
-    // walks and those already leaving the lane.
-    const across=o.v*Math.sin(o.yaw-v.yaw)
-    const ahead=Math.min(1.4+v.caution*.45,(z-half)/Math.max(1,v.v)+.32)
-    if(x*across<0&&Math.abs(x)-Math.abs(across)*ahead<width+.28){
-      constrain(v,z-half,0,reserve)
+  const along=common?(o.local-v.local)*v.leg.dir:z
+  if(common&&v.road.lanes>1&&v.type!=='cycle'&&o.type!=='cycle'){
+    const diff=Math.abs(v.offset-o.offset)
+    // Only vehicles actually changing lanes need a shared gap. Equal
+    // stations are resolved in favour of the vehicle already in its lane.
+    const changing=laneChange(v),other=laneChange(o)
+    if((changing||other)&&Math.abs(along)<65){
+      if(along>0||along===0&&(changing&&!other||!!changing===!!other&&v.id>o.id)){
+        constrain(v,along-(v.l+o.l)*.5,o.v,reserve)
+      }
+      return
+    }
+    if(diff>(v.w+o.w)*.5+.41)return
+  }
+  // The station interval compresses around an inside corner. Follow the
+  // lead bumper across the leg boundary even while the two headings are
+  // nearly perpendicular. A chord gives a conservative gap in world metres.
+  if(o.leg&&range2<34**2&&along>0){
+    const single=v.road.lanes===1&&o.road.lanes===1
+    const turning=same&&v.leg.turn>.5&&v.leg.next.road.lanes===1
+    const next=v.leg.next
+    const exit=next.road===o.road&&next.dir===o.leg.dir&&v.leg.end-v.s<34&&
+      (o.local-next.origin)*next.dir>=0
+    if((common||exit)&&(single||turning)){
+      constrain(v,Math.min(common?along:Infinity,Math.sqrt(range2))-(v.l+o.l)*.5,o.v,reserve)
       return
     }
   }
-  const along=common?(o.local-v.local)*v.leg.dir:z
   if((common||same)&&along>0&&c>.62){
-    // A merging lane starts checking its shared corridor before it narrows.
     const diff=Math.abs(v.offset-o.offset)
-    const merge=common&&v.road.lanes>1&&o.leg.end-o.s<126&&v.type!=='cycle'&&o.type!=='cycle'
-    if(diff<.5*(v.w+o.w)+.41||merge){
+    if(diff<.5*(v.w+o.w)+.41){
       constrain(v,along-(v.l+o.l)*.5,o.v,reserve)
       return
     }
   }
-  if(Math.abs(x)>width+.19||z<half*.52)return
+  if(Math.abs(x)>width+(o.external?playerMargin(v,o)+.04:.19)||z<half*.52)return
   // On a bend an oncoming car may be on our tangent even though its path
   // clears ours. Only constrain a conflicting crossing, not the next lane.
   if(o.route&&c<-.58&&v.road===o.road&&v.leg.dir!==o.leg.dir)return
@@ -286,16 +368,30 @@ function passing(v,t,dt){
   }
 }
 
-function dwell(v,dt){
+// Keep the leaf, the layover and the departure indicator on one clock.
+// Wait on the last clear angle when a person approaches during the swing.
+function freeDoor(v,angle,city,others){
+  const leaf=v.leaf??={kind:'traffic',name:'出租车右后门',w:.134,l:1,h:1.39,v:0}
+  placeRearDoor(leaf,v,1,angle)
+  if(others.some(o=>overlaps(leaf,o,.15))||city.some(o=>o!==v&&overlaps(leaf,o,.14))){
+    placeRearDoor(leaf,v,1,v.rearDoor||0)
+    return false
+  }
+  return true
+}
+function dwell(v,dt,city,others){
   const d=wrap(v.stopAt-v.s,v.route.length)
   const coach=v.type==='bus'
   if(v.hold>=0){
     const pause=coach?8.65:v.pickupAt?4.78:6.24
-    v.hold+=dt
+    const next=v.hold+dt
+    const open=smooth((next-.34)/.72)*smooth((pause-next-1.38)/.76)
+    if(!v.taxi||open<.001||freeDoor(v,open,city,others)){
+      v.hold=next
+      if(coach)v.door=open
+      else if(v.taxi)v.rearDoor=open
+    }
     v.signal=v.hold>pause-1.33?-1:1
-    const open=smooth((v.hold-.34)/.72)*smooth((pause-v.hold-1.38)/.76)
-    if(coach)v.door=open
-    else if(v.taxi)v.rearDoor=open
     if(v.hold<pause){
       v.clear=0;v.aim=0
     }else{v.hold=-1;v.leftStop=true}
@@ -305,7 +401,7 @@ function dwell(v,dt){
   }else if(d<74){
     if(d<29)v.signal=1
     constrain(v,d,0,0,.21)
-    if(d<.025&&v.v<.24){v.hold=0;v.aim=0;v.clear=0}
+    if(d<.025&&!v.v){v.hold=0;v.aim=0;v.clear=0}
   }
 }
 function workSpeed(v,zone){
@@ -334,7 +430,7 @@ function approachZebra(v,zebra){
   }
   if(gap>0)constrain(v,gap,0,.53,.66)
 }
-function prepare(v,dt,rain){
+function prepare(v,dt,rain,city,others){
   const leg=v.leg,free=v.route.freeway
   v.clear=Infinity;v.space=true;v.pass=false;v.signal=0
   v.meeting=false
@@ -344,6 +440,7 @@ function prepare(v,dt,rain){
   v.caution+=clamp(target-v.caution,-.43*dt,.53*dt)
   v.aim=v.desired=Math.min(v.cruise??Infinity,leg.speed*v.speedFactor)*(1-v.rainSlow*v.caution)
   if(!free){
+    v.signal=laneChange(v)
     if(v.road.works)v.aim=Math.min(v.aim,workSpeed(v,v.road.works))
     if(v.road.zebra)approachZebra(v,v.road.zebra)
     const approach=leg.end-v.s,distance=v.s-leg.start
@@ -366,7 +463,7 @@ function prepare(v,dt,rain){
       if(lamp===2||lamp===1&&d<v.v*v.v/7+.25*v.v)continue
       constrain(v,d,0,.77,.38)
     }
-    if(v.stopAt!=null)dwell(v,dt)
+    if(v.stopAt!=null)dwell(v,dt,city,others)
   }
   v.range2=free?185**2:80**2
   if(!v.near)v.near=[]
@@ -388,9 +485,16 @@ function integrate(v,t,dt,pose){
   }
   if(v.route.freeway)passing(v,t,dt)
   const acc=v.type==='bus'||v.type==='truck'?1.18:v.type==='cycle'?1.04:2.16
-  const a=clamp((v.aim-v.v)*2.41,-7.3,acc)
+  // A speed controller alone lags the falling target at a stop line.
+  // Once normal braking is needed, follow the constant-deceleration
+  // solution to the remaining distance, including the last rolling step.
+  let a=clamp((v.aim-v.v)*2.41,-7.3,acc)
+  if(v.clear>0&&v.clear<Infinity){
+    const required=v.v*v.v/(2*v.clear)
+    if(required>=normalBraking(v))a=Math.max(-7.3,Math.min(a,-required))
+  }
   const speed=Math.min(v.clear/dt,Math.max(0,v.v+dt*a))
-  const rolling=speed<.025&&v.aim<.025?0:speed
+  const rolling=speed<.025&&v.v<=normalBraking(v)*dt&&v.aim<.025?0:speed
   const ds=Math.min(v.clear,(v.v+rolling)*.5*dt)
   if(ds<.00001)return hold(v,oldLane,prior,progress)
   const s=wrap(v.s+ds/v.scale,v.route.length)
@@ -400,16 +504,19 @@ function integrate(v,t,dt,pose){
   if(previous||v.meeting)v.verge=previous+clamp((v.meeting?.24:0)-previous,-ds*.034,ds*.041)
   const q=sample(v,s,pose)
   const distance=Math.hypot(q.x-v.x,q.z-v.z)
-  // Orient the model and its contact hull along the changing lane centre.
-  // This includes boarding approaches and the bus-island cycle bypass.
-  if(distance>.001){
-    const tangent=Math.atan2(q.x-v.x,v.z-q.z)
-    q.yaw+=angle(tangent-q.yaw)*.94
+  // sample already follows the surveyed tangent and stationary lane
+  // tapers. Only live steering corrections add a lateral displacement.
+  if(v.route.freeway&&v.lane!==oldLane)q.yaw+=Math.atan2(3.75*(v.lane-oldLane),ds)
+  let vergeYaw=v.vergeYaw||0
+  if(previous||v.verge||vergeYaw){
+    const target=Math.atan2((v.verge||0)-previous,ds)
+    vergeYaw+=clamp(target-vergeYaw,-.19*dt,.19*dt)
+    q.yaw+=vergeYaw
   }
   const body=v.body
   body.x=q.x;body.z=q.z;body.y=q.y;body.yaw=q.yaw
   for(const o of v.near){
-    const margin=o.external?.24:.07
+    const margin=o.external?playerMargin(v,o):.07
     if(overlaps(body,o,margin)&&(!overlaps(v,o,margin)||overlaps(body,o,-.001))){
       // Never step through a stopped driver. In a queue the lead body may
       // depart first, even if a car behind has stopped inside the margin.
@@ -417,6 +524,7 @@ function integrate(v,t,dt,pose){
       return hold(v,oldLane,prior,progress)
     }
   }
+  v.vergeYaw=vergeYaw
   const angleStep=angle(q.yaw-v.yaw)
   v.travel+=distance;v.turnTravel+=angleStep
   v.steerCurve+=clamp(dt*9)*(clamp(angleStep/Math.max(distance,.03),-.27,.27)-v.steerCurve)
@@ -495,7 +603,7 @@ export function flowStep(city,highways,others,t,dt,weather){
     if(o.z>bottom)bottom=o.z
   }
   for(const v of city){
-    prepare(v,dt,rain)
+    prepare(v,dt,rain,city,others)
     for(const o of streets?streets.at(v):city)if(Math.abs(v.x-o.x)<82)follow(v,o)
     if(v.x>=left-82&&v.x<=right+82&&v.z>=top-82&&v.z<=bottom+82)
       for(const o of around?around.at(v):others)external(v,o)
@@ -506,7 +614,7 @@ export function flowStep(city,highways,others,t,dt,weather){
     for(let i=1;i<row.length;i++)if(row[i-1].s>row[i].s){row.sort(byStation);break}
     for(let i=0;i<row.length;i++){
       const v=row[i]
-      prepare(v,dt,rain)
+      prepare(v,dt,rain,city,others)
       for(let sign=-1;sign<=1;sign+=2){
         for(let j=1;j<row.length;j++){
           const o=row[(i+sign*j+row.length)%row.length]

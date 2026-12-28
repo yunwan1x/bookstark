@@ -1,3 +1,6 @@
+import {parkingScene} from './parking-scene.js'
+import {drawStop} from './wheel-stop.js'
+import {laneStripes} from './lane-guidance.js'
 import {stationModels,stationSheet} from './station-model.js'
 import {stationAt} from './heavy-stations.js'
 import {streetRepairs} from './road-features.js'
@@ -59,7 +62,8 @@ export function streetMaterials(textures){
   return {...blockMaterials(textures),...entranceMaterials(textures),...streetFinishes(textures),...groundMaterials(textures,road),road,solid:lam(),
     turf:lam({map:tex(textures.verge,true,2)}),
     cover:lam({map:tex(textures.concrete,true)}),
-    pool:new T.MeshBasicMaterial({map:tex(pool),vertexColors:true,forceSinglePass:true,transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending}),
+    pool:new T.MeshBasicMaterial({map:tex(pool),vertexColors:true,forceSinglePass:true,transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.CustomBlending,
+      blendSrc:T.SrcAlphaFactor,blendDst:T.OneFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor}),
     lamps:new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}),
     beacon:new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}),
     stationBoards:lam({map:stationSheet(),emissive:0x171e23}),
@@ -116,10 +120,39 @@ function tactile(b,r,s,t,side,l,u){
   for(const d of corners)if(d>s&&d<t)lay(d)
   lay(t)
 }
+// Both channels run continuously under the suspended deck. Keep the
+// surface above the valley floor (-.63) and below the stone coping (+.09).
+// The 83 m ends are hidden under the raised bank even on the outer bend.
+function riverSpan(b,r,s,t,half){
+  const far=83,mid=s<555?334:788
+  const surface=(d,offset)=>{
+    const p=r.pose(d,offset)
+    return [p.x,-.32,p.z]
+  }
+  // Split at the centreline so the two banks' UVs track the road curve.
+  for(const side of [-1,1]){
+    const edge=side*far
+    b.quad('water',surface(s,0),surface(t,0),surface(t,edge),surface(s,edge),
+      W,[0,s,0,t,edge,t,edge,s])
+  }
+  strip(b,r,'stone',s,t,-half,half,-half,half,-1,0x625f58)
+  // Seat the deck on paired piers with a darker waterline and a cap beam.
+  for(let d=mid+Math.ceil((s-mid)/24)*24;d<t;d+=24){
+    const p=r.pose(d),h=p.y-1.36
+    if(h<.05)continue
+    box(b,p,2*half-.24,.48,1.57,-1.15,0x817e77,'stone')
+    for(const side of [-1,1]){
+      const q=r.pose(d,side*(half-1.14))
+      box(b,q,1.03,h+.56,1.34,(h-.56)/2-p.y,0x918d82,'stone')
+      box(b,q,1.06,.33,1.37,-p.y-.283,0x59584b,'stone')
+    }
+  }
+}
 function roadSlice(b,r,seg){
   const {s,t,m,high,ramp,bridge,borders}=seg
   const normal=r.width/2,base=normal+(r.cycle||0)
   const right=r.edge(s,1),left=-r.edge(s,-1),R=r.edge(t,1),L=-r.edge(t,-1)
+  const mouth=r.guidance?.ramps.find(v=>Math.abs(v-m)<2)
   const bore=high&&inTunnel({road:r,s:m})
   const tone=bore?0xaeafb1:ramp?0xdadbd7:W
   strip(b,r,r.id==='yard'?'court':'road',s,t,left,right,L,R,0,tone,6.2)
@@ -131,6 +164,7 @@ function roadSlice(b,r,seg){
     wall(b,r,s,t,normal,normal,-.94,0,0x89847b,'stone')
     strip(b,r,'stone',s,t,-normal,normal,-normal,normal,-.94,0x837e71)
   }
+  if(bridge&&r.id==='bridge')riverSpan(b,r,s,t,normal)
   if(!ramp&&!bridge){
     for(const side of [-1,1]){
       const near=high?side*normal:side*base
@@ -142,16 +176,22 @@ function roadSlice(b,r,seg){
       b.quad('turf',a,d,e,c,high?0x88906c:0x98a37d,uv)
     }
   }
-  if(!high&&r.id!=='yard'&&!r.oneWay&&!r.lot){
-    if(r.width>10)for(const side of [-1,1])dash(b,r,s,t,side*.135,.115,Y)
-    else if(r.width>=7&&(!ramp||m<75||m>83)&&!(r.zebra&&Math.abs(m-r.zebra.s)<2))
-      dash(b,r,s,t,0,.115,Y,r.id==='ramp'?0:6,3.3)
-  }
+  laneStripes(r,s,t,(s,t,forward,reverse,taper)=>{
+    if(!high&&r.id!=='yard'&&!r.oneWay&&!r.lot){
+      if(r.width>10)for(const side of [-1,1])dash(b,r,s,t,side*.135,.115,Y)
+      else if(r.width>=7&&(!ramp||m<75||m>83))
+        dash(b,r,s,t,0,.115,Y,r.id==='ramp'?0:6,3.3)
+    }
+    for(const side of [1,-1]){
+      const fixed=side>0?forward:reverse
+      if(r.lanes>1&&side!==taper)dash(b,r,s,t,side*(high?4.27:normal/2),.14,W,high?15:fixed?0:9,high?6:3)
+      const layby=stationAt(r,m,side)
+      if(!gapAt(r,m,side))dash(b,r,s,t,side*(high?8.04:normal-.21),high?.18:.112,W,layby?4:0,2.3)
+      if(high)dash(b,r,s,t,side*.58,.18,Y)
+    }
+  })
   for(const side of [1,-1]){
-    if(r.lanes>1)dash(b,r,s,t,side*(high?4.27:normal/2),.14,W,high?15:9,high?6:3)
     const layby=stationAt(r,m,side)
-    if(!gapAt(r,m,side))dash(b,r,s,t,side*(high?8.04:normal-.21),high?.18:.112,W,layby?4:0,2.3)
-    if(high)dash(b,r,s,t,side*.58,.18,Y)
     if(r.cycle){
       const v=layby?base:side>0?right:left,V=layby?base:side>0?R:L
       strip(b,r,'paint',s,t,v-1.76*side,v-.1*side,V-1.76*side,V-.1*side,.005,0xab604c)
@@ -178,9 +218,6 @@ function roadSlice(b,r,seg){
       }
       if(bridge){
         wall(b,r,s,t,l,u,-1,0,0xa09e98,'stone')
-        const x=at(r,s,l,0),z=at(r,t,u,0),v=at(r,s,side*116,0),w=at(r,t,side*116,0)
-        x[1]=z[1]=v[1]=w[1]=-1
-        if(r.id==='bridge')b.quad('water',x,z,w,v,W,[l,s,u,t,side*116,t,side*116,s])
         // A continuous handrail follows the changing grade. Close-spaced
         // uprights and granite posts distinguish this bridge from G3.
         wall(b,r,s,t,l,u,.935,1.031,0x4b6363,'metal')
@@ -196,8 +233,8 @@ function roadSlice(b,r,seg){
       }
     }else if(ramp){
       retainingWall(b,r,s,t,side)
-    }else if(r.zebra&&Math.abs(m-r.zebra.s)<2){
-      const v=r.zebra.s
+    }else if(mouth!=null){
+      const v=mouth
       const pt=(d,x)=>at(r,d,l+side*x,curbHeight(d-v,x))
       b.quad('stone',at(r,s,l,-.03),at(r,t,u,-.03),pt(t,0),pt(s,0),0x979688)
       for(const [i,j] of [[0,.19],[.19,1.42],[1.42,3.5]]){
@@ -299,43 +336,25 @@ export function buildSlice(materials,r,chunk){
       continue
     }
     streetLamp(b,p,side,r,d)
-    // A lamp is above the carriageway, not directly above the kerb.
-    // Use a single elliptical footprint across all three surfaces.
-    const small=r.kind==='alley',span=small?1:2.35
-    const along=small?6.9:11.4,radius=small?4.76:7.18
-    const edge=r.edge(d,side),u=x=>.5+(x+span)/(radius*2)
-    const end=Math.min(3.53,radius-span),inner=Math.max(-r.width,-span-radius)
-    const point=(t,x,h)=>at(r,d+t,side*(edge+x),h)
-    const lit=(l,y,u0,q,h,u1,tint)=>b.quad('pool',
-      point(-along,l,y),point(-along,q,h),point(along,q,h),point(along,l,y),
-      tint,[u0,0,u1,0,u1,1,u0,1])
-    lit(inner,.041,0,0,.041,u(0),small?0xffe2b6:0xf2f7ff)
-    lit(-.007,.006,u(-.025),-.007,.133,u(0),0xffd197)
-    lit(0,.139,u(0),end,.139,u(end),0xfff6e7)
   }
   if(high)for(let d=Math.ceil((a-30)/40)*40+30;d<z&&d<r.length-24;d+=40){
     for(const side of [-1,1])if(!inTunnel({road:r,s:d},8)&&!gapAt(r,d,side))streetLamp(b,r.pose(d,side*(r.edge(d,side)+.37)),side,r,d)
   }
   for(const sign of r.guides)if(sign.s>=a&&sign.s<z)pole(b,sign,r.kind==='alley'?2.25:3.1)
-  for(const [start,end,side,width] of r.bays){
-    if(width<2.5||r.id==='forecourt')continue
-    if(r.lot)for(let d=start+7.3;d<end-7.2;d+=r.pitch){
-      if(d<a||d>=z)continue
-      const number=Math.round((d-start-7.3)/r.pitch)
-      bayNumber(b,r.pose(d,side*(r.width*.5+.49)),number,side)
-      const x=side*(r.width*.5+width-.36),p=r.pose(d,x)
-      contact(b,p,.59,1.42,.032,.59)
-      box(b,p,.191,.124,1.64,.064,0x353536,'rubber')
-      for(const k of [-.54,.54])box(b,r.pose(d+k,x),.195,.129,.24,.066,0xe4b547,'enamel')
-      const lane=r.pose(d,x-side*2.07)
-      contact(b,lane,1.98,1.17,.027,.13+.047*Math.cos(d*3))
-    }
-    for(let d=start+7.3-r.pitch/2;d<end-4;d+=r.pitch){
-      if(d<a||d>=z)continue
-      box(b,r.pose(d,side*(r.width+width)/2),width-.15,.012,.11,.017,W,'paint')
-    }
+  // Use the same surveyed edges and stop objects as parking guidance.
+  // Assign each line to its own slice, even when the bay centre is outside.
+  for(const line of r.parkingLines||[])if(line.s>=a&&line.s<z)
+    box(b,line,line.span,.012,.11,.017,W,'paint')
+  if(r.lot)for(const {s:d,side,number,stop,l} of r.parking||[]){
+    if(d<a||d>=z)continue
+    bayNumber(b,r.pose(d,side*(r.width*.5+.49)),number-1,side)
+    contact(b,stop,1.49,.50,.024,.62)
+    drawStop(b,stop)
+    const lane=r.pose(d,side*(r.width*.5+l-2.43))
+    contact(b,lane,1.98,1.17,.027,.13+.047*Math.cos(d*3))
   }
   if(r.stations)stationModels(b,r,a,z)
+  if(r.lot)parkingScene(b,r,a,z)
   if(r.district)landmarks(b,r,a,z)
   if(r.id==='yard')courtyard(b,r)
   else if(r.id==='ramp'&&a===0)entranceGarden(b)

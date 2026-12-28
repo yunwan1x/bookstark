@@ -4,6 +4,7 @@ import {eyePoint,clampPitch,driverNear} from '../camera/eye-pose.js'
 import {mirrorShell,doorMirrorPose} from '../physics/footprint.js'
 import * as T from 'three'
 import {rearSpec} from '../camera/camera.js'
+import {clearOrbit,fitOrbit} from './orbit-clearance.js'
 import {tunnels} from '../scenes/free/valley.js'
 const V=T.Vector3, X=new V(1,0,0), Y=new V(0,1,0), Z=new V(0,0,1),rad=Math.PI/180
 export function orient(v,p){
@@ -56,14 +57,16 @@ function platformView(view,p,car,stations,aspect){
 }
 // The orbit is in the vehicle's tangent plane. Rotating the heading first
 // would move the camera above or below that plane when climbing a grade.
-export function roadOrbit(p,orbit,car,traffic,info,aspect=1,low=false){
+export function roadOrbit(p,orbit,car,traffic,info,aspect=1,low=false,layout){
   const c=Math.cos(orbit),s=Math.sin(orbit)
   const point=(d,h)=>transform(p,new V(d*s,h,-d*c))
   const coach=car.id==='citybus'
   const reach=coach?Math.max(12,9.4/aspect):car.l*.5+5.85
   const fade=t=>t<=0?0:t>=1?1:t*t*(3-2*t)
-  let lift=0,clear=reach
-  if(traffic){
+  let lift=0,clear=reach,bore=0
+  // The live free world has traffic in layout.obstacles already. The
+  // traffic-only API also works without its spatial index or streets.
+  if(traffic&&!layout){
     // Project tall vehicles onto and across the actual orbit bearing. Lift
     // before the windscreen reaches the lens, then settle as it clears.
     const dx=-Math.sin(p.yaw+orbit),dz=Math.cos(p.yaw+orbit)
@@ -82,6 +85,7 @@ export function roadOrbit(p,orbit,car,traffic,info,aspect=1,low=false){
   const blend=Math.min(lift/3.8,1)
   const baseHeight=coach?(low?2.82:5.7):2.58
   let back=reach-1.26*blend,height=baseHeight+lift,look=2.85-1.16*blend
+  let slide
   if(info?.road.kind==='highway')for(const [id,a,z] of tunnels){
     if(info.road.id!==id)continue
     // Ease in before the far end of the orbit reaches either portal.
@@ -89,20 +93,73 @@ export function roadOrbit(p,orbit,car,traffic,info,aspect=1,low=false){
     // normally lift it above the vault. Shorten the arm on that bearing.
     const mix=fade((Math.min(info.s-a,z-info.s)+reach+13)/12)
     if(!mix)continue
+    bore=mix
     const bearing=orient(new V(-s,0,c),p)
     const lateral=(bearing.x*Math.cos(info.yaw)+bearing.z*Math.sin(info.yaw))*Math.sign(info.offset)
     const lane=Math.abs(info.offset)
-    const room=(lateral>0?8.84-lane:lane-.89)/Math.max(.001,Math.abs(lateral))
-    const span=Math.max(.05,Math.min(room,back,clear))
-    const ratio=span/back
+    const room=(lateral>0?(layout?8.57:8.84)-lane:lane-.89)/Math.max(.001,Math.abs(lateral))
+    // Round the approach to the side wall. At a shallow bearing a
+    // hard min can retract a long coach arm by metres in one degree.
+    const free=Math.min(back,clear)
+    const span=Math.max(.05,layout&&room>0?free*room/Math.hypot(free,room):Math.min(room,free))
+    let ratio=span/back
+    if(layout){
+      // Preserve travel along the bore. Squeezing the whole arm would
+      // swing the lens over the roof almost immediately at the kerb.
+      const axis=new V(Math.sin(info.yaw),0,-Math.cos(info.yaw))
+      const normal=orient(new V(0,1,0),p)
+      axis.y=-(normal.x*axis.x+normal.z*axis.z)/normal.y
+      axis.normalize()
+      const along=bearing.dot(axis)
+      slide=axis.multiplyScalar((free-span)*along*Math.abs(along)*mix)
+      ratio=bearing.clone().multiplyScalar(span).add(slide).length()/back
+    }
     height+=(Math.min(4.89,height+(1-ratio)*Math.max(2.28,car.h))-height)*mix
     look*=1+(ratio-1)*mix
     back+=(span-back)*mix
   }
   const view={eye:point(-back,height),aim:coach?transform(p,new V(0,1.56,-1.65)):point(look,1.07),
           up:point(0,1).sub(point(0,0)).normalize()}
-  return car.heavy?platformView(view,p,car,info?.road.stations,aspect):view
+  if(slide)view.eye.add(slide)
+  if(layout&&bore&&(coach||car.heavy)){
+    const tuck=fade((1-back/reach)*1.7)*bore
+    view.aim.lerp(point(0,car.h*.55),tuck)
+  }
+  if(layout&&!coach&&!car.heavy)view.eye.y-=.46*(low?1:fade((-p.y-.4)/1.2))
+  if(layout)clearOrbit(view,p,car,layout,info,bore)
+  if(car.heavy)platformView(view,p,car,info?.road.stations,aspect)
+  return layout?fitOrbit(view,p,car,aspect):view
 }
+// The dedicated highway and city lessons use a moving local origin and
+// supply the rendered vehicle stream directly, without a street index.
+export function trainingOrbit(p,orbit,car,traffic,aspect,city){
+  const view=roadOrbit(p,orbit,car)
+  // Leave room for the signal heads while retaining the normal chase
+  // framing whenever the camera arm is clear.
+  if(city)view.aim.addScaledVector(view.up,.66*Math.min(1,1.95/aspect))
+  const obstacles=[]
+  for(const o of traffic){
+    if(o.visibility===0||!(o.h>2.04)||Math.abs(o.y-p.y)>2.5)continue
+    const {x,y,z,yaw,w,l,h}=o,dx=x-p.x,dz=z-p.z
+    const range=car.l*.5+5.85+.5*(l+w)+11
+    if(Math.abs(dx)>range||Math.abs(dz)>range)continue
+    // Anticipate a passing cab before it crosses a side-on camera arm.
+    // Ease only along the other vehicle's path. Longitudinal views keep
+    // the measured gap and a parallel truck cannot push a rear view up.
+    const c=Math.cos(yaw),s=Math.sin(yaw),cross=Math.sin(yaw-p.yaw-orbit)
+    const gap=Math.max(0,Math.abs(dx*s-dz*c)-.5*l)
+    const adjacent=Math.min(1,Math.max(0,(Math.abs(dx*c+dz*s)-w*.5)/car.w))
+    const lead=adjacent*cross*cross*Math.min(8,.82*gap)
+    obstacles.push({x,y,z,yaw,w,l:l+2*lead,h})
+  }
+  if(obstacles.length){
+    const {x,y,z}=view.eye
+    clearOrbit(view,p,car,{obstacles},null,0)
+    if(view.eye.x!==x||view.eye.y!==y||view.eye.z!==z)fitOrbit(view,p,car,aspect)
+  }
+  return view
+}
+
 // Planar mirrors. Coordinates of a physical mirror point are measured in its
 // own frame. The reflected eye and that physical point determine the exact ray.
 export function mirrorGeometry(p,car,cfg,i){

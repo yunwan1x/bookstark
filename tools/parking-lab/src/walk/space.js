@@ -1,3 +1,4 @@
+import {parkingFloor,parkingClear} from '../scenes/free/parking-scene.js'
 import {inFoyer,floorShift} from './foyer.js'
 import {entryHalf,entryPlane,entrance} from '../scenes/highway/service-plan.js'
 import {stopFrame,outerEdge,vergeRail,barrier} from '../scenes/highway/highway-stops.js'
@@ -242,7 +243,7 @@ export function walkSpace({layout,car,state,world}){
       if(y!=null)return y
       const q=location(x,z)
       if(!q)return anchor.y
-      const raised=walkStreet(layout.net,q)
+      const raised=(q.road.lot?parkingFloor(q):null)??walkStreet(layout.net,q,x,z)
       if(raised!=null)return raised
       if(q.road.id==='ramp'&&x>=90&&Math.abs(z)>3.7)return q.y+.12
       if(['city','alley'].includes(q.road.kind)&&Math.abs(q.offset)>q.road.edge(q.s,Math.sign(q.offset))&&
@@ -274,7 +275,8 @@ export function walkSpace({layout,car,state,world}){
     stop.door=clamp(stop.door+dt*(opening?1.63:-.86))
   }
   const lift=layout.pickup?.lift
-  function bounded(x,z,r,lens=false){
+  function bounded(x,z,r,lensY){
+    const lens=lensY!=null
     if(lift&&z< -20)return inFoyer(x-lift.x,z-lift.z-floorShift,r,lens)
     if(site){
       const {s,l}=road(x,z),d=s-site.s
@@ -308,7 +310,9 @@ export function walkSpace({layout,car,state,world}){
       const mid=a.crossings?.find(c=>Math.abs(q.s-c.s)<c.half)
       const node=mid?layout.net.nodes.get(mid.id):q.s<a.startTrim?layout.net.nodes.get(a.from):q.s>a.length-a.endTrim?layout.net.nodes.get(a.to):null
       if(node&&Math.max(Math.abs(x-node.x),Math.abs(z-node.z))<node.half-r)return true
-      return q.dist<a.edge(q.s,Math.sign(q.offset))+3.47-r
+      const street=q.dist<a.edge(q.s,Math.sign(q.offset))+3.47-r
+      if(!a.lot)return street
+      return (street||parkingFloor(q,r)!=null)&&parkingClear(q,r,lensY)
     }
     if(!sim)return Math.abs(x)<23-r&&Math.abs(z)<9.1-r
     if(sq(x-anchor.x)+sq(z-anchor.z)>sq(radius-r))return false
@@ -383,7 +387,7 @@ export function walkSpace({layout,car,state,world}){
     return !solid(x,z,r,y+.249,y+1.756,skipSelf,from,planning)
   }
   function eyeClear(x,y,z,r=.103,skipSelf=false,from=null){
-    return bounded(x,z,r,true)&&y>height(x,z)+.099&&y<(free&&x<46&&Math.abs(z)<12?height(x,z)+2.73:layout.outdoor?height(x,z)+13:2.73)
+    return bounded(x,z,r,y)&&y>height(x,z)+.099&&y<(free&&x<46&&Math.abs(z)<12?height(x,z)+2.73:layout.outdoor?height(x,z)+13:2.73)
       &&!solid(x,z,r,y-r,y+r,skipSelf,from)
   }
   function move(p,dx,dz,fly=false,dy=0){

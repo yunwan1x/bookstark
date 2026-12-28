@@ -213,6 +213,7 @@ test('邻车雨刷不同相，停车不扫，进隧道收完当前行程，离�
   const water=v=>body(v).uniforms.trafficWater.value
   assert.ok(warm.children.some(c=>c.material.fragmentShader===body(a).fragmentShader))
   assert.ok(body(a).defines.PASSING_CABIN)
+  assert.ok(body(a).fragmentShader.includes('source+=trafficWater.y*trafficWater.z'))
   assert.match(body(a).fragmentShader,/gl_FragColor.rgb=passingScreen/)
   const range=[1,0]
   let different=false,selected=false
@@ -251,4 +252,93 @@ test('邻车雨刷不同相，停车不扫，进隧道收完当前行程，离�
   a.z=-59
   update()
   assert.equal(obj('City songplus').material.uniforms.trafficWater,undefined)
+})
+
+test('车轮相位、左右转角和后座乘客跨近中景连续，镜面压缩同步行程',t=>{
+  const hidden=car(14,112,-26)
+  const a={...car(7,0,-26),travel:1234.7,turnTravel:-2.17,steerCurve:.106,w:1.91,l:4.85}
+  const b={...car(28,2,-25),travel:-7.2,turnTravel:1.98,steerCurve:-.119}
+  const taxi={...car(3,-2,-25),taxi:true,fare:true,parked:true,travel:3.7}
+  const {sim,views,obj,update}=fleet(t,[hidden,a,b,taxi])
+  const check=(name,vehicles)=>{
+    const batch=obj(name),spin=batch.geometry.attributes.trafficSpin
+    const {streetHub}=batch.material.uniforms
+    const hub=streetHub.value
+    assert.equal(batch.count,vehicles.length)
+    assert.equal(hub.x,obj('City su7').geometry.userData.wheelStart)
+    assert.ok(hub.x>0&&hub.x<batch.geometry.attributes.position.count)
+    assert.ok(batch.material.vertexShader.includes('gl_VertexID>=int(streetHub.x)'))
+    for(const [i,v] of vehicles.entries()){
+      const detail=obj('Highway car '+v.id).userData
+      for(const [key,half] of [['left',-hub.y],['right',hub.y],['rearLeft',-hub.z],['rearRight',hub.z]]){
+        const actual=spin.getX(i)+spin.getY(i)*half
+        near(Math.sin(actual),Math.sin(detail[key].rotation.x))
+        near(Math.cos(actual),Math.cos(detail[key].rotation.x))
+        near(key==='left'?spin.getZ(i):key==='right'?spin.getW(i):0,detail[key].rotation.y)
+      }
+    }
+    return spin
+  }
+  update()
+  const batch=obj('City su7'),spin=batch.geometry.attributes.trafficSpin
+  assert.ok(batch.material.fragmentShader.includes('fleetNormal*(vec3(sign(p.x)'))
+  assert.deepEqual(spin.updateRanges,[{start:0,count:12}])
+  views.begin(new T.PerspectiveCamera(50,1,.1,150))
+  const compact=check('City su7 (view)',[a,b])
+  assert.deepEqual(compact.array.slice(0,8),spin.array.slice(4,12))
+  assert.notEqual(compact.array,spin.array)
+  views.end()
+  const cab=obj('City '+trafficModel(taxi.id).id)
+  const state=cab.geometry.attributes.trafficState
+  assert.equal(obj('Highway car '+taxi.id).children[0].material.uniforms.occupied.value,2)
+  assert.equal(Math.floor(state.getZ(0)/64),2)
+  const plate=state.getZ(0)%64
+  taxi.fare=false
+  b.steerCurve=0
+  b.travel+=.142
+  sim.traffic=[b,a,taxi]
+  update()
+  assert.equal(state.getZ(0),plate)
+  assert.equal(check('City su7',[b,a]),spin)
+  assert.deepEqual(spin.updateRanges,[{start:0,count:8}])
+  a.z=-142;b.z=-132;a.s=142;b.s=132
+  sim.city=false
+  update()
+  const middle=obj('Car LOD 1 su7').geometry.attributes.trafficSpin
+  assert.deepEqual(middle.array.slice(0,8),spin.array.slice(0,8))
+  a.z=-248;b.z=-254;a.s=248;b.s=254
+  update()
+  const far=obj('Car LOD 0 su7').geometry.attributes.trafficSpin
+  assert.deepEqual(far.array.slice(0,8),middle.array.slice(0,8))
+})
+
+test('跟车切换近景、批量车壳和镜中车时使用同一对投影与遮挡深度',t=>{
+  const {sim,obj,views,update}=fleet(t,[car(7,0,-8),car(14,0,-43),car(28,108,-43)])
+  sim.day=.12
+  update()
+  const close=obj('Highway car 7').children[0].material,far=obj('City su7').material
+  views.begin(new T.PerspectiveCamera(55,1,.1,120))
+  try{
+    const view=obj('City su7 (view)').material
+    for(const m of [close,far,view]){
+      assert.ok(m.lights)
+      for(const key of ['spotLights','spotLightMatrix','spotLightMap','spotLightShadows'])
+        assert.ok(Array.isArray(m.uniforms[key].value))
+      assert.equal(m.fragmentShader.match(/beamBounce\(p,/g)?.length,1)
+      assert.ok(m.fragmentShader.includes('doorReturns(c,pos)'))
+      assert.ok(!m.fragmentShader.includes('joint*panels'),'generic door cut duplicates the mesh')
+      for(const i of [0,1]){
+        for(const key of ['direction','coneCos','penumbraCos']){
+          assert.ok(key in T.UniformsLib.lights.spotLights.properties)
+          assert.ok(m.fragmentShader.includes('spotLights['+i+'].'+key))
+        }
+        assert.ok(m.fragmentShader.includes('beam*=smoothstep(spotLights['+i+'].coneCos'))
+      }
+      for(const i of [0,1])for(const key of ['spotLightMap','spotShadowMap','spotLightMatrix'])
+        assert.ok(m.fragmentShader.includes(key+'['+i+']'))
+    }
+    assert.equal(view,far)
+    assert.notEqual(close.uniforms.spotLights,far.uniforms.spotLights)
+    assert.equal(T.UniformsLib.lights.spotLights.value.length,0)
+  }finally{views.end()}
 })
