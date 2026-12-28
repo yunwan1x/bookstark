@@ -89,6 +89,20 @@ function headShape(look){
   return {features,front,widthAt,nostril,cheekY};
 }
 
+// These resident selectors are read as floats by the shaders; integral codes
+// fit exactly in an unnormalized byte. Keep the original type for any new
+// shape that supplies fractions, signed zero, non-finite, or larger values.
+function residentCodeAttribute(T, values, size, Original) {
+  if (T.BufferAttribute) {
+    for (const value of values) {
+      if (!Number.isInteger(value) || value < 0 || value > 255 || Object.is(value,-0))
+        return new Original(values,size);
+    }
+    return new T.BufferAttribute(new Uint8Array(values),size,false);
+  }
+  return new Original(values,size);
+}
+
 function geometryWriter(T,detail,project){
   const positions=[],colors=[],indices=[],joints=[],weights=[],surface=[],clothMask=[],clothWeave=[],uv=[],eyeUV=[];
   const palette=new Map(),closedRings=[];
@@ -135,9 +149,10 @@ function geometryWriter(T,detail,project){
   }
   function finish(){
     const g=new T.BufferGeometry();g.setIndex(indices);
-    for(const [name,array,size] of [['position',positions,3],['color',colors,3],['uv',uv,2],['residentSurface',surface,1],
-      ['clothMask',clothMask,1],['clothWeave',clothWeave,1],['eyeUV',eyeUV,3],['skinWeight',weights,4]])g.setAttribute(name,new T.Float32BufferAttribute(array,size));
-    g.setAttribute('skinIndex',new T.Uint16BufferAttribute(joints,4));
+    for(const [name,array,size,discrete] of [['position',positions,3],['color',colors,3],['uv',uv,2],['residentSurface',surface,1,true],
+      ['clothMask',clothMask,1,true],['clothWeave',clothWeave,1,true],['eyeUV',eyeUV,3],['skinWeight',weights,4]])
+      g.setAttribute(name,discrete?residentCodeAttribute(T,array,size,T.Float32BufferAttribute):new T.Float32BufferAttribute(array,size));
+    g.setAttribute('skinIndex',residentCodeAttribute(T,joints,4,T.Uint16BufferAttribute));
     g.computeVertexNormals();
     // The UV seam needs two vertices but both sides have the same surface normal.
     const normal=g.attributes.normal;

@@ -4671,7 +4671,7 @@ function __mzDomainRandom(domain){
 let characterFactory;
 function Vle(style,child=false,role){
   characterFactory??=createCharacterFactory({Group:yn,Bone:Jr,Skeleton:Bee,SkinnedMesh:Ree,
-    BufferGeometry:_r,Float32BufferAttribute:F,Uint16BufferAttribute:sr,MeshStandardMaterial:L,MeshPhysicalMaterial:Ea,Color:P,
+    BufferGeometry:_r,BufferAttribute:or,Float32BufferAttribute:F,Uint16BufferAttribute:sr,MeshStandardMaterial:L,MeshPhysicalMaterial:Ea,Color:P,
     CanvasTexture:yi,SRGBColorSpace:Ke,DoubleSide:2,PlaneGeometry:ma,Sphere:ur,Vector3:N},
     {faceRandom:__mzDomainRandom('resident-faces'),bagRandom:__mzDomainRandom('resident-bags')});
   return characterFactory(style,child,role);
