@@ -103,7 +103,9 @@ function residentCodeAttribute(T, values, size, Original) {
   return new Original(values,size);
 }
 
-function geometryWriter(T,detail,project){
+function geometryWriter(T,detail,project,indexOwner=null){
+  const topology=indexOwner?[]:null;
+  let topologyValid=true,indexCount=0;
   const positions=[],colors=[],indices=[],joints=[],weights=[],surface=[],clothMask=[],clothWeave=[],uv=[],eyeUV=[];
   const palette=new Map(),closedRings=[];
   function vertex(x,y,z,tone,shade,bone,type=0,cloth=0,s=.5,t=.5,withBone=bone,blend=0,eye=[0,0,0]){
@@ -115,6 +117,12 @@ function geometryWriter(T,detail,project){
     const slot=cloth||0;
     uv.push((slot%4+.04+.92*clamp(s))/4,(1-Math.floor(slot/4)+.04+.92*clamp(t))/2);
   }
+  function appendIndices(start,rows,sides){
+    for(let j=0;j<rows-1;j++)for(let i=0;i<sides-1;i++){
+      const a=start+j*sides+i,b=a+1,c=a+sides,d=c+1;
+      indices.push(a,b,c,b,d,c);
+    }
+  }
   function grid(rows,sides,sample,closed=false){
     const authoredRows=rows;
     rows=Math.min(rows,Math.max(4,Math.ceil(rows*detail)));
@@ -124,10 +132,16 @@ function geometryWriter(T,detail,project){
     for(let j=0;j<rows;j++)for(let i=0;i<sides;i++){
       const v=j/(rows-1);sample(v,i/(sides-1),Math.round(v*(authoredRows-1)));
     }
-    for(let j=0;j<rows-1;j++)for(let i=0;i<sides-1;i++){
-      const a=start+j*sides+i,b=a+1,c=a+sides,d=c+1;
-      indices.push(a,b,c,b,d,c);
-    }
+    if(topology){
+      // Record at the original emission point, after the samples. In
+      // particular, nested grids must not change the triangle order.
+      topology.push(start,rows,sides);
+      const count=6*(rows-1)*(sides-1),last=start+rows*sides-1;
+      if(!Number.isSafeInteger(start)||start<0||!Number.isSafeInteger(rows)||rows<2||
+          !Number.isSafeInteger(sides)||sides<2||!Number.isSafeInteger(last)||last>=65535||
+          !Number.isSafeInteger(count)||!Number.isSafeInteger(indexCount+count))topologyValid=false;
+      indexCount+=count;
+    }else appendIndices(start,rows,sides);
   }
   function oval(x,y,z,rx,ry,rz,tone,bone,type=0,detail=13){
     grid(10,detail+1,(v,u)=>{
@@ -148,7 +162,14 @@ function geometryWriter(T,detail,project){
     });
   }
   function finish(){
-    const g=new T.BufferGeometry();g.setIndex(indices);
+    const g=new T.BufferGeometry();
+    const signature=topologyValid&&topology?.length&&indexCount>0?new Uint32Array(topology):null;
+    const prior=signature&&indexOwner.find(signature,indexCount,positions.length/3);
+    if(prior)g.setIndex(prior);
+    else{
+      if(topology)for(let i=0;i<topology.length;i+=3)appendIndices(topology[i],topology[i+1],topology[i+2]);
+      g.setIndex(indices);
+    }
     for(const [name,array,size,discrete] of [['position',positions,3],['color',colors,3],['uv',uv,2],['residentSurface',surface,1,true],
       ['clothMask',clothMask,1,true],['clothWeave',clothWeave,1,true],['eyeUV',eyeUV,3],['skinWeight',weights,4]])
       g.setAttribute(name,discrete?residentCodeAttribute(T,array,size,T.Float32BufferAttribute):new T.Float32BufferAttribute(array,size));
@@ -163,7 +184,9 @@ function geometryWriter(T,detail,project){
       normal.setXYZ(a,x/length,y/length,z/length);
       normal.setXYZ(b,x/length,y/length,z/length);
     }
-    g.computeBoundingSphere();return g;
+    g.computeBoundingSphere();
+    if(signature)indexOwner.remember(g,signature);
+    return g;
   }
   return {vertex,grid,oval,strand,finish};
 }
@@ -543,10 +566,57 @@ function hairMesh(g,look,{widthAt,features}){
   }
 }
 
-export function makeCartoonMesh(T,look,model,detail=1){
-  const g=geometryWriter(T,detail,model.project);
+function buildCartoonMesh(T,look,model,detail,indexOwner){
+  const g=geometryWriter(T,detail,model.project,indexOwner);
   dress(g,look,model,look.skin);
   faceMesh(T,g,look,model.face);
   hairMesh(g,look,model.face);
   return g.finish();
+}
+
+// Direct geometry consumers keep their own writable vertex and index data.
+export function makeCartoonMesh(T,look,model,detail=1){
+  return buildCartoonMesh(T,look,model,detail,null);
+}
+
+function sameTopology(a,b){
+  if(!a||a.length!==b.length)return false;
+  for(let i=0;i<a.length;i++)if(a[i]!==b[i])return false;
+  return true;
+}
+
+// The character factory owns immutable cached geometry. The weak records
+// only describe geometries it already owns; neither a discarded mesh nor a
+// global cache is retained here. Each variant still owns its own attribute
+// and WebGL buffer. A consumer that needs writable indices uses the direct
+// builder (or clones its geometry), never the factory's static indices.
+export function createResidentIndexOwner(T){
+  const records=new WeakMap();
+  return (look,model,detail,peers=[])=>{
+    if(typeof T.BufferAttribute!=='function')return makeCartoonMesh(T,look,model,detail);
+    const sharing={
+      find(signature,count,positionCount){
+        for(const peer of peers){
+          const before=records.get(peer),index=peer?.index;
+          if(!before||before.design!==look.design||before.detail!==detail||
+              before.positionCount!==positionCount||before.index!==index||index?.array!==before.backing||
+              !(index.array instanceof Uint16Array)||index.array.length!==count||index.itemSize!==1||
+              index.count!==count||index.normalized!==false||index.version!==0||
+              !Array.isArray(index.updateRanges)||index.updateRanges.length||!sameTopology(before.signature,signature))continue;
+          const next=new T.BufferAttribute(index.array,1,false);
+          if(next.count!==count||next.normalized!==index.normalized||next.gpuType!==index.gpuType||
+              next.usage!==index.usage||next.name!==index.name||next.version!==index.version||
+              next.onUploadCallback!==index.onUploadCallback)continue;
+          return next;
+        }
+        return null;
+      },
+      remember(g,signature){
+        const index=g.index;
+        if(index?.array instanceof Uint16Array)records.set(g,{signature,index,backing:index.array,
+          design:look.design,detail,positionCount:g.attributes.position.count});
+      }
+    };
+    return buildCartoonMesh(T,look,model,detail,sharing);
+  };
 }

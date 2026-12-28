@@ -1,6 +1,6 @@
 import {textureImage,paintTexture} from '../rendering/texture-image.js';
 import {cityFinish} from '../rendering/city-surfaces.js';
-import {cartoonRig,makeCartoonMesh} from './cartoon-mesh.js';
+import {cartoonRig,createResidentIndexOwner} from './cartoon-mesh.js';
 import {alternateResidentFace,residentProfiles,residentFaceVariants,residentAtlasColumns,residentAtlasRows,residentPatterns,residentSelector,swimmerProfiles} from './cartoon-population.js';
 
 const TAU=Math.PI*2;
@@ -104,6 +104,8 @@ export function createCharacterFactory(T,{faceRandom=Math.random,bagRandom=Math.
   const looks=residentProfiles.map(look=>Array.from({length:residentFaceVariants},(_,i)=>alternateResidentFace(look,i)));
   const select=residentSelector(bagRandom),faceOrder=residentProfiles.map(()=>Math.floor(faceRandom()*residentFaceVariants)),models=new Map();
   const variants=new Map(),materials=new Map();
+  const modelKeyFor=look=>look===residentProfiles[look.design]||look.cut==='swim'?look.design:look.faceIdentity;
+  const makeResidentMesh=createResidentIndexOwner(T);
   function materialFor(look,model){
     const code=look.pattern;
     const key=code?look.design:-1;
@@ -210,7 +212,7 @@ export function createCharacterFactory(T,{faceRandom=Math.random,bagRandom=Math.
   const create=(look,street)=>{
     const identity=street?.localPose??serial++,{design,faceIdentity,gender,child,age,hair,cut,palette,pattern,skin,physique,heightFactor}=look;
     // Close-range geometry is shared by face and outfit. The distant sprite is shared by outfit.
-    const modelKey=look===residentProfiles[design]||look.cut==='swim'?design:faceIdentity;
+    const modelKey=modelKeyFor(look);
     if(!models.has(modelKey))models.set(modelKey,cartoonRig(look));
     const model=models.get(modelKey),group=new T.Group();
     group.name='人物 · '+look.name;
@@ -219,7 +221,10 @@ export function createCharacterFactory(T,{faceRandom=Math.random,bagRandom=Math.
     const material=materialFor(look,model),base=modelKey*2;
     const shape=close=>{
       const key=base+Number(close);
-      if(!variants.has(key))variants.set(key,makeCartoonMesh(T,look,model,close?.88:.59));
+      if(!variants.has(key)){
+        const peers=(looks[design]??[]).map(other=>variants.get(modelKeyFor(other)*2+Number(close))).filter(Boolean);
+        variants.set(key,makeResidentMesh(look,model,close?.88:.59,peers));
+      }
       return variants.get(key);
     };
     const mesh=new T.SkinnedMesh(pendingGeometry,material);
