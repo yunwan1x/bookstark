@@ -5,7 +5,7 @@ const models=new Map(),surfaces=new Map();
 // These are the seven original cross-owner material keys. Other names and
 // repeat scales keep the old independent Image/Texture path.
 const sharedSurfaceScales=new Map([
- ['concrete_wall_004',new Set([2,5,10])],['marble_01',new Set([5,6])],['floor_tiles_06',new Set([5,6])]
+ ['concrete_wall_004',new Set([2,5,10])],['marble_01',new Set([5,6])],['floor_tiles_06',new Set([5,6])],['wood_floor_deck',new Set([5,6])]
 ]);
 const surfaceClaims=new WeakSet(),surfaceSources=new WeakMap();
 let pending,paint;
@@ -44,15 +44,15 @@ export function surface(T,name,scale=1){
   const mat=new T.MeshStandardMaterial({roughness:name==='marble_01'?.32:.78});
   surfaces.set(key,mat);
   const shared=sharedSurfaceScales.get(name)?.has(scale),url=new URL('./assets/'+name+'.webp',import.meta.url).href;
-  const paint=(image,share)=>{
+  const paint=(image,share,sourceKey=image)=>{
    const tex=new T.CanvasTexture(image);tex.colorSpace=T.SRGBColorSpace;
    tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.repeat.set(scale,scale);tex.anisotropy=4;
    if(share){
     // Three r185 caches uploads by Source identity + sampler settings, not
     // repeat/UV transform. Each CanvasTexture still owns its transform and
     // dispose event. Do not clone/mark an existing Source dirty on a new scale.
-    let sources=surfaceSources.get(image);
-    if(!sources)surfaceSources.set(image,sources=new WeakMap());
+    let sources=surfaceSources.get(sourceKey);
+    if(!sources)surfaceSources.set(sourceKey,sources=new WeakMap());
     const source=sources.get(T);
     if(source)tex.source=source;else sources.set(T,tex.source);
    }
@@ -60,10 +60,10 @@ export function surface(T,name,scale=1){
   };
   const ownImage=()=>{
    const image=textureImage();
-   image.onload=()=>paint(image,false);
+   image.onload=()=>name==='wood_floor_deck'&&shared?paint(image,true,sharedSurfaceScales.get(name)):paint(image,false);
    image.src=url;
   };
-  if(!shared)ownImage();
+  if(!shared||name==='wood_floor_deck')ownImage();
   else{
    const image=citySurfaceImage(name),owner=!surfaceClaims.has(image),hot=image.complete;
    surfaceClaims.add(image);
