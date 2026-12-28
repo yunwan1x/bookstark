@@ -164,6 +164,33 @@ export function gardenPad(s,ground){
  }
  return {x,z,h,rise,depth:rise+.129-Math.max(0,low)};
 }
+// Reuse the established outdoor bookcase stock. The low reading profile has
+// one shelf and seven full-height books, within the original pergola pad.
+function outdoorBookcase(k,{x,z,h},mix,low=false){
+ const timber='#986844';
+ const block=(u,y,v,w,H,d,c,role,slot)=>{
+  let X=u*h,Z=v*h,W=w*h,D=d*h;
+  if(low){
+   X*=.413;W*=.413;Z=(Z+.46*h)*(.24/.94)+1.18*h;D*=.24/.94;
+   if(role==='back'||role==='side'){const bottom=.079,under=.65-.173/2;y=(under+bottom)/2;H=under-bottom;}
+   if(role==='shelf')y=.20;
+   if(role==='book'){X=slot*.1565*h;W*=13/7;y=.2365+H/2;}
+   if(role==='top')y=.65;
+  }
+  k.box(x+X,y,z+Z,W,H,D,c);
+ };
+ block(0,1.114,-.72,2.917,1.976,.12,mix.tone,'back');
+ for(const a of [-1,1])block(a*1.43,1.093,-.551,.115,1.987,.492,timber,'side');
+ for(let i=0;i<(low?1:4);i++){
+  block(0,.415+i*.422,-.507,2.855,.073,.457,timber,'shelf');
+  const span=low?3:6;
+  for(let j=-span;j<=span;j++){
+   const H=.194+.056*((j+7+i)%3);
+   block(j*.204,.458+H/2+i*.422,-.476,.176,H,.227,colors[(j+6+3*i)%6],'book',j);
+  }
+ }
+ block(0,2.117,-.46,3.39,.173,.94,mix.tone,'top');
+}
 function leisureKit(k,{x,z,h,depth},mix){
  k.box(x,.079-depth*.5,z,4.16*h,depth,2.84*h,mix.ground);
  const block=(u,y,v,w,H,d,c)=>k.box(x+u*h,y,z+v*h,w*h,H,d*h,c);
@@ -202,16 +229,7 @@ function leisureKit(k,{x,z,h,depth},mix){
    pole(0,0,1.21);break;
   }
   case '露天书架':
-   block(0,1.114,-.72,2.917,1.976,.12,mix.tone);
-   for(const a of [-1,1])block(a*1.43,1.093,-.551,.115,1.987,.492,timber);
-   for(let i=0;i<4;i++){
-    block(0,.415+i*.422,-.507,2.855,.073,.457,timber);
-    for(let j=-6;j<=6;j++){
-     const H=.194+.056*((j+7+i)%3);
-     block(j*.204,.458+H/2+i*.422,-.476,.176,H,.227,colors[(j+6+3*i)%6]);
-    }
-   }
-   block(0,2.117,-.46,3.39,.173,.94,mix.tone);
+   outdoorBookcase(k,{x,z,h},mix);
    k.bench(x,z+.732*h,2.23*h,pi,.09);break;
   case '音乐花台':
    block(0,.218,0,3.421,.236,1.941,timber);
@@ -477,7 +495,7 @@ function finishParkLampLenses(ctx,base,parts){
 function garden(ctx,parent,s,ground){
  const {T,materials}=ctx,{x,z,r,kind}=s,theme=kind==='theme',large=r>26,y=ground(x,z);
  let elevation=0,carouselRotor,carouselGeometry;
- let mirrorPad,mirrorCourtyard;
+ let mirrorPad,mirrorCourtyard,readingPad;
  let parkLampLenses;
  const lensParts=large&&!s.door&&(kind==='city'||kind==='garden')&&ctx.dark&&Number.isFinite(ctx.dark.value)?[]:null;
  const base=pivot(T,parent,s.name,x,y,z),k=landmarkKit(T,materials,base,()=>elevation);
@@ -511,6 +529,7 @@ function garden(ctx,parent,s,ground){
  if(mix){
   const pad=gardenPad(s,ground);
   if(mix.name==='镜面水院'&&!s.door&&(kind==='city'||kind==='garden'))mirrorPad=pad;
+  if(large&&!s.door&&kind==='city'&&mix.name==='林间读书')readingPad=pad;
   elevation=pad.rise;
   leisureKit(k,pad,mix);
   elevation=0;
@@ -566,6 +585,8 @@ function garden(ctx,parent,s,ground){
   k.cyl(0,.1755,0,d,.005,d,mix.tone);
   k.cyl(0,.1785,0,d*.78,.005,d*.78,mix.ground);
  }
+ // Append only after the original park stock, so the established row order survives.
+ if(readingPad){elevation=readingPad.rise;outdoorBookcase(k,readingPad,mix,true);elevation=0;}
  k.finish();
  if(mix&&(kind==='city'||kind==='garden'))finishParkTurf(T,materials,base,r);
  if(mirrorPad)mirrorCourtyard=finishMirrorCourtyard(ctx,base,mirrorPad);
