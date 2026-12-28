@@ -498,7 +498,7 @@ let __mzCycles;
 let __mzCyclists;
 let __mzNeighborhoods, __mzTreeCover;
 function __mzTrees(){
-  return __mzTreeCover??=createTreeCover(__mzTHREE,U,K,__mzU,(__mzGlow??=contactTexture(__mzTHREE)));
+  return __mzTreeCover??=createTreeCover(__mzTHREE,U,K,__mzU,(__mzGlow??=contactTexture(__mzTHREE)),{reuseImmutableLodBacking:true});
 }
 
 const __mzSunOffset=new N(-62,122,84);

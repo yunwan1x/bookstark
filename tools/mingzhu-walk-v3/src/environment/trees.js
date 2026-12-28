@@ -417,7 +417,49 @@ function movingLeaves(material,weather,lighting,forest=null) {
   };
 }
 
-export function createTreeCover(T,scene,ground,weather,contactTexture) {
+// Keep the original, independently owned GPU attributes. Only the CPU arrays of
+// two completed, immutable middle/far tree batches may share exact backing.
+// Match the existing static canopy backing contract; never share an attribute.
+function staticTreeLodArray(T,attr,count,size){
+  // StaticDrawUsage (35044) / FloatType (1015) are not on the game facade.
+  if(!attr||typeof T.InstancedBufferAttribute!=='function'||
+     attr.constructor!==T.InstancedBufferAttribute||attr.isInstancedBufferAttribute!==true||
+     attr.isBufferAttribute!==true||attr.meshPerAttribute!==1||attr.itemSize!==size||
+     attr.count!==count||attr.normalized!==false||attr.name!==''||
+     attr.usage!==35044||attr.gpuType!==1015||attr.version!==0||attr.updateRanges?.length!==0||
+     attr.onUploadCallback!==T.InstancedBufferAttribute.prototype.onUploadCallback)return null;
+  const array=attr.array;
+  if(!(array instanceof Float32Array)||array.constructor!==Float32Array||
+     !(array.buffer instanceof ArrayBuffer)||array.buffer.constructor!==ArrayBuffer||
+     array.buffer.resizable||array.byteOffset||array.byteLength!==array.buffer.byteLength||
+     array.length!==count*size)return null;
+  return array;
+}
+function sameTreeLodBits(a,b){
+  // Exact Float32 bits, including signed zero, without data copies or GPU readback.
+  const next=new Uint32Array(a.buffer),prior=new Uint32Array(b.buffer);
+  for(let i=0;i<next.length;i++)if(next[i]!==prior[i])return false;
+  return true;
+}
+function shareTreeLodBacking(T,mesh,peer,peerGeometry,detail){
+  if(!peer||!mesh.isInstancedMesh||!peer.isInstancedMesh||mesh===peer||
+     mesh.geometry===peer.geometry||peer.geometry!==peerGeometry||mesh.material!==peer.material||
+     mesh.name!==peer.name||mesh.userData.plantForm!==peer.userData.plantForm||
+     mesh.userData.treeDetail!==detail||peer.userData.treeDetail!==3-detail||
+     mesh.count!==peer.count||mesh.count<=0||mesh.castShadow!==false||peer.castShadow!==false||
+     mesh.receiveShadow!==peer.receiveShadow||mesh.matrixAutoUpdate!==false||peer.matrixAutoUpdate!==false)return;
+  const count=mesh.count,ma=mesh.instanceMatrix,mb=peer.instanceMatrix,ca=mesh.instanceColor,cb=peer.instanceColor;
+  if(ma===mb||ma===ca||ma===cb||mb===ca||mb===cb||ca===cb)return;
+  const am=staticTreeLodArray(T,ma,count,16),bm=staticTreeLodArray(T,mb,count,16);
+  const ac=staticTreeLodArray(T,ca,count,3),bc=staticTreeLodArray(T,cb,count,3);
+  if(!am||!bm||!ac||!bc||am.buffer===bm.buffer||am.buffer===ac.buffer||am.buffer===bc.buffer||
+     bm.buffer===ac.buffer||bm.buffer===bc.buffer||ac.buffer===bc.buffer)return;
+  if(!sameTreeLodBits(am,bm)||!sameTreeLodBits(ac,bc))return;
+  ma.array=bm;ca.array=bc;
+}
+
+export function createTreeCover(T,scene,ground,weather,contactTexture,
+  {reuseImmutableLodBacking=false}={}) {
   const group=new T.Group();group.name='合肥乔木';group.userData.treeVisibility=true;scene.add(group);
   const cells=new Map(),geometry=new Map(),pose=new T.Object3D(),color=new T.Color();
   const picture=textureImage();picture.src=new URL('./assets/tree-canopy.webp',import.meta.url);
@@ -497,17 +539,27 @@ export function createTreeCover(T,scene,ground,weather,contactTexture) {
   let onRoad=()=>false;
   function reserveRoads(yards,streets){
     onRoad=(x,z)=>streets.onPavement(x,z,.28)||yards.occupied(x,z,0,1,.56,.56);
-    for(const cell of cells.values())cell.trees=cell.trees.filter(t=>
-      t.site==='shrub'||!onRoad(t.x,t.z));
+    for(const cell of cells.values()){
+      const count=cell.trees.length;
+      cell.trees=cell.trees.filter(t=>t.site==='shrub'||!onRoad(t.x,t.z));
+      if(reuseImmutableLodBacking===true&&cell.trees.length!==count)cell.backingRevision++;
+    }
   }
   function add(x,y,z,h,kind,seed=0,width=1,site='soil',depth=width) {
     if(site!=='shrub'&&onRoad(x,z))return;
     const a=Math.floor(x/pitch),b=Math.floor(z/pitch),key=a+','+b;
-    if(!cells.has(key))cells.set(key,{x:a*pitch,z:b*pitch,trees:[],levels:[],shown:false});
+    if(!cells.has(key)){
+      const cell={x:a*pitch,z:b*pitch,trees:[],levels:[],shown:false};
+      if(reuseImmutableLodBacking===true){
+        cell.backingRevision=0;cell.lod1Revision=-1;cell.lod2Revision=-1;cell.rowsExposed=false;
+      }
+      cells.set(key,cell);
+    }
     const rand=randomSequence(Math.imul(Math.floor(x*13),12721)^Math.imul(Math.floor(z*11),73253)^Math.floor(seed*931));
     const spread=.83+.31*rand();
     cells.get(key).trees.push({x,y:y-.068,z,h,kind,site,width:width*spread,depth:depth*spread,yaw:rand()*tau,
       variation:Math.floor(rand()*2),tone:.84+.22*rand()});
+    if(reuseImmutableLodBacking===true)cells.get(key).backingRevision++;
   }
 
   function shrub(x,y,z,width,height,depth,kind,seed){
@@ -524,7 +576,7 @@ export function createTreeCover(T,scene,ground,weather,contactTexture) {
     return false;
   }
 
-  function makeBatches(parent,trees,detail,material,shadow) {
+  function makeBatches(parent,trees,detail,material,shadow,reuse=null) {
     const sets=new Map();
     for(const tree of trees){
       const variant=detail===0?tree.variation:0;
@@ -533,6 +585,8 @@ export function createTreeCover(T,scene,ground,weather,contactTexture) {
       if(!sets.has(key))sets.set(key,{kind:tree.kind,variant,shrub,positions:[]});
       sets.get(key).positions.push(tree);
     }
+    const peers=reuse?.batch.children;
+    let peerIndex=0;
     for(const [key,{kind,variant,shrub,positions}] of sets){
       if(!geometry.has(key))geometry.set(key,treeShape(T,species[kind],variant,detail,shrub));
       const mesh=new T.InstancedMesh(geometry.get(key),material,positions.length);
@@ -549,6 +603,11 @@ export function createTreeCover(T,scene,ground,weather,contactTexture) {
       mesh.computeBoundingSphere();mesh.boundingSphere.radius+=.46;mesh.matrixAutoUpdate=false;
       mesh.castShadow=shadow;mesh.receiveShadow=material===mat||material===forest;
       if(shadow)mesh.customDepthMaterial=depth;
+      if(peers?.length===sets.size&&reuse.cell.backingRevision===reuse.revision&&!reuse.cell.rowsExposed){
+        const priorGeometry=geometry.get(kind+'-0-'+(3-detail)+(shrub?'-shrub':''));
+        shareTreeLodBacking(T,mesh,peers[peerIndex],priorGeometry,detail);
+      }
+      peerIndex++;
       parent.add(mesh);
     }
   }
@@ -578,8 +637,20 @@ export function createTreeCover(T,scene,ground,weather,contactTexture) {
       if(!cell.levels[detail]){
         const batch=new T.Group();batch.matrixAutoUpdate=false;
         group.add(batch);cell.levels[detail]=batch;
-        makeBatches(batch,cell.trees,detail,mat,detail===0);
+        // An existing level is eligible only if built from the same private row
+        // revision. A partially constructed level never receives a revision.
+        const revision=cell.backingRevision;
+        const other=detail===1?2:1;
+        const peerRevision=other===1?cell.lod1Revision:cell.lod2Revision;
+        const reuse=reuseImmutableLodBacking===true&&(detail===1||detail===2)&&
+          Number.isSafeInteger(revision)&&revision===peerRevision&&!cell.rowsExposed&&cell.levels[other]
+          ?{cell,revision,batch:cell.levels[other]}:null;
+        makeBatches(batch,cell.trees,detail,mat,detail===0,reuse);
         if(detail===0){shadeRoots(batch,cell.trees);scatterLitter(batch,cell.trees);}
+        if(reuseImmutableLodBacking===true&&revision===cell.backingRevision&&!cell.rowsExposed){
+          if(detail===1)cell.lod1Revision=revision;
+          if(detail===2)cell.lod2Revision=revision;
+        }
       }
       if(detail===0&&cell.shown!==0)recast=true;
       cell.levels[detail].visible=true;cell.shown=detail;incoming.push(cell);
@@ -625,7 +696,13 @@ export function createTreeCover(T,scene,ground,weather,contactTexture) {
   function nearbyCrowns(x,z,r,collect){
     for(let i=Math.floor((x-r)/pitch);i<=Math.floor((x+r)/pitch);i++)
       for(let j=Math.floor((z-r)/pitch);j<=Math.floor((z+r)/pitch);j++){
-        for(const p of cells.get(i+','+j)?.trees??[])if(p.h>1.9&&Math.abs(p.x-x)<r&&Math.abs(p.z-z)<r)collect(p);
+        const cell=cells.get(i+','+j);
+        for(const p of cell?.trees??[])if(p.h>1.9&&Math.abs(p.x-x)<r&&Math.abs(p.z-z)<r){
+          // An outside callback can keep the row, so never assume its revision
+          // still describes that exposed cell when constructing the other LOD.
+          if(reuseImmutableLodBacking===true)cell.rowsExposed=true;
+          collect(p);
+        }
       }
   }
   return {add,shrub,reserveRoads,onRoad:(x,z)=>onRoad(x,z),nearPlant,update,ready,reflection,dispose,streetPlant,stand,forestRange,nearbyCrowns};
