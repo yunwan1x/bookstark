@@ -7,6 +7,7 @@ import {fileURLToPath} from 'node:url';
 import http from 'node:http';
 import vm from 'node:vm';
 import {prepareRoomEngine} from './engine-bridge.mjs';
+import {approvedFixture,readApprovedAssets,acceptFixtureOutput,checkFixtureDecoder,FixtureGate} from './fixture-config.mjs';
 
 const here=dirname(fileURLToPath(import.meta.url));
 const sha=x=>createHash('sha256').update(x).digest('hex');
@@ -22,7 +23,7 @@ function errorRecord(phase,e,role='runner'){
   const stack=String(e?.stack||'');
   const hit=stack.match(/(?:renderer-smoke(?:-client)?\.mjs|qa-engine-bridge\.mjs):(\d+):\d+/);
   return {phase:stages.has(phase)?phase:'inputs',errorClass:errorTypes.has(e?.name)?e.name:'Error',
-    code:e instanceof RunnerGate?e.qaCode:'unexpected-exception',
+    code:e instanceof RunnerGate||e instanceof FixtureGate?e.qaCode:'unexpected-exception',
     role,qaLine:hit?Number(hit[1]):null};
 }
 function publicArgs(argv){
@@ -30,7 +31,7 @@ function publicArgs(argv){
   for(const a of argv){
     const i=a.indexOf('=');expect(i>2||a==='--browser','unknown-argument');
     const k=i<0?a:a.slice(0,i),v=i<0?true:a.slice(i+1);
-    expect(['--zip','--sha256','--atlas-sha256','--existing-tool-root','--playwright-version','--playwright-tool-root','--chromium','--chromium-sha256','--chromium-version','--browser','--sole-browser-permit','--out'].includes(k)&&!(k in opt),'unknown-argument');
+    expect(['--zip','--sha256','--atlas-sha256','--existing-tool-root','--playwright-version','--playwright-tool-root','--chromium','--chromium-sha256','--chromium-version','--browser','--sole-browser-permit','--out','--task-id'].includes(k)&&!(k in opt),'unknown-argument');
     opt[k]=v;
   }
   for(const k of ['--zip','--sha256','--atlas-sha256','--chromium','--chromium-sha256','--chromium-version','--playwright-version'])expect(typeof opt[k]==='string'&&opt[k],'required-argument');
@@ -61,7 +62,7 @@ with zipfile.ZipFile(io.BytesIO(b)) as z:
  print(json.dumps({'js':js,'atlas':base64.b64encode(asset).decode(),'members':len(rows)}))`;
   return JSON.parse(execFileSync('python3',['-c',script],{input:raw,maxBuffer:4*1024*1024,stdio:['pipe','pipe','pipe']}));
 }
-async function staticClientLink(parts){
+async function staticClientLink(parts,fixture=null){
   expect(typeof vm.SourceTextModule==='function','vm-modules-flag-required');
   const context=vm.createContext({}),mods=new Map(),edges=new Map();
   const get=n=>{
@@ -69,7 +70,7 @@ async function staticClientLink(parts){
     if(!mods.has(n))mods.set(n,new vm.SourceTextModule(parts.get(n).toString('utf8'),{context,identifier:n}));
     return mods.get(n);
   };
-  const main=get(CLIENT);
+  const main=get(fixture?.clientModule??CLIENT);
   await main.link((spec,ref)=>{
     expect(typeof spec==='string'&&spec.startsWith('./')&&/\.(?:m?js)$/.test(spec),'module-not-allowed');
     const n=posix.normalize(posix.join(posix.dirname(ref.identifier),spec));
@@ -78,7 +79,13 @@ async function staticClientLink(parts){
     return get(n);
   });
   expect(main.status==='linked','client-link-incomplete');
-  return {linked:true,evaluated:false,modules:mods.size,edges:[...edges.values()].reduce((n,v)=>n+v.size,0)};
+  const result={linked:true,evaluated:false,modules:mods.size,edges:[...edges.values()].reduce((n,v)=>n+v.size,0)};
+  if(fixture){
+    const actual=edges.get(fixture.clientModule);
+    expect(actual?.size===fixture.directImports.length&&fixture.directImports.every(n=>actual.has(n))&&
+      result.modules===fixture.expectedLink.modules&&result.edges===fixture.expectedLink.edges,'fixture-static-closure-mismatch');
+  }
+  return result;
 }
 function getPlaywright(opt){
   const req=createRequire(opt['--playwright-tool-root']?resolve(opt['--playwright-tool-root'],'package.json'):import.meta.url);
@@ -110,15 +117,18 @@ function browserProcesses(){
   return {unavailable,rows,active:[...rows].filter(([,r])=>r.browser&&r.state!=='Z'),
     owned:[...rows].filter(([pid,r])=>r.browser&&mine(pid))};
 }
-async function makeServer(parts){
+async function makeServer(parts,fixture=null){
   const allowed=new Map([...parts].map(([n,b])=>['/'+n,b]));
-  allowed.set('/',Buffer.from('<!doctype html><html><head><meta charset="utf-8"><link rel="icon" href="data:,"></head><body></body></html>'));
+  allowed.set('/',Buffer.from(fixture?
+    '<!doctype html><html><head><meta charset="utf-8"><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"></head><body></body></html>':
+    '<!doctype html><html><head><meta charset="utf-8"><link rel="icon" href="data:,"></head><body></body></html>'));
   let denied=0,count=0;
   const used=new Map();
   const server=http.createServer((req,res)=>{
     const url=req.url;
     if(req.method!=='GET'||!allowed.has(url)){denied++;res.writeHead(403).end();return;}
-    const b=allowed.get(url),type=url==='/'?TYPE.html:url.endsWith('.webp')?TYPE.webp:TYPE.js;
+    const b=allowed.get(url),type=fixture?.assets.find(a=>'/'+a.member===url)?.mime??
+      (url==='/'?TYPE.html:url.endsWith('.webp')?TYPE.webp:TYPE.js);
     const h=sha(b);used.set(url,(used.get(url)||0)+1);count++;
     res.writeHead(200,{'Content-Type':type,'Content-Length':b.byteLength,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-QA-SHA256':h});res.end(b);
   });
@@ -138,9 +148,9 @@ function extractFrame(frame,out,label){
   writeFileSync(resolve(out,file),png,{flag:'wx'});
   return {record:{...record,pngBytes:png.length,pngSHA:sha(png),rgbaBytes:rgba.length,rgbaSHA:sha(rgba)},rgba};
 }
-async function runContext(browser,server,label,out){
-  const context=await browser.newContext({viewport:{width:480,height:320},deviceScaleFactor:1,serviceWorkers:'block'});
-  const errors=[];let closed=false,blocked=0,requests=0,result=null,phase='browser-import',buffers=[];
+async function runContext(browser,server,label,out,fixture=null){
+  const context=await browser.newContext({viewport:fixture?.viewport??{width:480,height:320},deviceScaleFactor:1,serviceWorkers:'block'});
+  const errors=[];let closed=false,blocked=0,requests=0,result=null,phase='browser-import',buffers=[],fixtureContextLossNotices=0;
   context.on('close',()=>closed=true);
   try{
     await context.route('**/*',async route=>{
@@ -152,26 +162,59 @@ async function runContext(browser,server,label,out){
     await context.routeWebSocket('**/*',ws=>{blocked++;ws.close({code:1008,reason:'QA network boundary'});});
     const page=await context.newPage();
     page.on('pageerror',e=>errors.push(errorRecord(phase,e,'page')));
-    page.on('console',m=>{if(m.type()==='error')errors.push({phase,errorClass:'ConsoleError',code:'actual-console-error',role:'browser',qaLine:null});});
+    if(!fixture){
+      page.on('console',m=>{if(m.type()==='error')errors.push({phase,errorClass:'ConsoleError',code:'actual-console-error',role:'browser',qaLine:null});});
+    }else{
+      const problem=(code,errorClass)=>errors.push({phase,errorClass,code,role:'browser',qaLine:null});
+      page.on('requestfailed',()=>problem('actual-request-failed','RequestFailed'));
+      page.on('crash',()=>problem('actual-page-crash','PageCrash'));
+      page.on('console',m=>{
+        const type=m.type(),message=m.text();
+        // Only the exact original renderer lifecycle notice is provisionally
+        // accepted; actual disposed/closed/contextLost evidence is required.
+        if(message==='THREE.WebGLRenderer: Context Lost.'){fixtureContextLossNotices++;return;}
+        if(type==='error'){problem('actual-console-error','ConsoleError');return;}
+        if(type==='warning'||type==='warn'){
+          if(message.includes('建筑陈设使用简化模型'))problem('actual-model-fallback','ConsoleWarning');
+          else if(/THREE\.WebGLProgram:|shader.*(?:compil|link|error|warning)|WebGL: (?:INVALID_|OUT_OF_MEMORY|CONTEXT_LOST_WEBGL)/i.test(message))
+            problem('actual-gl-shader-warning','ConsoleWarning');
+        }
+      });
+    }
     await page.goto(server.origin+'/',{waitUntil:'load',timeout:15000});
     phase='browser-runtime';
     let timer;
-    try{result=await Promise.race([page.evaluate(async ()=>{
+    try{result=await Promise.race([fixture?page.evaluate(async ({name,entry})=>{
+      try{const m=await import('/'+name);return await m[entry]();}
+      catch(e){
+        const allowed=new Set(['Error','TypeError','ReferenceError','SyntaxError','RangeError','DOMException']);
+        const hit=String(e?.stack||'').match(/(?:soup-original-A-client\.mjs|qa-engine-bridge\.mjs):(\d+):\d+/);
+        return {status:'HOLD',error:{phase:'browser-import',errorClass:allowed.has(e?.name)?e.name:'Error',code:'actual-module-import-failed',role:'module',qaLine:hit?Number(hit[1]):null},frames:[]};
+      }
+    },{name:fixture.clientModule,entry:fixture.clientExport}):page.evaluate(async ()=>{
       try{const m=await import('/renderer-smoke-client.mjs');return await m.runSmoke();}
       catch(e){
         const allowed=new Set(['Error','TypeError','ReferenceError','SyntaxError','RangeError','DOMException']);
         const hit=String(e?.stack||'').match(/(?:renderer-smoke-client\.mjs|qa-engine-bridge\.mjs):(\d+):\d+/);
         return {status:'HOLD',error:{phase:'browser-import',errorClass:allowed.has(e?.name)?e.name:'Error',code:'actual-module-import-failed',role:'module',qaLine:hit?Number(hit[1]):null},frames:[]};
       }
-    }),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new RunnerGate('fixture-timeout')),30000);})]);}
+    }),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new RunnerGate('fixture-timeout')),fixture?.timeoutMs??30000);})]);}
     finally{clearTimeout(timer);}
     // Never spread raw browser PNG/RGBA into result/error even if extraction fails.
-    const {frames:rawFrames,...safeResult}=result;result=safeResult;result.frames=[];
-    expect(Array.isArray(rawFrames)&&rawFrames.length<=3,'frame-count');
-    for(const f of rawFrames){const b=extractFrame(f,out,label);buffers.push(b);result.frames.push(b.record);}
+    if(fixture){
+      const raw=result;result=null; // even rejected schema never leaks raw PNG/data
+      result=acceptFixtureOutput(raw,fixture,out,label);
+    }else{
+      const {frames:rawFrames,...safeResult}=result;result=safeResult;result.frames=[];
+      expect(Array.isArray(rawFrames)&&rawFrames.length<=3,'frame-count');
+      for(const f of rawFrames){const b=extractFrame(f,out,label);buffers.push(b);result.frames.push(b.record);}
+    }
   }catch(e){errors.push(errorRecord(phase,e));}
   finally{await context.close();}
-  return {record:{label,...result,errors,blocked,requests,contextClosed:closed,ok:!!result&&result.status==='GO'&&!errors.length&&!blocked&&closed},buffers};
+  if(fixture&&fixtureContextLossNotices&&!(result?.rendererDisposed&&result?.contextLost&&result?.closed))
+    errors.push({phase:'browser-dispose',errorClass:'ConsoleWarning',code:'unexpected-context-loss-notice',role:'browser',qaLine:null});
+  const fixtureDiagnostics=fixture?{fixtureContextLossNotices}:{};
+  return {record:{label,...result,...fixtureDiagnostics,errors,blocked,requests,contextClosed:closed,ok:!!result&&result.status==='GO'&&!errors.length&&!blocked&&closed},buffers};
 }
 async function main(){
   let phase='inputs',browser,server,output=null,out=null,processBefore=null;const ownedBrowserIDs=new Set();
@@ -181,6 +224,8 @@ async function main(){
     return p;}
   try{
     const opt=publicArgs(process.argv.slice(2)),zip=resolve(opt['--zip']),chromium=resolve(opt['--chromium']);
+    const fixture=opt['--task-id']?approvedFixture(opt['--task-id']):null;
+    if(fixture)expect(opt['--sha256']===fixture.packageSHA256&&opt['--atlas-sha256']===fixture.assets[0].sha256,'fixture-package-lock');
     phase='version';const pw=getPlaywright(opt),chromeSHA=await hashFile(chromium);
     expect(chromeSHA===opt['--chromium-sha256'],'chromium-sha-mismatch');
     phase='static-package';const packet=readFileSync(zip);
@@ -198,16 +243,26 @@ async function main(){
       else expect(sha(b)===prepared.report.manifest.bridge.sha256,'bridge-byte-mismatch');
       parts.set(n,b);
     }
-    parts.set(CLIENT,readFileSync(resolve(here,CLIENT)));
-    phase='static-link';const link=await staticClientLink(parts);
-    parts.set(ATLAS,atlas);
+    if(fixture){
+      expect(prepared.report.manifest.bridge.sha256===fixture.expectedBridgeSHA&&
+        prepared.report.link.moduleManifestSHA256===fixture.expectedSharedModuleManifestSHA,'fixture-engine-lock');
+      const b=readFileSync(resolve(here,fixture.clientRelative));
+      expect(sha(b)===fixture.clientSHA256,'fixture-client-sha-mismatch');
+      parts.set(fixture.clientModule,b);
+    }else parts.set(CLIENT,readFileSync(resolve(here,CLIENT)));
+    phase='static-link';const link=await staticClientLink(parts,fixture);
+    if(fixture){
+      for(const [n,b] of readApprovedAssets(packet,fixture))parts.set(n,b);
+    }else parts.set(ATLAS,atlas);
     const memberLockSHA256=sha(JSON.stringify([...parts].map(([n,b])=>[n,b.length,sha(b)]).sort((a,b)=>a[0].localeCompare(b[0]))));
     const report={status:'STATIC-GO',package:prepared.report.package,bridge:prepared.report.manifest.bridge,link,memberLockSHA256,servedCount:parts.size,
       atlas:{bytes:atlas.length,sha256:sha(atlas)},playwright:{version:pw.version,metadataSHA:pw.metadataSHA,coreMetadataSHA:pw.coreMetadataSHA},
       chromium:{sha256:chromeSHA,expectedVersion:opt['--chromium-version'],actualVersion:null},browserExecuted:false};
+    if(fixture)report.fixture={taskId:fixture.taskId,clientSHA256:fixture.clientSHA256,contexts:fixture.contexts,pngDecoder:checkFixtureDecoder(fixture),
+      phaseCount:fixture.phaseOrder.length,assetCount:fixture.assets.length,configSHA256:sha(JSON.stringify(fixture))};
     if(!opt['--browser']){console.log(JSON.stringify(report));return;}
     const target=resolve(opt['--out']);mkdirSync(target);out=target;output={...report,status:'HOLD',browserExecuted:false,runs:[]};
-    phase='server';server=await makeServer(parts);
+    phase='server';server=await makeServer(parts,fixture);
     phase='browser-launch';processBefore=browserProcesses();
     output.processes={preActive:processBefore.active.length,preScanUnavailable:processBefore.unavailable};
     expect(!processBefore.unavailable&&processBefore.active.length===0,'sole-browser-slot-not-clear');
@@ -217,15 +272,17 @@ async function main(){
     output.browserExecuted=true;output.chromium.actualVersion=browser.version();
     expect(observeOwned().owned.length>0,'no-owned-browser-observed');
     expect(browser.version()===opt['--chromium-version'],'chromium-version-mismatch');
-    phase='browser-runtime';const a=await runContext(browser,server,'A1',out);
+    phase='browser-runtime';const a=await runContext(browser,server,'A1',out,fixture);
     output.runs.push(a.record);observeOwned();expect(a.record.ok,'first-smoke-hold');
-    const b=await runContext(browser,server,'A2',out);
-    output.runs.push(b.record);observeOwned();expect(b.record.ok,'second-smoke-hold');
-    phase='comparison';
-    expect(a.buffers.length===3&&b.buffers.length===3,'phase-count');
-    output.comparison=a.buffers.map((x,i)=>({phase:x.record.phase,rgbaExact:x.rgba.equals(b.buffers[i].rgba),
-      pngExact:x.record.pngSHA===b.buffers[i].record.pngSHA,drawExact:x.record.draws===b.buffers[i].record.draws&&x.record.triangles===b.buffers[i].record.triangles}));
-    expect(output.comparison.every(x=>x.rgbaExact&&x.pngExact&&x.drawExact),'actual-a-a-difference');
+    if(!fixture){
+      const b=await runContext(browser,server,'A2',out);
+      output.runs.push(b.record);observeOwned();expect(b.record.ok,'second-smoke-hold');
+      phase='comparison';
+      expect(a.buffers.length===3&&b.buffers.length===3,'phase-count');
+      output.comparison=a.buffers.map((x,i)=>({phase:x.record.phase,rgbaExact:x.rgba.equals(b.buffers[i].rgba),
+        pngExact:x.record.pngSHA===b.buffers[i].record.pngSHA,drawExact:x.record.draws===b.buffers[i].record.draws&&x.record.triangles===b.buffers[i].record.triangles}));
+      expect(output.comparison.every(x=>x.rgbaExact&&x.pngExact&&x.drawExact),'actual-a-a-difference');
+    }
     output.server=server.summary();expect(!output.server.denied,'network-denied');
     output.status='GO';
   }catch(e){

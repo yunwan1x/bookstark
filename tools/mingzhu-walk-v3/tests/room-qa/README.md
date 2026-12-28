@@ -1,4 +1,4 @@
-# Ordinary fictional-component QA bridge (draft)
+# Ordinary fictional-component QA bridge
 
 Test-only adapter for an already validated production ZIP. It does not build
 the game, import its entry, generate a map, open a real location, mutate the
@@ -16,9 +16,8 @@ node --experimental-vm-modules engine-bridge.mjs --zip=/path/to/verified.zip --s
 
 For a current lawful, explicitly chosen existing QA npm installation,
 `--existing-tool-root=/path/to/parser` is permitted after confirming identical
-pinned versions; not an automatic lookup. This draft lock records the actual
-public-registry metadata from the existing QA install. A normal npm ci for
-this draft has not yet run.
+pinned versions; not an automatic lookup. The parser lock records the actual public-registry metadata from the existing QA install.
+A fresh npm ci from this lock has not been exercised; the observed runs used the existing exact parser versions.
 
 The bridge is generated in memory from the authentic ZIP. It selects genuine
 Three r187, actual renderer, original object namespace and matrix-staging
@@ -32,12 +31,24 @@ fail. Actual ESM modules are linked without evaluation; this is NOT a Node
 runtime compatibility check or browser validation. Only known QA role, phase,
 exception class and QA/source line are reported, not raw exception strings.
 
-## First independent browser smoke (future; not run)
+## Verified neutral browser smoke
 
-One approved unchanged package, never a previously failed venue fixture.
-Reuse the official tests/qa_stroll.mjs lifecycle (loopback-only temporary
-server, one Playwright Chromium launch, finally close browser/context/server)
-The old project README documents Playwright 1.58.2; this draft instead locks its actual available Playwright/core 1.62.1 and separately supplied Chromium SHA/version in package.json. Parser npm ci does not reproduce that browser runtime. Serve only the generated in-memory bridge and
+The neutral host passed a real unchanged-package A/A test on ZIP SHA256
+13563121e6c72128aa4f479d8bb9a179a5f4bb49908a3f05366a3686a12de8f7.
+One Chromium 152.0.7977.0 process (verified ELF SHA in package.json),
+Playwright/core 1.62.1, two fresh browser contexts and six 480x320 PNGs
+(first/stable/reentry in each context). The complete raw RGBA and PNG at every
+corresponding phase were exact; each phase drew two batches / 36 triangles.
+Actual atlas readiness changed from 0 to 1 and the image changed accordingly;
+each stable/reentry pair was exact. 402 allowed HTTP responses, zero observed
+errors or denied requests, two actual context closures and zero remaining
+owned or active Chromium processes. Actual result SHA256:
+f65bc1fe0528e52a4ea261080d9c9e0061cf3eaf15407542ee38a62b44ee5774.
+The old project README documented Playwright 1.58.2; the observed QA runtime
+was 1.62.1. Parser npm ci does not reproduce the separate browser runtime.
+The explicit-fixture extension preserves the neutral success path and its
+static result; it does not claim a repeated neutral browser run or cold GPU
+driver cache. Serve only the generated in-memory bridge and
 actual linked JS members plus specifically required generic assets with exact
 bytes, correct MIME and strict same-origin path allowlist. Do not execute
 game.js, import data/map/placement assets, use any location menu, or inject
@@ -96,12 +107,49 @@ actual browser.version() on launch and fails closed if different.
 
 Only after independent review and explicit browser authorization add
 --browser --sole-browser-permit=confirmed --out=/new/evidence-directory . Use a new output directory; never
-overwrite prior evidence. Browser mode launches once, opens two fresh contexts
-in that browser, captures first/stable/reentry for each, and closes everything.
-It validates actual shader atlas effect and exact same-phase full RGBA/PNG,
-actual draw counters, owned dispose events, forced context release, immutable
-packet/member bytes, and server/network counts. No full game timing or product
-eligibility claim follows. The initial implementation is static-only until
-that future real independent browser run actually succeeds.
+overwrite prior evidence. Default neutral browser mode launches once, opens two fresh contexts in that
+browser, captures first/stable/reentry for each, and closes everything.
+It records actual atlas readiness and associated visible change, exact
+same-phase full RGBA/PNG, actual draw counters, owned dispose events, context
+release, immutable packet/member bytes, and server/network counts. This does
+not measure sampler quality, whole-game timing, hardware FPS or uncached GPU
+driver performance.
 
 The sole permit is an explicit per-run request, not automatic authorization: a live browser-process inventory must be clear before launch, every observed active Chromium must be a descendant of this runner, and owned process identities must be absent after close. The smoke asserts the true stock geometry and 1 floor + 2 actual box instances, 2 real submitted draw batches / 36 triangles, projected color evidence of both boxes, and valid PNG IHDR dimensions; it checks the separate actor namespace API only, never actor rendering. Raw image base64 cannot enter error results.
+
+## Explicit anonymous fixture: original A verified
+
+The default, absent --task-id, keeps the original neutral fixture, 480x320,
+atlas-only allowlist and two-context A/A control. The explicit, fixed
+--task-id=anonymous-soup-original-A selects one fixed, reviewed QA client
+hash, exact immutable package/bridge and linked module graph, 1040x720 viewport,
+one context, 17 ordered synthetic-only phases and six generic assets plus exact
+style.css. There is no arbitrary path/asset/entry option. Unknown task,
+unexpected import, changed package/client or asset bytes, CSS external URL,
+unknown network, unrecognized phase/output or oversized PNG fails closed.
+The route-corrected client is original-A test-only source, not a product implementation. Its known local deterministic QA random hook is not introduced
+by the host; no UUID sequence repair or replay is implemented by the host.
+
+This explicit fixture also uses the separately installed Pillow
+13.0.0 for independent bounded PNG decode/vertical orientation/SHA and
+normal/hidden change counts. The static gate checks that version. The npm
+parser lock does not install Python/Pillow or the browser runtime. Browser mode
+still requires separate root approval and the existing explicit sole permit.
+Verified corrected original A (same ZIP SHA as above): the test-only route
+client SHA256 b974c5bcfdf96a15ca21a543e26c2bb01dc31d84e91656b63807ae9eaf409884
+and configuration SHA256 c639558983e95d7ef8b55305f37a974c35809c6172e1daee0f91fddca4f279ff
+ran in one Chromium process and one fresh context. Actual scope was three
+positive and two negative anonymous recipe fixtures; 255 ordinary walking
+steps with positive verified clearances; 17 real 1040x720 PNGs (11 ordinary,
+6 visibility diagnostics), six exact restores, six original inventory/price
+checks with no transaction, real WebGL2 4x AA, original actor and prop assets,
+207 allowed HTTP responses, zero observed errors or denied requests and zero
+remaining browser-process holders. Full PNG decode and readPixels SHA matched
+all seventeen frames. The actual result SHA256 is
+d10cf1ce469654b4643a074ce8883cf85221c7e3d63ded404ba4bc6348aa2c92.
+Earlier original-entry/route HOLD receipts remain historical evidence. This
+test proves this scoped original A and shared host behavior, not a product
+change, candidate B, all 270 eligible rooms, or marketplace publication.
+The fixture registry intentionally requires the reviewed package/client/asset
+hashes; a different package or new fixture needs an independently reviewed
+explicit registry update, not automatic allowlist widening.
