@@ -194,12 +194,25 @@ function shirtRack(k,x,z,paint){
  }
 }
 
+// Reuse the existing package label proportions on the original shelf box.
+// Only its label callbacks are needed; the body has already been emitted.
+function dailyShelfPackageLabels(rows,x,y,z,side,tone,sku){
+ const accent=covers[dailyPriceSKUs.indexOf(sku)];
+ let line=false;
+ packageDisplay(()=>{},(u,Y,v,w,h,c)=>{
+  const e=line?.006:.002,depth=line?.004:.006;
+  rows.push([x-side*(.225+e),y+Y-.59,z+u,depth,h,w,c]);
+  line=true;
+ },0,0,.22,.32,.45,tone,false,accent);
+}
+
 // Furniture is placed in the coordinates of its room. The inner edge at
 // x = ±0.92 stays free so a doorway always opens onto walkable floor.
 export function furnishSuite(ctx,plan,info){
  const {k,v,entry,block,spot,person,dispatch,startJob}=ctx;
  const {box,cyl,ball}=k,{wood,color,variant,staff}=info,{kind}=entry;
  const fixedDailyPriceboards=dailyPriceCache(k,v,entry,info,plan);
+ const dailyPackageLabels=genericDailyPriceboard(entry,info,plan)?[]:null;
  const P=(...args)=>prop(k,...args);
  const sit=(x,z,yaw)=>()=>ctx.sit(x,z,yaw);
  const book=(x,y,z)=>P('book_encyclopedia_set_01',x,y,z,.47,.32,.25);
@@ -418,7 +431,11 @@ export function furnishSuite(ctx,plan,info){
         if(display==='vase')k.leaves(ax,y+.34,w,.24,.19,.22);
         else cyl(ax,y+.29,w,.21,.03,.21,'#fef5dd');
        }else if(display==='ball'||display==='bread')ball(ax,y+.11,w,.24,display==='ball'?.24:.15,.24,display==='bread'?'#d69b57':c);
-       else box(ax,y+.16,w,.45,.32,display==='book'?.13:.22,c);
+       else{
+        box(ax,y+.16,w,.45,.32,display==='book'?.13:.22,c);
+        if(dailyPackageLabels&&type==='shop'&&(j===1||j===2))
+         dailyShelfPackageLabels(dailyPackageLabels,ax,y,w,s,c,info.tenant.items[i].id);
+       }
       }
      }else for(let l=-2;l<=2;l++)box(ax,.32+j*.54,az+l*.269,.57,.36,.23,covers[(i+j+l+variant+5)%5]);
     }
@@ -466,6 +483,8 @@ export function furnishSuite(ctx,plan,info){
    }
   }
  }
+ // Keep every original instance in its original order within the room kit.
+ if(dailyPackageLabels)for(const row of dailyPackageLabels)box(...row);
 }
 
 // Small props share the room kit's batches. Insist on one shelf envelope per unit.
