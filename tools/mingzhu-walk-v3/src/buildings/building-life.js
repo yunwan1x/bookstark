@@ -197,6 +197,18 @@ function shopBay(b){
   Number.isSafeInteger(row[0])&&!row[8]&&!row[10]&&!facilities.has(row[0])&&Number.isFinite(x)&&Number.isFinite(z)&&Number.isFinite(width)&&width>0&&
   !heldPlot(x-r,z-r,x+r,z+r)&&(row.arcade===true||!!row[11]&&Number.isFinite(row[1])&&Number.isFinite(row[2])&&!heldPlot(row[1],row[2])))
   out.genericDailyPriceboardQualified=true;
+ // Additional fixed price artwork: only these four exact anonymous families
+ // may share a source. Their existing geometry and merchandise stay unchanged.
+ if(shop&&Number.isInteger(shop.brand)&&(
+  shop.category==='tech'&&shop.display==='box'&&shop.brand>=72&&shop.brand<=80&&[0,1,2,3,5].includes(shop.front)||
+  shop.category==='craft'&&shop.display==='box'&&shop.brand>=54&&shop.brand<=62&&[0,1,3,4].includes(shop.front)||
+  shop.category==='sport'&&shop.display==='ball'&&shop.brand>=63&&shop.brand<=71&&[1,2,3,4,5].includes(shop.front)||
+  shop.category==='books'&&shop.display==='book'&&shop.brand>=36&&shop.brand<=44&&[1,2,3,4,5].includes(shop.front))&&
+  shop===retailRecipe(shop.brand)&&shop.id==='chain/'+shop.brand&&Array.isArray(shop.items)&&shop.items.length===3&&
+  shop.items.every(p=>[0,1,2,3,4].some(i=>p?.id===shop.category+'-'+i)&&typeof p.name==='string'&&p.name.length>0&&Number.isFinite(p.price))&&new Set(shop.items.map(p=>p.id)).size===3&&
+  Number.isSafeInteger(row[0])&&!row[8]&&!row[10]&&!facilities.has(row[0])&&Number.isFinite(x)&&Number.isFinite(z)&&Number.isFinite(width)&&width>0&&
+  !heldPlot(x-r,z-r,x+r,z+r)&&(row.arcade===true||!!row[11]&&Number.isFinite(row[1])&&Number.isFinite(row[2])&&!heldPlot(row[1],row[2])))
+  out.genericOtherPriceboardQualified=true;
  return out;
 }
 // The stock photo sheet supplies the light and depth behind the glass. Draw

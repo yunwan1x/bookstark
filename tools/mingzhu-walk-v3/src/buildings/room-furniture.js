@@ -13,6 +13,21 @@ const names=['方','沈','徐','梁','林','郑','周','陶','章','何','许','
 import {climate,heldPlot,household,householdAt} from '../world/district-mods.js';
 const covers=['#6a888c','#c08067','#647a9d','#a99978','#9c837e'];
 
+// Additional fixed priceboard eligibility. Share the existing daily artwork
+// implementation only; the daily qualifier and existing sport display remain independent.
+function genericOtherPriceboard(entry,info,plan){
+ const t=info.tenant,r=entry.width*.5;
+ return entry.genericOtherPriceboardQualified===true&&Number.isSafeInteger(entry.parent)&&entry.bay===true&&entry.generated===true&&!entry.facility&&!entry.spec&&
+  !info.decor&&!info.program&&Number.isFinite(entry.x)&&Number.isFinite(entry.z)&&Number.isFinite(entry.width)&&entry.width>0&&!heldPlot(entry.x-r,entry.z-r,entry.x+r,entry.z+r)&&
+  t===entry.tenant&&t&&Number.isInteger(t.brand)&&(
+   t.category==='tech'&&t.display==='box'&&t.brand>=72&&t.brand<=80&&[0,1,2,3,5].includes(t.front)||
+   t.category==='craft'&&t.display==='box'&&t.brand>=54&&t.brand<=62&&[0,1,3,4].includes(t.front)||
+   t.category==='sport'&&t.display==='ball'&&t.brand>=63&&t.brand<=71&&[1,2,3,4,5].includes(t.front)||
+   t.category==='books'&&t.display==='book'&&t.brand>=36&&t.brand<=44&&[1,2,3,4,5].includes(t.front))&&
+  t===retailRecipe(t.brand)&&t.id==='chain/'+t.brand&&Array.isArray(t.items)&&t.items.length===3&&
+  t.items.every(p=>[0,1,2,3,4].some(i=>p?.id===t.category+'-'+i)&&typeof p.name==='string'&&p.name.length>0&&Number.isFinite(p.price))&&new Set(t.items.map(p=>p.id)).size===3&&
+  typeof info.color==='string'&&plan.zones.filter(z=>z.type==='shop').length===2;
+}
 // Static paired price artwork in this one ordinary generated room. No global
 // texture cache, comparison paint/readback, font loading or change of text.
 const dailyPriceSKUs=['daily-0','daily-1','daily-2','daily-3','daily-4'];
@@ -34,7 +49,7 @@ function dailyPriceFonts(){
  }catch{return null}
 }
 function dailyPriceCache(k,v,entry,info,plan){
- if(!genericDailyPriceboard(entry,info,plan)||typeof k.face!=='function'||typeof k.staticFaceFromSource!=='function'||!Array.isArray(v.root?.children))return null;
+ if((!genericDailyPriceboard(entry,info,plan)&&!genericOtherPriceboard(entry,info,plan))||typeof k.face!=='function'||typeof k.staticFaceFromSource!=='function'||!Array.isArray(v.root?.children))return null;
  const fonts=dailyPriceFonts();
  return fonts?{fonts,rows:new Map(),disabled:false}:null;
 }
