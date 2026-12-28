@@ -8,12 +8,12 @@ import {characterReach} from '../characters/characters.js';
 import {actor,model,seatActor,shoppingCart,visitAt,walk,warehouseDelivery} from '../gameplay/daily-life.js';
 import {atriumExhibit,freezerAisle,memberEntrance,selfCheckout} from '../gameplay/indoor-activities.js';
 import {freshMarketCounters} from '../commerce/fresh-market.js';
+import {bakeryLoaf as loaf} from '../commerce/shop-layout.js';
 import {cinemaService} from '../landmarks/venues/cinema-service.js';
 
 const TAU = Math.PI * 2;
 const brass = '#b89559', oak = '#966647', ivory = '#e8dfc8', charcoal = '#303e40', jade = '#456b60';
 const steel = '#87969c', navy = '#215575', orange = '#cb7837';
-const bread = ['#ba783d', '#e3ad63', '#d59950', '#bf8241'];
 const workshopFinishes=new Set(['wood','steel','stone','conveyorRubber','laminate','powderCoat','porcelain','glazedCeramic','fabric','mallMillwork','mallSatinTrim']);
 
 function workshop(T, parent, name, y = 0) {
@@ -1001,14 +1001,6 @@ const shelfGoods = [
 ];
 function shelfTicket(d,x,y,z,item,yaw=0,w=1.02) {
   d.print(x,y,z,w,w*.55,yaw,'price',item[0],item[1],item[2],'#1e5676');
-}
-function loaf(d,x,y,z,i,size=1) {
-  for(let k=-3;k<=3;k++){
-    const a=Math.abs(k)/3, px=x+k*.071*size, pz=z+a*a*.128*size;
-    d.bulb(px,y-a*.048*size,pz,(.145-a*.038)*size,(.22-a*.13)*size,(.26-a*.15)*size,
-      bread[(i+Math.abs(k)%2)%4],k*-.22);
-    if(Math.abs(k)<3)d.bulb(px+.023*size,y+(.089-a*.08)*size,pz,.021*size,.025*size,(.17-a*.08)*size,'#e7b47b',k*-.22);
-  }
 }
 function demoCounter(d,x,z) {
   d.shadow(x,z,3.3,1.99);

@@ -12,14 +12,31 @@ import {fashionRack} from '../src/buildings/facility-parts.js';
 import {stockHanger} from '../src/buildings/home-furniture.js';
 import {retailRecipe} from '../src/commerce/tenants.js';
 import {suitePlan} from '../src/buildings/building-plan.js';
-const D=fileURLToPath(new URL('../',import.meta.url)),source=readFileSync(D+'src/buildings/room-furniture.js','utf8');
+// The next independent bakery batch touches shared files. Reconstruct the
+// exact accepted toy inputs by removing only its locked new hunks, before
+// running all original toy assertions and whole-source/donor byte checks.
+const removeBakeryOnce=(s,a,b='')=>{assert.equal(s.split(a).length,2,a.slice(0,60));return s.replace(a,b)};
+const removeBakeryBlock=(s,first,last,h)=>{
+ const a=s.indexOf(first),b=s.indexOf(last,a);assert(a>=0&&b>a);
+ const chunk=s.slice(a,b);assert.equal(createHash('sha256').update(chunk).digest('hex'),h);
+ return s.slice(0,a)+s.slice(b);
+};
+const toyRoomOnly=s=>{
+ s=removeBakeryBlock(s,'// Stock bakery displays only','// Only anonymous, ordinary generated toy displays.','08cdedf75516de52f29d694d980b743e79d05b27ea77550f996aaaeb15d0c6c9');
+ s=removeBakeryOnce(s,"import {packageDisplay,bakeryLoaf} from '../commerce/shop-layout.js';\nimport {retailRecipe} from '../commerce/tenants.js';","import {packageDisplay} from '../commerce/shop-layout.js';");
+ for(const a of ["    const bakery=type==='shop'&&genericBakeryShelf(entry,info,i);\n","     if(bakery&&j===2)bakeryTray(k,ax,az,j);\n","       if(bakery){bakeryShelfStock(k,ax,w,s,j,l,info.tenant.items[i].id);continue;}\n"])s=removeBakeryOnce(s,a);
+ return s;
+};
+const toyFactoryOnly=s=>removeBakeryOnce(removeBakeryBlock(s,' // Bakery displays also require an actual nameless',' return out;','ada12dc549605ece56cd16d593ce7320bd4fe6211c416965454de22ffb5858d5'),"import {shopUnit,retailRecipe} from '../commerce/tenants.js';","import {shopUnit} from '../commerce/tenants.js';");
+const toyShopLayoutOnly=s=>removeBakeryBlock(s,"const bread = ['#ba783d', '#e3ad63', '#d59950', '#bf8241'];","// Generic packaged display stock, shared by the original storefront and private room.",'5d84c5ae8a0fe957ae8f893807fe62c9f497e4186c266129e108b81830539180');
+const D=fileURLToPath(new URL('../',import.meta.url)),source=toyRoomOnly(readFileSync(D+'src/buildings/room-furniture.js','utf8'));
 const start='// Only anonymous, ordinary generated toy displays.',stop='// The catalogue has already excluded surveyed and protected bays.';
 assert.equal(source.split(start).length,2);assert.equal(source.split(stop).length,2);
 const helper=source.slice(source.indexOf(start),source.indexOf(stop));
 const once=(s,a,b)=>{assert.equal(s.split(a).length,2,a.slice(0,60));return s.replace(a,b)};
 const r1Source=once(source," return entry.genericToyDisplayQualified===true&&Number.isSafeInteger(entry.parent)&&entry.bay===true&&entry.generated===true&&!entry.facility&&!entry.spec&&Number.isFinite(entry.x)&&Number.isFinite(entry.z)&&!heldPlot(entry.x,entry.z)&&\n  t===entry.tenant&&t?.category==='play'"," return entry.bay===true&&entry.generated===true&&!entry.facility&&!entry.spec&&Number.isFinite(entry.x)&&Number.isFinite(entry.z)&&!heldPlot(entry.x,entry.z)&&\n  t===entry.tenant&&t?.category==='play'");
 const r1Helper=r1Source.slice(r1Source.indexOf(start),r1Source.indexOf(stop));
-const factorySource=readFileSync(D+'src/buildings/building-life.js','utf8');
+const factorySource=toyFactoryOnly(readFileSync(D+'src/buildings/building-life.js','utf8'));
 const originalFactory=once(once(once(factorySource,"import {precinct,roll,streetStyles,heldPlot} from '../world/district-mods.js';","import {precinct,roll,streetStyles} from '../world/district-mods.js';")," const out={bay:true,districtId,storeDoor:true,building:true,tenant:shop,seed,kind:1,size:0,levels:1,x,z,width,exitYaw,road:row[9],"," return {bay:true,districtId,storeDoor:true,building:true,tenant:shop,seed,kind:1,size:0,levels:1,x,z,width,exitYaw,road:row[9],"),"  text:'模拟 · '+shop.name+' · '+hint,key:'block-'+seed,coords:[x,z,exitYaw+Math.PI,0]};\n // Only an explicitly eligible generated bay can enable decorative toy stock.\n // Consult the existing parent model map after the ordinary catalogue setup;\n // missing parent IDs, any named/spec mother record or mapped parent fail closed.\n if(shop?.category==='play'&&shop.display==='ball'&&Number.isInteger(shop.brand)&&shop.brand>=99&&shop.brand<=107&&\n  shop.id==='chain/'+shop.brand&&[0,1,3,4].includes(shop.front)&&Array.isArray(shop.items)&&shop.items.length===3&&\n  shop.items.every(p=>['play-0','play-1','play-2','play-3','play-4'].includes(p?.id))&&new Set(shop.items.map(p=>p.id)).size===3&&\n  Number.isSafeInteger(row[0])&&!row[8]&&!row[10]&&!facilities.has(row[0])&&Number.isFinite(x)&&Number.isFinite(z)&&!heldPlot(x,z))\n  out.genericToyDisplayQualified=true;\n return out;\n}\n// The stock photo sheet","  text:'模拟 · '+shop.name+' · '+hint,key:'block-'+seed,coords:[x,z,exitYaw+Math.PI,0]};\n}\n// The stock photo sheet");
 let original=once(r1Source,r1Helper,'');
 for(const a of ["import {packageDisplay} from '../commerce/shop-layout.js';\n","import {toyParts} from '../gameplay/toy-models.js';\n","    const toys=type==='shop'&&genericToyShelf(entry,info,i);\n","       if(toys){toyShelfStock(k,ax,w,s,j,l,c,info.tenant.items[i].id,tone);continue;}\n"])original=once(original,a,'');
@@ -43,12 +60,12 @@ test('whole original source inverse, original donor bytes and unrelated producti
  assert.equal(sha(original),'676a3e595ccf7f9ffcb8ed0d2e57dfb7929fa32e939555dc8b3c4cb4a74590f5');
  assert.equal(sha(r1Source),'938e70977737e5e1af51807da491914b5bb7eeb004a138a6ddc5ee99abb9bcf9');
  assert.equal(sha(originalFactory),'fa6e5d79a1f929b66b467b3d96eee36c8097b087fc5a3f114d8c04ba9c621ab4');
- assert.equal(sha(readFileSync(D+'src/commerce/shop-layout.js')),'04652bd73a612c97150340cfe9ad1d980a6812b38fa723441e46ca4a1457d861');
+ assert.equal(sha(toyShopLayoutOnly(readFileSync(D+'src/commerce/shop-layout.js','utf8'))),'04652bd73a612c97150340cfe9ad1d980a6812b38fa723441e46ca4a1457d861');
  assert.equal(sha(readFileSync(D+'src/gameplay/toy-models.js')),'8330ff0f0c3c9dff891c0a02759f8208de8567d077031e2741e7be56039791d8');
  if(process.env.MZ_TOY_BASE){
   const get=p=>execFileSync('git',['show',process.env.MZ_TOY_BASE+':tools/mingzhu-walk-v3/'+p],{cwd:D,encoding:'utf8'});
   assert.equal(original,get('src/buildings/room-furniture.js'));
-  for(const p of ['src/commerce/shop-layout.js','src/gameplay/toy-models.js','src/buildings/city-rooms.js','src/buildings/building-plan.js','src/buildings/facility-parts.js','src/commerce/tenants.js','src/commerce/shop-counter.js','src/buildings/building-life.js','src/buildings/frontage-plan.js','src/landmarks/landmark-kit.js','tests/test_generic_fashion_display.mjs'])assert.equal(p==='src/buildings/building-life.js'?originalFactory:readFileSync(D+p,'utf8'),get(p),p);
+  for(const p of ['src/commerce/shop-layout.js','src/gameplay/toy-models.js','src/buildings/city-rooms.js','src/buildings/building-plan.js','src/buildings/facility-parts.js','src/commerce/tenants.js','src/commerce/shop-counter.js','src/buildings/building-life.js','src/buildings/frontage-plan.js','src/landmarks/landmark-kit.js','tests/test_generic_fashion_display.mjs'])assert.equal(p==='src/buildings/building-life.js'?originalFactory:p==='src/commerce/shop-layout.js'?toyShopLayoutOnly(readFileSync(D+p,'utf8')):readFileSync(D+p,'utf8'),get(p),p);
  }
 });
 test('strict eligibility for the nine actual recipes, supported faces and products',()=>{

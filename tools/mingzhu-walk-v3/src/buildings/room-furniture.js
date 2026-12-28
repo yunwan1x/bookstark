@@ -2,7 +2,8 @@ import {facilityPart,facilityFinish,fashionRack} from './facility-parts.js';
 import {stockHanger} from './home-furniture.js';
 import {interiorParts} from './interior-parts.js';
 import {prop} from '../world/city-props.js';
-import {packageDisplay} from '../commerce/shop-layout.js';
+import {packageDisplay,bakeryLoaf} from '../commerce/shop-layout.js';
+import {retailRecipe} from '../commerce/tenants.js';
 import {toyParts} from '../gameplay/toy-models.js';
 
 const goods=['城市明信片','纪念手账','合肥画册'],prices=[8,14,22];
@@ -10,6 +11,49 @@ const jobs=['住户','店员','职员','老师','库管员','客房服务员','�
 const names=['方','沈','徐','梁','林','郑','周','陶','章','何','许','朱','马','顾','吴','陈'];
 import {climate,heldPlot,household,householdAt} from '../world/district-mods.js';
 const covers=['#6a888c','#c08067','#647a9d','#a99978','#9c837e'];
+
+// Stock bakery displays only for qualified anonymous generated bays. The
+// tenant catalogue, stated prices, stock and checkout are still the old ones.
+const bakerySKUs=['bakery-0','bakery-1','bakery-2','bakery-3','bakery-4'];
+function genericBakeryShelf(entry,info,index){
+ const t=info.tenant,r=entry.width*.5;
+ return entry.genericBakeryDisplayQualified===true&&Number.isSafeInteger(entry.parent)&&entry.bay===true&&entry.generated===true&&!entry.facility&&!entry.spec&&
+  Number.isFinite(entry.x)&&Number.isFinite(entry.z)&&Number.isFinite(entry.width)&&entry.width>0&&!heldPlot(entry.x-r,entry.z-r,entry.x+r,entry.z+r)&&
+  t===entry.tenant&&t?.category==='bakery'&&t.display==='bread'&&Number.isInteger(t.brand)&&t.brand>=9&&t.brand<=17&&t===retailRecipe(t.brand)&&
+  t.id==='chain/'+t.brand&&[0,1,2,3,4].includes(t.front)&&Array.isArray(t.items)&&t.items.length===3&&
+  t.items.every(p=>bakerySKUs.includes(p?.id))&&new Set(t.items.map(p=>p.id)).size===3&&bakerySKUs.includes(t.items[index]?.id);
+}
+function bakeryTray(k,x,z,j){
+ const floor=.10+j*.54+.059/2;
+ // A shallow tray and paper insert fit inside the original steel sides.
+ k.box(x,floor+.0099,z,.49,.020,1.406,'#9b9e99');
+ k.box(x,floor+.0218,z,.474,.009,1.398,'#f4e6cc');
+}
+function bakeryShelfStock(k,x,z,side,j,l,sku){
+ const id=bakerySKUs.indexOf(sku),floor=.10+j*.54+.059/2,rest=floor+(j===2?.0263:0);
+ // Single label per row, kept on the outward facing side of the sample packs.
+ if(j!==2||Math.abs(l)>(id===3?0:1)){
+  const emit=(u,y,v,w,h,d,c)=>k.box(x-side*v,y+rest-.5901,z+u,d,h,w,c);
+  const label=(u,y,v,w,h,c)=>{if(l===(j===2?-2:0))emit(u,y,v,w,h,.006,c)};
+  packageDisplay(emit,label,0,0,.20,j===3?.10:[.155,.178,.115,.148,.125][id],.16,
+   ['#b78a59','#e6d7bb','#f0d7a3','#b78a59','#efe4cf'][id],false,
+   ['#9d7049','#894a39','#cc843b','#9d7049','#c7a879'][id]);
+  return;
+ }
+ const B=(a,y,b,w,h,d,c,rot=0)=>k.box(x+a,rest+y,z+b,w,h,d,c,rot);
+ const C=(a,y,b,w,h,d,c)=>k.cyl(x+a,rest+y,z+b,w,h,d,c);
+ const S=(a,y,b,w,h,d,c)=>k.ball(x+a,rest+y,z+b,w,h,d,c);
+ if(id===0){S(0,.060-.0001,0,.37,.12,.199,'#ce934e');for(const a of [-1,1])B(a*.054,.114,0,.014,.010,.117,'#e8b777',a*.14);}
+ if(id===1){B(0,.068-.0001,0,.244,.136,.180,'#b9763c');B(-side*.121,.076,0,.006,.102,.151,'#eed7a8');B(-side*.124,.075,0,.005,.014,.081,'#884934');}
+ if(id===2){C(0,.029-.0001,0,.195,.058,.195,'#c78b44');C(0,.058,0,.155,.012,.155,'#eeca70');}
+ if(id===4){B(0,.034-.0001,0,.215,.068,.178,'#d3a063');B(0,.0735,0,.22,.014,.181,'#f4e5d9');S(0,.092,0,.111,.044,.086,'#f2e0c3');}
+ if(id===3){
+  // Same existing twelve-part croissant, with only the whole sample at
+  // this local shelf support height. The central bulb is the lowest point.
+  const bottom=-Math.fround(.22*.64)/2;
+  bakeryLoaf({bulb:(u,y,v,w,h,d,c,yaw)=>k.ball(x+u,rest+y-bottom-.0001,z+v,w,h,d,c,yaw)},0,0,0,2,.64);
+ }
+}
 
 // Only anonymous, ordinary generated toy displays. The room's stock and
 // checkout remain the existing tenant products; these models are decorative.
@@ -258,16 +302,19 @@ export function furnishSuite(ctx,plan,info){
     const az=z+(i-1)*1.65,ax=x+s*.36;
     const hanging=type==='shop'&&genericShirtRack(entry,info,i);
     const toys=type==='shop'&&genericToyShelf(entry,info,i);
+    const bakery=type==='shop'&&genericBakeryShelf(entry,info,i);
     for(const sign of [-1,1])box(ax,.94,az+sign*.73,.78,1.88,.046,'#5a686b');
     for(let j=0;j<4;j++){
      if(hanging&&j)continue; // Keep the original bottom shelf and its five packages.
      box(ax,.10+j*.54,az,.78,.059,1.49,wood);
+     if(bakery&&j===2)bakeryTray(k,ax,az,j);
      if(type==='stock')P('cardboard_box_01',ax,.14+j*.54,az,.70,.44,1.23);
      else if(info.tenant){
       const {display,tone}=info.tenant;
       for(let l=-2;l<=2;l++){
        const y=.16+j*.54,w=az+l*.27,c=(l+j)%2?tone:covers[(i+j+l+variant+5)%5];
        if(toys){toyShelfStock(k,ax,w,s,j,l,c,info.tenant.items[i].id,tone);continue;}
+       if(bakery){bakeryShelfStock(k,ax,w,s,j,l,info.tenant.items[i].id);continue;}
        if(info.tenant.front!=null&&merchandise(k,display,ax,y,w,c,l,wood))continue;
        if(display==='cup'||display==='vase'){
         cyl(ax,y+.14,w,.18,.28,.18,c);

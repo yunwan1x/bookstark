@@ -339,6 +339,16 @@ export function entryLayout(shop) {
 
 const packages = ['#b16f51', '#aab291', '#d8c099', '#6e8b97', '#ede6d2'];
 
+const bread = ['#ba783d', '#e3ad63', '#d59950', '#bf8241'];
+export function bakeryLoaf(d,x,y,z,i,size=1) {
+  for(let k=-3;k<=3;k++){
+    const a=Math.abs(k)/3, px=x+k*.071*size, pz=z+a*a*.128*size;
+    d.bulb(px,y-a*.048*size,pz,(.145-a*.038)*size,(.22-a*.13)*size,(.26-a*.15)*size,
+      bread[(i+Math.abs(k)%2)%4],k*-.22);
+    if(Math.abs(k)<3)d.bulb(px+.023*size,y+(.089-a*.08)*size,pz,.021*size,.025*size,(.17-a*.08)*size,'#e7b47b',k*-.22);
+  }
+}
+
 // Generic packaged display stock, shared by the original storefront and private room.
 export function packageDisplay(box,label,u,z,size,h,length,tone,books,accent){
   box(u,.59+h*.5,z,size,h,length,tone);

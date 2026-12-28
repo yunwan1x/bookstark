@@ -3,7 +3,7 @@ import {groundFinish} from '../rendering/ground-finishes.js';
 import {precinct,roll,streetStyles,heldPlot} from '../world/district-mods.js';
 import {canopy,facadeDetails} from '../roads/street-detail-art.js';
 import {frontage} from './roof-profile.js';
-import {shopUnit} from '../commerce/tenants.js';
+import {shopUnit,retailRecipe} from '../commerce/tenants.js';
 import {shopStatus} from '../commerce/shop-counter.js';
 import {day} from '../gameplay/daily-life.js';
 import {textureImage} from '../rendering/texture-image.js';
@@ -171,6 +171,16 @@ function shopBay(b){
   shop.items.every(p=>['play-0','play-1','play-2','play-3','play-4'].includes(p?.id))&&new Set(shop.items.map(p=>p.id)).size===3&&
   Number.isSafeInteger(row[0])&&!row[8]&&!row[10]&&!facilities.has(row[0])&&Number.isFinite(x)&&Number.isFinite(z)&&!heldPlot(x,z))
   out.genericToyDisplayQualified=true;
+ // Bakery displays also require an actual nameless, unassociated generated mother.
+ // The ordinary catalogue has already removed protected plots; fail closed if
+ // the bay or mother metadata is incomplete, without adding a flag to other bays.
+ const r=width*.5;
+ if(shop?.category==='bakery'&&shop.display==='bread'&&Number.isInteger(shop.brand)&&shop.brand>=9&&shop.brand<=17&&
+  shop===retailRecipe(shop.brand)&&shop.id==='chain/'+shop.brand&&[0,1,2,3,4].includes(shop.front)&&Array.isArray(shop.items)&&shop.items.length===3&&
+  shop.items.every(p=>['bakery-0','bakery-1','bakery-2','bakery-3','bakery-4'].includes(p?.id))&&new Set(shop.items.map(p=>p.id)).size===3&&
+  Number.isSafeInteger(row[0])&&!row[8]&&!row[10]&&!facilities.has(row[0])&&Number.isFinite(x)&&Number.isFinite(z)&&Number.isFinite(width)&&width>0&&
+  !heldPlot(x-r,z-r,x+r,z+r)&&(row.arcade===true||!!row[11]&&Number.isFinite(row[1])&&Number.isFinite(row[2])&&!heldPlot(row[1],row[2])))
+  out.genericBakeryDisplayQualified=true;
  return out;
 }
 // The stock photo sheet supplies the light and depth behind the glass. Draw
