@@ -1,0 +1,23 @@
+{
+  "name": "mingzhu-room-qa",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "acorn": "8.15.0",
+    "eslint-scope": "8.4.0"
+  },
+  "scripts": {
+    "audit": "node --experimental-vm-modules engine-bridge.mjs"
+  },
+  "qaBrowser": {
+    "playwright": "1.62.1",
+    "playwrightCore": "1.62.1",
+    "chromiumVersion": "152.0.7977.0",
+    "chromiumSha256": "0144b4a0f456005a8185bb6a4629e909c8dd1f162b557364aaf5f1b12d4c1dc6",
+    "installation": "separately supplied verified browser runtime; parser lock does not install Playwright or Chromium"
+  }
+}
