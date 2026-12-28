@@ -217,6 +217,17 @@ function shopBay(b){
   Number.isSafeInteger(row[0])&&!row[8]&&!row[10]&&!facilities.has(row[0])&&Number.isFinite(x)&&Number.isFinite(z)&&Number.isFinite(width)&&width>0&&
   !heldPlot(x-r,z-r,x+r,z+r)&&(row.arcade===true||!!row[11]&&Number.isFinite(row[1])&&Number.isFinite(row[2])&&!heldPlot(row[1],row[2])))
   out.genericFoodSoupQualified=true;
+ // Only actual canonical beverage stock from an anonymous generated mother
+ // can enable two decorative samples. Never mark unrelated bays.
+ if(shop?.display==='cup'&&Number.isInteger(shop.brand)&&(
+  shop.category==='tea'&&shop.brand>=19&&shop.brand<=26&&[0,2,3,4,5].includes(shop.front)||
+  shop.category==='coffee'&&[27,28,34].includes(shop.brand)&&[0,5].includes(shop.front))&&
+  shop===retailRecipe(shop.brand)&&shop.id==='chain/'+shop.brand&&Array.isArray(shop.items)&&shop.items.length===3&&
+  shop.items.every(p=>[0,1,2,3,4].some(i=>p?.id===shop.category+'-'+i)&&goods.get(p.id)===p)&&new Set(shop.items.map(p=>p.id)).size===3&&
+  shop.items.some(p=>shop.category==='tea'?p.id==='tea-0'&&p.name==='桂花乌龙':p.id==='coffee-1'&&p.name==='燕麦拿铁')&&
+  Number.isSafeInteger(row[0])&&!row[8]&&!row[10]&&!facilities.has(row[0])&&Number.isFinite(x)&&Number.isFinite(z)&&Number.isFinite(width)&&width>0&&
+  !heldPlot(x-r,z-r,x+r,z+r)&&(row.arcade===true||!!row[11]&&Number.isFinite(row[1])&&Number.isFinite(row[2])&&!heldPlot(row[1],row[2])))
+  out.genericBeverageSampleQualified=true;
  return out;
 }
 // The stock photo sheet supplies the light and depth behind the glass. Draw

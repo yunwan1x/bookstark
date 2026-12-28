@@ -106,6 +106,28 @@ function foodSoupTray(k,x,z){
   rod:(a,b,c,A,B,C,width,color)=>k.rod(x+a*scale,y+b*scale,z+c*scale,x+A*scale,y+B*scale,z+C*scale,width*scale,color)},'soup');
 }
 
+// Two existing middle-centre samples may reuse the meal-service drink tray.
+// Recheck the original tenant, stock, ordinary room and positive producer.
+function genericBeverageSample(entry,info,plan){
+ const t=info.tenant,r=entry.width*.5;
+ if(entry.genericBeverageSampleQualified!==true||!Number.isSafeInteger(entry.parent)||entry.bay!==true||entry.generated!==true||entry.storeDoor!==true||entry.kind!==1||entry.facility||entry.spec||
+  info.decor||info.program||info.plan||!Number.isFinite(entry.x)||!Number.isFinite(entry.z)||!Number.isFinite(entry.width)||entry.width<=0||heldPlot(entry.x-r,entry.z-r,entry.x+r,entry.z+r)||
+  !t||t!==entry.tenant||t.display!=='cup'||!Number.isInteger(t.brand)||!(
+   t.category==='tea'&&t.brand>=19&&t.brand<=26&&[0,2,3,4,5].includes(t.front)||
+   t.category==='coffee'&&[27,28,34].includes(t.brand)&&[0,5].includes(t.front))||
+  t!==retailRecipe(t.brand)||t.id!=='chain/'+t.brand||!Array.isArray(t.items)||t.items.length!==3||
+  !t.items.every(p=>[0,1,2,3,4].some(i=>p?.id===t.category+'-'+i)&&catalogueGoods.get(p.id)===p)||new Set(t.items.map(p=>p.id)).size!==3||
+  !t.items.some(p=>t.category==='tea'?p.id==='tea-0'&&p.name==='桂花乌龙':p.id==='coffee-1'&&p.name==='燕麦拿铁')||
+  !Array.isArray(plan?.zones)||plan.zones.filter(z=>z.type==='shop').length!==2)return null;
+ return t.category==='tea'?'drink':'coffee';
+}
+function beverageSampleTray(k,x,z,kind){
+ const scale=.80,y=.10+2*.54+.059/2-.0009;
+ const part=emit=>(a,b,c,w,h,d,color,...rest)=>emit(x+a*scale,y+b*scale,z+c*scale,w*scale,h*scale,d*scale,color,...rest);
+ mealTray({box:part(k.box),cyl:part(k.cyl),
+  rod:(a,b,c,A,B,C,width,color)=>k.rod(x+a*scale,y+b*scale,z+c*scale,x+A*scale,y+B*scale,z+C*scale,width*scale,color)},kind);
+}
+
 // Stock sports packages replace only the non-ball products on qualified bays.
 // The ball products, original counters, prices and checkout remain unchanged.
 const sportSKUs=['sport-0','sport-1','sport-2','sport-3','sport-4'];
@@ -243,6 +265,7 @@ export function furnishSuite(ctx,plan,info){
  const packageLabelSKUs=genericDailyPriceboard(entry,info,plan)?dailyPriceSKUs:qualifiedOtherBoxSKUs(entry,info,plan);
  const dailyPackageLabels=packageLabelSKUs?[]:null;
  const foodSoupSamples=genericFoodSoup(entry,info,plan)?[]:null;
+ const beverageKind=genericBeverageSample(entry,info,plan),beverageSamples=beverageKind?[]:null;
  const P=(...args)=>prop(k,...args);
  const sit=(x,z,yaw)=>()=>ctx.sit(x,z,yaw);
  const book=(x,y,z)=>P('book_encyclopedia_set_01',x,y,z,.47,.32,.25);
@@ -457,9 +480,12 @@ export function furnishSuite(ctx,plan,info){
        if(sports){sportShelfStock(k,ax,w,s,j,l,info.tenant.items[i].id,tone);continue;}
        if(info.tenant.front!=null&&merchandise(k,display,ax,y,w,c,l,wood))continue;
        if(display==='cup'||display==='vase'){
-        cyl(ax,y+.14,w,.18,.28,.18,c);
-        if(display==='vase')k.leaves(ax,y+.34,w,.24,.19,.22);
-        else cyl(ax,y+.29,w,.21,.03,.21,'#fef5dd');
+        if(beverageSamples&&type==='shop'&&display==='cup'&&info.tenant.items[i].id===(beverageKind==='drink'?'tea-0':'coffee-1')&&j===2&&l===0)beverageSamples.push([ax,w]);
+        else{
+         cyl(ax,y+.14,w,.18,.28,.18,c);
+         if(display==='vase')k.leaves(ax,y+.34,w,.24,.19,.22);
+         else cyl(ax,y+.29,w,.21,.03,.21,'#fef5dd');
+        }
        }else if(display==='ball'||display==='bread'){
         if(foodSoupSamples&&type==='shop'&&info.tenant.items[i].id==='food-2'&&j===2&&l===0)foodSoupSamples.push([ax,w]);
         else ball(ax,y+.11,w,.24,display==='ball'?.24:.15,.24,display==='bread'?'#d69b57':c);
@@ -520,6 +546,7 @@ export function furnishSuite(ctx,plan,info){
  if(dailyPackageLabels)for(const row of dailyPackageLabels)box(...row);
  // Append the samples only after all surviving original stock and fixtures.
  if(foodSoupSamples)for(const row of foodSoupSamples)foodSoupTray(k,...row);
+ if(beverageSamples)for(const row of beverageSamples)beverageSampleTray(k,...row,beverageKind);
 }
 
 // Small props share the room kit's batches. Insist on one shelf envelope per unit.

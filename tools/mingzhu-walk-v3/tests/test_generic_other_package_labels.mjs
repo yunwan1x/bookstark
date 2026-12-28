@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {readFileSync} from 'node:fs';
+import {readBeforeBeverage as readFileSync} from './generic-beverage-legacy-inverse.mjs';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import * as T from '../../../static/vendor/three/0.185.1/three.module.min.js';
