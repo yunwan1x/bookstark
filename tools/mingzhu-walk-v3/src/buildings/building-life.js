@@ -3,7 +3,7 @@ import {groundFinish} from '../rendering/ground-finishes.js';
 import {precinct,roll,streetStyles,heldPlot} from '../world/district-mods.js';
 import {canopy,facadeDetails} from '../roads/street-detail-art.js';
 import {frontage} from './roof-profile.js';
-import {shopUnit,retailRecipe} from '../commerce/tenants.js';
+import {shopUnit,retailRecipe,goods} from '../commerce/tenants.js';
 import {shopStatus} from '../commerce/shop-counter.js';
 import {day} from '../gameplay/daily-life.js';
 import {textureImage} from '../rendering/texture-image.js';
@@ -209,6 +209,14 @@ function shopBay(b){
   Number.isSafeInteger(row[0])&&!row[8]&&!row[10]&&!facilities.has(row[0])&&Number.isFinite(x)&&Number.isFinite(z)&&Number.isFinite(width)&&width>0&&
   !heldPlot(x-r,z-r,x+r,z+r)&&(row.arcade===true||!!row[11]&&Number.isFinite(row[1])&&Number.isFinite(row[2])&&!heldPlot(row[1],row[2])))
   out.genericOtherPriceboardQualified=true;
+ // Reuse the existing soup tray only for exact canonical stock in an
+ // anonymous generated food bay. The tenant and all transactions stay original.
+ if(shop?.category==='food'&&shop.display==='bread'&&Number.isInteger(shop.brand)&&[81,82,83,84,85,86,88].includes(shop.brand)&&
+  shop===retailRecipe(shop.brand)&&shop.id==='chain/'+shop.brand&&[1,4,5].includes(shop.front)&&Array.isArray(shop.items)&&shop.items.length===3&&
+  shop.items.every(p=>['food-0','food-1','food-2','food-3','food-4'].includes(p?.id)&&goods.get(p.id)===p)&&new Set(shop.items.map(p=>p.id)).size===3&&shop.items.some(p=>p.id==='food-2')&&
+  Number.isSafeInteger(row[0])&&!row[8]&&!row[10]&&!facilities.has(row[0])&&Number.isFinite(x)&&Number.isFinite(z)&&Number.isFinite(width)&&width>0&&
+  !heldPlot(x-r,z-r,x+r,z+r)&&(row.arcade===true||!!row[11]&&Number.isFinite(row[1])&&Number.isFinite(row[2])&&!heldPlot(row[1],row[2])))
+  out.genericFoodSoupQualified=true;
  return out;
 }
 // The stock photo sheet supplies the light and depth behind the glass. Draw

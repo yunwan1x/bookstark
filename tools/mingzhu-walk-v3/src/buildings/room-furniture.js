@@ -3,9 +3,10 @@ import {stockHanger} from './home-furniture.js';
 import {interiorParts} from './interior-parts.js';
 import {prop} from '../world/city-props.js';
 import {packageDisplay,bakeryLoaf} from '../commerce/shop-layout.js';
-import {retailRecipe} from '../commerce/tenants.js';
+import {retailRecipe,goods as catalogueGoods} from '../commerce/tenants.js';
 import {toyParts} from '../gameplay/toy-models.js';
 import {printBoard} from '../landmarks/landmark-kit.js';
+import {mealTray} from '../commerce/meal-service.js';
 
 const goods=['城市明信片','纪念手账','合肥画册'],prices=[8,14,22];
 const jobs=['住户','店员','职员','老师','库管员','客房服务员','医生'];
@@ -85,6 +86,24 @@ function dailyPriceboard(k,v,cache,x,z,product,color){
   }
  }catch{/* Unavailable source provenance: leave the original first face. */}
  stop();
+}
+
+// Only the two original middle-centre soup samples in a qualified anonymous
+// food bay reuse the existing meal tray. Keep all other merchandise unchanged.
+function genericFoodSoup(entry,info,plan){
+ const t=info.tenant,r=entry.width*.5;
+ return entry.genericFoodSoupQualified===true&&Number.isSafeInteger(entry.parent)&&entry.bay===true&&entry.generated===true&&entry.storeDoor===true&&entry.kind===1&&!entry.facility&&!entry.spec&&
+  !info.decor&&!info.program&&Number.isFinite(entry.x)&&Number.isFinite(entry.z)&&Number.isFinite(entry.width)&&entry.width>0&&!heldPlot(entry.x-r,entry.z-r,entry.x+r,entry.z+r)&&
+  t===entry.tenant&&t?.category==='food'&&t.display==='bread'&&Number.isInteger(t.brand)&&[81,82,83,84,85,86,88].includes(t.brand)&&t===retailRecipe(t.brand)&&
+  t.id==='chain/'+t.brand&&[1,4,5].includes(t.front)&&Array.isArray(t.items)&&t.items.length===3&&
+  t.items.every(p=>['food-0','food-1','food-2','food-3','food-4'].includes(p?.id)&&catalogueGoods.get(p.id)===p)&&new Set(t.items.map(p=>p.id)).size===3&&t.items.some(p=>p.id==='food-2')&&
+  plan.zones.filter(z=>z.type==='shop').length===2;
+}
+function foodSoupTray(k,x,z){
+ const scale=.70,y=.10+2*.54+.059/2+.0007;
+ const part=emit=>(a,b,c,w,h,d,color,...rest)=>emit(x+a*scale,y+b*scale,z+c*scale,w*scale,h*scale,d*scale,color,...rest);
+ mealTray({box:part(k.box),cyl:part(k.cyl),ball:part(k.ball),
+  rod:(a,b,c,A,B,C,width,color)=>k.rod(x+a*scale,y+b*scale,z+c*scale,x+A*scale,y+B*scale,z+C*scale,width*scale,color)},'soup');
 }
 
 // Stock sports packages replace only the non-ball products on qualified bays.
@@ -213,6 +232,7 @@ export function furnishSuite(ctx,plan,info){
  const {box,cyl,ball}=k,{wood,color,variant,staff}=info,{kind}=entry;
  const fixedDailyPriceboards=dailyPriceCache(k,v,entry,info,plan);
  const dailyPackageLabels=genericDailyPriceboard(entry,info,plan)?[]:null;
+ const foodSoupSamples=genericFoodSoup(entry,info,plan)?[]:null;
  const P=(...args)=>prop(k,...args);
  const sit=(x,z,yaw)=>()=>ctx.sit(x,z,yaw);
  const book=(x,y,z)=>P('book_encyclopedia_set_01',x,y,z,.47,.32,.25);
@@ -430,7 +450,10 @@ export function furnishSuite(ctx,plan,info){
         cyl(ax,y+.14,w,.18,.28,.18,c);
         if(display==='vase')k.leaves(ax,y+.34,w,.24,.19,.22);
         else cyl(ax,y+.29,w,.21,.03,.21,'#fef5dd');
-       }else if(display==='ball'||display==='bread')ball(ax,y+.11,w,.24,display==='ball'?.24:.15,.24,display==='bread'?'#d69b57':c);
+       }else if(display==='ball'||display==='bread'){
+        if(foodSoupSamples&&type==='shop'&&info.tenant.items[i].id==='food-2'&&j===2&&l===0)foodSoupSamples.push([ax,w]);
+        else ball(ax,y+.11,w,.24,display==='ball'?.24:.15,.24,display==='bread'?'#d69b57':c);
+       }
        else{
         box(ax,y+.16,w,.45,.32,display==='book'?.13:.22,c);
         if(dailyPackageLabels&&type==='shop'&&(j===1||j===2))
@@ -485,6 +508,8 @@ export function furnishSuite(ctx,plan,info){
  }
  // Keep every original instance in its original order within the room kit.
  if(dailyPackageLabels)for(const row of dailyPackageLabels)box(...row);
+ // Append the samples only after all surviving original stock and fixtures.
+ if(foodSoupSamples)for(const row of foodSoupSamples)foodSoupTray(k,...row);
 }
 
 // Small props share the room kit's batches. Insist on one shelf envelope per unit.
