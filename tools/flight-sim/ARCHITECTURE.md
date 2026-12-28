@@ -35,7 +35,13 @@ ui/input → main → sim/flight → sim/aero
 
 ### 世界视角
 
-- `sim/world-view.js` 只读取飞机和步行者坐标。相机位置、朝向和视距独立保存，水平移动沿用跑道局部坐标，指北和卫星图使用 `sim/regions.js` 的投影。
+- `sim/world-view.js` 只读取飞机和步行者坐标。相机位置、朝向和视距独立保存，近场平移沿用跑道坐标，远距离平移使用 `sim/globe.js` 的球面正反解并随经线调整朝向。跨极点时保持移动方向。
+- `sim/orbit.js` 计算横竖屏地球轮廓、视线与球面交点和地平线遮挡。观察中心使用经纬度。按目标点建立东、上、南三个局部轴，近地与轨道共用 49° 垂直视场。最远视距 80,000 公里，显示的是相机海拔。
+- `render/orbit.js` 首次拉远时加载独立场景。视距 10.2 至 25.5 公里或远离本机与机场时在同一帧缓冲内过渡。完全切到球面后跳过机场阴影、局部天空和场景遍历。退出观察时取消图块请求，释放材质、纹理和引用。
+- `render/orbit-shader.js` 从视线和球体求交，采样等距圆柱投影地表、夜间灯光及云层。在相机进入世界视角时固定场景太阳方向。近景从 `render/orbit-map.js` 的局部墨卡托纹理取得影像与地形明暗。极区及太空直接采样全球影像，避免跨极点拉伸图块。
+- `render/geo-tiles.js` 的观察图块和飞行图块分别持有请求队列与可见列表。两者共享离线底图和 IndexedDB 缓存。观察图块不会加入飞行碰撞快照。在线模式按相机视距和纬度选级。拉远时停止排队并撤销在途请求。
+- `orbit-assets.mjs`、`city-assets.mjs` 是可选的素材导入工具，需 curl 和 libvips。城市图集按 `sim/places.js` 顺序排列，中心坐标和顺序改变后需重新生成。
+- 构建后运行 `node tests/orbit-browser.mjs` 对离线成品检查拉远、旋转、定位、竖屏和驾驶位恢复。可设置 `ORBIT_SCENE=walk`、`route`、`night`、`sunset`。设置 `WORLD_FILE=install-0.6.4/index.html` 可测试工具包入口。
 - `ui/world-view.js` 管理机位、定位图、鼠标和双指操作。`main.js` 在观察期间暂停步行、飞行与记录步进，切换时清空按键和拖动状态。返回后恢复原机位并重设帧时间。
 - `render/world-scenery.js` 在机场载入时创建六个固定机位的外景，第一次切换世界视角时加上道路与地景图层。廊桥对接时隐藏同一机位收起的桥体，空中视角隐藏只供室内观察的背景立面。远景复用本地高程和卫星底图，按镜头高度混合。
 - `node --test tests/world-view.test.mjs tests/terminal.test.mjs` 检查坐标、取景和两款飞机的第一人称手动步行路线。构建后运行 `node tests/world-browser.mjs` 可在 Chromium 离线检查世界视角。
@@ -115,10 +121,10 @@ ui/input → main → sim/flight → sim/aero
 - `render/a380-shell.js` 建立驾驶室风挡、舱顶、座椅和两侧导航控制面板。`render/a380-station.js` 负责回望视角的仪表、飞管和中央台。主屏共用实时仪表图集，调光值分别应用到材质。面板状态没有变化时复用纹理和实例矩阵。`render/a380-fcu.js` 在现有控制面板上绘制数字和刻度。`render/a380-trim.js` 为驾驶机位增加仪表边框和风挡反射，保留原有的控制区和深度预通过程。
 - `ui/instruments.js` 将主仪表和飞行指引绘制到共享纹理。双座与机长视角直接读取同一张纹理。 `ui/cabin.js` 准备双座内衬和风挡遮罩。气动面板读取仿真数据，翼上流线和力箭头用于解释趋势。声音由 `ui/sound.js` 实时合成。
 - `ui/map.js` 按跑道参数在卫星底图上绘制起点、滑行道和方向，支持缩放。显示地图与渲染地形共用底图，程序化街区仅在三维场景叠加。
-- `build.mjs` 从仓库 `static/vendor/three/0.185.1` 引用 Three.js，用 esbuild 将代码、图片和区域数据嵌入一个 HTML。ZIP 额外带工具清单和许可。常规构建读取已有的数据档案，只有手动运行 `terrain.mjs` 会尝试从数据源导入瓦片。
+- `build.mjs` 从仓库 `static/vendor/three/0.185.1` 引用 Three.js，用 esbuild 将代码、图片和区域数据嵌入一个 HTML。ZIP 版将地球资源拆为同目录的 earth-data.js，由 HTML 的普通脚本标签先行载入，另带工具清单和许可。常规构建读取已有的数据档案，手动运行素材导入脚本才会从数据源下载瓦片。
 - `station-lens.js` 只处理航站楼步行相机。主画面绘入线性半浮点缓冲区，深度用于半分辨率环境遮蔽和边缘加权还原。四分之一分辨率亮部纹理扩散条灯的高光，最后做一次色调映射。渲染路径切换时保留原有遮挡、反射和碰撞逻辑。未开启相机处理时直接绘制。
 - `terminal-curb.js` 共用跑道的沥青纹理，附加轮迹、排水口和积水遮罩。酒店、停车楼和玻璃幕墙按楼层映射同一张立面图集。实心楼体、前后错层的窗面与树池分开绘制。
-- `asset-codec.mjs` 保留通用的 4 字节转 5 字符格式。独立页面的内联脚本把 13 位编码成 2 个字符，排除小于号、引号和反斜线，按原始长度还原尾段。测试逐个比较归档内容。WebP 进入浏览器时恢复为 data URL，保留原始字节。生成的单文件上限为 20 MiB。
+- `asset-codec.mjs` 保留通用的 4 字节转 5 字符格式。独立页面的内联脚本把 13 位编码成 2 个字符，排除小于号、引号和反斜线，按原始长度还原尾段。测试逐个比较归档内容。WebP 进入浏览器时恢复为 data URL，保留原始字节。市场 ZIP 的 HTML 入口限制为 20 MiB。独立离线 HTML 同时嵌入地球资源。
 - `tests/flight.test.mjs`、`tests/procedures.test.mjs` 和 `tests/landing.test.mjs` 检查物理趋势、回放一致性、接管、触地和系统联动，`tests/geometry.test.mjs` 用真实 Three.js 网格检查翼面铰接、轮胎高度和扭力连杆，`tests/terrain.test.mjs` 检查高程和离散海岸，`tests/walk.test.mjs` 检查步行碰撞、双向上下机、坐标与踏步，`tests/browser.mjs` 使用打包版。视觉回放由 `tests/review.mjs` 临时装入 `tests/replay.js`，调用产品的步进函数和渲染器。`tests/interactive.mjs` 通过浏览器派发实际鼠标和键盘事件，按指定模拟时间步进。测试入口不会打入产品。
 
 ## 三层航站楼
@@ -129,7 +135,7 @@ ui/input → main → sim/flight → sim/aero
 - `render/cabin-walk.js` 为地面和空中共用同一套机内相机避障与内梯步态。空中人物在局部坐标中更新骨骼，避免长距离坐标引起浮点抖动。`render/cockpit-entry.js` 只在靠近驾驶舱时装配驾驶室，门的开合跟随位置。驾驶舱屏幕和操纵机构读取原来的飞机状态。
 - `sim/walk.js` 以固定步长推进手动行走和自动路径。导航先测直线，再在半米网格上广度优先搜索，以精确碰撞边界简化折线。跨楼层路径在扶梯两端连接，手动进入扶梯时被步级输送。电梯按进厢、关门、升降、开门和出厢分段，摄像机与轿厢共用高度。
 - `render/terminal-traffic.js` 定义路面、停放车辆和交通循环。车辆与驾驶员使用相同的运动函数。`road-car.js` 按车身和表面类型生成网格批次，静止车辆复用矩阵。驾驶员复用扫描人物并使用独立骨架。`terminal-coach.js` 处理巴士，`terminal-curb.js` 处理路面和绿化，`terminal-underground.js` 管理车库标记和列车风挡。
-- `build.mjs` 在打包时无损压缩两地的地形和图表文件，首次请求相应数据时解压一次。图像和人物资源保持自己的编码。完整 HTML 仍受 20 MiB 限制。
+- `build.mjs` 在打包时无损压缩两地的地形和图表文件，首次请求相应数据时解压一次。图像和人物资源保持自己的编码。构建时单独检查市场入口大小。
 - `render/terminal.js` 按需创建楼层。只在扶梯附近保留相邻楼层。共享显示器图集与静态图集在增加新设备时更新。材质由 `terminal-kit.js` 复用机舱材质库，`terminal-shell.js` 管理建筑、门和石材接触阴影。几何体按形状和材质实例化，细小物件再按区域分组。主相机进入楼内用第 5 层，地面倒影用第 4 层，登机厅仍使用原来的第 3 层倒影。镜面相机使用实际楼层高度裁切。
 - `render/terminal-movers.js` 控制扶梯和步道。`terminal-people.js` 从登机旅客扫描网格池中复用角色，近景最多 20 个。场内角色沿预设路线移动，或在指定柜台、座位和队列活动。原廊桥登机的进度在新楼内保留，避免长距离步行到达时登机已结束。
 - `tests/terminal.test.mjs` 覆盖地图中的全部点位和上下机衔接。`tests/terminal-browser.mjs` 在断网的浏览器中操作实际构建产物。设置 `REVIEW_DIR` 并执行 `node tests/review.mjs terminal-review` 能以相同的相机参数重拍三层场景。

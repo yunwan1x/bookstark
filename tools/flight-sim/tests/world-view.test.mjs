@@ -57,6 +57,11 @@ for(const [id,model] of [['circuit','b748'],['circuitJP','a380']]){
     cam.rotate(20,900)
     near(cam.pose().dip,90*rad)
     cam.drag(-1e5,1e5,420,false)
+    // Leaving the airport atlas now hands off to the Earth renderer.
+    assert.ok(sample().some(n=>n<0||n>1))
+    assert.equal(cam.pose().mix,1)
+    assert.ok(Math.abs(cam.pose().fix.lat)<=90)
+    cam.preset('airport')
     assert.ok(sample().every(n=>n>.059&&n<.941))
   })
 }

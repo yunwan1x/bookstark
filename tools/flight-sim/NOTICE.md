@@ -21,6 +21,13 @@
 
 本工具仅供模拟体验，不能用于现实飞行、训练认证或导航。
 
+## 0.6.4 世界视角素材
+
+- 地表来自 NASA Earth Observatory 的 [Blue Marble Next Generation with Topography](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography/) 2004 年 7 月合成图。Blue Marble data courtesy of Reto Stöckli (NASA/GSFC). 影像经过重采样与 WebP 转码。海洋颜色、大气散射和高光由着色器计算。
+- 夜间灯光强度取自 NASA Earth Observatory 的 [Black Marble 2016](https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/) 全球合成图。NASA Earth Observatory images by Joshua Stevens, using Suomi NPP VIIRS data from Miguel Román, NASA GSFC. 仅保留亮度参考通道，近景灯点为模拟效果。
+- 云层由 [NASA/Goddard Space Flight Center Scientific Visualization Studio](https://svs.gsfc.nasa.gov/3615/) 匹配的有云、无云全球图估算。Blue Marble data courtesy of Reto Stöckli (NASA/GSFC) and NASA’s Earth Observatory. 这些历史合成图不代表实时天气。
+- 珠江口及九座城市的局部图集使用下列 EOxCloudless 2016 影像，按地理坐标裁剪、拼接并转码为 WebP。城市快捷位置为近似中心，供模拟观察使用。
+
 ## 全球地景
 
 - 影像来自 [EOX 地图服务](https://maps.eox.at/) 的 [EOxCloudless](https://cloudless.eox.at/) 2016 图层，署名与 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 许可见上文。离线瓦片已转码为 WebP。

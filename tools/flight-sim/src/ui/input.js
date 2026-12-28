@@ -19,7 +19,7 @@ export function controls(container,onAction) {
     buttons.forEach(btn=>btn.classList.remove('held'))
   }
   window.addEventListener('keydown',e=>{
-    if(e.altKey||e.metaKey||e.ctrlKey)return
+    if(e.altKey||e.metaKey||e.ctrlKey||observing&&e.target.id==='worldPlace'&&!['KeyO','Escape','KeyV'].includes(e.code))return
     if(!enabled){
       if(!e.repeat && (e.code==='KeyP'||e.code==='Escape')&&onAction(e.code))e.preventDefault()
       return

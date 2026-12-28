@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {regions} from '../sim/regions.js'
 import {earth} from './earth.js'
+import {orbitRenderer} from './orbit.js'
 import skyUrl from '../../assets/sky.webp'
 import coastUrl from '../../assets/coastal-sky.webp'
 import sunsetUrl from '../../assets/dusk.webp'
@@ -168,7 +169,7 @@ export function renderer(canvasEl,deck) {
   device.toneMappingExposure=1.01
   // Keep at most one software-rendered frame in flight. Input and physics still
   // run at the display cadence when the GPU is busy.
-  let sphere,fields,active,skyControl
+  let sphere,fields,active,skyControl,showingGlobe=false
   let tractor,fence,walkAssets,disc,cabin,cabinMaps,cabinMotion,overlook,look=0,elevation=0
   function available(){
     if(!fence)return true
@@ -218,6 +219,7 @@ export function renderer(canvasEl,deck) {
     indoor=null
     if(!fields)mirror?.dispose()
     mirror=spray=null
+    world?.endObservation?.()
     sphere?.dispose()
     if(fields)for(const f of fields.values()){
       // Return the out-of-range scenery to the common disposal pass.
@@ -277,6 +279,12 @@ export function renderer(canvasEl,deck) {
     sky.wrapS=weather==='sunset'?T.RepeatWrapping:T.MirroredRepeatWrapping
     scene=new T.Scene()
     world=a.route?{...geo}:geo
+    const mapWorld=world
+    mapWorld.observe=()=>mapWorld.orbit??=orbitRenderer(a,weather,software,{region:a.region,photo:mapWorld.photo})
+    mapWorld.endObservation=()=>{
+      mapWorld.orbit?.dispose()
+      mapWorld.orbit=null
+    }
     deck.lighting(weather,a.model)
     dusk=weather==='night'
     const sunset=weather==='sunset'
@@ -438,6 +446,14 @@ export function renderer(canvasEl,deck) {
   function frame(a,view,analysis,hangar,vectors,walk=null,observer=null) {
     if(!world)return
     if(resizePending)resize()
+    if(observer?.mix===1&&world.orbit?.ready){
+      showingGlobe=true
+      canvasEl.dataset.globe='true'
+      world.orbit.draw(device,observer,canvasEl.clientWidth/canvasEl.clientHeight)
+      finishFrame(view,hangar)
+      return
+    }
+    if(showingGlobe){showingGlobe=false;delete canvasEl.dataset.globe}
     if(fields){
       selectField(a)
       const root=active.root
@@ -645,6 +661,10 @@ export function renderer(canvasEl,deck) {
     }else if(view==='cockpit'&&!guest&&!software)deck.outside(device,scene,camera)
     else device.render(scene,camera)
     if(view==='cockpit'&&!guest)deck.draw(device,a)
+    if(observer)world.orbit?.draw(device,observer,camera.aspect)
+    finishFrame(view,hangar)
+  }
+  function finishFrame(view,hangar){
     canvasEl.dataset.camera=view
     if(software&&!hangar){
       if(fence)gl.deleteSync(fence)
@@ -655,7 +675,7 @@ export function renderer(canvasEl,deck) {
   return {
     repaint(design){plane?.repaint(design)},
     open,frame,clear,prepareCabin,prepareWalk,prepareOnboard,resize:requestResize,resetOrbit,available,
-    terrainChanged(){return sphere?.needsRefresh()},
+    terrainChanged(){return world?.orbit?.needsRefresh()||!showingGlobe&&sphere?.needsRefresh()},
     listenerDistance(){return plane?.root?camera.position.distanceTo(plane.root.position):undefined},
     centerCabin(){look=elevation=0},
     turnCabin(dx,dy){

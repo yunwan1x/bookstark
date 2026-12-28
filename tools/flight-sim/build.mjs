@@ -32,7 +32,7 @@ const result=await build({
   legalComments:'none'
 })
 const [html,css,license,credit]=await Promise.all(['index.html','style.css',engine+'/LICENSE','NOTICE.md'].map(p=>readFile(p,'utf8')))
-// Keep the 20 MiB standalone format. Decompress only the code, preserving the
+// Decompress only the code, preserving the
 // original image bytes and the on-demand airport archive readers. No eval or
 // network is needed. The short inline loader runs after the DOM is available.
 const code=deflateRawSync(result.outputFiles[0].contents,{level:9})
@@ -51,16 +51,33 @@ const bootstrap=await build({stdin:{resolveDir:process.cwd(),contents:`
     document.getElementById('loading').textContent='无法解压程序，请使用支持 DecompressionStream 的浏览器'
   }).finally(()=>{delete window.__flightPayload})
 `},bundle:true,minify:true,write:false,format:'iife',target:'es2020'})
-const source='window.__flightPayload='+JSON.stringify(Object.fromEntries([...assets].sort(([a],[b])=>a<b?-1:1)))+';'+
-  bootstrap.outputFiles[0].text.replace('!FLIGHT_CODE!',()=>pack(code,true))
-const page=html.replace('/* bundle */',()=>css)
-  .replace('/* application */',()=>source)
-  +'\n<!--\n'+license+'\n'+credit+'\n-->\n'
-if(Buffer.byteLength(page)>20*1024*1024)throw Error('HTML exceeds 20 MiB: '+Buffer.byteLength(page))
-await writeFile(dest+'/index.html',page)
-await copyFile('tool.json',dest+'/tool.json')
-await copyFile('NOTICE.md',dest+'/NOTICE.md')
-await copyFile(engine+'/LICENSE',dest+'/THREE-LICENSE.txt')
+const entries=[...assets].sort(([a],[b])=>a<b?-1:1)
+const boot=bootstrap.outputFiles[0].text.replace('!FLIGHT_CODE!',()=>pack(code,true))
+const data=rows=>JSON.stringify(Object.fromEntries(rows))
+const maps=([name])=>/^assets\/(orbit-|globe\.)/.test(name)
+// A local file has opaque origin restrictions. Both variants use classic
+// scripts with no fetch(), so WebGL textures always decode from data URLs.
+function page(split){
+  const source=split?'Object.assign(window.__flightPayload,'+data(entries.filter(row=>!maps(row)))+');':
+    'window.__flightPayload='+data(entries)+';'
+  const atlas=split?'<script src="earth-data.js"></script>':''
+  return html.replace('/* bundle */',()=>css)
+    .replace('<script>/* application */</script>',()=>atlas+'<script>'+source+boot+'</script>')
+    +'\n<!--\n'+license+'\n'+credit+'\n-->\n'
+}
+const install=dest+'/install-'+meta.version
+await mkdir(install,{recursive:true})
+const entry=page(true)
+if(Buffer.byteLength(entry)>20*1024*1024)throw Error('HTML exceeds 20 MiB: '+Buffer.byteLength(entry))
+await writeFile(install+'/index.html',entry)
+await writeFile(install+'/earth-data.js','window.__flightPayload='+data(entries.filter(maps))+';')
+const standalone=page(false)
+await writeFile(dest+'/index.html',standalone)
+await copyFile(dest+'/index.html',dest+'/flight-sim-'+meta.version+'.html')
+for(const [input,output] of [['tool.json','tool.json'],['NOTICE.md','NOTICE.md'],[engine+'/LICENSE','THREE-LICENSE.txt']]){
+  await copyFile(input,dest+'/'+output)
+  await copyFile(input,install+'/'+output)
+}
 const archive='bookstark-flight-sim-'+meta.version+'.zip'
-execFileSync('zip',['-q','-FS',archive,'tool.json','index.html','NOTICE.md','THREE-LICENSE.txt'],{cwd:dest})
-console.log(dest+'/index.html',Buffer.byteLength(page),archive)
+execFileSync('zip',['-q','-FS',dest+'/'+archive,'tool.json','index.html','earth-data.js','NOTICE.md','THREE-LICENSE.txt'],{cwd:install})
+console.log('Standalone',Buffer.byteLength(standalone),'package entry',Buffer.byteLength(entry),archive)

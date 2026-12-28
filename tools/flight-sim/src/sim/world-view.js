@@ -1,12 +1,13 @@
 import {clamp} from './aero.js'
 import {rad} from './regions.js'
+import {direct,earthRadius,geoToLocal,inverse,localToGeo} from './globe.js'
+import {halfWidth,globeRange,maxRange,orbitPose,globePin,surfacePoint} from './orbit.js'
+export {worldFov} from './orbit.js'
 import {suspension} from './runway.js'
 import {worldPoint,walkerPosition} from './walk.js'
 
 // The inspection camera uses the same runway-relative metres as the simulator.
 // Its heading increases to the right, with zero pointing down the runway.
-export const worldFov=49
-const halfWidth=Math.tan(worldFov*rad/2)
 const sideOf=r=>r.id==='hk'?-1:1
 function walkerPin(a,walk,height){
   const {x,z}=walkerPosition(a,walk)
@@ -22,18 +23,25 @@ function walkerPin(a,walk,height){
   return {x:p.x,s:-p.z,y:height+up*Math.cos(a.pitch)-z*Math.sin(a.pitch)}
 }
 export function worldView(a,walk,geo){
-  const r=a.region,side=sideOf(r),map=geo.proj
+  const r=a.region,side=sideOf(r)
   const plane={x:a.x,s:a.s,y:suspension(a).height}
   const person=walk&&walkerPin(a,walk,plane.y)
   const state={plane,person,region:r,dirty:true}
-  const limit=a.route?120000:12500
-  const ground=(x,s)=>Math.max(-r.elevation,(geo.cameraSurface||geo.surface)(x,s))
+  const nearby=(x,s)=>Math.hypot(x,s-r.threshold)<22000||
+    Math.hypot(x-plane.x,s-plane.s)<22000
+  const ground=(x,s)=>nearby(x,s)?Math.max(-r.elevation,(geo.cameraSurface||geo.surface)(x,s)):-r.elevation
   function focus(x,s,y,range,yaw,dip,id){
-    Object.assign(state,{x,s,y,range,yaw,dip,id,fit:true,dirty:true})
+    Object.assign(state,{x,s,y,range,yaw,dip,id,fix:localToGeo(r,x,s),fit:true,dirty:true})
   }
   function preset(id,aspect=1.6){
     const portrait=clamp(aspect,.45,1)
-    if(id==='here'&&person){
+    if(id==='earth'){
+      state.range=globeRange(aspect)
+      state.id='earth'
+      state.fit=state.dirty=true
+      north(aspect)
+      state.fit=true
+    }else if(id==='here'&&person){
       // A person inside a building is located by the pin above its roof.
       const inside=['gate','terminal','entrance'].includes(walk.zone)
       const scale=inside?Math.hypot(person.x-plane.x,person.s-plane.s):0
@@ -52,15 +60,33 @@ export function worldView(a,walk,geo){
       focus(plane.x,plane.s,plane.y,(walk?.jetway?146:124)/portrait,a.yaw+.94,.4,'plane')
     }
   }
-  function moveTo(x,s){
-    // Only the practice circuit is confined to a single airport atlas.
-    const [u,v]=map.uv(x,s)
-    const q=a.route?{x,s}:map.local(clamp(u,.06,.94),clamp(v,.06,.94))
+  function moveTo(x,s,fix=localToGeo(r,x,s)){
     const offset=Math.max(0,state.y-ground(state.x,state.s))
-    state.x=q.x;state.s=q.s
-    state.y=ground(q.x,q.s)+offset
+    state.x=x;state.s=s
+    state.fix=fix
+    state.y=ground(x,s)+offset
     state.dirty=true
+    state.fit=false
     state.id=''
+  }
+  function visit(lat,lon,range=26000){
+    if(![lat,lon,range].every(Number.isFinite))return
+    const fix={lat:clamp(lat,-90,90),lon:((lon+180)%360+360)%360-180}
+    const q=geoToLocal(r,fix.lat,fix.lon)
+    moveTo(q.x,q.s,fix)
+    state.y=ground(q.x,q.s)
+    state.range=clamp(range,45,maxRange)
+    north()
+  }
+  function aim(u,v,aspect){
+    const p=pose()
+    if(!p.mix)return
+    const hit=surfacePoint(p,u,v,aspect)
+    if(!hit)return
+    const q=geoToLocal(r,hit.lat,hit.lon)
+    moveTo(q.x,q.s,hit)
+    state.y=ground(q.x,q.s)
+    zoom(.42)
   }
   function locate(x,s){
     state.y=ground(state.x,state.s)
@@ -70,7 +96,21 @@ export function worldView(a,walk,geo){
   }
   function pan(right,forward){
     const {x,s,yaw}=state,c=Math.cos(yaw),sn=Math.sin(yaw)
-    moveTo(x+c*right+sn*forward,s-sn*right+c*forward)
+    if(nearby(x,s)&&Math.hypot(right,forward)<6000&&state.range<25000){
+      moveTo(x+c*right+sn*forward,s-sn*right+c*forward)
+      return
+    }
+    // Follow great circles instead of dragging an unbounded runway plane.
+    const {lat,lon}=state.fix,d=Math.min(earthRadius*1.48,Math.hypot(right,forward))
+    const bearing=r.bearing+(yaw+Math.atan2(right,forward))/rad
+    const fix=direct(lat,lon,bearing,d)
+    if(d>.01){
+      const back=inverse(fix.lat,fix.lon,lat,lon).bearing
+      const turn=(back+180-bearing)*rad
+      state.yaw+=Math.atan2(Math.sin(turn),Math.cos(turn))
+    }
+    const q=geoToLocal(r,fix.lat,fix.lon)
+    moveTo(q.x,q.s,fix)
   }
   function rotate(dx,dy){
     state.fit=false
@@ -96,43 +136,51 @@ export function worldView(a,walk,geo){
   }
   function zoom(factor){
     state.fit=false
-    state.range=clamp(state.range*factor,45,limit)
+    state.range=clamp(state.range*factor,45,maxRange)
+    if(state.id==='earth')state.id=''
     state.dirty=true
   }
   function drag(dx,dy,height,orbit){
     if(orbit)return rotate(-dx*.0054,dy*.0054)
-    const m=2*halfWidth*state.range/Math.max(1,height)
-    pan(-dx*m,dy*m/Math.max(.24,Math.sin(state.dip)))
+    const m=2*halfWidth*Math.min(state.range,earthRadius*2.65)/Math.max(1,height)
+    pan(-dx*m,dy*m/Math.max(.24,Math.sin(orbitPose(state).angle)))
   }
   function step(dt,keys){
-    const t=clamp(dt,0,.16),rate=state.range*t*(keys.run?2.2:.53)
-    if(keys.turn||keys.tilt)rotate(t*keys.turn*1.34,t*keys.tilt*.93)
-    if(keys.ahead||keys.across)pan(keys.across*rate,keys.ahead*rate)
-    if(keys.lift){
+    const t=clamp(dt,0,.16),speed=t*(keys.run?2.2:.53),rate=Math.min(state.range,earthRadius*1.5)*speed
+    if(keys.turn||keys.tilt)rotate(t*(keys.turn||0)*1.34,t*(keys.tilt||0)*.93)
+    if(keys.ahead||keys.across)pan((keys.across||0)*rate,(keys.ahead||0)*rate)
+    if(keys.lift&&state.range>30000){
+      zoom(Math.exp(keys.lift*speed))
+    }else if(keys.lift){
       // Rise above or descend towards the subject while keeping it centred,
       // even when the target is on the ground and cannot move any lower.
       const d=state.range*Math.cos(state.dip)
-      const vertical=clamp(state.range*Math.sin(state.dip)+keys.lift*rate,Math.max(6,d*.095),limit)
-      state.range=clamp(Math.hypot(d,vertical),45,limit)
+      const vertical=clamp(state.range*Math.sin(state.dip)+keys.lift*rate,Math.max(6,d*.095),maxRange)
+      state.range=clamp(Math.hypot(d,vertical),45,maxRange)
       state.dip=Math.atan2(vertical,d)
       state.fit=false
       state.dirty=true
     }
   }
   function pose(){
-    const {x,s,y,yaw,dip,range}=state,d=range*Math.cos(dip)
+    const {x,s,y,yaw,range}=state
+    const {angle:dip,fix,heading,mix,remote}=orbitPose(state),d=range*Math.cos(dip)
     const ex=x-Math.sin(yaw)*d,es=s-Math.cos(yaw)*d
     // Do not let a low orbit tunnel underneath a hillside when panning.
-    const ey=Math.max(y+range*Math.sin(dip),ground(ex,es)+6)
-    return {x:ex,s:es,y:ey,yaw,dip:Math.atan2(ey-y,d),range:Math.hypot(ey-y,d),
-      heading:((yaw/rad+r.bearing)%360+360)%360}
+    const target=y-(y+r.elevation)*remote
+    const ey=Math.max(target+range*Math.sin(dip),mix===1?-Infinity:ground(ex,es)+6)
+    const focusHeight=Math.max(0,target+r.elevation)
+    const altitude=Math.hypot(earthRadius+ey+r.elevation,d)-earthRadius
+    return {x:ex,s:es,y:ey,yaw,dip:Math.atan2(ey-target,d),range:Math.hypot(ey-target,d),
+      heading,fix,region:r,focusHeight,altitude,mix,remote}
   }
   preset(walk?'here':a.grounded?'airport':'plane')
-  return {state,preset,step,pose,drag,zoom,rotate,north,locate}
+  return {state,preset,step,pose,drag,zoom,rotate,north,locate,visit,aim}
 }
 
 // Screen coordinates for the optional location pins, in fractions of the canvas.
 export function worldPin(pose,point,aspect){
+  if(pose.mix>0)return globePin(pose,point,aspect)
   const dx=point.x-pose.x,ds=point.s-pose.s,dy=point.y-pose.y
   const along=dx*Math.sin(pose.yaw)+ds*Math.cos(pose.yaw)
   const right=dx*Math.cos(pose.yaw)-ds*Math.sin(pose.yaw)

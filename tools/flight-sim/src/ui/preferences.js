@@ -57,9 +57,9 @@ export function launchFlight(config,{hangar=false,practice=false,explore=false,t
   a.terminalMinutes=hh*60+mm
   a.practice=practice
   a.launch={practice,explore}
+  if(route||config.onlineTerrain===true)a.launch.onlineTerrain=config.onlineTerrain===true
   if(route){
     a.name='香港 → 东京羽田'
-    a.launch.onlineTerrain=!!config.onlineTerrain
     a.launch.routeStart=config.routeStart||'auto'
   }
   if(taxiStart)a.launch.taxiStart=true

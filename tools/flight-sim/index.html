@@ -105,9 +105,9 @@
     <small>开启后松杆不会自动平翼。飞行中按 M 切换，用 [ 和 ] 调整配平参考迎角。</small>
     <label><input type="checkbox" id="assist"> 显示操作提示</label>
     <label><input type="checkbox" id="mobile"> 显示触控按键</label>
-    <label><input type="checkbox" id="onlineTerrain"> 跨场航线 · 在线精细地景</label>
-    <small>默认使用内置底图。开启后按模拟飞行位置向 EOX 和 AWS 请求影像及高程，浏览器允许时缓存到本地。网络不可用时自动回退。不会请求设备定位。</small>
-    <p>模拟飞行 0.6.3 · 实验版<br>本场与跨场飞行，气动系数为估算。仅供体验，不用于实际驾驶或导航。</p>
+    <label><input type="checkbox" id="onlineTerrain"> 跨场航线与世界视角 · 在线精细地景</label>
+    <small>默认使用内置底图。开启后按模拟飞行位置或观察区域向 EOX 和 AWS 请求影像及高程，浏览器允许时缓存到本地。网络不可用时自动回退。不会请求设备定位。</small>
+    <p>模拟飞行 0.6.4 · 实验版<br>本场与跨场飞行，气动系数为估算。仅供体验，不用于实际驾驶或导航。</p>
     <small id="credits"></small>
   </section>
   <div id="rain" hidden></div>
@@ -218,6 +218,8 @@
         <strong>世界视角</strong>
         <button id="worldHere" data-world="here">我的位置</button>
         <button data-world="plane">本机</button><button data-world="airport">机场</button><button data-world="region">周边</button>
+        <button data-world="earth" title="从当前地点拉远到整颗地球">地球</button>
+        <select id="worldPlace" aria-label="定位到城市"><option value="">城市</option></select>
       </div>
       <div class="bar" id="worldExit"><span>模拟已暂停</span><button id="worldPerspective" title="切换人称并返回 (V)">第三人称</button><button id="worldReturn" title="返回原视角 (O / Esc)">返回</button></div>
       <div class="bar" id="worldTools">
@@ -231,9 +233,10 @@
       <div class="bar" id="worldChart">
         <canvas id="worldMap" width="480" height="320" title="点选卫星图移动镜头" aria-label="区域卫星图，点选位置移动镜头"></canvas>
         <div><strong id="worldAirport"></strong><span>海拔 <b id="worldHeight"></b></span></div>
+        <div id="globeInfo" hidden><span id="worldCoord"></span><span id="worldTiles"></span><span id="worldResolution" hidden>已超出当前底图精度</span></div>
       </div>
       <span class="worldPin" id="worldPerson" hidden>我的位置</span><span class="worldPin" id="worldJet" hidden>本机</span>
-      <div class="bar" id="worldHint"><span>拖动平移 · 右键环绕 · 滚轮缩放</span><span>WASD 移动 · Q / E 升降 · H 隐藏</span></div>
+      <div class="bar" id="worldHint"><span id="worldDrag">拖动平移 · 右键环绕 · 滚轮缩放</span><span>WASD 移动 · Q / E 升降 · H 隐藏</span></div>
     </section>
     <div id="overlay" hidden><div class="window">
       <h2 id="status"></h2><p id="event"></p><div id="landingStats" hidden></div>

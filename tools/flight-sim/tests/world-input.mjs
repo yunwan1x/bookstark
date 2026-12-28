@@ -93,6 +93,27 @@ try{
     }))
     assert.deepEqual(clips,[],'clipped panels at '+width)
   }
+  // A full turn and swipe on a phone must move the camera on Earth
+  // without resuming the walk or passing inputs to the pilot.
+  await page.setViewportSize({width:390,height:844})
+  await page.locator('[data-world="earth"]').tap()
+  const earth=(await sample()).pose
+  assert.equal(earth.mix,1)
+  assert.ok(earth.range>30000000)
+  await touch('Start',[1,175,420])
+  await touch('Move',[1,242,421])
+  await touch('End')
+  const spin=(await sample()).pose
+  assert.ok(Math.abs(spin.fix.lon-earth.fix.lon)>10)
+  await touch('Start',[1,127,421],[2,249,421])
+  await touch('Move',[1,90,421],[2,301,421])
+  await touch('End')
+  assert.ok((await sample()).pose.range<spin.range*.72)
+  await page.locator('#worldPlace').selectOption({label:'伦敦'})
+  const london=(await sample()).pose
+  assert.ok(Math.abs(london.fix.lon+.125)<.001&&Math.abs(london.fix.lat-51.509)<.001)
+  await page.locator('[data-world="here"]').tap()
+  assert.equal((await sample()).pose.mix,0)
   assert.deepEqual(errors,[])
   console.log('World camera touch pan, pinch, one-finger orbit, north, lowering, key release and responsive layout passed')
 }finally{await browser.close()}

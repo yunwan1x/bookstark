@@ -65,7 +65,8 @@ const names={profile:'侧面',walk:'步行',external:'外部跟随',cockpit:'机
 const credit='<a href="https://cloudless.eox.at" target="_blank" rel="noopener">EOxCloudless</a> · EOX IT Services GmbH · Copernicus 2016 · USGS'
 $('credits').innerHTML=credit+' · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a><br>Contains modified Copernicus Sentinel data 2016. Mapzen Terrain Tiles · SRTM / GMTED2010 · NOAA'
 $('credits').innerHTML+='<br>机长模型　<a href="https://mint.gg/free-3d-models/airline-pilot-character" target="_blank" rel="noopener">Mint · Airline Pilot Character</a> · CC0'
-$('source').innerHTML=credit
+$('credits').innerHTML+='<br>NASA Earth Observatory · Blue Marble / Black Marble · NASA GSFC SVS'
+$('source').innerHTML=credit+'<span id="spaceCredit" hidden> · NASA</span>'
 $('landing').style.setProperty('--apron','url("'+apron+'")')
 $('panel').src=panel
 const replay=replayPanel($('debrief'))

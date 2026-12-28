@@ -127,7 +127,7 @@ function edgeHeight(map,n,x,y,{grid,size},a,b,f,g){
 
 // A low pass needs the closest zooms. At cruising height the footprint is
 // larger, especially near the Mercator poles. Bias the next ring along track.
-export function planTiles(lat,lon,alt,bearing){
+export function planTiles(lat,lon,alt,bearing,survey=false){
   const course=bearing*rad
   const east=Math.sin(course),north=Math.cos(course)
   const altitude=Math.max(0,alt)/Math.max(.1,Math.cos(lat*rad))
@@ -139,13 +139,23 @@ export function planTiles(lat,lon,alt,bearing){
       const x=Math.floor(u)+i,y=Math.floor(v)+j
       if(y<0||y>=n)continue
       const dx=x+.5-u,dy=y+.5-v
-      const ahead=dx*east-dy*north
+      const ahead=survey?0:dx*east-dy*north
       const distance=Math.hypot(dx,dy)
       if(distance>radius+Math.max(0,ahead)*.42)continue
       const key=keyOf(z,wrap(x,n),y)
       result.push({kind,z,x:wrap(x,n),y,key,id:kind+'/'+key,
         priority:priority+distance-.27*ahead-(i===0&&j===0?1:0)})
     }
+  }
+  if(survey){
+    // A stationary viewer needs uniform coverage around the target.
+    // In orbit the built-in atlas has finer angular resolution than a tile.
+    if(alt>=2200000||Math.abs(lat)>=85)return []
+    const z=Math.min(14,Math.max(4,Math.round(Math.log2(67000000/Math.max(altitude,1)))))
+    ring('rgb',z,0,2.45)
+    if(z>5)ring('rgb',z-2,.55,1.5)
+    if(z>=8)ring('dem',z>=12?11:z>=10?8:6,.32,1.72)
+    return result.sort((a,b)=>a.priority-b.priority)
   }
   ring('rgb',10,0,1.65)
   if(zoom>=12)ring('rgb',12,.18,1.6)
@@ -267,14 +277,14 @@ export async function openTiles(online=false){
       })
     }
   }
-  function update(lat,lon,alt=0,bearing=0){
+  function update(lat,lon,alt=0,bearing=0,survey=false){
     if(disposed||![lat,lon,alt,bearing].every(Number.isFinite))return
     if(!online&&!resident.size&&cache?.empty())return
     const now=Date.now()
-    if(previous&&now-previous.time<1000&&Math.abs(lat-previous.lat)<.001&&Math.abs(lon-previous.lon)<.001
+    if(previous&&previous.survey===survey&&now-previous.time<1000&&Math.abs(lat-previous.lat)<.001&&Math.abs(lon-previous.lon)<.001
       &&Math.abs(alt-previous.alt)<100&&Math.abs(bearing-previous.bearing)<6)return
-    previous={lat,lon,alt,bearing,time:now}
-    const plan=planTiles(lat,lon,alt,bearing)
+    previous={lat,lon,alt,bearing,time:now,survey}
+    const plan=planTiles(lat,lon,alt,bearing,survey)
     wanted=new Set(plan.map(t=>t.id))
     for(const [id,job] of active)if(!wanted.has(id))cancel(job)
     for(const [id,entry] of resident)if(!wanted.has(id))display(entry,false)

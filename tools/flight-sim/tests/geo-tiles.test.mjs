@@ -128,3 +128,19 @@ test('real offline atlas covers the globe and both sides of VHHH–RJTT without 
   assert.equal(tiles.sample(35.3606,138.7274),0)
   assert.equal(frozen.sampleUV(...tileXY(35.3606,138.7274,0)),fuji)
 })
+
+test('inspection streaming budgets image tiles for the viewport and idles in space or at the poles',()=>{
+  const plan=(lat,alt)=>planTiles(lat,179.999,alt,84,true)
+  for(const alt of [90,12000,32000,220000,880000]){
+    const list=plan(8,alt)
+    assert.ok(list.length>0&&list.length<50)
+    assert.equal(list.length,new Set(list.map(t=>t.id)).size)
+    assert.ok(list.every(t=>t.x>=0&&t.y>=0&&t.x<2**t.z&&t.y<2**t.z))
+    assert.ok(list.some(t=>t.x===0&&t.kind==='rgb'))
+    assert.ok(list.every(t=>t.z<=14))
+  }
+  assert.ok(plan(8,600).some(t=>t.z===14))
+  assert.ok(plan(8,880000).every(t=>t.z<9))
+  for(const lat of [-90,90])assert.deepEqual(plan(lat,100),[])
+  assert.deepEqual(plan(22,12400000),[])
+})

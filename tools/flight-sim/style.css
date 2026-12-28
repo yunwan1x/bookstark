@@ -788,3 +788,27 @@ h2{margin:0;font-size:1.55em}
   #controls button,#actions button{padding:.6em .25em}
   #worldExit span{display:none}
 }
+
+/* Continuous ground-to-orbit camera */
+#worldPlace{width:auto;max-width:7.3em;padding:.52em .48em;margin:0 .12em;background:#1c3445;border-color:#abc3da44}
+#worldChart #globeInfo{flex-direction:column;gap:.36em;color:#a7cadc;padding-top:0;font-variant-numeric:tabular-nums}
+#worldCoord{color:#e4f3ff;letter-spacing:.02em}
+#worldBar{white-space:nowrap}
+@media(max-width:880px){
+  #worldBar strong,#worldExit span{display:none}
+  #worldBar button{padding-inline:.60em}
+}
+@media(max-width:670px){
+  #worldExit{top:58px}
+  #worldBar{width:calc(100% - 2 * var(--edge));justify-content:space-between}
+  #worldBar button{padding-inline:.34em}
+  #worldPlace{padding-inline:.18em;max-width:5.6em}
+}
+@media(max-width:380px){
+  #worldBar{font-size:11px;gap:0}
+  #worldBar button{padding-inline:.22em}
+  #worldPlace{max-width:5.1em}
+}
+@media(max-height:460px){
+  #worldChart:has(#globeInfo:not([hidden])) canvas{height:76px}
+}

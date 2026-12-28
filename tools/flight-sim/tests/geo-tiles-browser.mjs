@@ -93,6 +93,25 @@ try{
     const repaired=await load(repair)
     repair.dispose()
 
+    // The observer's optional LODs use the same persistent cache,
+    // but keep their own live requests and immutable collision snapshots.
+    const observer=await geo.openTiles(true)
+    const city=[48.858,2.338,9500,0,true]
+    const space=[48.858,2.338,14000000,0,true]
+    const before=calls
+    const farAway=await load(observer,space)
+    if(calls!==before||farAway.available)throw Error('Space issued a request')
+    const urban=await load(observer,city)
+    if(urban.height!==300.5||!urban.available)throw Error('No surface detail')
+    const idle=await load(observer,space)
+    if(idle.pending||idle.available)throw Error('Space retained a visible tile')
+    observer.dispose()
+    const cachedObserver=await geo.openTiles(false)
+    const offlineCity=await load(cachedObserver,city)
+    if(offlineCity.available!==urban.available||offlineCity.available!==offlineCity.fromCache||
+        offlineCity.calls!==urban.calls)throw Error('Camera cached tiles did not survive reopening offline')
+    cachedObserver.dispose()
+
     // Disable storage to isolate retries and the in-memory LRU.
     Object.defineProperty(globalThis,'indexedDB',{get(){throw Error('blocked')}})
     const memory=await geo.openTiles(true)
