@@ -2512,7 +2512,7 @@ function __mzRenderStreet(dt,braking){
     __mzSunOffset,__mzSunShade,!v7.shadowMap.enabled);
   const lights=__mzStreetLighting.update(dt,_7,o9,K(o9,s9)+a9,s9,__mzU.dark.value,atmosphere.wet.value,
     f9,x7,player,dxt,__mzTraffic.visible,__mzBus.lines);
-  __mzLakeReflections.update(v7,_7,atmosphere.time.value,__mzU.dark.value,atmosphere.wet.value,f9,x7,__mzLowDetail());
+  __mzLakeReflections.update(v7,_7,atmosphere.time.value,__mzU.dark.value,atmosphere.wet.value,f9,x7,__mzLowDetail(),__mzViewResetRevision);
   if(x7||f9||fullResolution||__mzHitch||(__mzCabinOn&&__mzDrivingCar()))__mzStreetPass?.release();
   if(!f9&&__mzHitch&&__mzFirstPerson&&!__mzHitch.line&&__mzHitch.model!=='taxi'&&!__mzHitch.openSeat){
     // Hide only this frame's occupied mesh, keeping nearby cars and foliage.
