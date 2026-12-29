@@ -214,6 +214,21 @@ test('A380 assembled model paints in place, lamps touch the skin and tyres meet 
     const exposed=side*(y-hit.point.y)
     assert.ok(exposed>0&&exposed<lamp.geometry.parameters.radius,String(exposed))
   }
+  // Independent flex must survive the shared mirrored mesh buffers.
+  a.wings.tip=[.35,1.65]
+  a.air.airspeed=80
+  model.update(a,true,true)
+  const port=model.root.children.find(o=>o.position.x===-25.7&&o.position.z===model.outerEngine.position.z)
+  assert.ok(Math.abs(port.position.y-(-1.64+.35*flex380(25.7)))<.0001)
+  assert.ok(Math.abs(model.outerEngine.position.y-(-1.64+1.65*flex380(25.7)))<.0001)
+  const lines=[]
+  model.root.traverse(o=>{if(o.isLine&&o.userData.bend)lines.push(o)})
+  assert.equal(lines.length,26)
+  for(const line of lines){
+    const side=line.geometry.attributes.position.getX(0)<0?0:1
+    assert.equal(line.position.y,a.wings.tip[side]*line.userData.bend)
+  }
+  a.wings.tip.fill(0)
   a.system.bus=a.system.nav=true
   a.air.airspeed=80
   model.update(a,true,true)

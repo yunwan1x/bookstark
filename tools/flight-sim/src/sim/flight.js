@@ -1,3 +1,6 @@
+import {captureRollout} from './rollout-log.js'
+import {createSeatMotion,mainContact,noseContact,planarMotion} from './seat-motion.js'
+import {createWings,updateWings} from './wing-response.js'
 import {initRoute,groundPosition,flyRoute} from './route.js'
 import { autopilot, guidance, armApproach, disconnect } from './guidance.js'
 import {contactAt,rememberGround,resetMotion,recoveryStep} from './ground-contact.js'
@@ -73,6 +76,8 @@ export function createFlight(id='takeoff', options={}) {
   if(a.full&&options.taxiStart)a.system.parking=true
   a.system.levers.fill(a.throttle)
   a.air = forces(a)
+  a.wings=createWings(a)
+  a.seatMotion=createSeatMotion()
   a.direct=!!options.direct
   a.trim=a.grounded?6*rad:a.air.alpha
   wheels(a,0)
@@ -212,6 +217,20 @@ function taxiMotion(a,obstacles,x,s,yaw){
 
 export function step(a, input={}, terrain,obstacles) {
   if (a.ended) return
+  const airborne=!a.grounded,vertical=a.vh
+  const {vs,vx,touch}=a,nose=a.ground.nose
+  advanceFlight(a,input,terrain,obstacles)
+  if(a.touch||touch)captureRollout(a)
+  const landing=airborne&&a.h===0&&a.touch
+  const impulse=landing?Math.max(0,a.vh-vertical):0
+  updateWings(a,stepSize,impulse)
+  mainContact(a.seatMotion,stepSize,a.gear>.99?impulse:0)
+  noseContact(a,stepSize,nose)
+  planarMotion(a,stepSize,vs,vx,!airborne)
+  if(a.ended==='着陆完成'||a.ended==='中断起飞已停稳')a.seatMotion=createSeatMotion()
+}
+
+function advanceFlight(a,input,terrain,obstacles){
   const dt = stepSize
   // Engine cutoff is a shutdown, even when the fault input lasts one tick.
   if(Number.isInteger(input.cut)&&input.cut>=0&&input.cut<4){

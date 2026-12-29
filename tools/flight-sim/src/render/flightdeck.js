@@ -30,7 +30,7 @@ function slidingRain(glass){
   }))
   film.frustumCulled=false
   return (a,wide)=>{
-    const changed=paths.update(a.time,a.air.q,a.system.bus&&a.system.landing?1:0)
+    const changed=paths.update(a.time,a.air.q,a.system.bus&&a.system.landing?1:0,a.system.instruments.rainFilm)
     if(sweepRain(a,wide,paths)||changed)beads.needsUpdate=axes.needsUpdate=true
   }
 }
@@ -489,7 +489,7 @@ export function flightdeck(gaugeCanvas,pilot,overview,input,finish) {
     },
     pan(dx,dy){panX-=dx*screenW;panY-=dy*screenH},
     zoom(f){zoom=clamp(zoom*f,1,2.85)},
-    optics(el){
+    optics(el,motion){
       const wide=mode!=='pilot'
       const {clientWidth:width,clientHeight:height}=el
       const aspect=width/height
@@ -509,10 +509,17 @@ export function flightdeck(gaugeCanvas,pilot,overview,input,finish) {
       const oy=clamp(y+panY-screenH*.5,mode==='ceiling'?-635:Math.min(0,941-screenH),(mode==='radios'?1018:941)-screenH)
       panX=ox+screenW*.5-x;panY=oy+screenH*.5-y
       const shift=wide?clamp((ox+screenW/2-836)*.065,-26,26):0
-      camera.position.set(shift,0,base)
-      camera.fov=Math.atan(470.5/base)*360/Math.PI
+      // The same camera drives the lining, the depth mask and hit projection.
+      // Keep magnified instruments still and retain the edge of the panel.
+      const moving=motion&&!focused&&zoom===1
+      const dx=moving?motion.x*580:0,dy=moving?motion.y*710:0
+      const dz=moving?-motion.forward*610:0
+      const margin=Math.max(0,Math.abs(dx)/836,Math.abs(dy)/470.5)
+      const crop=Math.max(1,(1+dz/base)*(1+margin))
+      camera.position.set(shift+dx,dy,base+dz)
+      camera.fov=Math.atan(470.5/(base*crop))*360/Math.PI
       camera.setViewOffset(1672,941,ox-shift,oy,screenW,screenH)
-      return {wide,ox,oy,w:screenW,h:screenH}
+      return {wide,ox,oy,w:screenW,h:screenH,moving:!!moving}
     },
     outside(renderer,world,eye){
       // Reuse the actual lining, including its alpha cutouts and wiper mask.
@@ -530,10 +537,11 @@ export function flightdeck(gaugeCanvas,pilot,overview,input,finish) {
     draw(renderer,a){
       const wide=mode!=='pilot'
       const {clientWidth:width,clientHeight:height}=renderer.domElement
-      drops.visible=a.wet
       const s=a.system,d=s.instruments
-      haze.visible=a.wet&&(mist.value=d.mist)>.005
-      if(a.wet){slide(a,wide);wipeFilm(a,wide)}
+      drops.visible=d.rainFilm>.001
+      drops.material.opacity=.52*d.rainFilm
+      haze.visible=(mist.value=d.mist)>.005
+      if(drops.visible){slide(a,wide);wipeFilm(a,wide)}
       lamps.forEach((lamp,i)=>{
         const k=i?'R':'L'
         lamp.position.y=42+192*d['read'+k]

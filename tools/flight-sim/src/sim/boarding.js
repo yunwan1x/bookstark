@@ -3,14 +3,18 @@ import {clamp} from './aero.js'
 
 // Metres relative to the parked aircraft, shared with the bridge and gate.
 // The sloping part ends before the corner. The final approach to L1 is level.
-export const bridgeY=z=>4.96+.64*clamp((-30.2-z)/23.8,0,1)
-export const entranceY=z=>5.6*clamp((-42.9-z)/9.6,0,1)
+const bridge={axis:-12,width:.95,lo:-54,hi:-30.2,rise:.64}
+const entrance={axis:12.5,width:1.13,lo:-52.5,hi:-42.9,rise:5.6}
+export const ramps=[bridge,entrance]
+const elevation=(z,{lo,hi,rise})=>rise*clamp((hi-z)/(hi-lo),0,1)
+export const bridgeY=z=>4.96+elevation(z,bridge)
+export const entranceY=z=>elevation(z,entrance)
 export const boardingPlaces={
   gate:[-9.8,-77.6,Math.PI+.143,.012],
   bridge:[-12,-49,Math.PI,-.086],
   entrance:[12.5,-43.05,0,.265]
 }
-const wall=-54,foot=-42.9,turn=-27.7,door=-3.06,exit=12.5,post=-12
+const wall=bridge.lo,foot=entrance.hi,turn=-27.7,door=-3.06,exit=entrance.axis,post=bridge.axis
 const margin=.31
 const inside=(x,z,[cx,cz,rx,rz])=>Math.abs(x-cx)<rx+margin&&Math.abs(z-cz)<rz+margin
 

@@ -201,14 +201,16 @@ test('passenger sleeves stay closed and palms and soles reach the reader, armres
     function check({phase=0,blend=0,scan=0,sit=0,bench=false}){
       poses++
       model.scale.setScalar(size*(bench?.985:1))
-      pose({phase,blend,scan,sit,bench,bag:true,open:sit,time:phase})
+      pose({phase,blend,scan,sit,bench,seat:id%2?-.39:-1.855,bag:true,open:sit,time:phase})
       model.updateMatrixWorld(true)
       const foot=[1,1],centre=new T.Vector3()
+      let underside=Infinity
       let count=0
       for(let i=0;i<p.count;i++){
         const {x,y}=rest[i]
         const point=model.getVertexPosition(i,points[i]).applyMatrix4(model.matrixWorld)
         if(y<.04)foot[+(x>0)]=Math.min(foot[+(x>0)],point.y)
+        if(x>.229&&y>=.75&&y<=.905)underside=Math.min(underside,point.y)
         if(x>.229&&Math.abs(y-.867)<.038){
           centre.add(point)
           count++
@@ -229,7 +231,8 @@ test('passenger sleeves stay closed and palms and soles reach the reader, armres
       if(sit===1){
         maxSole=Math.max(maxSole,...foot.map(Math.abs))
         assert.ok(maxSole<.001,'shoe clearance on person '+id)
-        assert.ok(Math.abs(palm.y-(bench?.755:.835))<.004)
+        if(bench)assert.ok(Math.abs(palm.y-.755)<.004)
+        else assert.ok(Math.abs(underside-(id%2?.7725:.800))<.003)
       }
     }
     for(let i=0;i<8;i++)check({phase:i*Math.PI/4,blend:1})

@@ -1,6 +1,6 @@
 import * as T from 'three'
-import {emergencyOn,seatBelts,servicePower} from '../sim/cabin.js'
-import {upperRise,upperRows,upperDoor,stairFoot,stairTop,cockpitDoorZ} from '../sim/walk.js'
+import {emergencyOn,seatBelts,servicePower,cabinLight} from '../sim/cabin.js'
+import {upperRise,upperRows,upperDoor,insideTreads,stairFoot,stairTop,cockpitDoorZ} from '../sim/walk.js'
 import {cockpitEntry} from './cockpit-entry.js'
 import {mesh,group,boxes} from './primitives.js'
 import {strut,weld} from './airframe-geometry.js'
@@ -114,7 +114,7 @@ export function upperCabin(inside,[fabric,trim,,finish],daylight,zoned){
   return a=>{
     syncEntry(a)
     const power=servicePower(a),emergency=emergencyOn(a)
-    level.setScalar(Math.max(emergency?.15:0,power?[0,.185,.49,1][a.system.cabin.upperLight]:0))
+    level.setScalar(Math.max(emergency?.15:0,cabinLight(a,3)))
     path.visible=emergency
     for(const sign of exits)sign.material.color.setScalar(power||emergency?1:.14)
     belt.visible=seatBelts(a)
@@ -125,7 +125,7 @@ export function upperCabin(inside,[fabric,trim,,finish],daylight,zoned){
 export function interdeckStairs(deck,finish,add,lamp,arch,carpet,wide=false){
   const chrome=0xb5b8b6,stone=0xbab8b5,pearl=0xeae6dc
   // 15 treads climb through a real opening in the main deck headliner.
-  const count=15,rise=upperRise/count,run=(stairFoot-stairTop)/count
+  const count=insideTreads,rise=upperRise/count,run=(stairFoot-stairTop)/count
   const rails=group(deck),alloy=finish('alloy',{color:0xbcb6ad,metalness:.82,roughness:.32})
   for(let i=0;i<count;i++){
     const y=-(i+1)*rise,z=stairTop+run*i,edge=z+run

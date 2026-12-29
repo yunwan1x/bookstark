@@ -1,3 +1,4 @@
+import {consoleHand,consolePad,sidePad,seatOffset} from '../sim/seat-support.js'
 import * as T from 'three'
 import {person} from './people.js'
 import {faceSurface} from './face-surface.js'
@@ -139,8 +140,8 @@ function separateCloth(geometry,sleeve,id){
   }
 }
 
-export async function captain(id=0,source){
-  const model=source?new T.SkinnedMesh(source.geometry.clone(),source.material.clone()):await person(id)
+export async function captain(id=0,source,shared=false){
+  const model=source?new T.SkinnedMesh(shared?source.geometry:source.geometry.clone(),source.material.clone()):await person(id)
   if(source)model.name=source.name
   if(id)await faceSurface(model.material,id)
   const bones=[]
@@ -244,6 +245,40 @@ export async function captain(id=0,source){
     elbow.quaternion.slerp(rotation,amount)
   }
 
+  // The palm centre is a grip anchor. Find the underside of the actual
+  // hand in bind space, then project it along the seat normal. Only
+  // seated business passengers need these points.
+  const normal=new T.Vector3(),orientation=new T.Quaternion()
+  const rotationStart=new T.Quaternion(),elbowStart=new T.Quaternion()
+  function restPalm(limb,walk){
+    const {sign,arm,elbow}=limb
+    const inner=consoleHand(walk.seat??walk.x,walk.upper)===sign
+    const pad=inner?consolePad:sidePad
+    const x=sign*(inner?seatOffset(walk.upper)-pad.offset:pad.offset)
+    const y=pad.y+pad.height/2
+    const z=inner?.166:.202
+    if(!limb.contact){
+      const points=limb.contact=[]
+      const inverse=model.skeleton.boneInverses[elbow.userData.index]
+      for(let i=0;i<pos.count;i++){
+        if(sign*pos.getX(i)<.229||pos.getY(i)<.75||pos.getY(i)>.905)continue
+        points.push(new T.Vector3().fromBufferAttribute(pos,i).applyMatrix4(inverse).sub(limb.palm))
+      }
+    }
+    // Solve once at nominal thickness and refine for the current wrist
+    // angle. Blend in as the passenger lowers into the seat.
+    const startingArm=rotationStart.copy(arm.quaternion)
+    const startingElbow=elbowStart.copy(elbow.quaternion)
+    reach(limb,x,y+.05,z,1)
+    orientation.copy(hips.quaternion).multiply(torso.quaternion).multiply(arm.quaternion).multiply(elbow.quaternion)
+    normal.set(0,1,0).applyQuaternion(orientation.invert())
+    let bottom=0
+    for(const point of limb.contact)bottom=Math.min(bottom,point.dot(normal))
+    arm.quaternion.copy(startingArm)
+    elbow.quaternion.copy(startingElbow)
+    reach(limb,x,y-bottom*model.scale.y,z,walk.sit)
+  }
+
   // Stride phase is measured in travelled metres. The straight support
   // leg carries the body while the trailing ankle clears the ground.
   function pose(walk){
@@ -258,7 +293,7 @@ export async function captain(id=0,source){
     hips.position.y=.934-(.049+.037*run)*sway*sway*(1-stair)-.029*stair
     hips.position.y+=(seat/model.scale.y+.099-hips.position.y)*sit
     hips.position.z=-.037-.044*stair+(walk.bench?0:.045)*sit
-    hips.position.x=.016*Math.cos(t)*b+idle*(.009+.009*Math.sin(walk.time*.89))
+    hips.position.x=.016*Math.cos(t)*b+idle*(1-sit)*(.009+.009*Math.sin(walk.time*.89))
     hips.rotation.y=-.093*sway*(1-stair)
     torso.rotation.set(.012+.056*b+.094*run*b+.049*stair+.009*breath,.187*sway+.084*idle,
       .017*b*Math.cos(t)+.023*idle)
@@ -271,6 +306,16 @@ export async function captain(id=0,source){
       torso.rotation.x+=.048*scan+.25*sit*(1-sit)-.056*sit
       head.rotation.y+=.41*scan+.204*gaze*sit
       head.rotation.x+=.51*scan+(.055+.087*gaze)*sit
+    }
+    head.rotation.z=0
+    if(walk.ride&&sit){
+      const {lean,tilt,dip,alert}=walk.ride
+      torso.position.y-=dip*.38
+      torso.rotation.x+=lean
+      torso.rotation.z+=tilt
+      head.rotation.x+=lean*.51+dip*2.7-alert*.055
+      head.rotation.z=-tilt*.38
+      head.rotation.y+=alert*(.15*Math.sign(walk.x)-head.rotation.y)
     }
     for(const limb of limbs){
       const {sign,arm,elbow,thigh,knee,ankle}=limb
@@ -314,7 +359,9 @@ export async function captain(id=0,source){
         thigh.rotation.x+=(pitch-thigh.rotation.x)*weight
         knee.rotation.x+=(shin-pitch-knee.rotation.x)*weight
         ankle.rotation.x+=(-shin-ankle.rotation.x)*weight
-        reach(limb,sign*(walk.bench?.316:.287),seat+.285,.238,sit)
+        if(walk.compact)reach(limb,sign*.133,seat+.18,.306,sit)
+        else if(walk.bench)reach(limb,sign*.316,seat+.285,.238,sit)
+        else restPalm(limb,walk)
       }
     }
   }

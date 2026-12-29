@@ -1,4 +1,5 @@
-import {servicePower,seatBelts,emergencyOn} from '../sim/cabin.js'
+import {occupiedUpper} from '../sim/cabin-riders.js'
+import {servicePower,seatBelts,emergencyOn,cabinLight} from '../sim/cabin.js'
 import * as T from 'three'
 import {group,mesh,boxes} from './primitives.js'
 import {surfaceBatch} from './structures.js'
@@ -121,7 +122,7 @@ export function wideUpper(inside,[fabric,trim,,finish],daylight,zoned){
   return a=>{
     syncEntry(a)
     const power=servicePower(a),emergency=emergencyOn(a),c=a.system.cabin
-    levels.setScalar(Math.max(emergency?.15:0,power?[0,.185,.49,1][c.upperLight]:0))
+    levels.setScalar(Math.max(emergency?.15:0,cabinLight(a,3)))
     belts.visible=seatBelts(a)
     path.visible=emergency
     for(const [i,lamp] of calls.entries())lamp.visible=power&&c.calls[i]
@@ -152,7 +153,7 @@ function salons(deck,finish,add,lamp,panels){
         add(x,.575,z+.199,.364,.097,.043,0x24384c)
         add(x,.633,z+.196,.267,.023,.011,tan)
         if(premium){
-          seat('pillow',x,.729,z-.247,.383,.327,.152,.32,0xe9ddd0,0,.09*side)
+          if(!occupiedUpper('a380',x,z))seat('pillow',x,.729,z-.247,.383,.327,.152,.32,0xe9ddd0,0,.09*side)
           add(x,.23,z+.444,.42,.46,.395,0xb6ada0)
           seat('arm',x,.47,z+.444,.42,.066,.399,0,slate)
         }

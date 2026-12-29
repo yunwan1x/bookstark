@@ -1,10 +1,10 @@
 import * as T from 'three'
 import {clamp} from '../sim/aero.js'
-import {aisle,cockpitDoorZ,floorHeight,footX,headX,onboardOpen,stairFoot,stairTop,steps,upperRise} from '../sim/walk.js'
+import {aisle,cockpitDoorZ,floorHeight,footX,headX,onboardOpen,insideTreads,stairFoot,stairTop,steps,upperRise} from '../sim/walk.js'
 import {captain} from './captain.js'
 import {dispose,group,mesh} from './primitives.js'
 
-const flight=stairFoot-stairTop,treads=15
+const flight=stairFoot-stairTop,treads=insideTreads
 const stairHeight=z=>upperRise*clamp((stairFoot-z)/flight,0,1)
 
 // The lens fits behind the pilot's shoulders, including between the

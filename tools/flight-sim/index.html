@@ -100,6 +100,9 @@
     <button class="back" data-page="home">‹　设置</button>
     <label for="quality">渲染精度</label>
     <select id="quality"><option value="0.75">流畅</option><option value="1">均衡</option><option value="1.5">精细</option></select>
+    <label for="seatMotion">驾驶舱与客舱惯性</label>
+    <select id="seatMotion"><option value="normal">标准</option><option value="gentle">轻微</option><option value="off">关闭</option></select>
+    <small>系统开启“减少动态效果”时自动关闭。仪表近景保持稳定。</small>
     <label for="initialView">初始机位</label><select id="initialView"><option value="cockpit">机长视角</option><option value="external">外部跟随</option><option value="wing">机翼视角</option><option value="engine">发动机特写</option><option value="side">跑道侧拍</option><option value="tail">机尾低机位</option><option value="terminal">机场观察</option></select>
     <label><input type="checkbox" id="directControl"> 手动配平与舵面操纵</label>
     <small>开启后松杆不会自动平翼。飞行中按 M 切换，用 [ 和 ] 调整配平参考迎角。</small>
@@ -201,9 +204,12 @@
       </dialog>
       <div id="terminalNotice" role="status" hidden></div>
       <div id="walkTools" class="bar">
+        <button id="walkMore" aria-expanded="false" aria-controls="walkChoices" aria-label="全部漫游操作和地点" hidden>全部</button>
+        <div id="walkChoices"><div id="walkRow">
         <button id="terminalMap" hidden>航站楼地图</button><button id="person">第三人称</button><button id="returnSeat" class="current" title="立即回座 (J)" hidden>返回驾驶位</button><button id="walkCabin" hidden title="沿过道走到内梯，下楼进入主客舱">走去主舱</button><button id="worldWalk" title="世界视角 (O)">世界视角</button><button data-place="gate">登机口</button><button data-place="bridge">廊桥</button><button id="followGuest" hidden>跟拍旅客</button><button data-place="entrance">航站楼入口</button><button id="reboard" hidden>重新登机</button><button data-place="stairs">客梯</button>
         <button data-place="cabin">主舱</button><button data-place="first">头等舱</button><button data-place="landing">内梯</button><button data-place="upper">上层</button><button data-place="hall">候机厅</button>
         <button data-place="apron">绕机</button><button data-place="captain">机长</button>
+        </div></div>
       </div>
       <div id="cabinFlight" class="bar" hidden></div>
       <div id="walkInfo" class="bar"><strong id="where"></strong><span id="meters"></span><button id="walkPause">暂停</button><button id="walkExit">退出</button></div>

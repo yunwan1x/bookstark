@@ -163,6 +163,9 @@ test('only people crossing inside the near-camera band use alpha blending',async
     tick({boardTime:.31,zone:'bridge',first:true,x:p.x,z:p.z+d})
     assert.equal(tex.transparent,fade)
     assert.equal(tex.opacity===1,!fade)
+    const shell=actor.getObjectByName('carry-on').children[0].material
+    assert.equal(shell.opacity,tex.opacity)
+    assert.equal(shell.transparent,fade)
     assert.ok(tex.depthWrite)
   }
 })
@@ -273,4 +276,42 @@ test('33 • floor weave is lighter and less blue than the seating leather',t=>{
   const c=shader.fragmentShader.match(/woven=vec3\(([^)]+)\)/)[1].split(',').map(Number)
   assert.ok(c[0]>.16&&c[1]>.22&&c[2]/c[0]<1.65)
   assert.ok(c[2]>c[1]&&c[1]>c[0])
+})
+
+test('L1 light reaches the person before a trailing bag, with no colour drift',async t=>{
+  t.mock.method(T.TextureLoader.prototype,'loadAsync',async()=>new T.Texture())
+  const {createFlight}=await import('../src/sim/flight.js')
+  const {riderLight}=await import('../src/sim/cabin-riders.js')
+  const a=createFlight('cruise'),c=a.system.cabin
+  c.levels.fill(1)
+  const root=new T.Group(),tick=await module.travellers(root,new T.Texture())
+  const base=root.children.find(o=>o.getObjectByName('carry-on'))
+  const body=base.children.find(o=>o.isSkinnedMesh)
+  const bag=base.getObjectByName('carry-on').children[0].material
+  const sample=t=>{
+    tick({boardTime:t,zone:'cabin',first:false,x:-1,z:-26},null,a,0)
+    return body.material.color.r
+  }
+  assert.equal(sample(0),1)
+  const color=bag.color.r
+  const doorway=sample(21.51)
+  assert.ok(doorway<bag.color.r/color&&bag.color.r<color)
+  assert.equal(sample(72),riderLight(a,body.position.z,0))
+  const seated=bag.color.r
+  const belt=body.getObjectByName('lap-belt').children[0].material
+  const near=d=>tick({boardTime:72,zone:'cabin',first:true,x:body.position.x+d,z:body.position.z},null,a,0)
+  near(.48)
+  assert.equal(body.material.opacity,1)
+  near(.3)
+  assert.ok(belt.opacity<1&&belt.opacity>0)
+  assert.equal(body.material.opacity,belt.opacity)
+  near(1)
+  assert.equal(belt.opacity,1)
+  assert.equal(belt.transparent,false)
+  for(let i=0;i<120;i++)sample(72)
+  assert.equal(bag.color.r,seated)
+  sample(0)
+  assert.equal(bag.color.r,color)
+  c.levels.fill(3)
+  assert.ok(sample(72)>seated/color)
 })

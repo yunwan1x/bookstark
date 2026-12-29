@@ -1,3 +1,5 @@
+import {consolePad,sidePad,seatOffset} from '../sim/seat-support.js'
+import {occupiedUpper} from '../sim/cabin-riders.js'
 import {seats} from '../sim/passengers.js'
 import {screen,placard} from './cabin-finishes.js'
 import {upholsteryBatch} from './upholstery.js'
@@ -20,7 +22,7 @@ export function business(deck,finish,rows,blocks,shades,add,textiles){
     add(x,.763,z-.159,.291,.023,.864,0x464a4b)
     add(x,.763,z-.663,.271,.018,.127,0x262e35)
     for(const sign of [-1,1]){
-      seat('arm',x+.072*sign,.781,z-.355,.138,.038,.448,0,0x666565)
+      seat('arm',x+consolePad.offset*sign,consolePad.y,z-.355,.138,consolePad.height,consolePad.depth,0,0x666565)
       add(x+.071*sign,.773,z-.66,.11,.009,.089,chrome,0,'alloy')
       add(x+.071*sign,.779,z-.66,.098,.007,.078,0x1a2023)
       for(const k of [-1,0,1]){
@@ -31,15 +33,15 @@ export function business(deck,finish,rows,blocks,shades,add,textiles){
     placard(deck,((upper?81:4)+i)+(x===0?'  D  G':side>0?'  H  K':'  A  C'),x,1.044,z+.081,.209,.038,Math.PI,'#cac5bc','#1b2531')
     add(x,1.046,z+.111,.234,.029,.061,chrome,0,'alloy')
     for(const d of [-1,1]){
-      const u=x+side*d*(upper?.444:.39),angle=side*d*.078
+      const u=x+side*d*seatOffset(upper),angle=side*d*.078
       const jitter=Math.sin(i*2.38+u*2.345)
       seat('seat',u,.476,z-.243,.564,.144,.629,.025,0x8a8782,angle)
       seat('back',u,.858,z+.017,.568,.751,.197,.154,0x837f7d,angle)
       seat('head',u,1.26,z+.029,.56,.298,.198,.158,0x86837e,angle)
       seat('cover',u,1.26,z+.029,.308,.298,.198,.158,0xfff9ec,angle)
-      seat('arm',u+side*d*.298,.742,z-.254,.091,.061,.716,0,0x504f4d,angle)
+      seat('arm',u+side*d*sidePad.offset,sidePad.y,z-.254,.091,sidePad.height,sidePad.depth,0,0x504f4d,angle)
       // Keep the aisle seats reserved for the boarding party free of loose cushions.
-      if(upper||!seats.some(s=>s.row===z&&Math.abs(s.x-u)<.01))
+      if(upper?!occupiedUpper('b748',u,z):!seats.some(s=>s.row===z&&Math.abs(s.x-u)<.01))
         seat('pillow',u+.043*jitter,.729,z-.235,.433,.366,.16,.277+.11*jitter,0xfffbf2,angle,-.125*jitter)
       add(u,.259,z-.176,.563,.329,.576,dark)
       add(u+side*d*.294,.513,z-.196,.072,.412,.818,0x939591,angle)

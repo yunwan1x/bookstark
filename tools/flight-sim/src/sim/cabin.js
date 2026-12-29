@@ -29,6 +29,38 @@ export function cabinSystems(powered){
     chime:0,wasLit:null}
 }
 export const servicePower=a=>a.system.bus||a.system.cabin.external
+// Front, middle, rear and upper deck. Levels are selected detents,
+// while output follows the dimmer on the simulation clock. The slew
+// time is an illustrative cabin fit, independent of emergency lighting.
+const brightness=[0,.185,.49,1]
+const target=(c,i)=>brightness[i===3?c.upperLight:c.levels[i]]
+export function dimming(c,i){
+  return c.output!=null&&c.output[i]!==target(c,i)
+}
+export function cabinLight(a,i){
+  if(!servicePower(a))return 0
+  const c=a.system.cabin
+  return c.output?.[i]??target(c,i)
+}
+function selectLight(c,i,n){
+  if(!c.output)c.output=[0,1,2,3].map(j=>target(c,j))
+  if(i===3)c.upperLight=n
+  else c.levels[i]=n
+}
+function advanceLights(c,dt){
+  if(!c.output)return
+  let settled=true
+  for(let i=0;i<4;i++){
+    const goal=target(c,i),delta=goal-c.output[i]
+    const maxStep=dt/1.5
+    if(Math.abs(delta)<=maxStep+1e-10)c.output[i]=goal
+    else{
+      c.output[i]+=Math.sign(delta)*maxStep
+      settled=false
+    }
+  }
+  if(settled)c.output=null
+}
 export function seatBelts(a){
   const c=a.system.cabin
   return servicePower(a)&&(c.belts===2||c.belts===1&&!c.external&&
@@ -56,9 +88,12 @@ export function endCabinService(a){
 export function cabinStep(a,dt){
   const c=a.system.cabin
   if(servicePower(a)){
+    advanceLights(c,dt)
     if(a.system.bus)c.hadPower=true
     c.backup=Math.min(600,c.backup+dt*.2)
   }else{
+    if(!c.output)c.output=[0,0,0,0]
+    else c.output.fill(0)
     if(emergencyOn(a))c.backup=Math.max(0,c.backup-dt)
     c.calls.fill(false)
     c.remaining=0
@@ -91,11 +126,11 @@ export function cabinCommand(a,key,n){
       break
     case 'upperLight':
       if(!Number.isInteger(n)||n<0||n>=4)return '照明档位无效'
-      c.upperLight=n
+      selectLight(c,3,n)
       break
     case 'lighting':
       if(!Number.isInteger(n)||n<0||n>=12)return '照明档位无效'
-      c.levels[Math.floor(n/4)]=n%4
+      selectLight(c,Math.floor(n/4),n%4)
       break
     case 'pa':
       if(n===undefined)n=recommendedPA(a)

@@ -1,19 +1,49 @@
+import {lapBelt} from './cabin-riders.js'
 import * as T from 'three'
 import {bridgeY} from '../sim/boarding.js'
 import {passengerCount,passengerPose} from '../sim/passengers.js'
 import {mesh,group,paint,boxes} from './primitives.js'
 import {rounded} from './interior-materials.js'
+import {party,riderMotion,riderLight} from '../sim/cabin-riders.js'
 import {captain} from './captain.js'
 
 // Body scale, shell finish. The suit is assigned to the gate attendant.
-const actors=[[1,.884,0xad7560],[2,.947,0],[4,.86,0x53676b],[3,.976,0x233f5d],
-  [6,.895,0],[5,.933,0x5a4540],[8,.913,0],[7,.942,0]]
+const finishes=[0xad7560,0,0x53676b,0x233f5d,0,0x5a4540,0]
+const actors=[...party.map(([id,size],i)=>[id,size,finishes[i]]),[7,.942,0]]
 
 function contact(base,disc,width,length,opacity){
   const patch=mesh(base,new T.PlaneGeometry(width,length),new T.MeshBasicMaterial({
     color:0x101519,map:disc,transparent:true,opacity,depthWrite:false}))
   patch.rotation.x=-Math.PI/2
   return patch
+}
+
+// Materials belong to this accessory. Save the original colour once so
+// moving between the bridge and cabin cannot compound attenuation.
+function accessory(root){
+  const materials=new Map()
+  root.traverse(o=>{
+    if(o.material&&!o.material.transparent)materials.set(o.material,o.material.color.clone())
+  })
+  let previousVisibility,previousLevel
+  return (visibility,level)=>{
+    if(visibility===previousVisibility&&level===previousLevel)return
+    previousVisibility=visibility
+    previousLevel=level
+    for(const [material,base] of materials){
+      material.color.copy(base).multiplyScalar(level)
+      material.opacity=visibility
+      if(material.transparent!==(visibility<1)){
+        material.transparent=visibility<1
+        material.needsUpdate=true
+      }
+    }
+  }
+}
+
+function entryLight(a,daylight,x,z){
+  if(!a||x<=-4.1||z< -30)return 1
+  return T.MathUtils.lerp(1,riderLight(a,z,daylight),T.MathUtils.smoothstep(x,-4.1,-2.1))
 }
 
 function carryOn(root,disc,finish,index){
@@ -46,7 +76,8 @@ function carryOn(root,disc,finish,index){
   bag.name='carry-on'
   bar.name='carry-on-grip'
   handle.matrixAutoUpdate=false
-  return (actor,pose,t)=>{
+  const shade=accessory(bag)
+  return (actor,pose,t,visibility,a,daylight)=>{
     const {step,row,z,x,angle,seat}=pose
     // In open space, swivel the spinner so its narrow dimension is
     // alongside the calf. Roll behind the walker before the L1 taper.
@@ -68,6 +99,8 @@ function carryOn(root,disc,finish,index){
     bag.position.x=lerp(lerp(px,beside,approach),park,across)
     bag.position.z=lerp(pz,row-.896,settle)
     bag.position.y=bridgeY(bag.position.z)-pose.y
+    shade(visibility,entryLight(a,daylight,bag.position.x,bag.position.z))
+    patch.material.opacity=.51*visibility
     bag.rotation.order='YXZ'
     bag.rotation.y=lerp(yaw-Math.PI*(.5+.5*inward),-Math.PI,approach)
     const slope=bag.position.z>=-54&&bag.position.z<=-30.2?.0269:0
@@ -93,9 +126,11 @@ function boardingPass(parent,actor){
     [-.029,.002,.014,.059,.001,.008,0x243f55]]
   for(let k=0;k<12;k++)detail.push([.023+.00375*k,.002,.012,k%3?.0013:.0027,.001,.038,0x172733])
   boxes(card,paint(0xffffff),detail)
-  return p=>{
+  const shade=accessory(card)
+  return (p,visibility)=>{
     card.visible=p.z< -61.45
     if(!card.visible)return
+    shade(visibility,1)
     actor.scanGrip.updateWorldMatrix(true,false)
     card.position.copy(actor.scanHand).applyMatrix4(actor.scanGrip.matrixWorld)
     parent.worldToLocal(card.position)
@@ -154,10 +189,12 @@ export async function travellers(root,disc){
       contact:contact(base,disc,.227,.388,.87)
     }))
     const attendant=index===passengerCount
+    const belt=!attendant&&lapBelt(model)
+    const shadeBelt=belt&&accessory(belt)
     const card=!attendant&&index>=3&&boardingPass(base,actor)
     // Keep full-opacity travellers in the solid pass, ahead of the
     // laminated walls and their transparent safety markings.
-    return (t,w,dock)=>{
+    return (t,w,dock,a,daylight)=>{
       const p=attendant?{x:-16.04,y:5.6,z:-61.07,angle:2.94,time:t,phase:0,blend:0}:passengerPose(index,t)
       // Make room for the case between the passenger and the row before
       // turning in. Leave the assigned seat and seating time unchanged.
@@ -169,7 +206,10 @@ export async function travellers(root,disc){
         p.blend*=1-wait
       }
       const distance=Math.hypot(w.x-p.x,w.z-p.z)
-      const visibility=w.first?T.MathUtils.smoothstep(distance,.35,.61):1
+      // A seated head is below the eye line. Keep the adjacent seat
+      // solid while a first-person walker passes down the aisle.
+      const sit=p.sit||0
+      const visibility=w.first?T.MathUtils.smoothstep(distance,.35-.15*sit,.61-.24*sit):1
       base.visible=visibility>0&&!(p.through&&w.zone==='gate')&&!(attendant&&(w.airborne||w.z> -26))
       if(!base.visible)return 0
       const fading=visibility<1
@@ -178,7 +218,8 @@ export async function travellers(root,disc){
         model.material.needsUpdate=true
       }
       model.material.opacity=visibility
-      model.material.color.setScalar(1-.33*T.MathUtils.smoothstep(p.sit||0,0,1))
+      const light=entryLight(a,daylight,p.x,p.z)
+      model.material.color.setScalar(light)
       // Move the group about the walker's feet so the bag, boarding
       // pass, contact shadows and animated grip stay in the same frame.
       const at=dock?.bridge(p.x,p.z)
@@ -190,9 +231,16 @@ export async function travellers(root,disc){
       patch.position.set(p.x,.012,p.z)
       patch.material.opacity=visibility*(.17+.19*T.MathUtils.smoothstep(distance,10,15))
       patch.rotation.x=-Math.PI/2+(p.z>=-54&&p.z<=-30.2?.0269:0)
+      if(belt){
+        belt.visible=p.sit===1
+        if(belt.visible)shadeBelt(visibility,light)
+      }
+      if(w.flight){
+        p.ride=riderMotion(w.flight,p.z,actors[index][0])
+      }
       actor.pose({...p,bag:!!bag})
-      if(bag)bag(actor,p,t)
-      if(card)card(p)
+      if(bag)bag(actor,p,t,visibility,a,daylight)
+      if(card)card(p,visibility)
       for(const {foot,contact} of feet){
         contact.visible=distance<15&&!w.airborne
         if(!contact.visible)continue
@@ -210,13 +258,13 @@ export async function travellers(root,disc){
       return p.scan||0
     }
   })
-  const updatePeople=(w,dock)=>{
+  const updatePeople=(w,dock,a=w.flight,daylight=w.daylight??0)=>{
     const origin=dock?.fixed(0,0)
     fixed.position.set(origin?.x??0,0,origin?.z??0)
     fixed.rotation.y=origin?.angle??0
     let scan=0
     const t=w.boardTime||0
-    for(const update of active)scan=Math.max(scan,update(t,w,dock))
+    for(const update of active)scan=Math.max(scan,update(t,w,dock,a,daylight))
     sensor.visible=!w.airborne
     sensor.material.color.setHex(scan>.6?0x4fffaf:0x4793b1)
     for(const update of seated)update(t,w)

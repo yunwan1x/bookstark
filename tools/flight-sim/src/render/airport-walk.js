@@ -233,6 +233,7 @@ export async function walkScene(scene,a,plane,disc,cabin,maps) {
   airstairs(mobile,wide)
   const station=group(scene),people=group(scene)
   station.visible=false
+  const cabinDay=clamp((scene.environmentIntensity-.17)*1.33,0,1)
   let board,reflection,building,usedGate=false,fit,dock
   let lastX,lastS,lastYaw,lastStand
   function align(){
@@ -294,7 +295,7 @@ export async function walkScene(scene,a,plane,disc,cabin,maps) {
       people.visible=true
       people.quaternion.copy(plane.root.quaternion)
       people.position.set(0,-5.5,0).applyQuaternion(people.quaternion).add(plane.root.position)
-      board({airborne:true,boardTime:72+a.time,x:0,z:0})
+      board({airborne:true,flight:a,daylight:cabinDay,boardTime:72+a.time,x:0,z:0})
     }
   }
   function frame(camera,w){
@@ -309,7 +310,7 @@ export async function walkScene(scene,a,plane,disc,cabin,maps) {
       align()
       people.position.copy(root.position)
       people.quaternion.copy(root.quaternion)
-      board(w,dock)
+      board(w,dock,a,cabinDay)
       building.frame(camera,w)
     }
     const local=walkerPosition(a,w,dock)
@@ -423,5 +424,5 @@ export async function walkScene(scene,a,plane,disc,cabin,maps) {
       model.visible=shade.visible=w.zone==='apron'||w.zone==='stairs'
     }
   }
-  return {frame,show,exterior,reflection,terminal:building}
+  return {frame,show,exterior,reflection,terminal:building,sources:board?.sources,aboard:()=>usedGate}
 }

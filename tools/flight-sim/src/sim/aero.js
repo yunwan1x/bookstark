@@ -49,6 +49,10 @@ export function maxThrust(density, mach,model=jet) {
   return model.thrust * (density/1.225)**.78 * clamp(1-.26*mach,.5,1)
 }
 
+export function rollingCoefficient(a,span){
+  return .065*a.system.aileron-.54*a.rollRate*span/(2*Math.max(35,a.air.airspeed))-.06*a.air.beta
+}
+
 // Optional manual control model. Coefficients are estimated for the
 // simulator. Rates and accelerations use radians and SI moments of inertia.
 export function controlMoments(a){
@@ -59,7 +63,7 @@ export function controlMoments(a){
   const elevator=a.grounded&&a.touch&&a.throttle<.5?Math.min(0,s.elevator):s.elevator
   const neutral=a.grounded?0:a.trim
   const cm=2.4*(neutral-f.alpha)+.56*elevator-52*a.pitchRate*chord/(2*v)
-  const rolling=.065*s.aileron-.54*a.rollRate*span/(2*v)-.06*f.beta
+  const rolling=rollingCoefficient(a,span)
   const pitch=dynamic*chord*cm-7.5e7*a.pitchRate
   const roll=dynamic*span*rolling-6e7*a.rollRate
   return {pitch,roll}
