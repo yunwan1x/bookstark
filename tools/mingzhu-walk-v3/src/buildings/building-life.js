@@ -228,6 +228,16 @@ function shopBay(b){
   Number.isSafeInteger(row[0])&&!row[8]&&!row[10]&&!facilities.has(row[0])&&Number.isFinite(x)&&Number.isFinite(z)&&Number.isFinite(width)&&width>0&&
   !heldPlot(x-r,z-r,x+r,z+r)&&(row.arcade===true||!!row[11]&&Number.isFinite(row[1])&&Number.isFinite(row[2])&&!heldPlot(row[1],row[2])))
   out.genericBeverageSampleQualified=true;
+ // Fixed shelf prices are independent of decorative beverage samples. Only
+ // exact canonical cup stock in a safe, anonymous generated mother qualifies.
+ if(shop?.display==='cup'&&Number.isInteger(shop.brand)&&(
+  shop.category==='tea'&&shop.brand>=18&&shop.brand<=26&&[0,2,3,4,5].includes(shop.front)||
+  shop.category==='coffee'&&shop.brand>=27&&shop.brand<=35&&[0,1,2,4,5].includes(shop.front))&&
+  shop===retailRecipe(shop.brand)&&shop.id==='chain/'+shop.brand&&Array.isArray(shop.items)&&shop.items.length===3&&
+  shop.items.every(p=>[0,1,2,3,4].some(i=>p?.id===shop.category+'-'+i)&&goods.get(p.id)===p&&typeof p.name==='string'&&p.name.length>0&&Number.isFinite(p.price))&&new Set(shop.items.map(p=>p.id)).size===3&&
+  Number.isSafeInteger(row[0])&&!row[8]&&!row[10]&&!facilities.has(row[0])&&Number.isFinite(x)&&Number.isFinite(z)&&Number.isFinite(width)&&width>0&&
+  !heldPlot(x-r,z-r,x+r,z+r)&&(row.arcade===true||!!row[11]&&Number.isFinite(row[1])&&Number.isFinite(row[2])&&!heldPlot(row[1],row[2])))
+  out.genericBeveragePriceboardQualified=true;
  return out;
 }
 // The stock photo sheet supplies the light and depth behind the glass. Draw

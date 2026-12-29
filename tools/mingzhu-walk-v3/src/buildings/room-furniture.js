@@ -41,6 +41,18 @@ function genericDailyPriceboard(entry,info,plan){
   t.items.every(p=>dailyPriceSKUs.includes(p?.id)&&typeof p.name==='string'&&p.name.length>0&&Number.isFinite(p.price))&&new Set(t.items.map(p=>p.id)).size===3&&
   typeof info.color==='string'&&plan.zones.filter(z=>z.type==='shop').length===2;
 }
+// Only original fixed shelf art; this qualifier does not select drink samples.
+function genericBeveragePriceboard(entry,info,plan){
+ const t=info.tenant,r=entry.width*.5;
+ return entry.genericBeveragePriceboardQualified===true&&Number.isSafeInteger(entry.parent)&&entry.bay===true&&entry.generated===true&&entry.storeDoor===true&&entry.kind===1&&!entry.facility&&!entry.spec&&
+  !info.decor&&!info.program&&!info.plan&&Number.isFinite(entry.x)&&Number.isFinite(entry.z)&&Number.isFinite(entry.width)&&entry.width>0&&!heldPlot(entry.x-r,entry.z-r,entry.x+r,entry.z+r)&&
+  t===entry.tenant&&t?.display==='cup'&&Number.isInteger(t.brand)&&(
+   t.category==='tea'&&t.brand>=18&&t.brand<=26&&[0,2,3,4,5].includes(t.front)||
+   t.category==='coffee'&&t.brand>=27&&t.brand<=35&&[0,1,2,4,5].includes(t.front))&&
+  t===retailRecipe(t.brand)&&t.id==='chain/'+t.brand&&Array.isArray(t.items)&&t.items.length===3&&
+  t.items.every(p=>[0,1,2,3,4].some(i=>p?.id===t.category+'-'+i)&&catalogueGoods.get(p.id)===p&&typeof p.name==='string'&&p.name.length>0&&Number.isFinite(p.price))&&new Set(t.items.map(p=>p.id)).size===3&&
+  typeof info.color==='string'&&Array.isArray(plan?.zones)&&plan.zones.filter(z=>z.type==='shop').length===2;
+}
 function dailyPriceFonts(){
  // With no registered web-font faces, the original synchronous owner uses
  // the same system fallback. Do not wait for fonts or trigger a font load.
@@ -50,7 +62,7 @@ function dailyPriceFonts(){
  }catch{return null}
 }
 function dailyPriceCache(k,v,entry,info,plan){
- if((!genericDailyPriceboard(entry,info,plan)&&!genericOtherPriceboard(entry,info,plan))||typeof k.face!=='function'||typeof k.staticFaceFromSource!=='function'||!Array.isArray(v.root?.children))return null;
+ if((!genericDailyPriceboard(entry,info,plan)&&!genericOtherPriceboard(entry,info,plan)&&!genericBeveragePriceboard(entry,info,plan))||typeof k.face!=='function'||typeof k.staticFaceFromSource!=='function'||!Array.isArray(v.root?.children))return null;
  const fonts=dailyPriceFonts();
  return fonts?{fonts,rows:new Map(),disabled:false}:null;
 }
