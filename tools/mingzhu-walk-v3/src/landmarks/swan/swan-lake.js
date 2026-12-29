@@ -3,6 +3,7 @@ import {chooseTree} from '../../environment/trees.js';
 import {openWater} from '../../environment/water-surface.js';
 import {actor,walk} from '../../gameplay/daily-life.js';
 import {landmarkKit,printBoard} from '../landmark-kit.js';
+import {adUV,campaigns} from '../../rendering/ad-art.js';
 import {feicuiBounds} from '../parks/feicui-terrain.js';
 import {qingyuanBounds} from '../parks/qingyuan-terrain.js';
 import {nanyanBounds} from '../parks/nanyan-terrain.js';
@@ -383,9 +384,45 @@ function in77Cladding(k,materials,glass,ground){
   }
 }
 
+// The four original public display faces may borrow the existing city media
+// atlas. The inset is only the illustrated half of a stock fictional poster;
+// the neighboring lettering, all original glass and the atlas itself stay put.
+function in77FoldedMedia(T,mediaArt,points,uv,foldStart){
+  try{
+    const material=mediaArt?.material,texture=mediaArt?.texture,image=texture?.image,ad=campaigns[59];
+    if(material?.constructor!==T.MeshBasicMaterial||texture?.constructor!==T.CanvasTexture||
+       material.map!==texture||material.toneMapped!==false||material.side!==0||
+       !texture.isCanvasTexture||texture.colorSpace!==T.SRGBColorSpace||texture.flipY!==true||
+       texture.generateMipmaps!==true||texture.anisotropy!==4||
+       image?.width!==3072||image.height!==1760||typeof image.getContext!=='function'||
+       !Object.hasOwn(material,'onBeforeCompile')||typeof material.onBeforeCompile!=='function'||!Object.hasOwn(material,'customProgramCacheKey')||
+       material.customProgramCacheKey()!=='city-advertising-v1'||
+       ad?.topic!=='garden'||ad.style!==1||ad.photo!==21||
+       foldStart!==18||points.length!==45||uv.length!==90)return null;
+    const [l,b,r,t]=adUV(59,false);
+    const left=l+29.5/image.width,right=l+110.5/image.width,
+      bottom=t-77.5/image.height,top=t-27.5/image.height;
+    if(![left,right,bottom,top].every(Number.isFinite)||!(l<left&&left<right&&right<r&&b<bottom&&bottom<top&&top<t))return null;
+    const front=points.slice(foldStart,foldStart+12);
+    if(!front.every(p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite)))return null;
+    for(let i=0;i<12;i+=3){
+      const [a,b,c]=front.slice(i,i+3);
+      if(!((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])>0))return null;
+    }
+    const xs=front.map(p=>p[0]),ys=front.map(p=>p[1]),x=Math.min(...xs),y=Math.min(...ys),
+      width=Math.max(...xs)-x,height=Math.max(...ys)-y;
+    if(!(width>0&&height>0))return null;
+    const mapped=front.flatMap(([u,v])=>[left+(right-left)*(u-x)/width,bottom+(top-bottom)*(v-y)/height]);
+    if(!mapped.every(Number.isFinite))return null;
+    const cycle=Array(points.length*4).fill(0);
+    for(let i=foldStart;i<foldStart+12;i++)cycle[i*4+2]=1;
+    return {material,mapped,cycle};
+  }catch{return null;}
+}
+
 // North frontage, west of the existing guide. Approximate public silhouette
 // and transom proportions only; no ad, entrance, tenant or walkable floor.
-function in77West(T,root,materials,glass,ground){
+function in77West(T,root,materials,glass,ground,mediaArt){
   const wing=new T.Group(),k=landmarkKit(T,materials,wing,()=>0);
   // Local +x west; +z lakeward. x=-72..8 is u=-20..-100 on the original wall.
   const x=305.7-92*Math.cos(in77Yaw),z=-3238.05+92*Math.sin(in77Yaw);
@@ -426,6 +463,7 @@ function in77West(T,root,materials,glass,ground){
   // Four creased faces and five shallow returns under a folded perimeter.
   const a=[-7.4,4,.26],b=[7.4,4,.26],c=[7.4,12.2,.26],d=[1.6,12.2,2];
   const e=[-4.9,8.4,.39],f=[.4,4,.58],l=[e[0],8.32,.26],p=[d[0],11.1,.26];
+  const foldStart=points.length;
   for(const v of [a,f,e, f,c,e, f,b,c, e,c,d, a,e,l, e,d,p, e,p,l, d,c,p, a,b,f]){
     const [u,y,h]=v;
     points.push(v);uv.push((u+.08*h)/10,(y+.9*h)/10);
@@ -438,10 +476,16 @@ function in77West(T,root,materials,glass,ground){
   edge(e,c,.083,ink);edge(c,f,.065,ink);
   k.finish();
   for(const part of wing.children)part.castShadow=false;
+  const display=in77FoldedMedia(T,mediaArt,points,uv,foldStart);
+  if(display)for(let i=0;i<24;i++)uv[foldStart*2+i]=display.mapped[i];
   const geo=new T.BufferGeometry();
   geo.setAttribute('position',new T.Float32BufferAttribute(points.flat(),3));
   geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.computeVertexNormals();
-  const panel=new T.Mesh(geo,glass);panel.receiveShadow=true;wing.add(panel);
+  if(display){
+    geo.setAttribute('adCycle',new T.Float32BufferAttribute(display.cycle,4));
+    geo.addGroup(0,18,0);geo.addGroup(18,12,1);geo.addGroup(30,15,0);
+  }
+  const panel=new T.Mesh(geo,display?[glass,display.material]:glass);panel.receiveShadow=true;wing.add(panel);
   root.add(wing);
   return wing;
 }
@@ -490,7 +534,7 @@ function southScreen(T,tower,fromNorth,base,screen){
   relief.name='安徽广电新中心 · 南弧篆纹屏';relief.receiveShadow=true;tower.add(relief);
 }
 
-export function swanLake(ctx,scene,map,ground,{mapFill,solid,serviceStops=new Set(),bridgeSpans=()=>null,roadDetails={}}){
+export function swanLake(ctx,scene,map,ground,{mapFill,solid,serviceStops=new Set(),bridgeSpans=()=>null,roadDetails={},mediaArt}){
   const {T,materials}=ctx,root=new T.Group();root.name='天鹅湖及政务区';scene.add(root);
   const shoreBounds=boxFor(map.outer),[west,east,north,south]=shoreBounds;
   const water=(x,z)=>x>west&&x<east&&z>north&&z<south&&inside(map.outer,x,z)&&!map.islands.some(ring=>inside(ring,x,z));
@@ -712,7 +756,7 @@ export function swanLake(ctx,scene,map,ground,{mapFill,solid,serviceStops=new Se
   // One original, procedural wayfinding plaque; don't add shoreline actors,
   // benches, a fake metro passage or new collision boxes to the mall frontage.
   in77Cladding(props,materials,glass,ground);
-  const westWing=in77West(T,root,materials,glass,ground);
+  const westWing=in77West(T,root,materials,glass,ground,mediaArt);
   const [shopX,shopZ]=in77Front(.22);
   props.face(shopX,6.3,shopZ,14.4,5.4,printBoard({
     tag:'新地中心',title:'合肥银泰in77',sub:'祁门路 333 号',color:'#202328',accent:'#e5cba0'

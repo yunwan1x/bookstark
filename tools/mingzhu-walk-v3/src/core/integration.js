@@ -887,7 +887,7 @@ async function __mzPrepareDistrict(features,ecology,runyuanBlocks,roadDetails,sw
   e9.samsNorthPlaza=__mzSamsNorth.pose;
   const plan=swanMobility(lakeRoads,roadDetails,swanMap.street);
   __mzSwan=swanLake(ctx,U,{...swanMap,features:lakeRoads,shoreParks},K,
-    {mapFill:R,solid:(...box)=>G.push(box),serviceStops:new Set(plan.bus?.stops.map(s=>s.id)),roadDetails,
+    {mapFill:R,solid:(...box)=>G.push(box),serviceStops:new Set(plan.bus?.stops.map(s=>s.id)),roadDetails,mediaArt:__mzMedia?.art,
       bridgeSpans(row){
         if(roadDetails[row[1]]?.bridge!=='yes')return null;
         // Ml/Ol are the same deck vertices and widths used by the existing
