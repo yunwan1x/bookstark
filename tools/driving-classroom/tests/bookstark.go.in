@@ -1,0 +1,34 @@
+package main
+
+import (
+    "bookstark/internal/toolpackage"
+    "bookstark/models"
+    "encoding/json"
+    "os"
+    "testing"
+)
+
+// Only run in the isolated repo snapshot. This never calls a publish handler.
+func TestDrivingClassroomBrowser(t *testing.T) {
+    runIsolatedBrowser(t, "classroom.cjs", setupRoomStorage, func(t *testing.T){
+        zip, err := os.Open(os.Getenv("CLASSROOM_ZIP"))
+        if err != nil { t.Fatal(err) }
+        defer zip.Close()
+        st, err := zip.Stat()
+        if err != nil { t.Fatal(err) }
+        archive, err := toolpackage.Unpack(zip, st.Size())
+        if err != nil { t.Fatal(err) }
+        var tool models.InstalledTool
+        if err = json.Unmarshal(archive.Config, &tool); err != nil { t.Fatal(err) }
+        if tool.Title != "驾驶技巧课堂" || archive.Entry != "index.html" {
+            t.Fatal("unexpected classroom entry")
+        }
+        tool.ID = 9481
+        tool.Revision = "classroom-local-1"
+        tool.Distribution = "files"
+        tool.Entry = archive.Entry
+        tool.Resources = archive.Files
+        if err = models.SaveInstalledTool(1,tool,"","");err != nil { t.Fatal(err) }
+        t.Logf("verified %d assets, %d bytes on disk", len(archive.Files), st.Size())
+    })
+}

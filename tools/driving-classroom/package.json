@@ -1,0 +1,21 @@
+{
+  "name": "driving-classroom",
+  "version": "0.5.0",
+  "private": true,
+  "type": "module",
+  "engines": {"node": ">=22"},
+  "scripts": {
+    "assets": "node scripts/assets.mjs",
+    "record": "node scripts/record.mjs",
+    "build": "node scripts/build.mjs",
+    "test": "node --test --test-concurrency=1 tests/*.test.mjs",
+    "play": "node scripts/serve.mjs",
+    "package": "python3 scripts/pack.py"
+  },
+  "dependencies": {
+    "three": "0.185.1",
+    "meshoptimizer": "0.25.0",
+    "esbuild": "0.25.8"
+  },
+  "devDependencies": {"playwright": "1.59.1","pngjs":"7.0.0"}
+}

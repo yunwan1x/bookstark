@@ -1,0 +1,8 @@
+node_modules/
+dist/
+__pycache__/
+*.blend1
+
+# Shader input maps, never screenshots.
+!assets/door.png
+!assets/hatch.png
