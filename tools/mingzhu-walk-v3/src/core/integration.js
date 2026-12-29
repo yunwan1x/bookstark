@@ -850,7 +850,7 @@ async function __mzPrepareDistrict(features,ecology,runyuanBlocks,roadDetails,sw
   };
   // These packed survey outlines are fixed for the lifetime of this world.
   __mzAtlas=areaAtlas(zones,true);
-  __mzShore=shoreline(__mzTHREE,U,zones,K,(x,z)=>cityBounds(x,z,-145));
+  __mzShore=shoreline(__mzTHREE,U,zones,K,(x,z)=>cityBounds(x,z,-145),{reuseRetainedRushMatrices:true});
   __mzDistrict = createDistrict({
     THREE: __mzTHREE, scene: U, places: e9, ground: K, loadModel: __mzLoadAsset,
     makeWalker: index => ip(index),

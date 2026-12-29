@@ -1,13 +1,41 @@
 import {atmosphere} from './atmosphere.js';
+import {landmarkMatrixStaging} from '../landmarks/landmark-kit.js';
+
+// Owner-local retained rows. Same Float32 conversion as the original renderer
+// setter, but the ordinary x/z bounds and culling remain full JS Numbers.
+const rushMatrixPageRows=256,rushMatrixRowLimit=(1<<24)/16;
+function retainRushMatrix(store,matrix){
+  if(!store||store.blocked||store.count>=rushMatrixRowLimit)return -1;
+  const values=matrix.elements;
+  if(!Array.isArray(values)||Object.getPrototypeOf(values)!==Array.prototype||values.length!==16)return -1;
+  for(let i=0;i<16;i++){
+    if(!Object.hasOwn(values,i)||typeof values[i]!=='number'||!Number.isFinite(values[i])||!Number.isFinite(Math.fround(values[i])))return -1;
+  }
+  const index=store.count,pageIndex=Math.floor(index/rushMatrixPageRows),offset=(index%rushMatrixPageRows)*16;
+  let page=store.pages[pageIndex];
+  if(!page){
+    try{page=new Float32Array(rushMatrixPageRows*16);}
+    catch(error){
+      if(!(error instanceof RangeError))throw error;
+      store.blocked=true;return -1;
+    }
+    store.pages.push(page);
+  }
+  page.set(values,offset);store.count++;return index;
+}
 
 // Place small reeds on the water side of irregular shorelines. Paved fountains and
 // rectangular pools keep their existing edges. Banks share a two-sided rush mesh.
-export function shoreline(T,scene,features,ground,inViewBounds){
+export function shoreline(T,scene,features,ground,inViewBounds,{reuseRetainedRushMatrices=false}={}){
   let lake;
   const wave={value:0},daylight={value:1};
   const bins=new Map(),cellSize=72,verts=[],colors=[],tint=new T.Color(),pose=new T.Object3D();
   const cell=(x,z)=>Math.floor(x/cellSize)+','+Math.floor(z/cellSize);
   let total=0;
+  const retained=reuseRetainedRushMatrices===true&&landmarkMatrixStaging(T,pose)&&
+    pose.matrix.constructor===T.Matrix4&&typeof pose.matrix.fromArray==='function'&&
+    pose.matrix.fromArray===T.Matrix4?.prototype?.fromArray&&typeof pose.matrix.toArray==='function'&&
+    pose.matrix.toArray===T.Matrix4?.prototype?.toArray?{pages:[],count:0,blocked:false}:null;
   function piece(points,color){
     verts.push(...points);tint.set(color);
     for(let i=0;i<points.length;i+=3)colors.push(tint.r,tint.g,tint.b);
@@ -17,7 +45,10 @@ export function shoreline(T,scene,features,ground,inViewBounds){
     pose.position.set(x,ground(x,z)+.005,z);pose.rotation.y=angle;pose.scale.setScalar(scale);
     pose.updateMatrix();
     const key=cell(x,z),bin=bins.get(key)??[];
-    bin.push({x,z,matrix:pose.matrix.clone()});bins.set(key,bin);total++;
+    const staged=retainRushMatrix(retained,pose.matrix);
+    if(staged<0)bin.push({x,z,matrix:pose.matrix.clone()});
+    else bin.push({x,z,staged});
+    bins.set(key,bin);total++;
   }
   for(let n=0;n<23;n++){
     const a=n*2.39996,reach=.12+.046*(n%7),x=Math.cos(a)*reach,z=Math.sin(a)*reach;
@@ -88,7 +119,7 @@ export function shoreline(T,scene,features,ground,inViewBounds){
   };
   const mesh=new T.InstancedMesh(geo,mat,Math.max(1,total));mesh.name='水岸 · 芦苇浅滩';mesh.count=0;
   mesh.frustumCulled=false;mesh.receiveShadow=true;mesh.visible=false;scene.add(mesh);
-  let cx=Infinity,cz=Infinity,oldRadius=-1;
+  let cx=Infinity,cz=Infinity,oldRadius=-1,scratch=null;
   return (x,z,overview,smooth,t,stage)=>{
     if(lake){lake.visible=Math.hypot(x-690,z+1967)<235;wave.value=t;daylight.value=[.78,1,.68,.22][stage]??1;}
     const radius=overview?0:smooth?95:145;if(oldRadius===radius&&Math.hypot(cx-x,cz-z)<8)return;
@@ -98,7 +129,14 @@ export function shoreline(T,scene,features,ground,inViewBounds){
       const top=Math.floor((z-radius)/cellSize),bottom=Math.floor((z+radius)/cellSize),limit=radius*radius;
       for(let ix=left;ix<=right;ix++)for(let iz=top;iz<=bottom;iz++){
         for(const p of bins.get(ix+','+iz)??[]){
-          if((p.x-x)**2+(p.z-z)**2<limit)mesh.setMatrixAt(count++,p.matrix);
+          if((p.x-x)**2+(p.z-z)**2<limit){
+            if(p.staged===undefined)mesh.setMatrixAt(count++,p.matrix);
+            else{
+              const page=retained.pages[Math.floor(p.staged/rushMatrixPageRows)];
+              (scratch??=new T.Matrix4()).fromArray(page,(p.staged%rushMatrixPageRows)*16);
+              mesh.setMatrixAt(count++,scratch);
+            }
+          }
         }
       }
     }
