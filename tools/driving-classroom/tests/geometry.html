@@ -1,0 +1,9 @@
+<!doctype html><meta charset=utf-8><title>课堂 · 轨迹校验</title>
+<style>
+*{box-sizing:border-box}body{background:#101921;color:#e8eeee;padding:34px 46px;margin:0;font:17px Arial,sans-serif}main{max-width:1480px;margin:auto}header,b,footer{display:flex;align-items:center;justify-content:space-between}header{padding-bottom:25px}h1{font-size:28px;letter-spacing:1px;margin:5px 0 0}i{font-style:normal;font-size:13px;letter-spacing:3px;color:#7adde2}output{font:24px monospace;color:#90e4d5}section{display:grid;grid-template-columns:1.8fr 1fr;gap:26px}aside{padding:21px;background:#17242e;border:1px solid #2a414d;border-radius:12px}b{font-weight:500;margin:3px 0 14px}canvas{width:100%;display:block;border-radius:9px}#map{background:#18272e;border:1px solid #354753}#glass{margin:6px auto 17px}article{border-top:1px solid #41515b;padding-top:15px;margin-top:14px}p{font-size:15px;line-height:1.65;color:#b1c8cc;margin:5px 0}em{color:#ffa45e;font-style:normal}footer{gap:20px;margin-top:20px}input{flex:1;accent-color:#55cdbb}button{cursor:pointer;font:inherit;font-size:15px;padding:7px 16px;color:inherit;background:#223743;border:1px solid #445865;border-radius:6px}small{font-size:13px;color:#95b2ba}</style>
+<script type=importmap>{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+<main><header><div><i>驾驶技巧课堂　/　运动与反射校验</i><h1>地下车库 · 右侧倒车入库</h1></div><output></output></header><section>
+<canvas id=map width=1260 height=810></canvas><aside><b>右后视镜 <small>球面光线追踪 · 几何示意</small></b><canvas id=glass width=386 height=230></canvas><p id=vis></p>
+<article><b>同一起点，改变起打位置</b><p id=data></p><p>蓝绿实线为基准右后轮。橙色和紫色虚线分别提前、推迟 30 厘米。淡蓝色为镜面反射范围。</p></article></aside></section>
+<footer><button data-t=5>柱脚遮挡</button><button data-t=8>线角露出</button><input type=range min=0 max=1140 value=246 id=scrub><button data-t=16.47>车头外摆</button><button data-t=32>停稳</button></footer></main>
+<script type=module src=geometry.mjs></script>

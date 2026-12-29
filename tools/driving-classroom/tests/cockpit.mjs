@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict'
+import {inspect} from './session.mjs'
+import {operate} from './operate.mjs'
+await inspect(process.env.ROUND||'10/cabin',process.env.PAGE_PATH||'dist/',async(p,shot,dir)=>{
+  const {ready,wait,click,tab,view,seek,frame,action}=operate(p)
+  p.setDefaultTimeout(49000)
+  let warning
+  p.on('console',e=>{if(e.type()==='error'||/INVALID_|Shader Error|NaN/i.test(e.text()))warning=e.text()})
+  await ready()
+  await tab('views')
+  await view('driver');await seek(475)
+  const capture=async(label,i)=>{
+    assert.equal(await frame(),i)
+    if(warning)throw Error(warning.slice(0,1080))
+    const stats=await p.evaluate(()=>[document.querySelector('#angle').textContent,window.lesson?.debug?.triangles,window.lesson?.debug?.calls])
+    console.log(label,i,stats)
+    await shot(label)
+  }
+  await capture('driver-0475',475)
+  await view('wheel');await seek(416)
+  await capture('wheel-0416',416)
+  if(process.env.QUICK)return
+  await seek(330);await capture('wheel-0330',330)
+  await click('#prev');await capture('wheel-0329',329)
+  await click('#next');await capture('wheel-back',330)
+  await view('driver')
+  await seek(157);await capture('driver-0157',157)
+  await view('right');await seek(264);await capture('right-0264',264)
+  await view('left');await capture('left-0264',264)
+  await view('center');await capture('center-0264',264)
+  await view('driver');await seek(78);await capture('driver-0078',78)
+  await p.locator('#speed').selectOption('0.25×');await p.keyboard.press('Escape')
+  await seek(101)
+  await click('#play')
+  await p.waitForFunction(()=>+document.querySelector('#scrub').value>=122)
+  await p.keyboard.press('Space');await wait()
+  await capture('slow',await frame())
+  await seek(475);await capture('driver-back',475)
+  await tab('lesson');await action('find')
+  const b=await p.locator('#screenBox').boundingBox()
+  await p.mouse.click(b.x+b.width*.652,b.y+b.height*.445)
+  await wait()
+  assert.match(await p.textContent('.note h3'),/找到了/)
+  await capture('hit',264)
+},{width:1440,height:960})
