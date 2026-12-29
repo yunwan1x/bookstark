@@ -4,7 +4,7 @@ import * as records from '../../platform/records.js';
 import { scheduleSnapshot, resumeSnapshots, refreshSnapshots } from './history.js';
 import { $, showToast } from '../../ui/dom.js';
 
-import { data, state, viewPrefs, saveViewPrefs, commitData, restoreData, acceptRestoredData, validateData, ensureNotes } from '../../app/store.js';
+import { data, state, viewPrefs, saveViewPrefs, commitData, restoreData, acceptRestoredData, validateData, ensureNotes, readLocalBackupView } from '../../app/store.js';
 import { ensureNetworks } from '../../app/defaults.js';
 import { renderAll } from '../../app/layout.js';
 import { closeSettingsMenu } from './drawer.js';
@@ -132,9 +132,11 @@ export function bindBackup() {
   $('exportZipBtn').onclick = async () => {
     $('exportZipBtn').disabled = true;
     try {
-      const view = await currentView();
+      const standalone = !window.BookStark?.db;
+      const view = standalone ? readLocalBackupView() : await currentView();
       const blob = await pack(view.data);
       if (view.index) await records.checkBackupView(view, validateData);
+      if (standalone) view.checkCurrent();
       closeSettingsMenu();
       download(blob, 'zip');
     } catch (error) {
