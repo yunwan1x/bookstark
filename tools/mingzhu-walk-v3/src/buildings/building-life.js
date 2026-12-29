@@ -155,7 +155,35 @@ function shopAddress(row,index){
  const number=row.arcade?'街坊 '+row.number+' 号商铺 '+(index+1):(row[0]%900+100)+'号附'+(index+1)+'号';
  return (row[9]||'街区')+' '+number;
 }
-function shopBay(b){
+// Only actual generated arcade bay objects may opt into model-paint stock art.
+// Arcade parents are CRC32 numbers; surveyed blocks, foreign outer parents and
+// all lot/facility identities are excluded before creating the private proof.
+function modelPaintRecipe(t){
+ return t?.category==='model'&&t.display==='car'&&[388,390,392,394,395].includes(t.brand)&&[0,1,4,5].includes(t.front)&&
+  t===retailRecipe(t.brand)&&t.id==='chain/'+t.brand&&Array.isArray(t.items)&&t.items.length===3&&
+  t.items.every(p=>/^model-[0-4]$/.test(p?.id)&&goods.get(p.id)===p&&typeof p.name==='string'&&p.name.length>0&&Number.isFinite(p.price))&&new Set(t.items.map(p=>p.id)).size===3&&
+  t.items.some(p=>p===goods.get('model-4')&&p.name==='模型漆'&&p.price===8);
+}
+function modelPaintArcadeBay(b){
+ const {row,pos:[x,z,,width],index,seed,shop}=b,r=width*.5,parent=row[0];
+ return row.arcade===true&&Number.isSafeInteger(parent)&&parent>=0&&parent<=0xffffffff&&!row[8]&&!row[10]&&!facilities.has(parent)&&
+  Number.isSafeInteger(index)&&index>=0&&Number.isSafeInteger(seed)&&seed===2**49+parent*65536+index&&
+  Number.isFinite(x)&&Number.isFinite(z)&&Number.isFinite(width)&&width>0&&!heldPlot(x-r,z-r,x+r,z+r)&&modelPaintRecipe(shop);
+}
+function modelPaintArcadeBays(bays,rows,lots){
+ // Once per catalogue, index only the few canonical candidate bays. The
+ // temporary parent map is discarded; only weak actual-bay ownership remains.
+ const eligible=new WeakSet(),candidates=new Map();
+ for(const b of bays)if(b.row.arcade===true&&b.shop?.category==='model'&&modelPaintArcadeBay(b)){
+  const parent=b.row[0];if(!candidates.has(parent))candidates.set(parent,[]);candidates.get(parent).push(b);
+ }
+ // rows still contains every original block and all appended outer doors.
+ for(const row of rows)candidates.delete(row[0]);
+ for(const lot of lots){if(!Array.isArray(lot?.[5]))return eligible;for(const seed of lot[5])candidates.delete(seed);}
+ for(const list of candidates.values())for(const b of list)eligible.add(b);
+ return eligible;
+}
+function shopBay(b,modelPaintBays){
  const {row,pos:[x,z,exitYaw,width],index,shop,seed}=b;
  const hint=shopAddress(row,index);
  const districtId=shop.front==null?null:precinct(b.anchor[0],b.anchor[1]).id;
@@ -238,6 +266,7 @@ function shopBay(b){
   Number.isSafeInteger(row[0])&&!row[8]&&!row[10]&&!facilities.has(row[0])&&Number.isFinite(x)&&Number.isFinite(z)&&Number.isFinite(width)&&width>0&&
   !heldPlot(x-r,z-r,x+r,z+r)&&(row.arcade===true||!!row[11]&&Number.isFinite(row[1])&&Number.isFinite(row[2])&&!heldPlot(row[1],row[2])))
   out.genericBeveragePriceboardQualified=true;
+ if(modelPaintBays?.has(b)===true&&modelPaintArcadeBay(b))out.genericModelPaintQualified=true;
  return out;
 }
 // The stock photo sheet supplies the light and depth behind the glass. Draw
@@ -534,6 +563,7 @@ export async function cityBuildings(T,m,world,ground,regions=[],strips=[],outer=
  photo.src=new URL('./assets/shop-windows.webp',import.meta.url).href;
  if(Object.isExtensible(m))Object.defineProperty(m,'shopWindowPhoto',{value:photo,configurable:true});
  const bays=assignFronts(rows,strips,palette,'__MZ_SHOP_CODES__');
+ const modelPaintBays=modelPaintArcadeBays(bays,rows,lots);
  // 916230736 is now four Xindi parts. Discard only its legacy inferred
  // office lobby AFTER the eight west-side bays have taken their stable IDs.
  const xindi=rows.findIndex(([seed])=>seed===2745318977);
@@ -576,7 +606,7 @@ export async function cityBuildings(T,m,world,ground,regions=[],strips=[],outer=
    }
   }
   found.sort((a,b)=>a.dist-b.dist);
-  for(const {bay,dist} of found.slice(0,limit))out.push({...shopBay(bay),distance:Math.sqrt(dist)});
+  for(const {bay,dist} of found.slice(0,limit))out.push({...shopBay(bay,modelPaintBays),distance:Math.sqrt(dist)});
   return out.sort((a,b)=>a.distance-b.distance);
  }
  const wings=new Map(rows.filter(r=>facilities.get(r[0])?.bridge).map(r=>[r[0],r]));
@@ -619,7 +649,7 @@ export async function cityBuildings(T,m,world,ground,regions=[],strips=[],outer=
    const [id,list]=queue.shift(),g=new T.Group(),kit=landmarkKit(T,m,g,()=>0);
    const updates=g.userData.shopWindows=[];
    for(const row of list){
-    if(row.pos)drawBay(kit,shopBay(row),ground,photo,updates,pavers);
+    if(row.pos)drawBay(kit,shopBay(row,modelPaintBays),ground,photo,updates,pavers);
     else{
      const d=entry(row);
      if(d.first&&!d.spec&&d.width>=3.2){
@@ -651,7 +681,7 @@ export async function cityBuildings(T,m,world,ground,regions=[],strips=[],outer=
   const result=[];
   around(x,z,1,(_,list)=>{for(const row of list){
    if(row.pos){
-    if(Math.hypot(row.pos[0]-x,row.pos[1]-z)<2.38)result.push(shopBay(row));
+    if(Math.hypot(row.pos[0]-x,row.pos[1]-z)<2.38)result.push(shopBay(row,modelPaintBays));
    }else if(Math.hypot(row[1]-x,row[2]-z)<2.5)result.push(entry(row));
   }});
   return result;

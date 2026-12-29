@@ -140,6 +140,20 @@ function beverageSampleTray(k,x,z,kind){
   rod:(a,b,c,A,B,C,width,color)=>k.rod(x+a*scale,y+b*scale,z+c*scale,x+A*scale,y+B*scale,z+C*scale,width*scale,color)},kind);
 }
 
+// Only the middle two shelves of original canonical model-paint stock reuse
+// the existing tin artwork. The recipe, catalogue and all transactions stay old.
+function genericModelPaint(entry,info,plan){
+ const t=info.tenant,r=entry.width*.5;
+ return entry.genericModelPaintQualified===true&&entry.arcade===true&&entry.bay===true&&entry.generated===true&&entry.storeDoor===true&&entry.kind===1&&
+  Number.isSafeInteger(entry.parent)&&entry.parent>=0&&entry.parent<=0xffffffff&&Number.isSafeInteger(entry.unit)&&entry.unit>0&&
+  Number.isSafeInteger(entry.seed)&&entry.seed===2**49+entry.parent*65536+entry.unit-1&&!entry.facility&&!entry.spec&&
+  !info.decor&&!info.program&&!info.plan&&Number.isFinite(entry.x)&&Number.isFinite(entry.z)&&Number.isFinite(entry.width)&&entry.width>0&&!heldPlot(entry.x-r,entry.z-r,entry.x+r,entry.z+r)&&
+  t===entry.tenant&&t?.category==='model'&&t.display==='car'&&[388,390,392,394,395].includes(t.brand)&&[0,1,4,5].includes(t.front)&&
+  t===retailRecipe(t.brand)&&t.id==='chain/'+t.brand&&Array.isArray(t.items)&&t.items.length===3&&
+  t.items.every(p=>/^model-[0-4]$/.test(p?.id)&&catalogueGoods.get(p.id)===p&&typeof p.name==='string'&&p.name.length>0&&Number.isFinite(p.price))&&new Set(t.items.map(p=>p.id)).size===3&&
+  t.items.some(p=>p===catalogueGoods.get('model-4')&&p.name==='模型漆'&&p.price===8)&&Array.isArray(plan?.zones)&&plan.zones.filter(z=>z.type==='shop').length===2;
+}
+
 // Stock sports packages replace only the non-ball products on qualified bays.
 // The ball products, original counters, prices and checkout remain unchanged.
 const sportSKUs=['sport-0','sport-1','sport-2','sport-3','sport-4'];
@@ -278,6 +292,7 @@ export function furnishSuite(ctx,plan,info){
  const dailyPackageLabels=packageLabelSKUs?[]:null;
  const foodSoupSamples=genericFoodSoup(entry,info,plan)?[]:null;
  const beverageKind=genericBeverageSample(entry,info,plan),beverageSamples=beverageKind?[]:null;
+ const modelPaintSamples=genericModelPaint(entry,info,plan)?[]:null;
  const P=(...args)=>prop(k,...args);
  const sit=(x,z,yaw)=>()=>ctx.sit(x,z,yaw);
  const book=(x,y,z)=>P('book_encyclopedia_set_01',x,y,z,.47,.32,.25);
@@ -490,6 +505,9 @@ export function furnishSuite(ctx,plan,info){
        if(toys){toyShelfStock(k,ax,w,s,j,l,c,info.tenant.items[i].id,tone);continue;}
        if(bakery){bakeryShelfStock(k,ax,w,s,j,l,info.tenant.items[i].id);continue;}
        if(sports){sportShelfStock(k,ax,w,s,j,l,info.tenant.items[i].id,tone);continue;}
+       if(modelPaintSamples&&type==='shop'&&(j===1||j===2)&&info.tenant.items[i]===catalogueGoods.get('model-4')){
+        modelPaintSamples.push([ax,.10+j*.54+.059/2-.0001,w,c,l,wood]);continue;
+       }
        if(info.tenant.front!=null&&merchandise(k,display,ax,y,w,c,l,wood))continue;
        if(display==='cup'||display==='vase'){
         if(beverageSamples&&type==='shop'&&display==='cup'&&info.tenant.items[i].id===(beverageKind==='drink'?'tea-0':'coffee-1')&&j===2&&l===0)beverageSamples.push([ax,w]);
@@ -559,6 +577,7 @@ export function furnishSuite(ctx,plan,info){
  // Append the samples only after all surviving original stock and fixtures.
  if(foodSoupSamples)for(const row of foodSoupSamples)foodSoupTray(k,...row);
  if(beverageSamples)for(const row of beverageSamples)beverageSampleTray(k,...row,beverageKind);
+ if(modelPaintSamples)for(const row of modelPaintSamples)merchandise(k,'tin',...row);
 }
 
 // Small props share the room kit's batches. Insist on one shelf envelope per unit.

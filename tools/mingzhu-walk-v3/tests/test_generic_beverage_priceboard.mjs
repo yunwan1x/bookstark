@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {readFileSync} from 'node:fs';
+import {readBeforeModelPaint as readFileSync} from './generic-model-paint-legacy-inverse.mjs';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {beveragePriceboardPredecessor,beveragePredecessor} from './generic-beverage-legacy-inverse.mjs';
