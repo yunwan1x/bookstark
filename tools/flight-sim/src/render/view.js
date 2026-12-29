@@ -1,3 +1,6 @@
+import {cabinView} from '../sim/cabin-views.js'
+import {cabinRiders} from './cabin-riders.js'
+import {seatHeight} from '../sim/seat-motion.js'
 import * as T from 'three'
 import {regions} from '../sim/regions.js'
 import {earth} from './earth.js'
@@ -14,7 +17,7 @@ import {airport} from './airport.js'
 import {towTractor} from './tow-tractor.js'
 import {passengerCabin,cabinTextures} from './passenger.js'
 import {createCabinWalk} from './cabin-walk.js'
-import {firstHall,worldPoint,walkerPosition,aisle,exits,floorHeight,upperRise} from '../sim/walk.js'
+import {firstHall,worldPoint,walkerPosition,floorHeight} from '../sim/walk.js'
 import {trackingView} from '../sim/passengers.js'
 import {walkScene} from './airport-walk.js'
 import {cityTextures} from './city.js'
@@ -23,7 +26,7 @@ import {geography,canvas,partitionGround} from './terrain.js'
 import {mesh,dispose,randomSequence} from './primitives.js'
 import {ocean} from './ocean.js'
 import {trucksFor} from '../sim/runway.js'
-import {wheelSpray} from './spray.js'
+import {wheelSpray,tyreSmoke} from './spray.js'
 import {gatePolishAmount} from './gate-reflection.js'
 import {floorReflection} from './reflection.js'
 import {stationLens,useStationLens} from './station-lens.js'
@@ -179,15 +182,27 @@ export function renderer(canvasEl,deck) {
     return true
   }
   let inspectFlow=false,lens,indoor,mirror,spray,sea,sun,high,landing,world,scene,plane,shadow,clouds,dusk,level=1,orbit=0,tilt=.18,radius=112
+  const reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
+  const offset={x:0,y:0,forward:0}
+  function headOffset(a,z){
+    const m=a.seatMotion
+    const strength=reduced?.matches||a.motion==='off'?0:a.motion==='gentle'?.42:1
+    offset.x=m.right*strength
+    offset.y=seatHeight(m,z)*strength
+    offset.forward=m.forward*strength
+    return offset
+  }
   const target=new T.Vector3(),eye=new T.Vector3(),local=new T.Vector3()
   // Changing the drawing buffer after a render clears that frame. Defer the
   // change until we can draw, even if a previous GPU fence is still pending.
-  let resizePending=true
+  let resizePending=true,canvasWidth=0,canvasHeight=0
   function requestResize(){resizePending=true}
   function resize() {
     const w=canvasEl.clientWidth, h=canvasEl.clientHeight
     if(!w||!h)return
     resizePending=false
+    canvasWidth=w
+    canvasHeight=h
     device.setPixelRatio(Math.min(devicePixelRatio,level,(software ? 1360 : 2100)/w))
     device.setSize(w,h,false)
     camera.aspect=w/h
@@ -371,6 +386,7 @@ export function renderer(canvasEl,deck) {
       harbour(scene,a.region,geo,dusk,materials,sunset)
       partitionGround(geo.ground)
     }
+    if(!hangar&&!a.wet)spray=tyreSmoke(scene)
     await installPlane(a,hangar,sunset)
     if(!a.route)tractor=hangar?null:towTractor(scene)
     disc=softDisc()
@@ -422,18 +438,23 @@ export function renderer(canvasEl,deck) {
         light.position.applyAxisAngle(up,shift*2*Math.PI)
     }
   }
-  async function prepareCabin(a){
-    if(cabin)return
-    cabinMaps=await cabinTextures()
-    cabin=passengerCabin(scene,cabinMaps,Math.max(0,scene.environmentIntensity-.17)*1.33,a.model)
-    cabin.visible=false
+  async function prepareCabin(a,walking=false){
+    const day=clamp((scene.environmentIntensity-.17)*1.33,0,1)
+    if(!cabin){
+      cabinMaps=await cabinTextures()
+      cabin=passengerCabin(scene,cabinMaps,day,a.model)
+      cabin.visible=false
+    }
+    if(!walking&&!cabin.userData.riders){
+      cabin.userData.riders=await cabinRiders(cabin,day,walkAssets?.sources,a.model)
+    }
   }
   async function prepareOnboard(a){
     await prepareCabin(a)
     cabinMotion??=await createCabinWalk(cabin,a)
   }
   async function prepareWalk(a){
-    await prepareCabin(a)
+    await prepareCabin(a,true)
     // The departure's passenger group moves with the cabin. Retain it
     // across the navigation handoff until the pilot actually disembarks.
     if(fields)selectField(a)
@@ -442,10 +463,15 @@ export function renderer(canvasEl,deck) {
     walkAssets?.reflection?.dispose()
     walkAssets?.terminal?.dispose()
     walkAssets={...next,region:a.region}
+    // The gate already owns the boarding queue and its character meshes.
+    // Reuse them while the player walks to either deck at the stand.
+    if(next.sources)await prepareCabin(a)
   }
   function frame(a,view,analysis,hangar,vectors,walk=null,observer=null) {
     if(!world)return
-    if(resizePending)resize()
+    // A pointer event or a paused redraw can precede ResizeObserver
+    // delivery after rotating the device. Never project using the old aspect.
+    if(resizePending||canvasEl.clientWidth!==canvasWidth||canvasEl.clientHeight!==canvasHeight)resize()
     if(observer?.mix===1&&world.orbit?.ready){
       showingGlobe=true
       canvasEl.dataset.globe='true'
@@ -554,22 +580,31 @@ export function renderer(canvasEl,deck) {
     }else if(onboard){
       cabinMotion.frame(camera,onboard,a)
     }else if(guest){
-      if(deck.guest===4)camera.position.set(-1.21,1.456,-28.605)
-      else if(deck.guest===3)camera.position.set(a.model==='a380'?-1.245:0,upperRise+1.49,a.model==='a380'?-27.1:-28.92)
-      else camera.position.set(-aisle,1.61,exits[deck.guest]-4.1)
+      const seat=cabinView(a.model,deck.guest)
+      camera.position.set(seat.x,seat.y,seat.z)
+      const head=headOffset(a,camera.position.z)
+      camera.position.x+=head.x
+      camera.position.y+=head.y
+      camera.position.z-=head.forward
       camera.position.applyQuaternion(cabin.quaternion).add(cabin.position)
       camera.quaternion.copy(cabin.quaternion)
-      camera.rotateY((deck.guest===4?0:Math.PI)+look)
-      camera.rotateX(elevation-.08)
-      camera.fov=aspect<1?80:66
+      camera.rotateX(head.y*.14-head.forward*.32)
+      camera.rotateZ(-head.x*.48)
+      camera.rotateY(seat.yaw+look)
+      camera.rotateX(elevation-(seat.side?.13:.08))
+      camera.fov=seat.side?(aspect<1?85:64):aspect<1?80:66
     }else if(view==='cockpit') {
-      camera.position.set(0,a.model==='a380'?1.68:4.08,-32.3).applyQuaternion(plane.root.quaternion).add(plane.root.position)
+      const head=headOffset(a,-32.3)
+      const framing=deck.optics(canvasEl,hangar?null:head)
+      const moving=framing.moving
+      camera.position.set(moving?head.x:0,(a.model==='a380'?1.68:4.08)+(moving?head.y:0),
+        -32.3-(moving?head.forward:0)).applyQuaternion(plane.root.quaternion).add(plane.root.position)
       camera.quaternion.copy(plane.root.quaternion)
       const altitudeLook=clamp(a.h/1100,0,1)
-      const framing=deck.optics(canvasEl)
       const wide=framing.wide
       if(hangar)camera.rotateY(-.192)
       camera.rotateX(hangar?-.167:a.descent?(wide?-.256:-.211):-(wide?.302:.203)-.225*altitudeLook)
+      if(moving)camera.rotateX(head.y*.14-head.forward*.16)
       camera.fov=hangar?48:a.descent?39:52
       camera.setViewOffset(1672,941,framing.ox+(wide&&!hangar?305:0),framing.oy,framing.w,framing.h)
     } else if(view==='external'&&a.ground.tug&&!analysis){
@@ -593,11 +628,9 @@ export function renderer(canvasEl,deck) {
       const angle=orbit-a.yaw
       target.copy(plane.root.position)
       if(view==='engine'){
-        if(a.model==='a380'){
-          if(hangar)local.set(16.75,-2.91,-6.45)
-          else local.set(25.7,-1.64+clamp(a.air.lift/(a.mass*9.80665),-.42,1.65)*.71,2.64)
-        }else if(hangar)local.set(13.47,-2.81,-5.1)
-        else local.set(21.8,-1.78+clamp(a.air.lift/(a.mass*9.80665),-.42,1.65)*.71,2.78)
+        if(!hangar)local.copy(plane.outerEngine.position)
+        else if(a.model==='a380')local.set(16.75,-2.91,-6.45)
+        else local.set(13.47,-2.81,-5.1)
         local.applyQuaternion(plane.root.quaternion)
         target.add(local)
       }
@@ -638,7 +671,11 @@ export function renderer(canvasEl,deck) {
     }
     sea?.update(sphere&&(observer||observing)?{time:a.time,x:observer?.x||0,s:observer?.s||0}:a)
     camera.updateProjectionMatrix()
-    if(cabin?.visible)cabin.userData.detail(camera)
+    if(cabin?.visible){
+      cabin.userData.detail(camera)
+      if(guest||walk?.jetway)cabin.userData.riders?.(a,camera,walkAssets?.aboard(),walk?.boardTime)
+      else if(cabin.userData.riders)cabin.getObjectByName('seated-travellers').visible=false
+    }
     plane.view(camera)
     spray?.(a)
     mirror?.draw(device,scene,camera,hangar||a.h<50&&view!=='cockpit'&&!walk&&!observer,a)

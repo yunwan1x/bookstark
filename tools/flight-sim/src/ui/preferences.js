@@ -1,3 +1,4 @@
+import {readRollout} from '../sim/rollout-log.js'
 import {stands} from '../sim/taxiways.js'
 import {readTrack,flightTrack} from '../sim/recorder.js'
 import {feet,knots} from '../sim/aero.js'
@@ -19,6 +20,7 @@ export function restoreSettings(saved,mobile){
     config.route=true
     config.routeStart=['manual','walk'].includes(saved.routeStart)?saved.routeStart:'auto'
   }
+  if(['gentle','off'].includes(saved.motion))config.motion=saved.motion
   if(saved.onlineTerrain===true)config.onlineTerrain=true
   if(typeof saved.weather==='string'&&Object.hasOwn(weatherNames,saved.weather))config.weather=saved.weather
   if(['manual','auto','challenge'].includes(saved.lesson))config.lesson=saved.lesson
@@ -55,6 +57,7 @@ export function launchFlight(config,{hangar=false,practice=false,explore=false,t
     challenge:!practice&&config.lesson==='challenge',auto:!practice&&config.lesson==='auto'})
   const [hh,mm]=weatherNames[weather][1].split(':').map(Number)
   a.terminalMinutes=hh*60+mm
+  a.motion=config.motion||'normal'
   a.practice=practice
   a.launch={practice,explore}
   if(route||config.onlineTerrain===true)a.launch.onlineTerrain=config.onlineTerrain===true
@@ -80,6 +83,8 @@ export function restoreHistory(rows){
       log[key]=Number.isFinite(n)&&n>=0?row[key]:'—'
     }
     if(typeof row.aircraft==='string')log.aircraft=row.aircraft.slice(0,64)
+    const rollout=readRollout(row.rollout)
+    if(rollout)log.rollout=rollout
     const track=readTrack(row.track)
     if(track)log.track=track
     logs.push(log)
@@ -103,6 +108,9 @@ export function flightLogger(logs,save){
       if(logs.length>30)logs.length=30
     }else if(lastTime===a.time&&(!done||record.result==='航程完成'))return
     lastTime=a.time
+    const rollout=readRollout(a.rolloutLog?.rows)
+    if(rollout)record.rollout=rollout
+    else delete record.rollout
     const track=flightTrack(a)
     if(track)record.track=track
     record.seconds=Math.floor(a.time)

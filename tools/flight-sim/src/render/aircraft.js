@@ -98,6 +98,7 @@ export function airframe(lighting) {
     geometry.setAttribute('color',new T.Float32BufferAttribute(colors,4))
     const line=new T.Line(geometry,stream)
     line.userData.bend=bend(x)
+    line.userData.wing=sign<0?0:1
     flow.add(line)
   }
   const arrows=group(root)
@@ -114,7 +115,7 @@ export function airframe(lighting) {
     arrow.setLength(6+15*Math.sqrt(Math.abs(n)/1e6),2.8,1.2)
   }
   const sight=new T.Vector3(),direction=new T.Vector3(),inverse=new T.Quaternion()
-  return {root,door,hull,ready:m.ready,repaint:m.repaint,view(camera){
+  return {root,door,hull,outerEngine:engines[3].assembly,ready:m.ready,repaint:m.repaint,view(camera){
     root.worldToLocal(sight.copy(camera.position)).normalize()
     for(const update of wings)update.view(sight)
     aftLight.visible=aftPowered&&sight.z>.32
@@ -124,15 +125,15 @@ export function airframe(lighting) {
     root.rotation.set(a.pitch,-a.yaw,-a.bank,'YXZ')
     const elapsed=clamp(a.time-previousTime,0,.25)
     previousTime=a.time
-    const load=clamp(a.air.lift/(a.mass*jet.g),-.42,1.65)*1.96
+    const {tip}=a.wings
     bogies.forEach((update,i)=>update(a,i,pose.extension[i]))
     tail(a)
     aftLight.visible=aftPowered=a.system.bus&&a.system.nav
-    for(const update of wings)update(a,load)
+    for(let i=0;i<2;i++)wings[i](a,tip[i])
     for(const light of landing)light.visible=a.system.bus&&a.system.landing
     engines.forEach(({assembly,blades,blur,reverse,x,y},i)=>{
       reverse(a.system.reversePower)
-      assembly.position.y=y+load*bend(x)
+      assembly.position.y=y+tip[i<2?0:1]*bend(x)
       blades.rotation.z=(blades.rotation.z+elapsed*(6*a.system.fanIdle[i]+a.spool[i]*209))%(2*Math.PI)
       blur.visible=a.spool[i]>.075
       blur.material.opacity=clamp((a.spool[i]-.075)*2,0,.864)
@@ -149,6 +150,6 @@ export function airframe(lighting) {
       size(lift,a.air.lift);size(drag,a.air.drag);size(thrust,a.air.thrust);size(weight,a.mass*jet.g)
     }
     flow.visible=analysis && a.air.airspeed>5
-    if(flow.visible)for(const line of flow.children)line.position.y=load*line.userData.bend
+    if(flow.visible)for(const line of flow.children)line.position.y=tip[line.userData.wing]*line.userData.bend
   }}
 }

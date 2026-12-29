@@ -69,6 +69,9 @@ for(const model of ['b748','a380']){
       Object.assign(a.air,{lift:a.mass*jet.g*load,alpha:.13*stick,beta:-.05*stick,airspeed:120})
       Object.assign(a.system,{aileron:stick,spoiler:flaps===30?1:0,elevator:-stick,rudder:stick,
         reversePower:gear===1?.65:0,landing:gear===1,beacon:true,nav:true,bus:true})
+      // Exercise unequal deflection on the shared geometry without stepping
+      // the flight model. The renderer must use the two independent states.
+      a.wings.tip=[1.96*load,1.96*load-.15*stick]
       a.ground.steer=stick*.4
       a.ground.bodySteer=stick*.2
       a.ground.angle.fill(stick*4)
@@ -86,8 +89,8 @@ for(const model of ['b748','a380']){
       for(const pair of pairs.values()){
         const [left,right]=pair
         if(left.morphTargetInfluences.some((v,i)=>v!==right.morphTargetInfluences[i]))asymmetric=true
-        for(const mesh of pair){
-          const vertical=new T.Vector3(0,1.96*Math.min(1.65,a.air.lift/(a.mass*jet.g)),0)
+        for(const [index,mesh] of pair.entries()){
+          const vertical=new T.Vector3(0,a.wings.tip[index],0)
           const weights=mesh.morphTargetInfluences
           if(weights.length===1)assert.equal(weights[0],vertical.y)
           else assert.deepEqual(weights,vertical.applyQuaternion(mesh.parent.quaternion.clone().invert()).toArray())

@@ -51,6 +51,8 @@ export function tipFor(a,code){
 function buttonHelp(a,button){
   const d=button.dataset,id=button.id
   if(d.seat)return [button.textContent,views[d.seat]]
+  if(button.id==='swapWindow')return [button.textContent,'切换至同一排另一侧的靠窗座位，并回正视线。']
+  if(+d.zone>=5)return [button.textContent,'主舱靠窗座位。拖动环顾，展开面板可切换座位。']
   if(d.zone)return [button.textContent,(d.zone==='3'?(a.model==='a380'?'上层客舱独立调光，呼叫按前、中、后区响应。':'上层客舱独立调光，与前舱共用乘务呼叫。'):d.zone==='4'?'机鼻头等舱，与前舱共用照明和呼叫。':'')+'拖动环顾，重选可回正视角。']
   if(d.station)return [button.textContent,d.station==='pilot'?'全舱指示、应急灯、广播和乘务呼叫。':'在乘务面板调整分区照明、应答呼叫或开启应急灯。']
   if(d.code)return axes[d.code]
@@ -76,6 +78,8 @@ export function deckTips(tip,app,get,locate){
     const {button,item,keyboard}=current
     let {x,y}=current
     if(button){
+      // The loading overlay can re-trigger pointerover on the cabin tab.
+      if(button.dataset.seat==='passenger'&&app.dataset.seat==='passenger'&&!keyboard)return clear()
       if(!button.getClientRects().length)return clear()
       if(keyboard){
         const r=button.getBoundingClientRect()

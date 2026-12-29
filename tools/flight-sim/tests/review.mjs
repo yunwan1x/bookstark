@@ -26,7 +26,9 @@ const browser=await chromium.launch({executablePath:process.env.CHROMIUM,args:['
 try{
   const errors=[],records={}
   const width=Number(process.env.REVIEW_WIDTH||1440)
-  const p=await browser.newPage({viewport:{width,height:Math.round(width*9/16)}})
+  const viewport={width,height:Math.round(width*9/16)}
+  const recordVideo=process.env.REVIEW_VIDEO?{dir:base,size:viewport}:undefined
+  const p=await browser.newPage({viewport,recordVideo})
   p.setDefaultTimeout(100000)
   p.on('pageerror',e=>{errors.push(e.message);console.error(e.message)})
   p.on('console',e=>{if(e.type()==='warning')console.warn(e.text().slice(0,300));if(e.type()==='error'||/GL_INVALID|GL_OUT_OF_MEMORY|FRAMEBUFFER_INCOMPLETE/.test(e.text())){
@@ -169,6 +171,238 @@ try{
       assert.ok(await p.locator('#debrief').isHidden())
       await p.evaluate(()=>{window.fleetReview('b748');window.showHome()})
       console.log(id,'round trip, walk-off, playback and scrubbing verified')
+      continue
+    }
+    if(id==='rain-cruise'||id==='rain-approach'){
+      const high=id==='rain-cruise'
+      const state=await p.evaluate(async high=>{
+        window.fleetReview(high?'b748':'a380',high?'cola':'chinasouthernairlines')
+        await window.setup(high?'cruise':'final',false,false,'night')
+        return window.glassReadout()
+      },high)
+      console.log(id,state)
+      assert.equal(state.wet,true)
+      if(!process.env.SIM_ROOT)assert.equal(state.film,high?0:1)
+      const cdp=await p.context().newCDPSession(p)
+      await snap(id,'seat-pilot','clean')
+      console.log(id,await p.evaluate(()=>window.countDraws()),'draws',Math.round((await cdp.send('Runtime.getHeapUsage')).usedSize/1048576),'MiB')
+      await cdp.detach()
+      continue
+    }
+    if(id==='gate-transfer'||id==='gate-transfer-night'){
+      const night=id==='gate-transfer-night',model=night?'b748':'a380'
+      const result=await p.evaluate(async({model,night})=>{
+        await window.boardingScene(model,night?'circuit':'circuitJP',night?'night':'day',true)
+        await window.walkFrame('',1.5)
+        return [window.strideReview(),window.strideReview(30),window.strideReview(39)]
+      },{model,night})
+      for(const sample of result)assert.deepEqual(sample,{strikes:6,pulses:12})
+      console.log(model,result)
+      const cdp=await p.context().newCDPSession(p)
+      const frame=async place=>p.evaluate(place=>window.walkFrame(place,0,{jetway:true,first:true,boardTime:72}),place)
+      for(const [w,h,place] of [[390,844,'cabin'],[844,390,'upper'],[width,Math.round(width*9/16),'flightdeck']]){
+        await p.setViewportSize({width:w,height:h})
+        const state=await frame(place)
+        assert.equal(state.walk.zone,place==='flightdeck'?'upper':place)
+        assert.ok(await p.locator('#walkAct').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight))
+        assert.ok(await p.locator('#scene').evaluate(canvas=>
+          Math.abs(canvas.width/canvas.height-canvas.clientWidth/canvas.clientHeight)<.02))
+        assert.ok(await p.locator('#walkPad').isVisible())
+        assert.ok(await p.evaluate(()=>{
+          const rect=id=>document.getElementById(id).getBoundingClientRect()
+          const info=rect('walkInfo'),pad=rect('walkPad'),act=rect('walkAct')
+          return info.right<=innerWidth&&info.left>=0&&pad.right<act.left
+        }))
+        await snap('gate-'+place)
+        if(place==='cabin'){
+          const toggle=p.locator('#walkMore')
+          await toggle.click()
+          assert.equal(await toggle.getAttribute('aria-expanded'),'true')
+          assert.equal(await p.locator('#walkRow [aria-current=location]').getAttribute('data-place'),'cabin')
+          await snap('walk-grid')
+          await p.keyboard.press('Escape')
+          assert.equal(await toggle.getAttribute('aria-expanded'),'false')
+          assert.ok(await p.locator('#overlay').isHidden())
+          await toggle.click()
+          const upper=p.locator('[data-place=upper]')
+          if(night)await upper.press('Enter')
+          else await upper.click()
+          assert.match(await p.locator('#where').innerText(),/上层/)
+          assert.equal(await toggle.getAttribute('aria-expanded'),'false')
+          await frame('cabin')
+          const read=()=>p.locator('#meters').innerText()
+          const preview=await read()
+          assert.match(preview,/驾驶舱 [45]\d m/)
+          await p.locator('#walkAct').click()
+          await p.evaluate(()=>window.walkFrame('',9))
+          assert.ok(parseInt((await read()).split(' ')[1])<parseInt(preview.split(' ')[1]))
+          assert.match(await p.locator('#walkAct').innerText(),/停止步行/)
+          await snap('to-deck')
+          await p.locator('#walkAct').click()
+          assert.doesNotMatch(await p.locator('#walkAct').innerText(),/停止步行/)
+        }
+      }
+      await p.locator('#walkAct').click()
+      await p.waitForSelector('#walkPanel',{state:'hidden'})
+      await snap('flightdeck','seat-pilot')
+      await p.locator('[data-seat="passenger"]').click()
+      await p.waitForSelector('#servicePanel')
+      const calls=await p.evaluate(()=>window.countDraws())
+      console.log(model,'boarded',calls,'draws',Math.round((await cdp.send('Runtime.getHeapUsage')).usedSize/1048576),'MiB')
+      assert.ok(calls>0)
+      await snap('aboard')
+      assert.ok(await p.locator('#servicePanel').evaluate(el=>el.scrollHeight<=el.clientHeight+1))
+      await snap('stand','external')
+      await cdp.detach()
+      continue
+    }
+    if(id==='gate-light'){
+      await p.evaluate(()=>window.boardingScene('b748','circuit','night'))
+      const shots=[
+        ['sill',['cabin',-.56,-27.23,-4.12,-27.78,-.07,20.77]],
+        ['threshold',['cabin',-.56,-27.23,-4.12,-27.78,-.07,21.51]],
+        ['pass',['bridge',-12.1,-44.82,-11.11,-44.87,-.45,.31]],
+        ['aisle',['cabin',-1.11,-26.6,-1.82,-25.26,-.325,72]]
+      ]
+      for(const setting of [3,1]){
+        assert.equal(await p.evaluate(n=>window.gateLight(n),setting),setting)
+        for(const [name,pose] of shots){
+          if(setting===1&&name==='pass')continue
+          await p.evaluate(pose=>window.boardingFrame(pose),pose)
+          await snap(name+'-'+setting)
+        }
+      }
+      continue
+    }
+    if(id==='gate-seats'){
+      await p.evaluate(()=>window.boardingScene('b748','circuit','day'))
+      for(const [place,time,name] of [['upper',0,'upper-first'],['cabin',0,'queue'],['cabin',72,'seated'],['upper',72,'upper-last']]){
+        const state=await p.evaluate(([place,boardTime])=>window.walkFrame(place,0,{first:true,jetway:true,boardTime}),[place,time])
+        assert.equal(state.walk.zone,place)
+        assert.ok(state.walk.jetway)
+        await snap(name)
+      }
+      continue
+    }
+    if(id==='audit-day'||id==='audit-night'){
+      const day=id==='audit-day',model=day?'b748':'a380'
+      const cdp=await p.context().newCDPSession(p)
+      await p.evaluate(async ({model,day})=>{
+        window.fleetReview(model)
+        await window.setup(day?'takeoff':'final',day)
+      },{model,day})
+      if(day)await snap('airport','terminal')
+      await snap('pilot','seat-pilot',day?undefined:'impact')
+      await p.locator('[data-seat="passenger"]').click()
+      await p.waitForSelector('#servicePanel')
+      const visit=async(zone,name)=>{
+        await p.evaluate(zone=>{
+          const b=document.querySelector('[data-zone="'+zone+'"]')
+          const fold=document.querySelector('#foldService')
+          if(!b.offsetWidth)fold.click()
+          b.click()
+          if(fold.getAttribute('aria-expanded')==='true')fold.click()
+        },zone)
+        assert.equal(await p.locator('[data-zone="'+zone+'"]').getAttribute('aria-pressed'),'true')
+        const calls=await p.evaluate(()=>window.countDraws())
+        assert.ok(calls>0)
+        await snap(name)
+        console.log(name,calls,'draws',Math.round((await cdp.send('Runtime.getHeapUsage')).usedSize/1048576),'MiB')
+      }
+      await visit(1,'main')
+      await visit(3,'upper')
+      await p.locator('#foldService').click()
+      await p.locator('[data-station="crew"]').click()
+      await p.locator('[data-cabin="upperLight:1"]').click()
+      await p.locator('#foldService').click()
+      assert.equal((await p.evaluate(()=>window.simulate(0))).system.cabin.upperLight,1)
+      const half=await p.evaluate(()=>window.simulate(.75))
+      assert.ok(Math.abs(half.system.cabin.output[3]-.5)<1e-8)
+      assert.match(await p.locator('.serviceTitle small').innerText(),/50%/)
+      await snap('upper-half')
+      const settled=await p.evaluate(()=>window.simulate(.75))
+      assert.equal(settled.system.cabin.output,null)
+      assert.match(await p.locator('.serviceTitle small').innerText(),/夜间/)
+      await snap('upper-dim')
+      await visit(5,'window')
+      if(!day){
+        await p.locator('#swapWindow').click()
+        await p.locator('#foldService').click()
+        for(const [width,height] of [[390,844],[844,390]]){
+          await p.setViewportSize({width,height})
+          await p.evaluate(()=>window.simulate(0))
+          assert.ok(await p.locator('[data-zone]').evaluateAll(buttons=>buttons.every(b=>b.scrollWidth<=b.clientWidth&&b.getBoundingClientRect().right<=innerWidth)))
+          await snap('mobile-'+width)
+        }
+        await p.setViewportSize({width,height:Math.round(width*9/16)})
+      }
+      await snap('external','external')
+      await snap('return','seat-pilot')
+      assert.ok(await p.locator('#servicePanel').isHidden())
+      await cdp.detach()
+      continue
+    }
+    if(id==='cabin-return'){
+      await p.evaluate(()=>window.setup('takeoff',true))
+      await snap('terminal','terminal')
+      await snap('flightdeck','seat-pilot')
+      await p.locator('[data-seat="passenger"]').click()
+      await p.waitForSelector('#servicePanel')
+      for(const zone of [1,5,6,1]){
+        await p.evaluate(zone=>{
+          const b=document.querySelector('[data-zone="'+zone+'"]')
+          if(!b.offsetWidth)document.querySelector('#foldService').click()
+          b.click()
+        },zone)
+        const calls=await p.evaluate(()=>window.countDraws())
+        assert.ok(calls>0)
+        console.log('cabin',zone,'WebGL draws',calls)
+      }
+      await snap('outside','external')
+      await snap('return','seat-pilot')
+      assert.ok(await p.locator('#servicePanel').isHidden())
+      continue
+    }
+    if(id==='cabin-ride'||id==='cabin-night'){
+      const night=id==='cabin-night'
+      await p.evaluate(night=>{window.fleetReview(night?'a380':'b748');return window.setup('final',!night)},night)
+      await p.evaluate(()=>window.review('seat-pilot','impact'))
+      await p.locator('[data-seat="passenger"]').click()
+      await p.waitForSelector('#servicePanel')
+      const cdp=await p.context().newCDPSession(p)
+      const inside=async (zone,name)=>{
+        if(zone===6)await p.locator('#swapWindow').click()
+        else await p.locator('[data-zone="'+zone+'"]').click()
+        assert.equal(await p.locator('[data-zone="'+zone+'"]').getAttribute('aria-pressed'),'true')
+        if(zone<5)await p.locator('#foldService').click()
+        await p.mouse.move(5,5)
+        await p.evaluate(()=>window.simulate(0))
+        await snap(name)
+        if(zone===1&&process.env.RIDER_SEQUENCE){
+          for(let i=1;i<=6;i++){
+            await p.evaluate(()=>window.rideBrake())
+            await snap('brake-'+i)
+          }
+        }
+        console.log('heap MiB',Math.round((await cdp.send('Runtime.getHeapUsage')).usedSize/1048576))
+        if(zone!==5)await p.locator('#foldService').click()
+      }
+      await inside(0,'business')
+      await inside(1,'premium')
+      await inside(2,'rear')
+      await inside(5,'left-window')
+      await inside(6,'right-window')
+      await cdp.detach()
+      if(night){
+        for(const [w,h] of [[390,844],[844,390]]){
+          await p.setViewportSize({width:w,height:h})
+          await p.evaluate(()=>window.simulate(0))
+          assert.ok(await p.locator('[data-zone]').evaluateAll(buttons=>buttons.every(b=>b.scrollWidth<=b.clientWidth)))
+          await snap('zones-'+w)
+        }
+        await p.setViewportSize({width,height:Math.round(width*9/16)})
+      }
+      await p.evaluate(()=>window.fleetReview('b748'))
       continue
     }
     if(id==='cabindecks'){
@@ -423,6 +657,100 @@ try{
       }
       continue
     }
+    if(id==='rollout-log'){
+      await p.evaluate(()=>window.reviewRollout())
+      const live=p.locator('#landingStats .rollout')
+      await live.locator('summary').click()
+      const rows=await live.locator('tbody tr').allTextContents()
+      assert.ok(rows.length>=8&&rows.at(-1).includes('停稳'))
+      await snap('rollout-report')
+      await p.evaluate(()=>window.showHome())
+      await p.setViewportSize({width:390,height:844})
+      await p.locator('[data-page="record"]').first().click()
+      const saved=p.locator('#history .rollout').first()
+      await saved.locator('summary').click()
+      assert.deepEqual(await saved.locator('tbody tr').allTextContents(),rows)
+      assert.ok(await saved.evaluate(el=>el.scrollWidth<=el.clientWidth))
+      await snap('rollout-history')
+      await p.setViewportSize({width,height:Math.round(width*9/16)})
+      continue
+    }
+    if(id==='seat-motion'){
+      await p.evaluate(()=>window.setup('final',true))
+      await snap('impact','cockpit','impact')
+      if(process.env.SEAT_SEQUENCE){
+        const cdp=await p.context().newCDPSession(p)
+        for(let i=1;i<=7;i++){
+          await snap('response-'+i,'cockpit','response')
+          console.log('heap MiB',Math.round((await cdp.send('Runtime.getHeapUsage')).usedSize/1048576))
+        }
+        await cdp.detach()
+      }
+      for(const action of ['nose','rollout'])await snap(action,'cockpit',action)
+      await p.emulateMedia({reducedMotion:'reduce'})
+      await snap('still','cockpit')
+      await p.emulateMedia({reducedMotion:'no-preference'})
+      await snap('runway-side','side')
+      continue
+    }
+    if(id==='wing-response'||id==='wing-response-a380'){
+      const model=id.endsWith('a380')?'a380':'b748'
+      await p.evaluate(model=>{window.fleetReview(model);return window.setup('final',true)},model)
+      await snap(model+'-contact','tail','main')
+      for(let index=0;index<7;index++){
+        await p.evaluate(()=>window.simulate(.2,false))
+        await snap(model+'-unload-'+index,'wing')
+      }
+      await snap(model+'-settle','tail')
+      await snap(model+'-mount','engine')
+      await p.evaluate(()=>window.fleetReview('b748'))
+      continue
+    }
+    if(id==='tyres'){
+      const cdp=await p.context().newCDPSession(p)
+      await p.evaluate(()=>{
+        const gl=document.querySelector('#scene').getContext('webgl2')
+        const draw=gl.drawArrays
+        window.pointCounts=[]
+        gl.drawArrays=function(mode,first,count){
+          if(mode===gl.POINTS)window.pointCounts.push(count)
+          return draw.call(this,mode,first,count)
+        }
+        return window.setup('final',true)
+      })
+      for(let i=0;i<9;i++){
+        if(i)await p.evaluate(()=>window.simulate(.1,false))
+        const start=Date.now()
+        await snap('contact-'+i,'side',i?'':'main')
+        const heap=await cdp.send('Runtime.getHeapUsage')
+        console.log('capture ms',Date.now()-start,'JS heap MiB',Math.round(heap.usedSize/1048576),'points',await p.evaluate(()=>window.pointCounts.splice(0)))
+      }
+      await p.evaluate(()=>{delete document.querySelector('#scene').getContext('webgl2').drawArrays})
+      await cdp.detach()
+      continue
+    }
+    if(id==='tyres-a380'||id==='wing-wet'){
+      const wet=id==='wing-wet'
+      await p.evaluate(day=>{window.fleetReview('a380');return window.setup('final',day,true)},!wet)
+      await snap('a380-contact','side','main')
+      if(wet){
+        await p.evaluate(()=>window.simulate(.4,false))
+        await snap('a380-wet-wing','wing')
+      }
+      for(const [width,height] of [[390,844],[844,390]]){
+        await p.setViewportSize({width,height})
+        await snap('a380-mobile-'+width,'seat-pilot')
+      }
+      await p.setViewportSize({width,height:Math.round(width*9/16)})
+      await p.evaluate(()=>window.review('seat-pilot'))
+      await p.locator('[data-seat="passenger"]').click()
+      await p.waitForSelector('#servicePanel')
+      await p.evaluate(()=>window.simulate(0))
+      assert.ok(await p.locator('#deckTip').isHidden())
+      await snap('a380-cabin')
+      await p.evaluate(()=>window.fleetReview('b748'))
+      continue
+    }
     if(id==='hardware'){
       await p.evaluate(()=>window.setup('final',true))
       await snap('main-contact','side','main')
@@ -472,9 +800,16 @@ try{
     if(id==='final'){
       await snap('approach','cockpit','descend')
       await snap('touchdown','tail','land')
+      await p.evaluate(()=>window.simulate(1.4,false))
+      await snap('wet-roll','side')
     }
   }
   assert.deepEqual(errors,[])
+  if(recordVideo){
+    const video=p.video()
+    await p.close()
+    console.log('Recording',await video.path())
+  }
   const previous=ids.length?await read(base+'/conditions.json').then(JSON.parse).catch(()=>({})):{}
   await writeFile(base+'/conditions.json',JSON.stringify({...previous,...records},null,2))
 }finally{await browser.close()}

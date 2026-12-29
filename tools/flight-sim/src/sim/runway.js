@@ -1,3 +1,4 @@
+import {recordSpray} from './wet-trail.js'
 import {a380} from './models.js'
 import {clamp, jet} from './aero.js'
 import {onPavement,sideOf,noseArmFor,nosePosition,routePoint,lookAhead,taxiRoute,stands,apronX} from './taxiways.js'
@@ -52,6 +53,7 @@ export function boundary(a,landing=false,roam=false){
 // extension h is clearance of the lowest main truck above the surface.
 export function groundState(a){
   return {nose:a.grounded,taxi:!!a.cold,soft:0,compression:a.grounded?.18:0,compressionRate:0,
+    contacts:Array(5).fill(null),rumble:0,scrub:0,impact:0,
     loads:[],spin:[0,0,0,0,0],angle:[0,0,0,0,0],steer:0,grip:0,peak:0,rejected:false,
     noseTime:null,rebounds:0,guide:false,sequence:false,bodySteer:0,tiller:0,
     temps:[24,24],brake:[0,0],stand:0,exit:-1,route:null,remaining:0,tug:null}
@@ -80,17 +82,44 @@ export function wheels(a,dt){
   const transfer=clamp(a.yawRate*Math.hypot(a.vs,a.vx)*.043,-.23,.23)
   for(let i=0;i<4;i++)forces[i]*=1-Math.sign(trucks[i][0])*transfer
   const sum=forces.reduce((total,n)=>total+n,0)
+  const previous=g.loads
   g.loads=forces.map(n=>sum?n/sum*load:0)
   g.nose=g.loads[4]>.002
   if(g.nose&&a.touch&&g.noseTime===null)g.noseTime=a.time
   const speed=Math.hypot(a.vs,a.vx)
+  if(a.wet&&dt)recordSpray(a,speed)
+  // Short envelopes bridge physics ticks and slower audio/render frames.
+  g.rumble=0
+  g.scrub*=Math.exp(-dt*10)
+  g.impact*=Math.exp(-dt*8)
   for(let i=0;i<5;i++){
     const radius=wheelRadius(i===4,a)
     const rolling=g.loads[i]>.0001
     const rollingSpeed=g.rewind?-6:g.tug?-g.tug.speed*Math.cos(g.steer):speed
     const target=rolling?((rollingSpeed-trucks[i][0]*a.yawRate)/radius)/(i===4?Math.max(.33,Math.cos(g.steer)):1):0
     const change=rolling?(i===4?370:415):a.gearTarget?1.8:65
-    g.spin[i]+=clamp(target-g.spin[i],-change*dt,change*dt)
+    const delta=clamp(target-g.spin[i],-change*dt,change*dt)
+    if(rolling){
+      const slip=Math.abs(target-g.spin[i])*radius
+      if(!(previous[i]>.0001)){
+        const [x,z]=trucks[i],sin=Math.sin(a.yaw),cos=Math.cos(a.yaw)
+        g.contacts[i]={time:a.time,x:a.x+x*cos-z*sin,s:a.s-z*cos-x*sin,
+          vx:a.vx,vs:a.vs,slip,duration:0,strength:0}
+      }
+      const contact=g.contacts[i]
+      const weight=clamp(g.loads[i]*(i===4?10:4),0,1)
+      g.rumble+=g.loads[i]*Math.min(1,Math.abs(g.spin[i])*radius/65)
+      if(dt&&contact.slip>12&&a.time-contact.time<.55&&slip>4&&delta*target>0){
+        // Proxy for frictional work during wheel spin-up, not brake heat.
+        const work=weight*slip*Math.abs(delta)*radius/900
+        contact.duration=a.time-contact.time+dt
+        contact.strength=Math.min(1,contact.strength+work)
+        g.scrub=Math.min(1,g.scrub+work*(i===4?.3:.55))
+      }
+      const compression=Math.max(0,(g.loads[i]-(previous[i]||0)))
+      if(dt&&speed>8)g.impact=Math.max(g.impact,Math.min(1,compression/dt*.18))
+    }
+    g.spin[i]+=delta
     g.angle[i]=(g.angle[i]+g.spin[i]*dt)%(Math.PI*2)
   }
 }

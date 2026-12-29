@@ -136,6 +136,7 @@ test('Upper lighting responds to service power, calls, belts and backup depletio
   cabinCommand(a,'ack',1)
   for(const [i,v] of [0,.185,.49,1].entries()){
     cabinCommand(a,'upperLight',i)
+    cabinStep(a,1.5)
     sync()
     assert.deepEqual(level.toArray(),[v,v,v])
   }

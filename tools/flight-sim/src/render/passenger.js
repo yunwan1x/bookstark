@@ -3,7 +3,7 @@ import * as T from 'three'
 import fittingsUrl from '../../assets/cabin-fittings.webp'
 import loungeUrl from '../../assets/terminal-lounge.webp'
 import trimUrl from '../../assets/cabin-trim.webp'
-import {emergencyOn,seatBelts,servicePower} from '../sim/cabin.js'
+import {emergencyOn,seatBelts,servicePower,cabinLight} from '../sim/cabin.js'
 import {cabinRows,doorZ,floorHeight,exits,businessRows,premiumRows,seatColumns,stairTop,stairFoot} from '../sim/walk.js'
 import {rect,screen,galley,air,glass,wood,placard,textile} from './cabin-finishes.js'
 import {loadFinishes} from './interior-materials.js'
@@ -120,12 +120,11 @@ function cabinLighting(inside,stripMaterial,daylight,exitSigns,levels,rear){
   const path=boxes(inside,new T.MeshBasicMaterial({toneMapped:false}),paths)
   const entry=boxes(inside,new T.MeshLambertMaterial(),[
     [-2.976,1.046,doorZ,.114,2.092,1.26,0xdbd7ce],[-2.895,1.054,doorZ,.07,.055,.39,0x716f6b]])
-  const brightness=[0,.185,.49,1]
   return (a,walking)=>{
     const c=a.system.cabin,power=servicePower(a)
     const emergency=emergencyOn(a)
     for(let i=0;i<3;i++){
-      levels.setComponent(i,Math.max(emergency?.085:0,power?brightness[c.levels[i]]:0))
+      levels.setComponent(i,Math.max(emergency?.085:0,cabinLight(a,i)))
       alerts[i].visible=power&&c.calls[i]
     }
     signs.visible=seatBelts(a)

@@ -1,3 +1,4 @@
+import {recordSpray,sprayTicks,sprayHz} from '../src/sim/wet-trail.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {build} from 'esbuild'
@@ -7,11 +8,12 @@ import {axlesFor,trucksFor,wheelRadius} from '../src/sim/runway.js'
 const result=await build({
   stdin:{contents:`
     export * as T from 'three'
+    export {tyreSmoke,wheelSpray} from './src/render/spray.js'
     export {makeGear} from './src/render/undercarriage.js'`,resolveDir:resolve('.')},
   alias:{three:resolve('../../static/vendor/three/0.185.1/three.module.min.js')},
   bundle:true,write:false,format:'esm',platform:'node'
 })
-const {T,makeGear}=await import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].contents).toString('base64'))
+const {T,makeGear,tyreSmoke,wheelSpray}=await import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].contents).toString('base64'))
 
 for(const model of ['a380','b748'])test(model+' shares rolling buffers and keeps hoses fixed to the truck',()=>{
   const m=new Proxy({},{get:(o,key)=>o[key]??=new T.MeshStandardMaterial()})
@@ -54,4 +56,51 @@ for(const model of ['a380','b748'])test(model+' shares rolling buffers and keeps
   const {width,height,data}=m.rubber.map.image
   const level=y=>data[(Math.floor(y*height)*width+45)*4]
   assert.ok(level(.5)>level(.5375))
+})
+
+test('dry smoke stays over the runway, follows wind and releases its draw call',()=>{
+  const scene=new T.Scene(),draw=tyreSmoke(scene),cloud=scene.children[0]
+  const contact={time:1,x:-2,s:400,vx:0,vs:70,duration:.25,strength:1}
+  const a={time:1.4,wind:0,crosswind:0,ground:{contacts:[null,contact,null,null,null]}}
+  draw(a)
+  const pos=cloud.geometry.attributes.position
+  const x=pos.getX(0),z=pos.getZ(0)
+  assert.ok(cloud.visible&&cloud.geometry.drawRange.count>0)
+  Object.assign(a,{x:100,s:800,crosswind:5,wind:10})
+  draw(a)
+  assert.ok(Math.abs(pos.getX(0)-x-2)<.001&&Math.abs(pos.getZ(0)-z-4)<.001)
+  a.time=3.1
+  draw(a)
+  assert.equal(cloud.visible,false)
+  assert.equal(cloud.geometry.attributes.position,pos)
+})
+
+test('wet spray follows truck history through a turn, bounce, recontact and stop',()=>{
+  const scene=new T.Scene(),draw=wheelSpray(scene,{model:'a380'})
+  const a={time:10,x:0,s:600,yaw:0,pitch:.04,h:0,gear:1,crosswind:4,wind:0,
+    grounded:true,system:{},ground:{loads:[0,.2,.1,.2]}}
+  recordSpray(a,70)
+  draw(a)
+  const mist=scene.children[0],u=mist.material.uniforms
+  const first=u.head.value*4
+  assert.equal(u.loads.value[first],0)
+  assert.ok(u.loads.value[first+1]>.19)
+  a.grounded=false
+  a.time+=1/sprayHz
+  recordSpray(a,70)
+  draw(a)
+  assert.ok(mist.visible)
+  assert.equal(u.loads.value[u.head.value*4+1],0)
+  a.grounded=true
+  a.time+=1/sprayHz
+  a.yaw=.4
+  recordSpray(a,70)
+  draw(a)
+  assert.equal(u.poses.value[first+2],0)
+  assert.ok(u.poses.value[u.head.value*4+2]>.39)
+  assert.equal(u.wind.value.x,4)
+  a.time+=sprayTicks/sprayHz
+  recordSpray(a,0)
+  draw(a)
+  assert.equal(mist.visible,false)
 })

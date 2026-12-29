@@ -13,7 +13,7 @@ import { unavailable, brakeTakeoff, armApproach, disconnect, goAround, wrap, hea
 export function systems(a){
   const fuel=(a.mass-jetFor(a).zeroFuel)/4
   const live=!a.cold
-  return {overhead:overheadState(a),instruments:panelState(),cabin:cabinSystems(live),battery:live,gen:true,bus:live,hydPump:true,hyd:+live,landing:live&&!!a.gear,beacon:live,nav:live,
+  return {overhead:overheadState(a),instruments:panelState(a),cabin:cabinSystems(live),battery:live,gen:true,bus:live,hydPump:true,hyd:+live,landing:live&&!!a.gear,beacon:live,nav:live,
     parking:!live,apu:false,apuSpeed:0,idle:Array(4).fill(+live),start:Array(4).fill(false),fanIdle:Array(4).fill(+live),
     rto:false,braking:false,aileron:0,elevator:0,rudder:0,
     lamps:1,feed:[true,true,true,true],tank:[fuel,fuel,fuel,fuel],fuel,

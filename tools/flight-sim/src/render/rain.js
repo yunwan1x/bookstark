@@ -10,10 +10,10 @@ export function rainPaths(count=154){
   const tracks=Array.from({length:count},(_,i)=>({
     offset:noise(89431*i+7),period:2.3+2.1*noise(33893*i+133)
   }))
-  let lastTime,lastPressure,lastLight
-  function update(time,pressure,lit=1){
-    if(time===lastTime&&pressure===lastPressure&&lit===lastLight)return false
-    lastTime=time;lastPressure=pressure;lastLight=lit
+  let lastTime,lastPressure,lastLight,lastFilm
+  function update(time,pressure,lit=1,film=1){
+    if(time===lastTime&&pressure===lastPressure&&lit===lastLight&&film===lastFilm)return false
+    lastTime=time;lastPressure=pressure;lastLight=lit;lastFilm=film
     // The oncoming flow carries beads up and out on the sloping glass.
     const wind=pressure/(pressure+2200)
     const dy=wind*255-58
@@ -34,7 +34,10 @@ export function rainPaths(count=154){
       beads[4*i+1]=y+dy*slide*drift
       beads[4*i+2]=1.28+2.44*size**1.25
       // Fade completely before the next random point of attachment.
-      beads[4*i+3]=Math.min(1,age*6,(1-age)*5)*(.30+.24*size)*light
+      // Thin out individual tracks as the pane dries. A stable threshold
+      // per track keeps the same beads through a pause or a camera switch.
+      const cover=Math.min(1,Math.max(0,(film-.88*noise(i+377))/.12))
+      beads[4*i+3]=cover*Math.min(1,age*6,(1-age)*5)*(.30+.24*size)*light
       axes[2*i]=dx*.012*tilt
       axes[2*i+1]=1+Math.abs(dy)*(.002+.007*size*age+.004*drag)
     }

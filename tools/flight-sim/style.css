@@ -265,7 +265,7 @@ h2{margin:0;font-size:1.55em}
 
 #app.walking #flight>:not(#walkPanel,#overlay,#worldPanel){display:none!important}
 #walkTools,#walkInfo{top:14px}
-#walkTools{left:14px;max-width:calc(100% - 320px);overflow-x:auto;scrollbar-width:thin}
+#walkTools{left:14px;max-width:calc(100% - 320px)}
 #walkInfo{right:14px;gap:.3em}
 #walkInfo strong{padding:0 .45em}
 #meters{font:1em ui-monospace,monospace;color:#bacdda}
@@ -406,7 +406,7 @@ h2{margin:0;font-size:1.55em}
   #completion{top:120px}
 }
 @media(max-width:480px){
-  #walkTools{max-width:calc(100% - 12px);overflow-x:auto}
+  #walkTools{max-width:calc(100% - 12px)}
   #walkTools button{font-size:11px;padding:.65em .42em}
   .launch button{font-size:11px;padding-inline:.17em}
   .launch{gap:4px}
@@ -416,7 +416,7 @@ h2{margin:0;font-size:1.55em}
 #journeyPanel:not([hidden])~#landingCoach:not([hidden])~#advice{top:calc(30px + 3em)}
 @media(max-width:960px){
   #journeyPanel:not([hidden])~#landingCoach:not([hidden])~#advice{top:101px;white-space:normal;text-align:center}
-  #walkTools{max-width:calc(100% - 295px);overflow-x:auto}
+  #walkTools{max-width:calc(100% - 295px)}
 }
 @media(max-width:740px){
   #walkTools{max-width:calc(100% - 12px)}
@@ -812,3 +812,45 @@ h2{margin:0;font-size:1.55em}
 @media(max-height:460px){
   #worldChart:has(#globeInfo:not([hidden])) canvas{height:76px}
 }
+
+/* Landing events in the flight summary and stored flights. */
+.rollout{color:#deebf5;margin:.6em 0 1em;line-height:1.45;font-variant-numeric:tabular-nums}
+.rollout summary{cursor:pointer;color:var(--gold);padding:.55em 0;font-weight:600}
+.rollout table{width:100%;border-collapse:collapse;font-size:clamp(11px,1.05vw,14px)}
+.rollout :is(th,td){text-align:right;padding:.42em .28em;border-bottom:1px solid #c7e5ff22}
+.rollout th{font-weight:500;color:#b8cde1}
+.rollout :is(th,td):first-child{text-align:left}
+.rollout td:last-child{background:linear-gradient(to right,#54cce83d var(--speed),transparent var(--speed))}
+.rollout small{display:block;color:#afc7db;margin-top:.55em;line-height:1.5}
+
+#servicePanel:not(.folded) #swapWindow,
+#servicePanel.folded:has(#swapWindow:not([hidden])) .serviceTitle small{display:none}
+#servicePanel .serviceRow:has([data-zone]){gap:.22em}
+#servicePanel [data-zone]{padding-inline:0;white-space:nowrap}
+#servicePanel #swapWindow{color:var(--gold);border:1px solid #ffc85f80;border-radius:5px;padding:.32em .55em}
+
+@media(min-width:560px) and (max-height:344px) and (orientation:landscape){
+  #servicePanel .pilotService h4{position:absolute;clip-path:inset(50%)}
+  #servicePanel .pilotService .serviceRow::before{content:'呼叫';align-self:center;color:#b9cede}
+  #servicePanel .pilotService .serviceRow:first-child::before{content:none}
+  #servicePanel .pilotService .serviceRow:last-child::before{content:'广播'}
+}
+
+/* Walk controls can scroll in one line or expand into thumb-sized targets. */
+#walkChoices{min-width:0;overflow-x:auto;scrollbar-width:none;overscroll-behavior:contain}
+#walkRow{display:flex;width:max-content;gap:1px}
+#walkTools #walkMore{color:var(--gold);background:#ffb6171c;min-width:56px;align-self:stretch}
+#walkMore::after{content:"⌄";margin-left:.35em}
+#walkTools.expanded{z-index:5;display:block;width:min(500px,100% - 12px);max-width:none;background:#101f2f;padding:8px}
+#walkTools.expanded #walkMore{min-height:36px}
+#walkTools.expanded #walkMore::after{content:"⌃"}
+#walkTools.expanded #walkChoices{max-height:calc(100dvh - 96px);overflow:auto;margin-top:6px}
+#walkTools.expanded #walkRow{display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr));width:auto;gap:5px;padding:2px}
+#walkTools.expanded #walkRow button{min-height:42px;font-size:13px;padding:4px;background:#ffffff12}
+#walkTools.expanded #walkRow [data-place]{order:1;background:#426b8a52}
+#walkTools.expanded #walkRow button:hover{background:#ffffff27}
+#walkTools.expanded #walkRow .current{background:var(--gold);color:#12181e}
+
+#walkTools.expanded::before{content:"漫游操作与地点";position:absolute;top:16px;left:80px;font-size:14px;font-weight:600}
+#walkTools.expanded #walkRow [aria-current=location]{color:#ffcf6b;box-shadow:inset 0 0 0 1px #ffb61794}
+#walkTools.expanded #walkRow [aria-current=location]::before{content:"●";margin-right:.42em;font-size:.68em}

@@ -1,4 +1,5 @@
-import {zones,lights,beltModes,exitModes,emergencyStatus,announcements,announcementNames,seatBelts,emergencyOn,servicePower} from '../sim/cabin.js'
+import {cabinView} from '../sim/cabin-views.js'
+import {dimming,zones,lights,beltModes,exitModes,emergencyStatus,announcements,announcementNames,seatBelts,emergencyOn,servicePower} from '../sim/cabin.js'
 
 const buttons=(attr,labels,code=i=>i)=>labels.map((name,i)=>
   '<button data-'+attr+'="'+code(i)+'">'+name+'</button>').join('')
@@ -8,8 +9,8 @@ const lampRow=(name,i)=>row('<span>'+name+'</span>',buttons('cabin',lights,j=>'l
 export function servicePanel(el,operate,observe){
   let zone=0,station='pilot',aircraft,previous
   el.innerHTML=
-    '<div class="serviceTitle"><strong>客舱观察</strong><small></small><button id="foldService" aria-expanded="true">收起</button></div>'+
-    row(buttons('zone',[...zones,'上层','头等']))+
+    '<div class="serviceTitle"><strong>客舱观察</strong><small></small><button id="swapWindow" hidden>换侧</button><button id="foldService" aria-expanded="true">收起</button></div>'+
+    row(buttons('zone',[...zones,'上层','头等','左窗','右窗']))+
     '<div class="cabinState"></div>'+
     '<div class="serviceWarning" role="status" hidden></div>'+
     row(buttons('station',['驾驶舱','乘务面板'],i=>i?'crew':'pilot'))+
@@ -23,6 +24,7 @@ export function servicePanel(el,operate,observe){
     '</section>'
   const all=[...el.querySelectorAll('button')]
   const query=selector=>el.querySelector(selector)
+  const lamp=query('small')
   function select(button,state){
     button.setAttribute('aria-pressed',state?'true':'false')
   }
@@ -35,17 +37,26 @@ export function servicePanel(el,operate,observe){
   function draw(a){
     if(aircraft!==a){aircraft=a;station='pilot';zone=0;previous=null;fold(false)}
     const c=a.system.cabin,power=servicePower(a),lit=seatBelts(a),emergency=emergencyOn(a)
+    const seat=cabinView(a.model,zone),i=zone===3?3:seat.zone
+    const setting=i===3?c.upperLight:c.levels[i]
+    // Only update the title while dimming. Do not rebuild the live call
+    // indicators or touch the focused control on every animation frame.
+    const value=power&&dimming(c,i)?Math.round(c.output[i]*100)+'%':lights[setting]
+    const label=power?'顶灯 · '+value:'客舱电源断开'
+    if(lamp.textContent!==label)lamp.textContent=label
     const signature=[zone,station,power,emergencyStatus(a),c.belts,c.emergency,lit,emergency,c.crewEmergency,...c.calls,...c.levels,c.upperLight,c.message].join()
     if(signature===previous)return
     previous=signature
-    query('small').textContent=power?'顶灯 · '+lights[zone===3?c.upperLight:c.levels[zone===4?0:zone]]:'客舱电源断开'
+    query('#swapWindow').hidden=!seat.side
+    query('#swapWindow').textContent=seat.side<0?'看右窗':'看左窗'
+    query('strong').textContent=seat.side?(seat.side<0?'左侧舷窗':'右侧舷窗'):'客舱观察'
     const warning=query('.serviceWarning')
     warning.hidden=!c.crewEmergency&&power&&c.emergency!==0
     warning.textContent=c.crewEmergency||!power?'应急照明 · '+emergencyStatus(a):'应急照明未预位'
     query('.pilotService').hidden=station!=='pilot'
     query('.crewService').hidden=station!=='crew'
     query('.cabinState').innerHTML=['安全带','应急灯','乘务呼叫'].map((title,i)=>
-      '<span class="'+([lit,emergency,c.calls[zone>=3?0:zone]][i]?'lit':'')+'">'+title+'</span>').join('')
+      '<span class="'+([lit,emergency,c.calls[seat.zone]][i]?'lit':'')+'">'+title+'</span>').join('')
     query('[data-cabin="belts"]').textContent='安全带 · '+beltModes[c.belts]
     query('[data-cabin="emergency"]').textContent='应急灯 · '+exitModes[c.emergency]
     for(const button of all){
@@ -65,7 +76,15 @@ export function servicePanel(el,operate,observe){
     const d=e.target.dataset
     if(!aircraft||el.hidden||el.inert||aircraft.ended)return
     if(e.target.id==='foldService')fold(!el.classList.contains('folded'))
-    if(d.zone){zone=+d.zone;observe(zone)}
+    if(e.target.id==='swapWindow'){zone=zone===5?6:5;observe(zone)}
+    if(d.zone){
+      zone=+d.zone
+      observe(zone)
+      if(zone>=5){
+        fold(true)
+        query('#swapWindow').focus({preventScroll:true})
+      }
+    }
     if(d.station)station=d.station
     if(d.cabin){
       const [key,value]=d.cabin.split(':')

@@ -1,3 +1,4 @@
+import {rainExposure,stepGlass} from './rain.js'
 import {conditionAir,overheadInfo,moveOverhead} from './overhead.js'
 import {electrical} from './electrical.js'
 import {clamp,feet} from './aero.js'
@@ -7,12 +8,12 @@ import {clamp,feet} from './aero.js'
 export const tuning=(n)=>(n/1000).toFixed(3)
 const band=19000,lower=118000
 const wrap=(v,n)=>((v%n)+n)%n
-export function panelState(){
+export function panelState(a){
   const state={baro:1013,range:0,nd:0,n1Page:0,sysPage:0,
     dimPfd:1,dimNd:1,dimSys:1,dimStandby:1,backlight:1,overhead:1,
     dome:0,flood:0,source:0,volume:.55,monitor:false,squelch:true,
     radio:[{active:121900,standby:123450},{active:124850,standby:131100}],
-    acknowledged:'',testUntil:-1,mist:0,chronometer:0,running:false,
+    acknowledged:'',testUntil:-1,rainFilm:rainExposure(a),mist:0,chronometer:0,running:false,
     receive:0,defog:false,windowHeat:false}
   for(const side of ['L','R']){
     for(const key of ['map','read','shoulder','foot','vent','wiper'])state[key+side]=0
@@ -178,7 +179,7 @@ export function stepPanel(a,dt){
   if(d.running&&s.bus)d.chronometer+=dt
   if(d.acknowledged&&alertState(a)!==d.acknowledged)d.acknowledged=''
   if(!a.grounded||Math.abs(a.vs)+Math.abs(a.vx)>.5)d.trayL=d.trayR=false
-  d.mist+=((a.wet?(s.bus?(d.defog?0:d.windowHeat?.16:1):1):0)-d.mist)*dt*.42
+  stepGlass(a,dt)
   for(const side of ['L','R']){
     if(!s.bus)continue
     const target=s.overhead.cockpitTemp+3*d['foot'+side]+2*d['shoulder'+side]-4*d['vent'+side]

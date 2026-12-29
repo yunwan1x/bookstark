@@ -1,4 +1,7 @@
+import {cabinView} from './sim/cabin-views.js'
+import {rolloutPanel} from './ui/rollout.js'
 import {routePanel,rateLimit} from './ui/route-panel.js'
+import {walkTools} from './ui/walk-tools.js'
 import {terminalMap} from './ui/terminal-map.js'
 import {worldPanel} from './ui/world-view.js'
 import {stops,terminalLabel,deckNames} from './sim/terminal.js'
@@ -14,7 +17,7 @@ import {restoreSettings,restoreHistory,weatherNames,flightLogger,planLabels,laun
 import {loadFinishes} from './render/interior-materials.js'
 import { servicePanel,showPA } from './ui/service-panel.js'
 import { cabinStep,endCabinService } from './sim/cabin.js'
-import { cockpitDoorZ,canLeave,walkState,walkStep,walkAction,interiorRoute,interact,placeAt,doorZ,footX } from './sim/walk.js'
+import { cockpitDoorZ,canLeave,walkState,walkStep,walkAction,interiorRoute,interact,placeAt,walkGuidance,footX } from './sim/walk.js'
 import {leaveInFlight,returnToFlight,cabinFlightStep,cabinReadout} from './sim/flight-walk.js'
 import { deckInput } from './ui/deck-input.js'
 import { flightdeck } from './render/flightdeck.js'
@@ -50,6 +53,7 @@ let page='home',paused=false,ratio=1,busy=false,analysis=false
 const input=controls($('flight'),onAction)
 const survey=worldPanel($,toggleWorld)
 const trackPanel=routePanel($,planner)
+const walkBar=walkTools($)
 const guide=$('terminalGuide'),openMap=terminalMap($,hud)
 $('terminalMap').onclick=()=>{
   if(!walk||paused||guide.open||$('terminalMap').hidden)return
@@ -120,6 +124,7 @@ function summary(){
   $('onlineTerrain').checked=!!config.onlineTerrain
   $('selected').textContent=start.name+'　·　'+(start.descent?({manual:'手动',auto:'辅助着陆',challenge:'偏航挑战'})[config.lesson]:start.h?Math.round(start.h*feet)+' ft':start.region.runway)
   $('sound').classList.toggle('muted',!config.audio)
+  $('seatMotion').value=config.motion||'normal'
   $('quality').value=config.quality
   $('initialView').value=config.view
   $('directControl').checked=config.direct
@@ -127,6 +132,7 @@ function summary(){
   $('mobile').checked=config.mobile
 }
 function settings(){
+  config.motion=$('seatMotion').value
   config.quality=Number($('quality').value)
   config.view=$('initialView').value
   config.direct=$('directControl').checked
@@ -203,6 +209,7 @@ function history(){
       p.append(link)
     }
     $('history').append(p)
+    if(l.rollout)$('history').append(rolloutPanel(l.rollout))
   }
 }
 function navigate(next) {
@@ -285,7 +292,10 @@ function chooseSeat(id){
   deck.guest=null
   $('servicePanel').hidden=!guest
   $('deckHits').hidden=view!=='cockpit'||page==='hangar'||guest
-  if(guest)services.open(a)
+  if(guest){
+    deckKeys.hide()
+    services.open(a)
+  }
   $('camera').textContent=guest?'客舱观察':names[view]
   const close=!['pilot','wide'].includes(id)
   app.classList.toggle('focused',close)
@@ -472,7 +482,7 @@ function showWalker(){
   $('walkPad').hidden=!config.mobile
   app.classList.add('walking')
   app.classList.remove('clean')
-  $('walkTools').scrollLeft=0
+  walkBar.reset()
   $('aero').classList.remove('current')
   deckKeys.hide()
   setView('walk')
@@ -581,8 +591,9 @@ function hud(){
     $('followGuest').classList.toggle('current',!!walk.follow)
     $('where').textContent=walk.follow?'廊桥跟拍':({gate:'登机口 G0'+(a.ground.stand+1),bridge:'登机廊桥',entrance:'航站楼入口',upper:a.model==='a380'?'上层客舱':'上层商务舱',internal:'内楼梯',cabin:'主客舱',stairs:'登机梯',hall:'候机厅',apron:'机场地面'})[walk.zone]
     $('reboard').hidden=inside||!walk.jetway||a.ground.afterLanding
-    $('meters').textContent=walk.jetway&&['gate','bridge','entrance'].includes(walk.zone)?
-      (a.ground.afterLanding?'已抵达':'已登机 '+boardingCount(walk.boardTime)+' / '+passengerCount):walk.zone==='upper'||walk.zone==='internal'?'驾驶舱 '+Math.round(walk.z+30)+' m':walk.zone==='cabin'?'前舱 '+Math.round(Math.abs(walk.z-doorZ))+' m':'客梯 '+Math.round(Math.hypot(walk.x-footX,walk.z-doorZ))+' m'
+    const action=walkAction(walk)
+    $('meters').textContent=!walk.auto&&walk.jetway&&['gate','bridge','entrance'].includes(walk.zone)?
+      (a.ground.afterLanding?'已抵达':'已登机 '+boardingCount(walk.boardTime)+' / '+passengerCount):walkGuidance(walk,action)
     const finished=a.journey?.phase==='done'
     $('completion').hidden=!finished
     if(finished){
@@ -601,14 +612,15 @@ function hud(){
     if(walk.onboard){
       const door=cockpitDoorZ(walk.wide)
       if(walk.zone==='upper'&&walk.z<door+.05)$('where').textContent='驾驶舱'
-      if(walk.zone==='upper')$('meters').textContent='舱门 '+Math.round(Math.hypot(walk.x,walk.z-door))+' m'
+      if(!walk.auto&&walk.zone==='upper')$('meters').textContent='舱门 '+Math.round(Math.hypot(walk.x,walk.z-door))+' m'
       $('cabinFlight').textContent=cabinReadout(a,walk)
       const atFork=walk.wide&&walk.zone==='upper'&&walk.z>door+1.5&&walk.z<-26.8&&Math.abs(walk.x)<.8
       $('walkHint').textContent=walk.auto?'自动步行中 · 移动或拖动接管':atFork?'向左或向右进入侧过道　J 回座':'WASD 行走　拖动环顾　V 切换人称　J 回座'
-      audio.update(a,!paused&&config.audio,'cabin',render.listenerDistance())
     }
+    walkBar.location(walk.zone)
+    audio.walk(a,page==='flight'&&!paused&&!survey.active&&config.audio,walk,render.listenerDistance())
     if(app.dataset.perspective!==(walk.first?'first':'third'))updatePerspective()
-    $('walkAct').textContent=(config.mobile?'':'E　')+(walk.follow?'返回步行':walkAction(walk))
+    $('walkAct').textContent=(config.mobile?'':'E　')+(walk.follow?'返回步行':action)
     return
   }
   const round=Math.round
@@ -626,7 +638,9 @@ function hud(){
   $('advice').hidden=!$('advice').textContent||analysis||paused
   if(analysis)stats(a)
   deckKeys.update()
-  audio.update(a,page==='flight'&&!paused&&config.audio,seat==='passenger'&&view==='cockpit'?'cabin':view,render?.listenerDistance())
+  const passenger=seat==='passenger'&&view==='cockpit'
+  const seatView=passenger?cabinView(a.model,deck.guest):null
+  audio.update(a,page==='flight'&&!paused&&config.audio,passenger?'cabin':view,render?.listenerDistance(),seatView?.z??-32,seatView?.side,seatView?.upper)
 }
 function restoreRate(){
   if(a.route&&ratio>rateLimit(a)){
@@ -705,6 +719,7 @@ function tick(now){
   if(!paused&&!hangar)frameID=requestAnimationFrame(tick)
 }
 function setPaused(value){
+  walkBar.close()
   paused=value
   $('servicePanel').inert=$('seats').inert=value
 }
@@ -735,6 +750,9 @@ function pause(value,keys=false){
     b.textContent=value
     row.append(label,b)
     $('landingStats').append(row)
+  }
+  if(!walk&&report.stats.length&&a.rolloutLog?.rows.length){
+    $('landingStats').append(rolloutPanel(a.rolloutLog.rows))
   }
   if(value)deckKeys.hide()
   hud()
@@ -768,6 +786,11 @@ $('goAround').onclick=()=>operate(a.touch?'reverse':'ga')
 const systemKeys={KeyF:'flaps',KeyG:'gear',KeyR:'reverse',KeyB:'autobrake',KeyL:'assist',KeyM:'control',KeyT:'at',KeyK:'parking',KeyI:'idle',KeyU:'ga',KeyX:'manual'}
 function onAction(code){
   if(page!=='flight'||busy)return false
+  if(walk&&code==='Escape'&&walkBar.close()){
+    $('walkMore').focus({preventScroll:true})
+    return true
+  }
+  if(walk&&['KeyO','KeyH','KeyJ','KeyE','KeyM'].includes(code))walkBar.close()
   if(guide.open){
     if(code==='KeyM'||code==='Escape'){guide.close();return true}
     return false
