@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="bookstark-camera" content="live">
 <title>摄像头实验室</title>
 <style>
   :root{
@@ -315,7 +316,10 @@
 const video = document.createElement('video');
 video.autoplay = true; video.playsInline = true; video.muted = true;
 let stream = null;
+let hostSession = null;
 let rafId = null;
+let firstFrameTimer = null;
+let running = false;
 let currentMode = 'filter';
 
 const camStart = document.getElementById('cam-start');
@@ -327,6 +331,10 @@ const camStatus = document.getElementById('cam-status');
 let cameraRequest = 0;
 function stopCamera(message = '摄像头未开启'){
   cameraRequest++;
+  clearTimeout(firstFrameTimer);
+  running = false;
+  hostSession?.abort();
+  hostSession = null;
   if(rafId !== null) cancelAnimationFrame(rafId);
   rafId = null;
   if(stream) stream.getTracks().forEach(track => track.stop());
@@ -352,16 +360,26 @@ function stopCamera(message = '摄像头未开启'){
 
 camStart.addEventListener('click', async () => {
   if(camStart.disabled) return;
-  if(!navigator.mediaDevices?.getUserMedia){
-    camStatus.textContent = '当前环境不支持摄像头，请使用 HTTPS 或本地服务器打开。';
-    return;
-  }
   const request = ++cameraRequest;
   camStart.disabled = true;
   camStop.disabled = false;
   camStop.textContent = '取消开启';
   camStatus.textContent = '等待摄像头授权…';
   try{
+    if(typeof window.BookStark?.watchCamera === 'function'){
+      // Opaque BookStark frames cannot request the device directly. Consume
+      // each host frame synchronously, just like the native video below.
+      hostSession = new AbortController();
+      await window.BookStark.watchCamera(frame => {
+        if(request === cameraRequest) renderFrame(frame);
+      }, hostSession.signal);
+      if(request === cameraRequest) stopCamera();
+      return;
+    }
+    if(!window.isSecureContext) throw new DOMException('', 'InsecureContext');
+    if(window.origin === 'null' && window !== window.top) throw new DOMException('', 'SandboxError');
+    if((document.permissionsPolicy || document.featurePolicy)?.allowsFeature('camera') === false) throw new DOMException('', 'CameraPolicyError');
+    if(!navigator.mediaDevices?.getUserMedia) throw new DOMException('', 'NotSupportedError');
     const media = await navigator.mediaDevices.getUserMedia({video:{width:640, height:480}, audio:false});
     if(request !== cameraRequest){
       media.getTracks().forEach(track => track.stop());
@@ -371,19 +389,28 @@ camStart.addEventListener('click', async () => {
     const interrupted = () => {
       if(stream === media) stopCamera('摄像头已断开，请重新开启。');
     };
-    media.getVideoTracks().forEach(track => track.addEventListener('ended', interrupted, {once:true}));
+    const track = media.getVideoTracks()[0];
+    if(!track || track.readyState === 'ended') return interrupted();
+    track.addEventListener('ended', interrupted, {once:true});
+    camStatus.textContent = '正在加载摄像头画面…';
+    firstFrameTimer = setTimeout(() => {
+      if(request === cameraRequest) stopCamera('摄像头未返回画面，请检查设备后重新开启。');
+    }, 10000);
     video.srcObject = media;
     await video.play();
     if(request !== cameraRequest) return;
-    camStatus.textContent = '摄像头运行中';
-    camStop.textContent = '关闭摄像头';
     startLoop();
   }catch(error){
     if(request !== cameraRequest) return;
     const reasons = {
-      NotAllowedError:'未获得摄像头权限，请允许访问后重试。',
+      InsecureContext:'请通过 HTTPS 或 localhost 打开页面，再开启摄像头。',
+      NotSupportedError:'当前浏览器不支持摄像头，请用系统浏览器打开。',
+      SandboxError:'当前内嵌页面无法访问摄像头，请更新 BookStark 或在浏览器中独立打开实验室。',
+      CameraPolicyError:'当前页面的权限策略禁用了摄像头，请联系管理员或独立打开实验室。',
+      NotAllowedError:'未获得摄像头权限，请在浏览器和系统设置中允许访问后重试。',
       NotFoundError:'未找到摄像头，请连接设备后重试。',
-      NotReadableError:'摄像头可能被占用，请关闭其他使用它的应用后重试。'
+      NotReadableError:'摄像头已断开或被占用，请检查连接并关闭占用它的应用后重试。',
+      AbortError:'摄像头已停止，可重新开启。'
     };
     stopCamera(reasons[error.name] || '无法开启摄像头，请检查设备后重试。');
   }
@@ -391,6 +418,9 @@ camStart.addEventListener('click', async () => {
 
 camStop.addEventListener('click', () => stopCamera());
 window.addEventListener('pagehide', () => stopCamera());
+document.addEventListener('visibilitychange', () => {
+  if(document.hidden && camStart.disabled) stopCamera('摄像头已停止，请重新开启。');
+});
 
 shotDownload.addEventListener('click', () => {
   const canvas = getCurrentCanvas();
@@ -417,27 +447,33 @@ function getCurrentCanvas(){
   return null;
 }
 
+function renderFrame(source){
+  try {
+    if(currentMode==='filter') renderFilter(source);
+    else if(currentMode==='chroma') renderChroma(source);
+    else if(currentMode==='motion') renderMotion(source);
+    else if(currentMode==='trace') renderTrace(source);
+    else if(currentMode==='analyzer') renderAnalyzer(source);
+    if(!running){
+      running = true;
+      clearTimeout(firstFrameTimer);
+      camStatus.textContent = '摄像头运行中';
+      camStop.textContent = '关闭摄像头';
+    }
+    if(shotDownload.disabled) shotDownload.disabled = false;
+  } catch {
+    stopCamera('画面处理失败，请重新开启摄像头。');
+    // Reset any unfinished save/restore pair before the next session.
+    const canvas = getCurrentCanvas();
+    if(canvas) canvas.width = canvas.width;
+  }
+}
+
 function startLoop(){
   function tick(){
-    if(video.readyState >= 2){
-      try {
-        if(currentMode==='filter') renderFilter();
-        else if(currentMode==='chroma') renderChroma();
-        else if(currentMode==='motion') renderMotion();
-        else if(currentMode==='trace') renderTrace();
-        else if(currentMode==='analyzer') renderAnalyzer();
-      } catch {
-        // A later frame runs outside the start button's try/catch.
-        stopCamera('画面处理失败，请重新开启摄像头。');
-        // Reset any unfinished save/restore pair before the next session.
-        const canvas = getCurrentCanvas();
-        if(canvas) canvas.width = canvas.width;
-        return;
-      }
-      if(shotDownload.disabled) shotDownload.disabled = false;
-    } else {
-      invalidateFrame();
-    }
+    if(video.readyState >= 2) renderFrame(video);
+    else invalidateFrame();
+    if(!stream) return;
     rafId = requestAnimationFrame(tick);
   }
   tick();
@@ -533,22 +569,22 @@ function updateFilterControls(){
 }
 updateFilterControls();
 
-function renderFilter(){
+function renderFilter(video){
   const mode = fSelect.value;
   if(mode==='trail'){
-    renderTrail();
+    renderTrail(video);
     return;
   }
   if(mode==='pixel'){
-    renderPixelAvatar();
+    renderPixelAvatar(video);
     return;
   }
   if(mode==='ascii'){
-    renderAscii();
+    renderAscii(video);
     return;
   }
   if(mode==='shadow'){
-    renderShadowClones();
+    renderShadowClones(video);
     return;
   }
 
@@ -648,7 +684,7 @@ function renderFilter(){
   }
 }
 
-function renderTrail(){
+function renderTrail(video){
   const strength = parseInt(fStrength.value,10);
   const fade = 0.23 - strength * 0.0019;
   trailCtx.save();
@@ -667,7 +703,7 @@ function renderTrail(){
   fctx.restore();
 }
 
-function renderPixelAvatar(){
+function renderPixelAvatar(video){
   const block = parseInt(fMosaic.value,10);
   const w = Math.max(16, Math.floor(filterCanvas.width / block));
   const h = Math.max(12, Math.floor(filterCanvas.height / block));
@@ -699,7 +735,7 @@ function renderPixelAvatar(){
   fctx.restore();
 }
 
-function renderAscii(){
+function renderAscii(video){
   const step = parseInt(fMosaic.value,10);
   const charH = Math.max(8, Math.round(step * 1.45));
   fctx.drawImage(video,0,0,filterCanvas.width,filterCanvas.height);
@@ -726,7 +762,7 @@ function resetShadowFrames(){
   shadowTick = 0;
 }
 
-function renderShadowClones(){
+function renderShadowClones(video){
   shadowTick++;
   if(shadowTick % 3 === 0){
     for(let i=shadowFrames.length-1;i>0;i--){
@@ -1122,7 +1158,7 @@ document.querySelectorAll('input[name="c-bg"]').forEach(r=>{
 });
 
 chromaCanvas.addEventListener('click', (e)=>{
-  if(currentMode !== 'chroma' || !stream || video.readyState < 2 || !hasChromaSourceFrame) return;
+  if(currentMode !== 'chroma' || !running || !hasChromaSourceFrame || (stream && video.readyState < 2)) return;
   const {width,height} = chromaCanvas;
   if(chromaSourceCtx.canvas.width !== width || chromaSourceCtx.canvas.height !== height) return;
   const rect = chromaCanvas.getBoundingClientRect();
@@ -1158,7 +1194,7 @@ function hexToRgb(hex){
   return {r:(v>>16)&255, g:(v>>8)&255, b:v&255};
 }
 
-function renderChroma(){
+function renderChroma(video){
   const {width,height} = chromaCanvas;
   hasChromaSourceFrame = false;
   if(!width || !height) return;
@@ -1224,7 +1260,7 @@ document.getElementById('m-reset').addEventListener('click', ()=>{
   mCountEl.textContent = '0';
 });
 
-function renderMotion(){
+function renderMotion(video){
   mctx.drawImage(video, 0,0,motionCanvas.width, motionCanvas.height);
 
   sctx2.drawImage(video, 0,0,sampleW, sampleH);
@@ -1319,7 +1355,7 @@ function clearTrace(){
   tLevelEl.textContent = '0%';
 }
 
-function renderTrace(){
+function renderTrace(video){
   traceSampleCtx.drawImage(video,0,0,traceSampleW,traceSampleH);
   const sample = traceSampleCtx.getImageData(0,0,traceSampleW,traceSampleH).data;
   const gray = new Uint8ClampedArray(traceSampleW*traceSampleH);
@@ -1432,7 +1468,7 @@ function clearAnalyzerStats(){
 clearAnalyzerStats();
 aScope.addEventListener('change', clearAnalyzerStats);
 
-function renderAnalyzer(){
+function renderAnalyzer(video){
   actx.drawImage(video,0,0,analyzerCanvas.width,analyzerCanvas.height);
   const frame = actx.getImageData(0,0,analyzerCanvas.width,analyzerCanvas.height);
   const stats = analyzeFrame(frame, aScope.value);

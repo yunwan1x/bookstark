@@ -213,7 +213,7 @@
   if(meta._offline||navigator.onLine===false){notify(t('run_clear_offline'),'warning','unavailable');return;}
   if(!await BSDialog.confirm2(t('run_clear_confirm'),{description:t('run_clear_desc'),confirmLabel:t('run_clear_data')}))return;
   clearDataButton.disabled=true;
-  const prevStale=stale;stale=true;cancelPhoto?.();operations.length=0;failed=false;banner.hidden=true;activeCloseSockets();
+  const prevStale=stale;stale=true;cancelCamera?.();operations.length=0;failed=false;banner.hidden=true;activeCloseSockets();
   try{
    await store.clearData(id,meta.revision,meta.instance);
    Object.keys(values).forEach(key=>delete values[key]);
@@ -231,18 +231,21 @@
   finally{draining=false;retrySave.disabled=false;if(!failed)banner.hidden=true;settled();}
  }
  retrySave.onclick=drain;
- // An opaque sandbox cannot call getUserMedia. Keep the stream in the host
- // and return one confirmed still to the requesting document's private port.
- let cancelPhoto = null;
- function requestPhoto(port) {
+ // The opaque sandbox has no origin with which to request a camera. Only the
+ // host owns the device. A photo and a live session require different consent.
+ let cancelCamera = null;
+ function requestCamera(port, live) {
   const reply = result => { port.postMessage(result); port.close(); };
-  if (meta.permissions?.camera !== true || !frame.isConnected || document.hidden ||
+  if (meta.permissions?.camera !== true || !frame.isConnected || document.hidden || stale ||
       (navigator.userActivation && !navigator.userActivation.isActive)) {
    return reply({error:'NotAllowedError'});
   }
-  if (cancelPhoto) return reply({error:'AbortError'});
+  if (cancelCamera) return reply({error:'AbortError'});
   if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
    return reply({error:window.isSecureContext ? 'NotSupportedError' : 'InsecureContext'});
+  }
+  if ((document.permissionsPolicy || document.featurePolicy)?.allowsFeature('camera') === false) {
+   return reply({error:'CameraPolicyError'});
   }
   const dialog = document.createElement('dialog');
   dialog.className = 'runtime-camera';
@@ -250,42 +253,132 @@
   dialog.innerHTML = '<h2 id="runtimeCameraTitle"></h2><p></p><div hidden><video muted playsinline autoplay></video></div>'+
     '<footer><button type="button" class="bs-btn bs-btn-cancel"></button><button type="button" class="bs-btn bs-btn-primary"></button></footer>';
   const video = dialog.querySelector('video'), [cancel, action] = dialog.querySelectorAll('button');
-  dialog.querySelector('h2').textContent = U.text('拍照 · ','Camera · ') + meta.title;
-  dialog.querySelector('p').textContent = U.text('仅在你点击「拍摄并使用」后将照片交给此工具。','Only the photo you take will be shared with this tool.');
+  dialog.querySelector('h2').textContent = (live ? U.text('实时摄像头 · ','Live camera · ') : U.text('拍照 · ','Camera · ')) + meta.title;
+  dialog.querySelector('p').textContent = live
+   ? U.text('允许此工具持续接收摄像头画面吗？不使用麦克风。你可以随时停止，切到后台也会自动停止。','Share live video with this tool? No microphone. You can stop at any time. Sharing stops when this page is hidden.')
+   : U.text('仅在你点击「拍摄并使用」后将照片交给此工具。','Only the photo you take will be shared with this tool.');
   cancel.textContent = U.text('取消','Cancel');
-  action.textContent = U.text('打开摄像头','Open camera');
-  let stream, done = false;
+  action.textContent = live ? U.text('允许本次使用','Allow this session') : U.text('打开摄像头','Open camera');
+  let stream, indicator, timeout, nextFrame, done = false;
   function finish(result) {
    if (done) return;
    done = true;
-   cancelPhoto = null;
+   cancelCamera = null;
+   clearTimeout(timeout);
+   if (nextFrame != null) {
+    if (video.cancelVideoFrameCallback) video.cancelVideoFrameCallback(nextFrame);
+    else clearTimeout(nextFrame);
+   }
    window.removeEventListener('pagehide', abort);
    document.removeEventListener('visibilitychange', onVisibility);
    frame.removeEventListener('load', abort);
+   removed.disconnect();
    stream?.getTracks().forEach(track => track.stop());
    video.srcObject = null;
+   indicator?.remove();
    dialog.close();
    dialog.remove();
    reply(result);
   }
   const abort = () => finish({error:'AbortError'});
   const onVisibility = () => { if (document.hidden) abort(); };
-  cancelPhoto = abort;
+  const removed = new MutationObserver(() => { if (!frame.isConnected) abort(); });
+  removed.observe(host, {childList:true});
+  removed.observe(document.body, {childList:true});
+  cancelCamera = abort;
   cancel.onclick = dialog.oncancel = abort;
   window.addEventListener('pagehide', abort);
   document.addEventListener('visibilitychange', onVisibility);
   frame.addEventListener('load', abort);
+  if (live) {
+   port.onmessage = ({data}) => { if (data === 'stop') abort(); };
+   port.onmessageerror = abort;
+  }
+  function showLiveIndicator() {
+   // Keep the stop button outside the sandbox and clear of the top toolbar.
+   // Attach the video before play() so mobile browsers can start playback.
+   indicator = document.createElement('div');
+   indicator.className = 'runtime-camera-live';
+   const status = document.createElement('span');
+   status.setAttribute('role','status');
+   status.textContent = U.text('摄像头使用中','Camera in use');
+   cancel.textContent = U.text('停止共享','Stop sharing');
+   // Never display an unfiltered thumbnail alongside the tool's output.
+   video.setAttribute('aria-hidden','true');
+   indicator.append(video, status, cancel);
+   host.after(indicator);
+   dialog.close();
+   dialog.remove();
+  }
+  function startLive() {
+   // Bound resolution and allow only one unacknowledged frame. Slow filters
+   // drop frames instead of accumulating sensitive pixels in the port queue.
+   const width = 640, height = 480;
+   const surface = typeof OffscreenCanvas !== 'undefined' && OffscreenCanvas.prototype.transferToImageBitmap
+    ? new OffscreenCanvas(width,height) : null;
+   let ctx = surface?.getContext('2d', {alpha:false});
+   const stalled = () => finish({error:'NotReadableError'});
+   function postFrame() {
+    if (ctx && ctx.canvas === surface) {
+     let image;
+     try {
+      ctx.drawImage(video, 0, 0, width, height);
+      image = surface.transferToImageBitmap();
+      port.postMessage({image}, [image]);
+      return;
+     } catch (_) {
+      // Some webviews support offscreen drawing but not bitmap transfer.
+      image?.close();
+      ctx = null;
+     }
+    }
+    if (!ctx) {
+     const canvas = document.createElement('canvas');
+     canvas.width = width;
+     canvas.height = height;
+     ctx = canvas.getContext('2d', {alpha:false, willReadFrequently:true});
+    }
+    ctx.drawImage(video, 0, 0, width, height);
+    const image = ctx.getImageData(0,0,width,height);
+    port.postMessage({image}, [image.data.buffer]);
+   }
+   function sendFrame() {
+    nextFrame = null;
+    if (done || stale || document.hidden || !frame.isConnected) return abort();
+    try {
+     postFrame();
+     clearTimeout(timeout);
+     timeout = setTimeout(stalled, 10000);
+    } catch (_) { stalled(); }
+   }
+   port.onmessage = ({data}) => {
+    if (data === 'stop') return abort();
+    if (done || data !== 'next' || nextFrame != null) return;
+    nextFrame = video.requestVideoFrameCallback ? video.requestVideoFrameCallback(sendFrame) : setTimeout(sendFrame, 40);
+   };
+   sendFrame();
+  }
   action.onclick = async event => {
-   if (!event.isTrusted || done || stale || !frame.isConnected) return abort();
+   if (!event.isTrusted || done || stale || document.hidden || !frame.isConnected) return abort();
    action.disabled = true;
    try {
     if (!stream) {
-     stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:960}}});
+     action.textContent = U.text('等待授权…','Waiting for permission…');
+     const constraints = live ? {width:{ideal:640},height:{ideal:480},frameRate:{ideal:30}} : {facingMode:'user',width:{ideal:1280},height:{ideal:960}};
+     stream = await navigator.mediaDevices.getUserMedia({video:constraints, audio:false});
      if (done) return stream.getTracks().forEach(track => track.stop());
-     stream.getVideoTracks()[0].onended = () => finish({error:'NotReadableError'});
-     video.parentElement.hidden = false;
+     if (stale || document.hidden || !frame.isConnected) return abort();
+     const track = stream.getVideoTracks()[0];
+     if (!track || track.readyState === 'ended') return finish({error:'NotReadableError'});
+     track.onended = () => finish({error:'NotReadableError'});
+     if (live) {
+      showLiveIndicator();
+      timeout = setTimeout(() => finish({error:'NotReadableError'}), 10000);
+     } else video.parentElement.hidden = false;
      video.srcObject = stream;
      await video.play();
+     if (done) return;
+     if (live) return startLive();
      action.textContent = U.text('拍摄并使用','Take photo');
      action.disabled = false;
      return;
@@ -304,8 +397,8 @@
   document.body.append(dialog);
   dialog.showModal();
  }
-  function storageBootstrap(initial,token,parentOrigin,assetBase,offlinePackage,canTakePhoto,offlineVault) {
-    if (canTakePhoto) window.BookStarkTakePhoto = () => new Promise((resolve,reject) => {
+  function storageBootstrap(initial,token,parentOrigin,assetBase,offlinePackage,cameraMode,offlineVault) {
+    if (cameraMode) window.BookStarkTakePhoto = () => new Promise((resolve,reject) => {
       const {port1,port2} = new MessageChannel();
       port1.onmessage = ({data}) => {
         port1.close();
@@ -396,6 +489,43 @@
       window.BookStark.secrets.setVaultSnapshot=value=>fileRequest('vault_write','vault-v1',undefined,{value});
     }
     window.BookStark.syncNotes=(action,mode)=>fileRequest('syncNotes',action,undefined,{mode});
+    if (cameraMode === 'live') window.BookStark.watchCamera = (onFrame, signal) => new Promise((resolve,reject) => {
+      const {port1,port2} = new MessageChannel();
+      let pixels;
+      function close(error) {
+        signal?.removeEventListener('abort',stop);
+        port1.close();
+        if (error) reject(new DOMException(error,error));
+        else resolve();
+      }
+      function stop() {
+        port1.postMessage('stop');
+        close();
+      }
+      if (signal?.aborted) return close();
+      signal?.addEventListener('abort',stop,{once:true});
+      port1.onmessageerror = stop;
+      port1.onmessage = ({data:{image,error}}) => {
+        if (error) return close(error);
+        try {
+          if (image.data) {
+            if (!pixels) {
+              const canvas = document.createElement('canvas');
+              canvas.width = image.width;
+              canvas.height = image.height;
+              pixels = canvas.getContext('2d');
+            }
+            pixels.putImageData(image,0,0);
+          }
+          onFrame(pixels?.canvas || image);
+          if (!signal?.aborted) port1.postMessage('next');
+        } catch (_) {
+          port1.postMessage('stop');
+          close('NotReadableError');
+        } finally { image.close?.(); }
+      };
+      parent.postMessage({market:token,liveCamera:true},parentOrigin,[port2]);
+    });
     window.BookStark.images={
       read:(key,preview=false)=>fileRequest('imageRead',key,undefined,{preview}),
       write:async(key,value)=>{
@@ -586,14 +716,21 @@
     }
    }
    if(packageTool&&!isolated){doc.querySelectorAll('base').forEach(el=>el.remove());const base=doc.createElement('base');const baseHref=new URL('./',new URL(meta.entry||'index.html',location.origin+meta.asset_base)).href;base.href=baseHref;doc.head.prepend(base);if(meta._offline)await inlineOfflineAssets(doc,baseHref);}
-   const script=doc.createElement('script');script.textContent='('+storageBootstrap.toString()+')('+json(meta.values||{})+','+json(token)+','+json(location.origin)+','+json(location.origin+meta.asset_base)+','+json(Boolean(meta._offline&&packageTool))+','+json(!isolated&&meta.permissions?.camera===true)+','+json(meta.offline_vault===true)+');';doc.head.insertBefore(script,policy.nextSibling);
+   // Keep existing still-photo tools on their original contract. Live input
+   // also requires an explicit opt-in in the installed entry document.
+   const cameraMode = !isolated && meta.permissions?.camera === true
+    ? (doc.head.querySelector('meta[name="bookstark-camera"][content="live"]') ? 'live' : 'photo') : null;
+   const script=doc.createElement('script');script.textContent='('+storageBootstrap.toString()+')('+json(meta.values||{})+','+json(token)+','+json(location.origin)+','+json(location.origin+meta.asset_base)+','+json(Boolean(meta._offline&&packageTool))+','+json(cameraMode)+','+json(meta.offline_vault===true)+');';doc.head.insertBefore(script,policy.nextSibling);
    const sockets=new Map(),closeSockets=()=>{for(const record of sockets.values()){clearTimeout(record.timer);record.ws.close();}sockets.clear();};activeCloseSockets=closeSockets;
    window.addEventListener('pagehide',closeSockets,{once:true});
    window.addEventListener('message',event=>{
     const item=event.data;if(stale||event.source!==frame.contentWindow||event.origin!==(isolated?runtime.origin:'null')||!item)return;
     if(isolated&&item.toolFrame===runtime.nonce&&item.ready===true){frame.contentWindow.postMessage({toolFrame:runtime.nonce,html:'<!doctype html>'+doc.documentElement.outerHTML},runtime.origin);return;}
     if(item.market!==token)return;
-    if(!isolated && item.takePhoto===true && event.ports.length===1) return requestPhoto(event.ports[0]);
+    if (cameraMode && event.ports.length === 1) {
+     if (item.takePhoto === true) return requestCamera(event.ports[0], false);
+     if (cameraMode === 'live' && item.liveCamera === true) return requestCamera(event.ports[0], true);
+    }
     if(item.assetFetch===true&&typeof item.url==='string'&&Number.isSafeInteger(item.request)){
      const reply=(payload,transfer)=>frame.contentWindow?.postMessage({market:token,assetReply:true,request:item.request,...payload},targetOrigin,transfer);
      (async()=>{
@@ -775,7 +912,7 @@
     }
    });
    if(!meta._offline&&!offlineCacheLimitation()&&store.warmToolAssets)store.warmToolAssets(meta);
-   const check=async()=>{if(stale||navigator.onLine===false||meta._offline)return;try{const current=await store.get('tools',id);if(!current||current.revision!==meta.revision||current.instance!==meta.instance){stale=true;cancelPhoto?.();closeSockets();frame.remove();showState('stale');}}catch(_){}};
+   const check=async()=>{if(stale||navigator.onLine===false||meta._offline)return;try{const current=await store.get('tools',id);if(!current||current.revision!==meta.revision||current.instance!==meta.instance){stale=true;cancelCamera?.();closeSockets();frame.remove();showState('stale');}}catch(_){}};
    window.addEventListener('tool-market-changed',check);const timer=setInterval(()=>{if(!document.hidden&&navigator.onLine!==false)check();},15000);window.addEventListener('pagehide',()=>clearInterval(timer),{once:true});
    if(!meta._offline)store.patch(id,{used:Date.now()}).catch(()=>{});
   }catch(error){
