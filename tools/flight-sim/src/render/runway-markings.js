@@ -2,6 +2,7 @@ import * as T from 'three'
 import {landingThreshold} from '../sim/regions.js'
 import {surfaceBatch} from './structures.js'
 import {wetMarking} from './wet-runway.js'
+import {runwayBed} from './runway-surface.js'
 import {mesh} from './primitives.js'
 import {papiUnits} from './papi.js'
 import {canvas} from './terrain.js'
@@ -80,8 +81,9 @@ function designator(root,end,reverse,coat){
   coat(m,mask)
 }
 
+const white=0xeeeae1
 function paintMaterial(masked=false){
-  return new T.MeshStandardMaterial({color:0xeeeae1,roughness:.76,
+  return new T.MeshStandardMaterial({color:masked?white:0xffffff,vertexColors:!masked,roughness:.76,
     transparent:masked,depthWrite:!masked,polygonOffset:true,polygonOffsetUnits:-7,polygonOffsetFactor:-.34})
 }
 
@@ -106,17 +108,14 @@ function dryPaint(object,asphalt,mask){
   geometry.setAttribute('uv',uv)
   Object.assign(material,{map:asphalt,bumpMap:asphalt,bumpScale:.054})
   material.onBeforeCompile=shader=>{
-    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
-      #include <map_fragment>
-      float across=abs(vMapUv.x*18.);
-      float pixel=max(.001,fwidth(across));
-      float seam=abs(fract(across*.2+.5)-.5)*5.;
-      float joint=(1.-smoothstep(.007,.011+pixel,seam))*min(1.,.022/pixel);
-      joint*=step(2.,across)*step(across,29.);
-      float grain=sampledDiffuseColor.r;
-      float loss=.29*(1.-smoothstep(.022,.105,grain));
-      vec3 pigment=diffuse*(.73+.17*smoothstep(.022,.205,grain));
-      diffuseColor.rgb=mix(pigment,diffuseColor.rgb,loss)*(1.-.54*joint);
+    shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
+      ${runwayBed}
+      float loss=.29*(1.-smoothstep(.022,.105,grit));
+      vec3 pigment=diffuse*(.73+.17*smoothstep(.022,.205,grit));
+      #ifdef USE_COLOR
+        pigment*=vColor.rgb;
+      #endif
+      diffuseColor.rgb=mix(pigment,sampledDiffuseColor.rgb,loss)*(1.-.41*joint-.24*groove);
     `).replace('#include <alphamap_fragment>',`
       #ifdef USE_ALPHAMAP
         diffuseColor.a*=texture2D(alphaMap,vAlphaMapUv).a;
@@ -125,8 +124,8 @@ function dryPaint(object,asphalt,mask){
   }
 }
 
-export function markings(root,r,wetStrip,asphalt){
-  const marks=surfaceBatch(),height=.004
+export function markings(root,r,wetStrip,asphalt,marks=surfaceBatch()){
+  const height=.004
   function coat(object,mask){
     object.receiveShadow=true
     if(wetStrip)wetMarking(wetStrip,object,mask)
@@ -136,7 +135,7 @@ export function markings(root,r,wetStrip,asphalt){
     const n=Math.ceil(l/60),left=x-w/2,right=x+w/2
     for(let i=0;i<n;i++){
       const a=-s-l/2+l*i/n,b=a+l/n
-      marks.quad([left,height,a],[left,height,b],[right,height,b],[right,height,a])
+      marks.quad([left,height,a],[left,height,b],[right,height,b],[right,height,a],white)
     }
   }
   const half=Math.min(30,r.width/2),edge=r.width>=30?.9:.45
@@ -158,7 +157,7 @@ export function markings(root,r,wetStrip,asphalt){
       for(const sign of [-1,1]){
         const q=[[0,0],[sign*10/6,10],[sign*10/12,10],[0,5]]
         if(sign>0)q.reverse()
-        marks.quad(...q.map(([x,offset])=>[index?-x:x,height,-station(-d-offset)]))
+        marks.quad(...q.map(([x,offset])=>[index?-x:x,height,-station(-d-offset)]),white)
       }
     }
     // VHHH shows a bar at both ends. The GSI reference for 34L shows

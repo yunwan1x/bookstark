@@ -170,7 +170,10 @@ test('projected controls admit only one stick owner and release the axes on a mo
   assert.match(command(a,'app'),/AP 1 和 A\/THR/)
   assert.match(command(wide('final'),'assist'),/侧杆/)
   const buttons=[]
-  const node=()=>({getContext:context,dataset:{},style:{},setAttribute(k,v){this[k]=v},getBoundingClientRect:()=>({width:80,height:120}),setPointerCapture(){},hasPointerCapture:()=>true})
+  const node=()=>({getContext:context,dataset:{},style:{},setAttribute(k,v){this[k]=v},
+    getBoundingClientRect:()=>({width:80,height:120}),
+    setPointerCapture(id){this.captured=id},hasPointerCapture(id){return this.captured===id},
+    releasePointerCapture(id){assert.equal(this.captured,id);delete this.captured}})
   const original=globalThis.document
   globalThis.window={addEventListener(){},innerHeight:941}
   globalThis.document={createElement:node,addEventListener(){},getElementById:node}
@@ -199,9 +202,11 @@ test('projected controls admit only one stick owner and release the axes on a mo
     buttons[0].onpointermove(pointer(1,220))
     buttons[2].onpointerdown(pointer(2,1500))
     buttons[2].onpointermove(pointer(2,1430))
+    assert.ok(buttons[0].hasPointerCapture(1)&&!buttons[2].hasPointerCapture(2))
     assert.ok(controls.axes().turn>0)
     a=createFlight('bay')
     project()
+    assert.ok(!buttons[0].hasPointerCapture(1))
     assert.equal(controls.axes(),null)
     assert.deepEqual(buttons.map(b=>b.hidden),[true,true,true,true,false,false])
   }finally{

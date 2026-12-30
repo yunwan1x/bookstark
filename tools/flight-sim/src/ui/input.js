@@ -12,11 +12,14 @@ export function controls(container,onAction) {
   let enabled=false,walking=false,observing=false
   const buttons=[...container.querySelectorAll('[data-code]')]
   const held=code=>+(active.has(code)||[...pointers.values()].includes(code))
-  function clear(){
+  function releaseButtons(){
     center()
-    active.clear()
     pointers.clear()
     buttons.forEach(btn=>btn.classList.remove('held'))
+  }
+  function clear(){
+    active.clear()
+    releaseButtons()
   }
   window.addEventListener('keydown',e=>{
     if(e.altKey||e.metaKey||e.ctrlKey||observing&&e.target.id==='worldPlace'&&!['KeyO','Escape','KeyV'].includes(e.code))return
@@ -33,6 +36,9 @@ export function controls(container,onAction) {
   })
   window.addEventListener('keyup',e=>active.delete(e.code))
   window.addEventListener('blur',clear)
+  // A rotation moves the flight pad under the fingers. Clear captured
+  // touches independently of a deliberately held physical key.
+  window.addEventListener('resize',releaseButtons)
   for (const el of buttons) {
     el.onpointerdown=e=>{
       if(!enabled||e.button!==0)return
@@ -41,13 +47,14 @@ export function controls(container,onAction) {
       pointers.set(e.pointerId,el.dataset.code)
       el.classList.add('held')
     }
-    el.onlostpointercapture=e=>{
+    el.onpointerup=el.onpointercancel=el.onlostpointercapture=e=>{
       pointers.delete(e.pointerId)
       if(![...pointers.values()].includes(el.dataset.code))el.classList.remove('held')
     }
     el.oncontextmenu=e=>e.preventDefault()
   }
   return {
+    releaseButtons,
     set(on,onFoot=false,inWorld=false){clear();enabled=on;walking=onFoot;observing=inWorld},
     survey(){return {ahead:held('KeyW')-held('KeyS'),across:held('KeyD')-held('KeyA'),
       turn:held('ArrowRight')-held('ArrowLeft'),tilt:held('ArrowDown')-held('ArrowUp'),

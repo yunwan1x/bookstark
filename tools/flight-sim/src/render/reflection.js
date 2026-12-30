@@ -1,6 +1,8 @@
 import {wetConcrete} from './shower.js'
 import {wetRunway} from './wet-runway.js'
+import {approachBeam} from './runway-surface.js'
 import * as T from 'three'
+import {lightPosition} from './light-position.js'
 
 // Reflect the camera about y=0. Reversing the up axis restores the winding of
 // faces in the reflected view. The floor samples the flipped result in screen space.
@@ -25,12 +27,41 @@ export function floorReflection(floor,software,wet=false) {
     image.value=visible?buffer.texture:null
     depth.value=visible?buffer.depthTexture:null
   }
-  if(apron)wetConcrete(apron,{
-    apronMirror:image,apronDepth:depth,apronClip:clip,
+  const emitter=new T.Vector3()
+  const lights=wet&&{approachAircraft:{value:new T.Vector4(0,0,0,0)},approachLamp:{value:new T.Vector4(0,0,0,0)},
+    bellyBeacon:{value:new T.Vector4(0,0,0,0)}}
+  const concrete=apron?[apron,...(apron.userData.paint??[])]:[]
+  const receivers=wet?new Set([material,...concrete,...(floor.userData.runwayPaint??[]).map(p=>p.material)]):[]
+  const turf=wet&&floor.userData.turf
+  if(turf)receivers.add(turf.material)
+  const hooks=[]
+  for(const m of receivers){
+    const compile=m.onBeforeCompile,key=m.customProgramCacheKey
+    hooks.push(()=>{m.onBeforeCompile=compile;m.customProgramCacheKey=key})
+  }
+  if(turf){
+    // The mown infield is lower than the paving and scatters light
+    // diffusely. Keep its own turf and gravel albedo, without projecting
+    // the planar reflection or adding a light pass over the grass.
+    const m=turf.material,prepare=m.onBeforeCompile
+    m.onBeforeCompile=shader=>{
+      prepare(shader)
+      shader.uniforms.approachAircraft=lights.approachAircraft
+      shader.uniforms.approachLamp=lights.approachLamp
+      shader.uniforms.turfHeight={value:turf.position.y}
+      shader.fragmentShader=approachBeam+'uniform float turfHeight;\n'+shader.fragmentShader.replace(
+        '#include <opaque_fragment>',`
+          vec2 surface=vec2(groundMetres.x,-groundMetres.y);
+          outgoingLight+=landingBeam(surface,.86,turfHeight)*diffuseColor.rgb;
+          #include <opaque_fragment>`)
+    }
+  }
+  for(const m of concrete)wetConcrete(m,{
+    ...lights,apronMirror:image,apronDepth:depth,apronClip:clip,apronPaint:{value:+(m!==apron)},
     reflectApron:active,apronScreen:{value:size},rainTime
   })
   const runway=wet&&wetRunway(floor,{
-    floorReflection:image,runwayDepth:depth,runwayClip:clip,
+    ...lights,floorReflection:image,runwayDepth:depth,runwayClip:clip,
     activeReflection:active,screenSize:{value:size}
   })
   if(!wet)material.onBeforeCompile=shader=>{
@@ -66,8 +97,6 @@ export function floorReflection(floor,software,wet=false) {
   // this camera. Capture at the first visible wet receiver and share those
   // maps. This also skips the entire reflection when the runway is culled.
   let pendingCamera,pendingAircraft,pendingTime
-  const receivers=wet?new Set([material,apron,...(floor.userData.runwayPaint??[]).map(p=>p.material)]):[]
-  const hooks=[]
   for(const receiver of receivers){
     if(!receiver)continue
     const previous=receiver.onBeforeRender
@@ -82,6 +111,17 @@ export function floorReflection(floor,software,wet=false) {
     pendingCamera=pendingAircraft=null
   }
   const mirror={
+    // Evaluate the active model after its suspension and attitude update.
+    // Cached airports must not hold references to a previous aircraft.
+    beacon(lamp){
+      if(!wet)return
+      const source=lights.bellyBeacon.value
+      source.w=0
+      if(!lamp?.visible)return
+      lightPosition(lamp,emitter)
+      if(emitter.y>0&&emitter.y<18)source.set(emitter.x,emitter.y,emitter.z,
+        1-T.MathUtils.smoothstep(emitter.y,6,18))
+    },
     prepare(camera,a,time){
       lastService=-Infinity
       bind(false)
@@ -94,6 +134,7 @@ export function floorReflection(floor,software,wet=false) {
       cancel()
       rainTime.value=time
       if(runway&&a)runway(a)
+      else if(lights)lights.approachAircraft.value.w=lights.bellyBeacon.value.w=0
       if(!service||!visible)lastService=-Infinity
       if(!visible){bind(false);return}
       const oldWidth=size.x,oldHeight=size.y
@@ -115,10 +156,13 @@ export function floorReflection(floor,software,wet=false) {
         buffer.setSize(Math.max(1,Math.floor(size.x*scale)),Math.max(1,Math.floor(size.y*scale)))
       }
       reflected.copy(camera,false)
-      if(service){
-        reflected.far=Math.min(camera.far,105)
-        reflected.updateProjectionMatrix()
-      }
+      // Receivers flip screen Y to undo the mirror camera's inverted up.
+      // Reflect an off-axis crop too, or the tyre and its contact image
+      // separate by twice the optical-centre shift on short displays.
+      const view=reflected.view
+      if(view?.enabled)view.offsetY=view.fullHeight-view.height-view.offsetY
+      if(service)reflected.far=Math.min(camera.far,105)
+      if(service||view?.enabled)reflected.updateProjectionMatrix()
       reflected.position.y*=-1
       camera.getWorldDirection(aim)
       aim.y*=-1
@@ -159,6 +203,7 @@ export function floorReflection(floor,software,wet=false) {
     },
     dispose(){
       cancel()
+      if(lights)lights.approachAircraft.value.w=lights.bellyBeacon.value.w=0
       lastService=-Infinity
       for(const undo of hooks)undo()
       bind(false)

@@ -10,6 +10,7 @@ import {rainCeiling,showerState} from './shower.js'
 import {skySampling} from './sky-sampling.js'
 import {cumulusVolume} from './cumulus.js'
 import {rainVolume,rainIllumination,cloudChase,fitCloudChase} from './rain-volume.js'
+import {runwayViews,runwayOrbit,runwayLens,runwaySmear,sidelineOffset,pavementNear} from './exterior-camera.js'
 import {cloudWind} from '../sim/wind.js'
 import {aircraftScatter} from './light-scatter.js'
 import {rainHaze,rainExposure} from '../sim/rain.js'
@@ -196,14 +197,21 @@ export function renderer(canvasEl,deck) {
   }
   new ResizeObserver(requestResize).observe(canvasEl)
   window.addEventListener('resize',requestResize)
-  function resetOrbit(hangar=false,view='external',analysis=false) {
+  function resetOrbit(hangar=false,view='external',analysis=false,region) {
     inspectFlow=analysis&&view==='external'
     if(inspectFlow){orbit=-2.21;radius=112;tilt=.49;return}
     if(view==='profile'){orbit=Math.PI/2;tilt=.035;radius=85;return}
     if(view==='terminal'){orbit=0;tilt=0;radius=176;return}
-    orbit=view==='tail'?.095:view==='engine'?(hangar?3.615:2.02):view==='side'?2.509:hangar?2.53:high?.541:.60
-    radius=view==='tail'?111:view==='side'?222:hangar?87:high?81:97
-    tilt=view==='tail'?-.088:view==='engine'?(hangar?-.078:-.195):view==='side'?-.036:hangar?.062:high?.133:.211
+    if(view==='side'||view==='tail'){
+      const preset=runwayViews[view]
+      orbit=runwayOrbit(view,region)
+      radius=preset.radius
+      tilt=preset.tilt
+      return
+    }
+    orbit=view==='engine'?(hangar?3.615:2.02):hangar?2.53:high?.541:.60
+    radius=hangar?87:high?81:97
+    tilt=view==='engine'?(hangar?-.078:-.195):hangar?.062:high?.133:.211
   }
   function clear() {
     if(!scene)return
@@ -680,17 +688,18 @@ export function renderer(canvasEl,deck) {
       }
       if(view==='profile')target.y+=3.3
       if(view==='tail')target.y+=a.model==='a380'?6.32:4.16
-      if(view==='side')target.add(local.set(0,2.26,7.9).applyQuaternion(plane.root.quaternion))
+      if(view==='side')target.add(local.set(0,2.26,runwayViews.side.z).applyQuaternion(plane.root.quaternion))
       if(inspectFlow){
         const offset=aspect>1.36?10.7:2
         target.x-=Math.cos(angle)*offset
         target.z+=Math.sin(angle)*offset
         target.y+=1
       }else if(high && view==='external')target.add(local.set(0,1,3).applyQuaternion(plane.root.quaternion))
-      const dist=view==='engine'?(hangar?12.36:radius*.137)/Math.max(.45,narrow):range
-      camera.fov=inspectFlow?31:view==='engine'&&!hangar?25:hangar?Math.min(104,(view==='engine'?25.9:37)/Math.max(.35,Math.pow(narrow,.72))):view==='tail'?24:view==='side'?10.55:high?32:41
+      const lensPose=!hangar&&(view==='side'||view==='tail')?runwayLens(view,aspect,radius,a.model==='a380'):null
+      const dist=view==='engine'?(hangar?12.36:radius*.137)/Math.max(.45,narrow):lensPose?.distance??range
+      camera.fov=lensPose?.fov??(inspectFlow?31:view==='engine'&&!hangar?25:hangar?Math.min(104,(view==='engine'?25.9:37)/Math.max(.35,Math.pow(narrow,.72))):high?32:41)
       if(storm&&!inspectFlow&&(view==='external'||view==='tail')){
-        const zoom=radius/(view==='tail'?111:high?81:97)
+        const zoom=radius/(view==='tail'?runwayViews.tail.radius:high?81:97)
         follow=cloudChase(dist,camera.fov,zoom,exposure.density)
         camera.fov=follow.fov
       }
@@ -698,19 +707,27 @@ export function renderer(canvasEl,deck) {
       camera.position.copy(eye.multiplyScalar(follow?.distance??dist)).add(target)
       camera.position.y=clamp(camera.position.y,view==='side'?2.3:1.35,hangar?27:Infinity)
       camera.lookAt(target)
+      if(view==='side'&&!hangar){
+        const shift=sidelineOffset(canvasWidth,canvasHeight)
+        if(shift)camera.setViewOffset(canvasWidth,canvasHeight,0,-shift,canvasWidth,canvasHeight)
+      }
       if(view==='external'&&follow&&follow.distance<dist)
         fitCloudChase(camera,plane.root,a.model==='a380',radius/(high?81:97),1-follow.distance/dist)
     }
     camera.near=walk||guest?.058:view==='engine'?.22:hangar?.15:view==='cockpit'?clamp(2+a.h*.058,2,45):view==='wing'?6.1:9
     if(follow?.distance<57)camera.near=Math.min(camera.near,Math.max(1,follow.distance-48))
+    if(!hangar&&!observer&&(view==='tail'||view==='side'||view==='external'))
+      camera.near=pavementNear(camera,camera.near)
     if(observer)camera.near=clamp(Math.min(observer.range*.22,observer.y*.34),.8,1500)
     scene.userData.updateService?.(camera.position)
     scene.userData.updateJets?.(camera.position,walkAssets?.sources)
     camera.far=walk?19000:hangar?510:94000
-    const telephoto=view==='side'&&!dusk&&a.h<180
-    const ambientHaze=!hangar&&!dusk&&!high?(1-T.MathUtils.smoothstep(a.h,80,1100))*(a.region.id==='hk'?.000042:.000108):0
-    scene.fog.density=telephoto?.00092:observing?(dusk?.00053:.00063):scene.userData.density+ambientHaze
-    scene.fog.color.setHex(telephoto?0x687380:observing&&!dusk?0x96a8b8:ambientHaze&&a.region.id==='hk'?0x91a8bb:scene.userData.horizon)
+    // The long lens changes depth of field, never the air in front of it.
+    // FogExp2 already accounts for distance to each terrain fragment.
+    const telephoto=view==='side'&&!dusk?1-T.MathUtils.smoothstep(a.h,100,180):0
+    const ambientHaze=!hangar&&!dusk&&!high?(1-T.MathUtils.smoothstep(camera.position.y,80,1100))*(a.region.id==='hk'?.000042:.000108):0
+    scene.fog.density=observing?(dusk?.00053:.00063):scene.userData.density+ambientHaze
+    scene.fog.color.setHex(observing&&!dusk?0x96a8b8:ambientHaze&&a.region.id==='hk'?0x91a8bb:scene.userData.horizon)
     if(observer){
       const low=1-T.MathUtils.smoothstep(observer.y,70,2800)
       scene.fog.density=dusk?.000059+low*.000134:.000043+low*.000085
@@ -785,6 +802,7 @@ export function renderer(canvasEl,deck) {
     }
     scatter?.update(camera,exposure?.contact||0,rainExposure(a),airMass)
     spray?.(a)
+    if(a.wet&&!hangar)mirror?.beacon(plane.bellyLight)
     const serviceMirror=!!onFoot?.turn&&level>=1&&camera.position.y<12
     const showMirror=hangar||a.h<50&&(serviceMirror||view!=='cockpit'&&!walk&&!observer)
     if(showMirror&&!serviceMirror&&!hangar)mirror?.prepare(camera,a,rainTime)
@@ -806,7 +824,7 @@ export function renderer(canvasEl,deck) {
     if(interior&&indoor)indoor.draw(scene,camera,walk,dusk)
     else if(useLens&&lens){
       const focus=observing?350:closeUp?camera.position.distanceTo(target)-1.95:camera.position.distanceTo(plane.root.position)
-      lens.draw(scene,camera,focus,closeUp||observing?0:a.air.airspeed,closeUp,observing)
+      lens.draw(scene,camera,focus,telephoto?runwaySmear(camera,a,focus):0,closeUp,observing,telephoto||1)
     }else if(view==='cockpit'&&!guest&&!software)deck.outside(device,scene,camera)
     else device.render(scene,camera)
     if(view==='cockpit'&&!guest)deck.draw(device,a,natural)

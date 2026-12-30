@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {lightPosition} from './light-position.js'
 import {showerRange} from '../sim/rain.js'
 
 // The generic Q4559X pattern gives a reference width at 10% intensity.
@@ -160,8 +161,8 @@ export function landingCones(parent,lamps,quality){
       const beam=pair[i],l=lamps[i*2],r=lamps[i*2+1]
       beam.visible=false
       if(eye.y<=.055||!l.visible&&!r.visible)continue
-      l.getWorldPosition(left)
-      r.getWorldPosition(right)
+      lightPosition(l,left)
+      lightPosition(r,right)
       beam.position.lerpVectors(left,right,.5)
       const range=beam.position.distanceTo(eye)
       if(beam.position.y<=.055||range>reach+Math.min(camera.far,9/sigma))continue

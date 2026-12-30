@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {build} from 'esbuild'
 import {resolve} from 'node:path'
 import {regions} from '../src/sim/regions.js'
-import {sideOf} from '../src/sim/taxiways.js'
+import {sideOf,countLinks,linkAt,radius} from '../src/sim/taxiways.js'
 import {trucksFor} from '../src/sim/runway.js'
 import {recordSpray,sprayHz,sprayTicks} from '../src/sim/wet-trail.js'
 
@@ -12,15 +12,14 @@ const bundle=await build({
     export * as T from 'three'
     export {floorReflection} from './src/render/reflection.js'
     export {wheelPaths} from './src/render/wet-runway.js'
-    export {runwayBed,coverage} from './src/render/runway-surface.js'
+    export {runwayBed,coverage,pavementBeam,approachBeam,apronTile,apronJoint,apronPigment} from './src/render/runway-surface.js'
     export {rubberHistory} from './src/render/runway-rubber.js'
-    export {markings} from './src/render/airport.js'
-    export {airfield} from './src/render/airfield.js'
+    export {airportPavement} from './src/render/airport.js'
     export {dispose} from './src/render/primitives.js'`,resolveDir:resolve('.')},
   alias:{three:resolve('../../static/vendor/three/0.185.1/three.module.min.js')},
   bundle:true,write:false,format:'esm',platform:'node',loader:{'.bin':'empty','.webp':'empty'}
 })
-const {T,floorReflection,wheelPaths,airfield,markings,dispose,runwayBed,coverage,rubberHistory}=await import(
+const {T,floorReflection,wheelPaths,airportPavement,dispose,runwayBed,coverage,pavementBeam,approachBeam,apronTile,apronJoint,apronPigment,rubberHistory}=await import(
   'data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
 const near=(a,b)=>assert.ok(Math.abs(a-b)<.0001,`${a} ≠ ${b}`)
 
@@ -120,6 +119,89 @@ for(const r of Object.values(regions))test(r.id+' historical touchdowns favour t
   }
 })
 
+// Intersect the finished connector quads across the holding position.
+// Differentiate a clean gap from two yellow rows covered by a third line.
+function connectorWidth(mesh,x,s){
+  const {position:p}=mesh.geometry.attributes
+  let low=Infinity,high=-Infinity
+  for(let i=0;i<p.count;i+=4)for(let j=0;j<4;j++){
+    const a=i+j,b=i+(j+1)%4
+    if((p.getX(a)<x)===(p.getX(b)<x))continue
+    const u=(x-p.getX(a))/(p.getX(b)-p.getX(a))
+    const d=-p.getZ(a)*(1-u)-p.getZ(b)*u-s
+    if(Math.abs(d)>.5)continue
+    low=Math.min(low,d)
+    high=Math.max(high,d)
+  }
+  if(low===Infinity)return 0
+  assert.ok(Math.abs(low+high)<.001)
+  return high-low
+}
+
+// Test both directions of every lead-in, including the displaced ends.
+// Comparing actual mesh vertices catches cracks where a cut crosses just
+// one corner of the ribbon. The black edging must stop at the same joint.
+function checkGuides(root,r){
+  const marks=root.getObjectByName('Runway markings')
+  const taxi=root.getObjectByName('Taxiway markings')
+  const backing=root.getObjectByName('Taxiway contrast')
+  assert.ok(marks.receiveShadow&&marks.material.vertexColors)
+  const seam=obj=>{
+    const {position:p,color,normal,uv}=obj.geometry.attributes
+    const stations=[new Set(),new Set()]
+    let white=false
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i)
+      if(obj===marks){
+        if(color.getZ(i)>.5){
+          white=true
+          near(p.getY(i),.004)
+          continue
+        }
+        assert.ok(!white,'white paint must be drawn after the yellow curves')
+        assert.ok(Math.abs(x)<=30)
+        near(p.getY(i),.002)
+        if(i%4!==3)assert.ok(normal.getY(i)>.99)
+      }else{
+        assert.ok(Math.abs(x)>=30)
+        near(x,apronTile*uv.getX(i))
+        assert.ok(Math.abs(p.getZ(i)+apronTile*uv.getY(i))<.0004)
+      }
+      if(Math.abs(x)===30)stations[+(x>0)].add(-p.getZ(i))
+    }
+    if(obj===marks)assert.ok(white)
+    return stations
+  }
+  const junctions=seam(marks),edging=seam(backing)
+  assert.deepEqual(junctions,seam(taxi))
+  const tokyo=r.id==='tokyo',stripe=tokyo?.15:.30
+  if(tokyo)for(const sign of [-1,1])for(let i=0;i<countLinks(r);i++){
+    const centre=linkAt(r,i,sign),apron=sideOf(r)===sign
+    for(const [mesh,initial,end] of [[taxi,.15,apron?.38:.29],[backing,.45,apron?.60:.51]]){
+      const width=x=>connectorWidth(mesh,x*sign,centre)
+      assert.ok(Math.abs(width(65)-initial)<.0003)
+      for(const x of [71,71.6,72.2,72.8,73.4])assert.equal(width(x),0)
+      for(const x of [74,90,115.8]){
+        const expected=initial+(end-initial)*(x-73.55)/(116-73.55)
+        assert.ok(Math.abs(width(x)-expected)<.0003)
+      }
+    }
+  }
+  const cos=Math.sqrt(1-(1-30/radius)**2)
+  for(const sign of [-1,1])for(let i=0;i<countLinks(r);i++)for(const dir of [-1,1]){
+    if(i+dir<0||i+dir>=countLinks(r))continue
+    const s=linkAt(r,i,sign)+dir*radius*(1-cos)
+    for(const [bands,width] of [[junctions,stripe],[edging,stripe+.30]]){
+      const points=[...bands[+(sign>0)]].filter(v=>Math.abs(v-s)<.5)
+      assert.ok(points.length>=2)
+      const from=Math.min(...points),to=Math.max(...points)
+      assert.ok(Math.abs((from+to)/2-s)<.012)
+      assert.ok(Math.abs((to-from)*cos-width)<.003)
+    }
+  }
+  return marks
+}
+
 for(const r of Object.values(regions))test(r.id+' rubber follows the runway UVs and shares its only mirror with the apron',t=>{
   t.mock.method(T.TextureLoader.prototype,'load',()=>new T.Texture())
   const original=globalThis.document
@@ -133,7 +215,7 @@ for(const r of Object.values(regions))test(r.id+' rubber follows the runway UVs 
   }}
   const root=new T.Group(),a={x:7,s:123,yaw:.18,model:r.id==='hk'?'b748':'a380',
     pitch:.04,h:0,system:{bus:true,landing:true}}
-  const strip=airfield(root,r,sideOf(r),new T.Texture(),true,[],a)
+  const strip=airportPavement(root,r,sideOf(r),new T.Texture(),true,[],a)
   const {roughnessMap}=strip.material
   assert.ok(roughnessMap.isCanvasTexture)
   const {strokes,matrices,stops}=roughnessMap.image
@@ -154,20 +236,38 @@ for(const r of Object.values(regions))test(r.id+' rubber follows the runway UVs 
     near(position.getX(i),uv.getX(i)*18)
     assert.ok(Math.abs(position.getZ(i)+uv.getY(i)*18)<.0004)
   }
-  markings(root,r,strip)
+  const curves=checkGuides(root,r)
+  const concrete=strip.userData.apronMaterial
+  const turf=strip.userData.turf,originalTurfHook=turf.material.onBeforeCompile
   const mirror=floorReflection(strip,true,true)
   const uniforms=material=>{
     const shader={...T.ShaderLib.standard,uniforms:{}}
     material.onBeforeCompile(shader)
-    if(material!==strip.userData.apronMaterial)assert.ok(shader.fragmentShader.includes(runwayBed))
+    if(material.map!==concrete.map)assert.ok(shader.fragmentShader.includes(runwayBed))
+    if(material.map===concrete.map||material.roughnessMap===roughnessMap)
+      assert.ok(shader.fragmentShader.includes(pavementBeam))
+    if(material.map===concrete.map){
+      assert.ok(shader.fragmentShader.includes(apronJoint))
+      assert.ok(shader.fragmentShader.includes(apronPigment))
+    }
     return shader.uniforms
   }
   const road=uniforms(strip.material),apron=uniforms(strip.userData.apronMaterial)
+  const field={...T.ShaderLib.lambert,uniforms:{}}
+  turf.material.onBeforeCompile(field)
+  assert.equal(field.uniforms.approachLamp,road.approachLamp)
+  assert.equal(field.uniforms.approachAircraft,road.approachAircraft)
+  assert.equal(field.uniforms.turfHeight.value,turf.position.y)
+  assert.ok(field.uniforms.turfHeight.value<0)
+  assert.ok(field.fragmentShader.includes(approachBeam))
+  assert.match(field.fragmentShader,/vec2 surface=vec2\(groundMetres.x,-groundMetres.y\)/)
+  assert.match(field.fragmentShader,/landingBeam\(surface,[^;]*turfHeight\)\*diffuseColor.rgb/)
+  assert.doesNotMatch(field.fragmentShader,/floorReflection|apronMirror|wetBeacon/)
   assert.equal(strip.userData.runwayPaint.length,3)
   let lettersReleased=0
   for(const {material,glyph} of strip.userData.runwayPaint){
     const surface=uniforms(material),object=root.children.find(o=>o.material===material)
-    for(const key of ['floorReflection','runwayDepth','rubberEnds','wheelAxis','approachAircraft'])
+    for(const key of ['floorReflection','runwayDepth','rubberEnds','wheelAxis','approachAircraft','bellyBeacon'])
       assert.equal(surface[key],road[key])
     assert.equal(material.map,strip.material.map)
     assert.equal(material.roughnessMap,roughnessMap)
@@ -180,21 +280,79 @@ for(const r of Object.values(regions))test(r.id+' rubber follows the runway UVs 
     for(let i=0;i<position.count;i++){
       const point=new T.Vector3().fromBufferAttribute(position,i).applyMatrix4(object.matrix)
       near(point.x,18*uv.getX(i))
-      near(point.y,.004)
+      if(glyph)near(point.y,.004)
       assert.ok(Math.abs(point.z+18*uv.getY(i))<.0004)
     }
   }
   assert.equal(road.runwayDepth,apron.apronDepth)
   assert.equal(road.floorReflection,apron.apronMirror)
   assert.equal(road.runwayClip,apron.apronClip)
+  assert.equal(road.approachAircraft.value.w,0)
+  assert.equal(concrete.userData.paint.length,2)
+  for(const material of [concrete,...concrete.userData.paint]){
+    const layer=uniforms(material)
+    assert.equal(material.map,concrete.map)
+    assert.equal(material.customProgramCacheKey(),concrete.customProgramCacheKey())
+    assert.equal(layer.apronPaint.value,+(material!==concrete))
+    for(const key of ['apronMirror','apronDepth','rainTime','approachAircraft','approachLamp','bellyBeacon'])
+      assert.equal(layer[key],apron[key])
+    const {position:p,uv}=root.children.find(o=>o.material===material).geometry.attributes
+    for(let i=0;i<p.count;i++){
+      near(p.getX(i),apronTile*uv.getX(i))
+      assert.ok(Math.abs(p.getZ(i)+apronTile*uv.getY(i))<.0004)
+    }
+  }
   const ends=r.id==='tokyo'?[.27,639,-.34,1881]:[.27,799,-.34,3161]
   assert.deepEqual(road.rubberEnds.value.toArray(),ends)
   assert.ok(ends[3]-ends[1]>1024)
   const dormant=()=>mirror.draw(null,null,null,false,a)
+  assert.equal(apron.bellyBeacon,road.bellyBeacon)
+  const body=new T.Group(),lamp=new T.Object3D()
+  body.position.set(a.x,5.42,-a.s)
+  body.rotation.set(.061,-.29,-.035,'YXZ')
+  body.add(lamp)
+  lamp.position.set(0,a.model==='a380'?-3.64:-3.49,1.74)
+  mirror.beacon(lamp)
+  const actual=road.bellyBeacon.value
+  const expected=lamp.position.clone().applyQuaternion(body.quaternion).add(body.position)
+  assert.ok(expected.distanceTo(new T.Vector3().copy(actual))<1e-6)
+  assert.equal(actual.w,1)
+  lamp.matrixAutoUpdate=false
+  body.position.z-=102
+  mirror.beacon(lamp)
+  near(actual.z,expected.z-102)
+  body.position.z+=102
+  body.position.y+=9
+  mirror.beacon(lamp)
+  assert.ok(actual.w>0&&actual.w<1)
+  // Cutoff is at the lamp, not at the aircraft reference point.
+  body.position.y=5.42+18.1-expected.y
+  mirror.beacon(lamp)
+  assert.equal(actual.w,0)
+  body.position.y=5.42
+  mirror.beacon(lamp)
+  lamp.visible=false
+  mirror.beacon(lamp)
+  assert.equal(actual.w,0)
+  lamp.visible=true
+  mirror.beacon(lamp)
+  assert.equal(actual.w,1)
+  mirror.beacon(null)
+  assert.equal(actual.w,0)
   dormant()
   assert.equal(road.runwayDepth.value,null)
   assert.deepEqual(road.approachAircraft.value.toArray(),[a.x,-a.s,a.yaw,1])
   assert.equal(road.approachLamp.value.z,a.model==='a380'?10.75:6.66)
+  a.yaw=sideOf(r)*Math.PI/2
+  a.x=18*sideOf(r)
+  a.s=linkAt(r,4,sideOf(r))
+  dormant()
+  assert.deepEqual(apron.approachAircraft.value.toArray(),[a.x,-a.s,a.yaw,1])
+  assert.equal(apron.approachLamp,road.approachLamp)
+  a.system.landing=false
+  dormant()
+  assert.equal(apron.approachAircraft.value.w,0)
+  a.system.landing=true
   a.system.bus=false
   dormant()
   assert.equal(road.approachAircraft.value.w,0)
@@ -204,17 +362,40 @@ for(const r of Object.values(regions))test(r.id+' rubber follows the runway UVs 
   a.h=50
   dormant()
   assert.equal(road.approachLamp.value.w,0)
-  let released=0
+  let released=0,slabReleased=0
   roughnessMap.addEventListener('dispose',()=>released++)
+  concrete.map.addEventListener('dispose',()=>slabReleased++)
   mirror.dispose()
+  assert.equal(turf.material.onBeforeCompile,originalTurfHook)
+  assert.equal(field.uniforms.approachAircraft.value.w,0)
   dispose(root)
   assert.equal(lettersReleased,2)
   assert.equal(released,1)
+  assert.equal(slabReleased,1)
 
   // Changing both the player aircraft and weather must not rewrite history.
   const dry=new T.Group()
   const other={...a,model:a.model==='a380'?'b748':'a380'}
-  const dryStrip=airfield(dry,r,sideOf(r),new T.Texture(),false,[],other)
+  const dryStrip=airportPavement(dry,r,sideOf(r),new T.Texture(),false,[],other)
+  const dryCurves=checkGuides(dry,r)
+  uniforms(dryCurves.material)
+  const line=dry.getObjectByName('Taxiway markings').material
+  const trim=dry.getObjectByName('Taxiway contrast').material
+  assert.ok(line.map&&line.map===trim.map)
+  assert.ok(dry.children.some(o=>o.material?.isMeshStandardMaterial&&o.material.map===line.map))
+  assert.equal(line.customProgramCacheKey(),trim.customProgramCacheKey())
+  for(const m of [line,trim]){
+    assert.ok(m.isMeshLambertMaterial&&m.vertexColors)
+    const shader={...T.ShaderLib.lambert,uniforms:{}}
+    m.onBeforeCompile(shader)
+    assert.ok(shader.fragmentShader.includes(apronJoint))
+    assert.ok(shader.fragmentShader.includes(apronPigment))
+    assert.ok(!shader.fragmentShader.includes(pavementBeam))
+    assert.equal(shader.fragmentShader.match(/#include <map_fragment>/g)?.length,1)
+    assert.equal(shader.fragmentShader.match(/#include <color_fragment>/g)?.length,1)
+  }
+  for(const key of ['position','color','uv'])assert.deepEqual(
+    dryCurves.geometry.attributes[key].array,curves.geometry.attributes[key].array)
   const patch=dry.getObjectByName('Runway rubber')
   const dryMap=patch.material.map
   assert.equal(dryMap,dryStrip.material.roughnessMap)

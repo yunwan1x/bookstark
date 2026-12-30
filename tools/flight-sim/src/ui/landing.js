@@ -9,7 +9,7 @@ import {approaching,deviation,goAroundWarning,rolloutMode} from '../sim/guidance
 
 const $=id=>document.getElementById(id)
 const round=Math.round
-const distance=x=>Math.abs(x)>1100?(x/1000).toFixed(1)+' km':round(x)+' m'
+const distance=x=>Math.abs(x)>1100?(x/1000).toFixed(1)+'\u202fkm':round(x)+'\u202fm'
 const side=x=>Math.abs(x)<.5?'中线':(x<0?'左偏 ':'右偏 ')+round(Math.abs(x))+' m'
 const lateral=a=>a.x+a.vx*5
 export function cues(a,touch){
@@ -21,7 +21,7 @@ export function cues(a,touch){
     if(!a.grounded)return '接地弹跳 · 暂时离地'
     if(a.vs<reverseCutoff&&!a.ground.exitArmed)return !leversIdle(s)?'收油至慢车 · 使用轮刹减速':'保持制动，等待停稳'
     if(!leversIdle(s))return touch?'请收油至慢车 · 再使用反推':'按 I 收油至慢车 · 检查扰流板和制动'
-    if(a.ground.exitArmed)return '减速后自动转出跑道 · 操作方向或刹车可接管'
+    if(a.ground.exitArmed)return touch?'减速后自动脱离 · 转向或刹车接管':'减速后自动转出跑道 · 操作方向或刹车可接管'
     if(!a.ground.rollout&&Math.abs(a.crosswind)*knots>=5&&a.vs>=reverseCutoff){
       const stop=s.reverse?'反推中 · 保持制动':a.brake?'保持制动':touch?'点「保持刹车」':'按住空格刹车'
       return stop+(touch?' · 侧风下用左右键保持中线':' · 侧风下用 Q / E 修正方向')

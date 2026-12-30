@@ -2,6 +2,7 @@ import {bayLine,remoteBays,pad} from '../sim/remote-stands.js'
 import {countLinks,linkAt,taxiLines,stands,apronEnd,apronX,noseArmFor} from '../sim/taxiways.js'
 import {projection} from '../sim/regions.js'
 import {runwayWear} from './runway-rubber.js'
+import {apronTile,apronJoint,apronPigment} from './runway-surface.js'
 import * as T from 'three'
 import pavementUrl from '../../assets/apron-pavement.webp'
 import grassUrl from '../../assets/grass.webp'
@@ -103,6 +104,7 @@ export function turf(root,map,r,side) {
   const grass=mesh(root,geo,material,side*center,-.115,-r.length/2)
   grass.rotation.x=-Math.PI/2
   grass.receiveShadow=true
+  return grass
 }
 
 // Share the transverse edge at each joint so the outside of a bend
@@ -119,21 +121,48 @@ export function lineRibbon(path,half){
   return edges.slice(1).map(([a,b],i)=>[...edges[i],b,a])
 }
 
-export function taxiway(root,r,side,map,bulbs,wet,a) {
+// A turning ribbon can straddle the asphalt / concrete joint even when
+// its centre is still on one side. Share the exact cut points between the
+// two finishes, including the case where only a corner crosses the joint.
+function splitGuide(corners,concrete,asphalt){
+  if(corners.every(([x])=>Math.abs(x)>=30))return concrete(corners)
+  if(corners.every(([x])=>Math.abs(x)<=30))return asphalt?.(corners)
+  const inside=[],outside=[]
+  let prev=corners[3],d=Math.abs(prev[0])-30
+  for(const p of corners){
+    const distance=Math.abs(p[0])-30
+    if(distance*d<0){
+      const edge=[Math.sign(p[0]+prev[0])*30,prev[1]+(p[1]-prev[1])*d/(d-distance)]
+      inside.push(edge)
+      outside.push(edge)
+    }
+    if(distance<=0)inside.push(p)
+    if(distance>=0)outside.push(p)
+    prev=p
+    d=distance
+  }
+  function emit(points,draw){
+    if(!draw||points.length<3)return
+    if(points.length===4)return draw(points)
+    // A clipped convex quad can also be a triangle or a pentagon.
+    if(points.length===5)draw(points.slice(0,4))
+    draw([points[0],points.at(-2),points.at(-1),points[0]])
+  }
+  emit(outside,concrete)
+  emit(inside,asphalt)
+}
+
+export function taxiway(root,r,side,map,bulbs,wet,a,runwayPaint) {
   const length=r.length
   const count=countLinks(r)
   const paving=new T.MeshStandardMaterial({map,vertexColors:true,side:T.DoubleSide,
     polygonOffset:true,polygonOffsetUnits:-3,polygonOffsetFactor:-.125,
     roughness:wet?.43:.82,metalness:wet?.14:.03,roughnessMap:wet?map:null})
-  paving.onBeforeCompile=shader=>{
+  if(map)paving.onBeforeCompile=shader=>{
     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       // Expansion joints between pours and broad patches of weathering.
-      vec2 block=vMapUv*3.;
-      vec2 seam=abs(fract(block+.5)-.5);
-      vec2 aa=max(fwidth(block),vec2(.001));
-      vec2 cut=1.-smoothstep(vec2(.003),aa+.003,seam);
-      float joint=max(cut.x*min(.42,.014/aa.x),cut.y*min(.42,.014/aa.y));
+      ${apronJoint}
       float stain=texture2D(map,vMapUv*.183+vec2(.31,.76)).r;
       vec2 cell=floor(block);
       float slabTint=fract(sin(dot(cell,vec2(36.8,72.1)))*2452.6);
@@ -144,11 +173,26 @@ export function taxiway(root,r,side,map,bulbs,wet,a) {
       diffuseColor.rgb*=mix(vec3(1.),vec3(.84,.88,.92)*(.77+.47*patina+.135*slabBatch),highView);
       `)
   }
-  const concrete=pavement(root,paving,19,0)
-  const paint=pavement(root,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,
-    polygonOffset:true,polygonOffsetUnits:-6,polygonOffsetFactor:-.28}),12,.002)
-  const backing=pavement(root,new T.MeshLambertMaterial({color:0x383633,side:T.DoubleSide,
-    polygonOffset:true,polygonOffsetUnits:-4,polygonOffsetFactor:-.19}),12,.001)
+  // All three wet receivers use the same concrete program. Keep dry
+  // stripes on their Lambert pass with the underlying slab's UVs.
+  function lineMaterial(color,units,factor){
+    const m=wet?paving.clone():new T.MeshLambertMaterial({map:map||null,vertexColors:true,side:T.DoubleSide})
+    if(wet)m.onBeforeCompile=paving.onBeforeCompile
+    else if(map)m.onBeforeCompile=shader=>{
+      shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
+        #include <color_fragment>
+        #ifdef USE_MAP
+          ${apronJoint}
+          float grain=sampledDiffuseColor.g;
+          ${apronPigment}
+        #endif`)
+    }
+    m.color.setHex(color)
+    return Object.assign(m,{polygonOffset:true,polygonOffsetUnits:units,polygonOffsetFactor:factor})
+  }
+  const concrete=pavement(root,paving,apronTile,0)
+  const paint=pavement(root,lineMaterial(0xffffff,-6,-.28),apronTile,.002)
+  const backing=pavement(root,lineMaterial(0x383633,-4,-.19),apronTile,.001)
   const golden=0xffc633,white=0xe5e4d6
   function guideStrip(x,s,w,d){
     backing.strip(x,s,w+.22,d+.16)
@@ -216,9 +260,37 @@ export function taxiway(root,r,side,map,bulbs,wet,a) {
     }))
     for(const x of [154,169,182])bulbs.push([-side*x,.07,bay.s,0x35cf91,.55])
   }
+  // The light concrete needs contrast edging. On the dark strip the
+  // yellow pigment lies directly over the asphalt (AC 150/5340-1M §1.4).
+  // Keep the original 2 mm datum below the 4 mm white bars and arrows.
+  const guide=corners=>paint.quad(corners,golden)
+  const lead=corners=>runwayPaint.quad(...corners.map(([x,s])=>[x,.002,-s]),golden)
+  // Japan MLIT 3.14.5, figs 3.14.8–10. Retain the training nose-wheel
+  // path and use a 150 mm centre stripe at the junction. The hold markings
+  // interrupt the stripe (CS ADR-DSN.L.555). Allow one bar of clearance
+  // on each side of this model's pair of dashed and solid bars.
+  const tokyo=r.id==='tokyo'&&!!runwayPaint
+  const dashed=[71.3,71.9],solid=[72.5,73.1],bar=.30
+  const before=dashed[0]-1.5*bar,after=solid[1]+1.5*bar
   for(const path of [...taxiLines(r,a),...remoteBays.map(b=>bayLine(-side,b))]){
-    for(const corners of lineRibbon(path,.30))backing.quad(corners)
-    for(const corners of lineRibbon(path,.19))paint.quad(corners,golden)
+    const crossing=runwayPaint&&path.some(([x])=>Math.abs(x)<30)
+    const narrow=tokyo&&crossing
+    let line=path
+    if(narrow){
+      // Keep the bend and its mitre unchanged, shortening only the
+      // straight approach. Leave the lamp stations on the original path.
+      const points=path[0][0]===0?path.slice().reverse():path
+      const [x,s]=points[0]
+      line=[[Math.sign(x)*before,s],...points.slice(1)]
+    }
+    for(const corners of lineRibbon(line,narrow?.225:.30)){
+      if(crossing)splitGuide(corners,backing.quad)
+      else backing.quad(corners)
+    }
+    for(const corners of lineRibbon(line,narrow?.075:crossing?.15:.19)){
+      if(crossing)splitGuide(corners,guide,lead)
+      else guide(corners)
+    }
     for(let i=5;i<path.length-1;i+=6){
       const [x,s]=path[i]
       if(Math.abs(x)>33)bulbs.push([x,.08,s,0x35cf91,.72])
@@ -276,10 +348,18 @@ export function taxiway(root,r,side,map,bulbs,wet,a) {
         const a=points[j],b=points[(j+1)%points.length]
         concrete.quad([[68*sign,s],[a[0]*sign,a[1]],[b[0]*sign,b[1]],[68*sign,s]],0xb6b7b6)
       }
+      // The two curves share one straight connector past the holding
+      // position. Ease into the existing through-line or apron branch.
+      if(tokyo){
+        const taper=(a,b)=>[[sign*after,s-sign*a],[sign*116,s-sign*b],
+          [sign*116,s+sign*b],[sign*after,s+sign*a]]
+        backing.quad(taper(.225,towardGates?.30:.255))
+        guide(taper(.075,towardGates?.19:.145))
+      }
       // Approach the solid pair from the taxiway and dashes from the runway.
-      for(const x of [72.5,73.1])paint.strip(sign*x,s,.3,29,golden)
-      for(const x of [71.3,71.9])for(let k=-8;k<=8;k++)
-        paint.strip(sign*x,s+k*1.7,.3,.91,golden)
+      for(const x of solid)paint.strip(sign*x,s,bar,29,golden)
+      for(const x of dashed)for(let k=-8;k<=8;k++)
+        paint.strip(sign*x,s+k*1.7,bar,.91,golden)
       if(towardGates) {
         for(const offset of [-1,1]){
           const a=143.5*sign,b=(143.5+offset*10.5)*sign
@@ -301,8 +381,10 @@ export function taxiway(root,r,side,map,bulbs,wet,a) {
     }
   }
   concrete.finish()
-  backing.finish()
-  paint.finish()
+  const edging=backing.finish(),lines=paint.finish()
+  edging.name='Taxiway contrast'
+  lines.name='Taxiway markings'
+  if(wet)paving.userData.paint=[edging.material,lines.material]
   const hardware=boxes(root,new T.MeshLambertMaterial(),signs)
   hardware.castShadow=hardware.receiveShadow=true
   hardware.name='Taxiway signs and edge lights'
@@ -313,7 +395,7 @@ export function taxiway(root,r,side,map,bulbs,wet,a) {
   return paving
 }
 
-export function airfield(root,r,side,road,wet,bulbs,a) {
+export function airfield(root,r,side,road,wet,bulbs,a,runwayPaint) {
   const loader=new T.TextureLoader()
   if(r.id==='tokyo'){
     // Ground the approach lights on a quay with a sharp waterline. Its face is
@@ -361,8 +443,8 @@ export function airfield(root,r,side,road,wet,bulbs,a) {
     blocks.geometry=new T.DodecahedronGeometry(.72)
     boxes(root,new T.MeshLambertMaterial(),quay)
   }
-  turf(root,tiled(loader.load(grassUrl)),r,side)
-  const apronMaterial=taxiway(root,r,side,tiled(loader.load(pavementUrl)),bulbs,wet,a)
+  const grass=turf(root,tiled(loader.load(grassUrl)),r,side)
+  const apronMaterial=taxiway(root,r,side,tiled(loader.load(pavementUrl)),bulbs,wet,a,runwayPaint)
   const tarmac=tiled(road)
   const runway=pavement(root,new T.MeshStandardMaterial({map:tarmac,vertexColors:true,
     polygonOffset:true,polygonOffsetUnits:-4,polygonOffsetFactor:-.16,
@@ -394,7 +476,10 @@ export function airfield(root,r,side,road,wet,bulbs,a) {
     }
   }
   const strip=runway.finish()
-  if(wet)strip.userData.apronMaterial=apronMaterial
+  if(wet){
+    strip.userData.apronMaterial=apronMaterial
+    strip.userData.turf=grass
+  }
   runwayWear(root,r,strip,wet)
   return strip
 }

@@ -1,4 +1,5 @@
 import {weatherFrameShader} from './weather-coordinates.js'
+import {apronTile,apronPigment,pavementBeam} from './runway-surface.js'
 
 // The layer fades before the eye reaches the main volume.
 export function showerState(time,flow,height,offset){
@@ -46,22 +47,30 @@ export function wetConcrete(material,uniforms){
     shader.fragmentShader=`
       uniform sampler2D apronMirror;
       uniform highp sampler2D apronDepth;
-      uniform float reflectApron,rainTime;
+      ${pavementBeam}
+      uniform float reflectApron,rainTime,apronPaint;
       uniform vec2 apronScreen,apronClip;
     `+shader.fragmentShader
       .replace('#include <roughnessmap_fragment>',`
         #include <roughnessmap_fragment>
-        float grain=texture2D(map,vMapUv).g;
+        float grain=sampledDiffuseColor.g;
         float hollows=texture2D(map,vMapUv*.62+vec2(.71,.14),1.3).r;
         float basin=.59*stain+.29*hollows+.12*grain+.026*(slabTint-.5);
         float water=(1.-smoothstep(.361,.445,basin))*(1.-min(1.,joint*1.9));
         roughnessFactor=mix(.61,.175,water*water);
+        vec3 marking=vec3(1.);
+        if(apronPaint>.5){
+          ${apronPigment}
+          roughnessFactor+=.045*(1.-water);
+          marking=mix(vec3(1.),pigment*1.8,(1.-loss)*(.93-.39*water));
+        }
         diffuseColor.rgb*=1.-.36*water;`)
       .replace('#include <opaque_fragment>',`
         float grazing=1.-abs(dot(normal,normalize(vViewPosition)));
         float sheen=water*(.16+.67*grazing*grazing);
         vec3 shine=vec3(.046,.067,.104);
-        vec2 pos=vMapUv*38.;
+        vec2 field=vMapUv*vec2(${apronTile}.,-${apronTile}.);
+        vec2 pos=vMapUv*${2*apronTile}.;
         float detail=1.-smoothstep(.024,.21,length(fwidth(pos)));
         if(reflectApron>.5){
           vec2 mirrorUV=gl_FragCoord.xy/apronScreen;
@@ -91,6 +100,11 @@ export function wetConcrete(material,uniforms){
           shine+=vec3(.073,.091,.112)*ring*spread;
         }
         outgoingLight=mix(outgoingLight,shine,sheen);
+        // Mean linear apron G is .393, versus runway R .098. Match the
+        // aggregate response at the boundary, not the two base colours.
+        float response=(.089+.168*grain)*(.86+.36*water)*(1.-joint);
+        outgoingLight+=landingBeam(field,response,0.)*marking;
+        outgoingLight+=wetBeacon(field,water,roughnessFactor,response)*(1.-joint);
         #include <opaque_fragment>`)
   }
 }

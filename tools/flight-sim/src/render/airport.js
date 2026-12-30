@@ -5,6 +5,7 @@ import {splitStaticBatch} from './airport-batches.js'
 import {runwayLamps,runwayOptics} from './runway-lights.js'
 import * as T from 'three'
 import {boxes} from './primitives.js'
+import {surfaceBatch} from './structures.js'
 import {concourse} from './concourse.js'
 import {airfield,wetReflections} from './airfield.js'
 import {approachIndicators} from './papi.js'
@@ -114,10 +115,18 @@ export function airfieldLights(root,r,dusk,bulbs) {
   root.add(lights)
 }
 
+// Finish both line networks before creating the runway paint mesh. This
+// also lets the reflection pass discover just one opaque paint receiver.
+export function airportPavement(root,r,side,tarmac,wet,bulbs,a){
+  const paint=surfaceBatch()
+  const strip=airfield(root,r,side,tarmac,wet,bulbs,a,paint)
+  markings(root,r,wet&&strip,strip.material.map,paint)
+  return strip
+}
+
 export function airport(root,r,tarmac,dusk,wet,materials,a) {
   const side=r.id==='hk'?-1:1,bulbs=[]
-  const strip=airfield(root,r,side,tarmac,wet,bulbs,a)
-  markings(root,r,wet&&strip,strip.material.map)
+  const strip=airportPavement(root,r,side,tarmac,wet,bulbs,a)
   const first=root.children.length
   concourse(root,r,side,dusk,bulbs,materials)
   for(const batch of root.children.slice(first))splitStaticBatch(batch,660)

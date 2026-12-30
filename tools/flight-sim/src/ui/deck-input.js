@@ -1,19 +1,19 @@
 import * as T from 'three'
 import { clamp } from '../sim/aero.js'
 import { cockpitText, command, setThrottle, setTarget, ranges } from '../sim/systems.js'
-import { deckTips } from './deck-tips.js'
+import { deckTips, forwardPane } from './deck-tips.js'
 import {movePanel} from '../sim/panel.js'
 import { enter } from '../sim/fmc.js'
 
 export function deckInput(layer,tip,get,notify,refresh,inDeck,focusDisplay){
   const controls=[],point=new T.Vector3()
-  let pilot=null,owner=null,model
+  let pilot=null,owner=null,model,windshield
   const throttleDrags=new Set(), pedals=new Map()
   const inspecting=()=>layer.classList.contains('inspecting')
   const tips=deckTips(tip,document.getElementById('app'),get,(x,y)=>{
     if(!inDeck())return
     return controls.findLast(item=>item.active&&x>=item.left&&x<=item.right&&y>=item.top&&y<=item.bottom)
-  })
+  },()=>inDeck()?windshield:null)
   function cancelDrags(){
     throttleDrags.clear()
     pedals.clear()
@@ -48,7 +48,10 @@ export function deckInput(layer,tip,get,notify,refresh,inDeck,focusDisplay){
       layer.append(button)
       const [action,key]=code.split(':')
       let drag
-      item.cancel=()=>{drag=null}
+      item.cancel=()=>{
+        if(drag&&button.hasPointerCapture(drag.id))button.releasePointerCapture(drag.id)
+        drag=null
+      }
       button.oncontextmenu=e=>e.preventDefault()
       button.onpointerdown=e=>{
         const a=get()
@@ -125,6 +128,7 @@ export function deckInput(layer,tip,get,notify,refresh,inDeck,focusDisplay){
         else if(action==='dial')adjust(a,key,half)
         else if(action==='fmc')msg=enter(a,key)
         else if(action==='power'||action==='yoke')msg=title
+        else if(action==='control'&&layer.closest('.touchDeck'))msg=command(a,action,'touch')
         else msg=command(a,action,key===undefined?undefined:Number(key))
         if(msg)notify(cockpitText(a,msg))
         refresh()
@@ -143,6 +147,16 @@ export function deckInput(layer,tip,get,notify,refresh,inDeck,focusDisplay){
         if(owner===item)pilot=owner=null
       }
       button.onclick=e=>{if(!e.detail)apply()}
+      if(action==='dial'||action==='rot'){
+        button.setAttribute('aria-keyshortcuts','Enter Shift+Enter')
+        // A browser-generated click may drop modifier keys. Intercept only
+        // the reverse step and leave ordinary Enter and Space to the button.
+        button.onkeydown=e=>{
+          if(e.key!=='Enter'||!e.shiftKey||e.altKey||e.ctrlKey||e.metaKey)return
+          e.preventDefault()
+          if(!e.repeat)apply(-1)
+        }
+      }
       button.onwheel=e=>{
         if(!get())return
         e.preventDefault()
@@ -169,6 +183,7 @@ export function deckInput(layer,tip,get,notify,refresh,inDeck,focusDisplay){
     return true
   }
   function project(camera,wide,width,height){
+    windshield=wide?null:forwardPane(camera.view,width,height)
     const live=get()
     if(live?.model!==model){
       hide()
@@ -209,6 +224,10 @@ export function deckInput(layer,tip,get,notify,refresh,inDeck,focusDisplay){
     }
   }
   window.addEventListener('blur',cancelDrags)
+  // Until the first draw at the new size, there is no valid picking map.
+  // Drop both the gesture and its old hit targets. project() reinstates
+  // them using exactly the camera that submitted the replacement frame.
+  window.addEventListener('resize',hide)
   function axes(){
     if(!pedals.size&&!throttleDrags.size)return pilot
     const active={...pilot}

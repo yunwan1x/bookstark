@@ -1,4 +1,5 @@
 import {shadowReviewPlugin} from './shadow-review.mjs'
+import {arrivalReview} from './arrival-review.mjs'
 import {cloudBands,cloudFlight,cloudReferencePlugin,cloudWing} from './cloud-bands.mjs'
 import {pilotFrame} from './pilot-frame.mjs'
 import {climateReview,portraitClimate} from './climate-review.mjs'
@@ -66,6 +67,8 @@ try{
   await p.route('https://local.test/',route=>route.fulfill({body:html,contentType:'text/html'}))
   await p.goto('https://local.test/')
   await p.addScriptTag({content:app.outputFiles[0].text})
+  const playerUI=process.env.REVIEW_PLAYER_UI==='1'
+  if(playerUI)await p.evaluate(()=>{window.reviewPlayerUI=true})
   if(process.env.CHECK_CLOUD_COLOR){
     await coverageReview(p,records)
     await coverageReview(p,records,4)
@@ -78,6 +81,7 @@ try{
     const snap=async (name,view,action)=>{
       const data=await p.evaluate(params=>window.review(...params),[view,action])
       if(data)records[name]=data
+      if(playerUI)assert.equal(await p.locator('#app').evaluate(el=>el.classList.contains('clean')),false,name+' hides the interface')
       await p.screenshot({path:base+'/'+name+'.png',timeout:90000,animations:'disabled'})
       console.log(name,data??'',new Date().toTimeString().slice(0,8))
     }
@@ -113,6 +117,7 @@ try{
     if(id.startsWith('wet-blade')){await sweepReview(p,id,records,snap,viewport);continue}
     if(id.startsWith('dusk-turn')){await hemisphereReview(p,id,records,snap,viewport);continue}
     if(id.startsWith('track-rain')){await wetTrackReview(p,id,records,snap,viewport);continue}
+    if(id.startsWith('roll-ui')){await arrivalReview(p,id,records,base,viewport);continue}
     if(id.startsWith('sky-cabin')){await interiorLightReview(p,id,records,snap,viewport);continue}
     if(id.startsWith('nose-orbit')){await paneOrbitReview(p,id,records,snap,viewport);continue}
     if(id.startsWith('nose-glass')){await glazingReview(p,id,records,snap,viewport);continue}
