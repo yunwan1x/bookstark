@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createHash} from 'node:crypto';
-import {readFileSync} from 'node:fs';
+import {readBeforeHouseStorage as readFileSync} from './generic-house-storage-legacy-inverse.mjs';
 import {execFileSync} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';

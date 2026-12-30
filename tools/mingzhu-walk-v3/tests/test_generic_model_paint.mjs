@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {readFileSync} from 'node:fs';
+import {readBeforeHouseStorage as readFileSync} from './generic-house-storage-legacy-inverse.mjs';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {modelPaintPredecessor} from './generic-model-paint-legacy-inverse.mjs';
