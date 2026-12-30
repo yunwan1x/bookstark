@@ -93,6 +93,15 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
   const front=l/2-rear-wb, back=l/2-rear, ax=w/2
   let rightBody
   const et5=id==='et5', mona=id==='m03', dmi=id==='sealdmi'
+  // Offsets are into the triangle stream. Indexing the stock shell
+  // preserves that order, including the final end-panel deformations.
+  const joints=[]
+  function joint(k,a,b,across=false){
+    const start=mesh.surfaces.length
+    strip(k,a,b)
+    if(dmi)joints.push([start,mesh.surfaces.length,across])
+  }
+  const trimQuad=(k,a,b,c,d,across=true)=>joint(k,[a,d],[b,c],across)
   const nose=mona?.48:.483,tail=mona?.649:.643
   const stations=dmi?dmiStations:[
     [-.5,.805,nose],[-.492,.888,nose+.022],[-.47,.954,nose+.055],
@@ -170,10 +179,19 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
             quad(DARK,prev.sec[0],sec[0],lip(sec[0]),lip(prev.sec[0]))
           }
         } else {
-          // Close both wheel wells behind the swept steering envelope.
-          const inner=p=>[p[0]*(dmi?.74:.51),p[1],p[2]]
+          // At full inside lock the DM-i's 225 section sweeps to within
+          // 506 mm of the centreline. Keep the complete tub behind it,
+          // including the fold at the top, without moving the painted lip.
+          function inner([x,y,z]){
+            if(!dmi)return [x*.51,y,z]
+            if(z<0)return [s*ax*.515,y,z]
+            // Extra room for the inside sidewall under roll. Keep the
+            // trailing edge and its connection to the undertray in place.
+            const crown=T.MathUtils.smoothstep(y,.59,.71)
+            return [x*(.74-.022*crown),y,z]
+          }
           quad(DARK,prev.sec[3],sec[3],inner(sec[3]),inner(prev.sec[3]))
-          const well=p=>[s*ax*(dmi?.66:.49),base,p[2]]
+          const well=p=>[s*ax*(dmi?(p[2]<0?.515:.66):.49),base,p[2]]
           quad(DARK,inner(prev.sec[3]),inner(sec[3]),well(sec[3]),well(prev.sec[3]))
           const edge=p=>{
             const c=Math.abs(p[2]-front)<Math.abs(p[2]-back)?front:back
@@ -239,7 +257,7 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
       return x<ridge?T.MathUtils.lerp(centre,bend,x/ridge):
         T.MathUtils.lerp(bend,low,(x-ridge)/(rim-ridge))
     }
-    if(dmi)dmiGlass({strip,quad,shoulder,s,w,h,l,deckY,separateFrontWipers})
+    if(dmi)dmiGlass({strip,quad,trimQuad,shoulder,s,w,h,l,deckY,separateFrontWipers})
     else{
       const overhead = et5 ? [
         [-.235,0,1],[-.209,.07,.986],[-.07,.746,.842],[-.025,.881,.815],
@@ -341,7 +359,7 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
       const glazed=rows[3].slice(4)
       strip(DARK,glazed,glazed.map(([x,y,z])=>[x,y+.004,z+.013]))
     }
-    if(dmi)dmiDetails({s,profile,strip,front,back,arch,ax,l,h,bodyRows})
+    if(dmi)dmiDetails({s,profile,strip,joint,front,back,arch,ax,l,h,bodyRows})
     else{
       for (const f of [-.143,middle,.216]){
         const z=f*l, [x,y]=profile(z), line=[
@@ -500,7 +518,8 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
       for(const [q,d,k] of [[.91,.022],[.72,.024,BLACK],[.43,.026,TAIL],[.08,.027,TAIL],
         [-.33,.026,TAIL],[-.62,.024,TAIL],[-.89,.022,BLACK]]){
         const next=rows.map(([x,y,r=1])=>point(true,x,y+height*r*q,d+(mona?.003:0)))
-        if(last)strip(k,last,next)
+        const edge=dmi&&k===BLACK?joint:strip
+        if(last)edge(k,last,next)
         last=next
       }
     }
@@ -519,7 +538,7 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
     }
     const F=false,R=true
     if(dmi){
-      dmiEnds({s,ax,h,l,sideAt:shoulderAt,line,panel,point,strip,lightGuide})
+      dmiEnds({s,ax,h,l,sideAt:shoulderAt,line,panel,point,strip,joint,lightGuide})
     }else if(et5){
       // Slim swept DRLs separated from the twin vertical projector stack.
       panel(LAMP,F,[[.546,.44,.412],[.644,.468,.419],[.804,.491,.438],
@@ -600,8 +619,8 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
       const angle=Math.atan2((e-b)*h,(c-a)*ax)
       return point(true,x-Math.sin(angle)*offset/ax,y+Math.cos(angle)*offset/h,d)
     })
-    strip(RUBBER,edge(-.0022),edge(.0022))
-    strip(DARK,edge(.0022),edge(.0036))
+    joint(RUBBER,edge(-.0022),edge(.0022))
+    joint(DARK,edge(.0022),edge(.0036))
     // The M03 has bumper-mounted plates. The ET5
     // has a wider, high mounting pocket with a raised upper return.
     // On the DM-i these points follow the bumper before the final lift.
@@ -630,7 +649,7 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
       })
       if(dmi&&a<0){
         const join=[point(false,.352,.461,.006),point(false,.355,.468,.006),point(false,.356,.474,.004)]
-        strip(RUBBER,[...join,...seams],[point(false,.355,.461,.006),point(false,.358,.468,.006),
+        joint(RUBBER,[...join,...seams],[point(false,.355,.461,.006),point(false,.358,.468,.006),
           point(false,.359,.474,.004),...seams.map(([x,y,z])=>[x+s*.0023,y,z])])
       }else if(!dmi)strip(RUBBER,seams,seams.map(([x,y,z])=>[x+s*.004,y,z]))
       else{
@@ -638,7 +657,7 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
           const x=(.659-.016*T.MathUtils.smoothstep(u,.417,.5))*ax+dx
           return [s*x,deckY(x,u*l)+.002,u*l]
         })
-        strip(RUBBER,top(-.002),top(.002))
+        joint(RUBBER,top(-.002),top(.002))
       }
     }
   }
@@ -685,6 +704,7 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
     }
   }
   const result=mesh.build()
+  if(joints.length)result.userData.panelJoints=joints
   // Recess the end panels by 4 cm: badges, plates and bumper all stay
   // within the simulated footprint, including on shorter hatchbacks.
   const pos=result.attributes.position

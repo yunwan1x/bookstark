@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {worldLight} from './world-light.js'
+import {streetSunReceiver} from './street-sun.js'
 import {cabinExposure,tunnelMix} from '../scenes/free/valley.js'
 import {surfaceWater,finishWaterGLSL} from './vehicle-rain.js'
 import {floorY} from '../scenes/free/network.js'
@@ -18,11 +19,14 @@ export function journeyCoat(scene,layout){
   body.doorFilm={value:new T.Vector3()}
   const local={day:1,info:null}
   deck.coatLight.value.set(0,cabinExposure(parked,local,floorY).y)
-  let previous,streetLampLight
+  let previous,streetLampLight,streetSun
   // The fleet already indexed every fitting when the world was built.
   // Retain that query for this scene only, never traverse per frame.
-  scene.traverse(o=>{if(o.userData.streetLampLight)streetLampLight=o.userData.streetLampLight})
-  return {body,deck,update(p,light,cloud,blades){
+  scene.traverse(o=>{
+    if(o.userData.streetLampLight)streetLampLight=o.userData.streetLampLight
+    if(o.userData.freeSun)streetSun=streetSunReceiver(o.userData.freeSun)
+  })
+  return {body,deck,streetSun,update(p,light,cloud,blades){
     const q=layout.session,own=q.bus?.personal?.pose
     if(own){
       // A new handover gets a new parked body, even if both vehicle
@@ -57,7 +61,12 @@ export function illuminateCoat(source){
   return 'uniform vec2 coatLight; uniform vec3 coatLamp;\n'+source
     .replace('float direct=max(dot(normalW,sDir),0.);',`$&
       bool passive=kind<3.5||(kind>5.5&&kind<7.5)||(kind>8.5&&kind<9.5)||kind>13.5;
-      if(passive)direct*=coatLight.x;`)
+      float solarVisibility=1.;
+      #ifdef STREET_SUN
+        if(passive&&coatLight.x>.001)solarVisibility=streetSunAt(p,.14);
+      #endif
+      if(passive)direct*=coatLight.x*solarVisibility;`)
+    .replace('sunGlint*sunlight','sunGlint*sunlight*solarVisibility')
     .replace('L*=.79+.28*sunlight+.09*glass;',`
       if(passive){
         // Replace the directional lobe with softer overhead fill under
@@ -68,7 +77,7 @@ export function illuminateCoat(source){
     .replace('float sunGlint=',`
       if(passive){
         paintBase*=coatLight.y;
-        sunTint=mix(vec3(.847,.913,1.),sunTint,coatLight.x);
+        sunTint=mix(vec3(.847,.913,1.),sunTint,coatLight.x*solarVisibility);
       }
       $&`)
     .replace('c*=.40+.60*smoothstep',`
@@ -93,16 +102,29 @@ export function exteriorWindow(material){
     coatAxis=abs(normal);`)
   material.fragmentShader=varying+'uniform vec3 doorFilm;\n'+finishWaterGLSL+material.fragmentShader
     .replace('vec3 env=reflectedLot(p,R,rough,probe(R,rough));',`
+      #ifndef PANEL_TRIM
       // Keep polished shoulders distinct from the diffuse lower sills.
       // Vary the footprint of the existing environment sample only.
       float crownWet=smoothstep(.24,.94,up);
       float belt=smoothstep(.24,.65,pos.y);
+      // A flat door reflects a much narrower slice of the street than
+      // the tight return around a wheel arch. Soften only where a pixel
+      // actually spans many directions on the rolling reflection cube.
+      float daylight=smoothstep(.28,.86,coatLight.y)*(1.-max(0.,lotFrame.w));
+      float bend=smoothstep(.026,.155,length(fwidth(R)));
+      float polish=daylight*(1.-bend);
       if(kind<1.5){
         float buff=coatLight.x*(.13*belt+.17*crownWet);
         rough=rough*(1.-buff-.26*coatWater.x)+.031*(1.-belt);
-      }else if(kind<2.5)rough*=1.-.28*coatLight.x-.21*coatWater.x;
+        rough-=min(max(0.,rough-.018),polish*(.035+.027*belt));
+      }else if(kind<2.5){
+        rough*=1.-.28*coatLight.x-.21*coatWater.x;
+        rough-=min(max(0.,rough-.009),.033*polish);
+      }
+      #endif
       $&`)
     .replace('gl_FragColor=vec4(c,1.);',`
+      #ifndef PANEL_TRIM
       bool paneGlass=abs(kind-2.)<.25&&abs(pos.x)<.50&&pos.y>.54;
       if(paneGlass||kind<1.5){
         float doorFacing=coatAxis.x;
@@ -125,11 +147,22 @@ export function exteriorWindow(material){
           // Retain the far pane and let the sky brighten the exposed rim.
           float rim=smoothstep(.60,.94,pos.y);
           laminate+=min(env,vec3(.8))*coatLight.x*(.012+.038*rim+.048*F);
+          float paneCoat=daylight*(side?.138:.051)*(.6+.4*rim)*(1.-F5);
+          laminate+=paneCoat*(env*vec3(.88,.96,1.)-c);
           float haze=doorFilm.z*smoothstep(.683,.947,pos.y);
           if(side)laminate=mix(laminate,vec3(.19,.228,.258)*coatLight.y,.39*haze);
         }else{
           float ledge=coatLight.x*belt*(.034+.084*F);
           laminate+=ledge*(min(env,vec3(.91))-.41*c);
+          // The metallic basecoat falls away as the panel turns under
+          // the belt. Trade that diffuse energy for the surroundings on
+          // the clear outer coat, using the same reflected radiance.
+          float flank=smoothstep(.46,.93,coatAxis.x);
+          float facing=smoothstep(-.16,.27,up);
+          float turn=flank*(1.-facing);
+          float film=daylight*gloss*(.15+.30*flank+.106*belt)*(1.-F5);
+          laminate*=1.-daylight*(.21*turn+.072*crownWet);
+          laminate+=film*(min(env,vec3(1.17))-laminate);
           laminate*=1.-coatWater.x*(.066+.055*crownWet);
         }
         if(coatWater.x>.025&&pane>.001){
@@ -161,5 +194,6 @@ export function exteriorWindow(material){
           c=mix(inside,laminate,pane)+vec3(.18,.29,.32)*edge*coatLight.y;
         }else c=laminate;
       }
+      #endif
       $&`)
 }

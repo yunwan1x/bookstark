@@ -138,7 +138,7 @@ export const dmiRailSamples=[.61,.66,.70,.74,.78,.82,.86,.9,.946].map(y=>{
 // The top of the rear-door shut on the sheet metal is not the foot of
 // the glass divider: the shut slopes rearward across the painted belt.
 const quarterHead=.206,quarterFoot=.242,quarterShut=dmiShuts[2][0][0]
-export function dmiGlass({strip,quad,shoulder,s,w,h,l,deckY,separateFrontWipers=false}){
+export function dmiGlass({strip,quad,trimQuad=quad,shoulder,s,w,h,l,deckY,separateFrontWipers=false}){
   const glass=2,ax=w*.5
   const sections=[-.239,dmiCowlStart,-.224,-.221,-.218,-.213,-.208,-.204,-.195,-.188,-.025,-.019,-.013,-.003,
     .014,.018,.029,.033,.119,.123,.127,.135,.198,.204,.208,.218,.224,.233,
@@ -205,7 +205,7 @@ export function dmiGlass({strip,quad,shoulder,s,w,h,l,deckY,separateFrontWipers=
       strip(win?span(.333,.336)||span(-.204,-.195)?BLACK:glass:PAINT,last.window,row.window)
       strip(PAINT,last.rail,row.rail)
       if(win)for(const which of ['lower','upper']){
-        for(let k=1;k<=3;k++)quad(k===2?METAL:BLACK,
+        for(let k=1;k<=3;k++)trimQuad(k===2?METAL:BLACK,
           last[which][k-1],row[which][k-1],row[which][k],last[which][k])
       }
       const sky=span(.014,.208),light=span(.218,.397),screen=span(dmiCowlStart,dmiWindshieldTop.bond)
@@ -249,6 +249,7 @@ export function dmiGlass({strip,quad,shoulder,s,w,h,l,deckY,separateFrontWipers=
   // Keep the full pane underneath; only give its outer joint a shallow lip.
   for(const [u,v,half,cheek,face,setback=0] of [[.021,.044,.063,.005,.007],
     [quarterFoot,quarterHead,.005,.0016,.0028,.009]]){
+    const post=half<.01?trimQuad:quad
     let prior
     for(let j=0;j<=13;j++){
       const f=j/13
@@ -258,7 +259,7 @@ export function dmiGlass({strip,quad,shoulder,s,w,h,l,deckY,separateFrontWipers=
       const row=[[-half-.002,0],[-half,cheek],[-.003,face],[.003,face],
         [half,cheek],[half+.002,0]].map(([offset,dx])=>cross((z+offset)/l).pane(f,dx))
       if(prior)for(let k=1;k<row.length;k++)
-        quad(k===3?RUBBER:BLACK,prior[k-1],prior[k],row[k],row[k-1])
+        post(k===3?RUBBER:BLACK,prior[k-1],prior[k],row[k],row[k-1],false)
       prior=row
     }
   }
@@ -320,10 +321,17 @@ export function dmiFlank({x,y,z,base,sill,shellY,front,back,arch,l=4.98,h=1.495}
   // to its height at either end; no pinched bulge at a narrow tip.
   // The crease rises into the rear arch. Attenuate the depth without
   // pulling the end of the entire stamping down to the rocker.
-  const lift=Math.min(.356*height,.004+.064*f+.063*f**2.87+.0045*door)
-  const span=Math.min((.399+.006*door)*height,.031*height+.103*smooth(f,.018,.293)+.033*f+.003*door)
+  // The leading edge of the rear opening rises 30 mm between two
+  // sections only 1 mm apart. Trim the straight metal under the crease
+  // first, keeping the stamped surface above it at its original height.
+  const cut=door*(sill-(base+.12))
+  const full=height+cut
+  const rise=Math.min(.356*full,.004+.064*f+.063*f**2.87+.0045*door)
+  const width=Math.min((.399+.006*door)*full,.031*full+.103*smooth(f,.018,.293)+.033*f+.003*door)
+  const lift=cut>0?Math.max(.024*height,rise-cut):rise
+  const span=cut>0?Math.max(.024*height,rise+width-cut-lift):width
   const v=lift+span,upper=height-v
-  const depth=(.139+.019*f+.010*door)*span/x
+  const depth=(.139+.019*f+.010*door)*width/x
   const press=(t,p)=>row(.996-(p-.19*p*(1-p))*depth*amount(sill+lift+span*t),lift+span*t)
   // Gradually blend into the flank above the pressed crease. The main
   // straight part of the door must carry an uninterrupted reflection.
@@ -374,7 +382,7 @@ export function dmiSide(bodyRows,s,ax){
   }
 }
 
-export function dmiDetails({s,profile,strip,front,back,arch,ax,l,h,bodyRows}){
+export function dmiDetails({s,profile,strip,joint=strip,front,back,arch,ax,l,h,bodyRows}){
   const signPow=(v,p)=>Math.sign(v)*Math.abs(v)**p
   const at=dmiSide(bodyRows,s,ax)
   // The outboard transducer faces sideways. Trace its circle in YZ on
@@ -409,7 +417,7 @@ export function dmiDetails({s,profile,strip,front,back,arch,ax,l,h,bodyRows}){
     const a=j*Math.PI/28,z=back+.219+1.31*r*signPow(Math.sin(a),.76)
     return at(z,profile(z)[1]-.127+r*signPow(Math.cos(a),.828),.0022)
   })
-  strip(RUBBER,ring(.084),ring(.088))
+  joint(RUBBER,ring(.084),ring(.088))
   // Body-colour flush pulls sit above a slim, asymmetric shadow gap.
   // The long lower edge curls up at the trailing end rather than closing
   // in a symmetrical black oval. Stations stay within the original span.
@@ -431,7 +439,7 @@ export function dmiDetails({s,profile,strip,front,back,arch,ax,l,h,bodyRows}){
       prior=row
     }
   }
-  dmiRocker({front,back,arch,at,strip})
+  dmiRocker({front,back,arch,at,strip,joint})
 }
 
 
@@ -488,12 +496,14 @@ export function dmiContour(pos,i,part,ax,h,l){
   pos.setZ(i,z-side*weight*(tuck+plan+chine*out+tier+intake-roll*(rear?.94:.67)))
 }
 
-// Undertray, heat shields and suspension silhouettes visible from the
-// low eye height of a following car. These do not change the tyre centres.
+// Reuse the packed UV lane on these untextured parts. Their rest positions
+// remain the reference for the two low-kerb contact sections.
+export const dmiArmTag=239
+export const dmiPivot={x:.181,y:.218,outer:.747}
 export function dmiFloor({front,back,strip,quad,box}){
   let last
   for(const [z,w,y] of [[-2.405,.636,.173],[-2.32,.775,.154],[-2.194,.802,.143],
-    [-1.956,.748,.136],[-1.897,.667,.132],[-1.25,.656,.13],
+    [-1.956,.748,.136],[-1.897,.508,.132],[-1.25,.487,.13],
     [-1.065,.78,.131],[.908,.771,.173],[1.095,.626,.241],[1.638,.615,.248],
     [1.81,.76,.240],[2.045,.763,.271],[2.196,.729,.297],[2.351,.66,.321],[2.409,.575,.340]]){
     const half=s=>[[s*(w-.026),Math.max(.364,y+.076),z],[s*w,y+.061,z],[s*(w-.019),y+.039,z],
@@ -508,10 +518,12 @@ export function dmiFloor({front,back,strip,quad,box}){
     }
     last=row
   }
-  function strut(a,b,r,k){
+  const swing=p=>Object.assign(p,{v:dmiArmTag})
+  function strut(a,b,r,k,moving=true){
     let previous
     for(const [x,y,z] of [a,b]){
       const row=Array.from({length:13},(_,i)=>[x,y+r*Math.cos(i*Math.PI/6),z+r*Math.sin(i*Math.PI/6)])
+      if(moving)row.forEach(swing)
       if(previous)strip(k,previous,row)
       previous=row
     }
@@ -520,17 +532,21 @@ export function dmiFloor({front,back,strip,quad,box}){
     for(const z of [back,front]){
       // Rounded trailing link, stamped return, shock tube and bushings.
       const rear=z===back
+      const anchor=rear?.139:.059
+      const outerY=rear?.168:.217,outerZ=rear?.108:.049
       for(const [dy,dz,r,k] of [[0,0,.029,RUBBER],[.036,-.054,.023,DARK],[.017,.018,.009,DARK]]){
-        strut([s*.171,.217+dy,z+.139+dz],[s*.747,.168+dy,z+.108+dz],r,k)
+        strut([s*.171,.217+dy,z+anchor+dz],[s*dmiPivot.outer,outerY+dy,z+outerZ+dz],r,k)
       }
-      strut([s*.222,.226,z-.077],[s*.747,.195,z-.024],.032,DARK)
-      strut([s*.17,.219,z+.135],[s*.199,.218,z+.135],.04,DARK)
-      strut([s*.668,.18,z+.116],[s*.707,.173,z+.113],.037,DARK)
+      strut([s*.222,.226,z-.077],[s*dmiPivot.outer,rear?.195:.229,z-.024],.032,DARK)
+      strut([s*.17,.219,z+anchor-.004],[s*.199,.218,z+anchor-.004],.04,DARK,false)
+      if(rear)strut([s*.668,.18,z+.116],[s*.707,.173,z+.113],.037,DARK)
+      else strut([s*.668,.216,z+.054],[s*.707,.217,z+.053],.037,DARK)
       const hub=(x,y,height,r,offset=0)=>Array.from({length:21},(_,i)=>{
         const t=i*Math.PI/10
-        return [s*(x+r*Math.cos(t)),y+r*Math.sin(t),z+.131+height+offset]
+        const p=[s*(x+r*Math.cos(t)),y+r*Math.sin(t),z+(rear?.131:.063)+height+offset]
+        return x>.5?swing(p):p
       })
-      for(const [x,y] of [[.181,.218],[.689,.178]]){
+      for(const [x,y] of [[dmiPivot.x,dmiPivot.y],[.689,rear?.178:.216]]){
         let last
         for(const [r,d,c] of [[.028,0],[.027,.034,DARK],[.021,.036,RUBBER],[.016,.035,BLACK],
           [.013,.037,DARK],[.01,.04,GRILLE],[.0001,.04,DARK]]){
@@ -542,7 +558,7 @@ export function dmiFloor({front,back,strip,quad,box}){
       if(rear)box(DARK,s*.569,.262,z-.029,.137,.092,.336)
     }
   }
-  strut([-.37,.221,back],[.37,.221,back],.029,DARK)
+  strut([-.37,.221,back],[.37,.221,back],.029,DARK,false)
   box(DARK,0,.249,back+.011,.42,.083,.182)
 }
 
@@ -630,7 +646,7 @@ export function endSkin(vertices,surfaces,start,s,ax,h,l){
   }
 }
 
-export function dmiEnds({s,ax,h,l,sideAt,line,panel,point,strip,lightGuide}){
+export function dmiEnds({s,ax,h,l,sideAt,line,panel,point,strip,joint=strip,lightGuide}){
   const F=false,R=true
   if(s===1){
     badges(point,strip,ax,h)
@@ -671,7 +687,9 @@ export function dmiEnds({s,ax,h,l,sideAt,line,panel,point,strip,lightGuide}){
         p.v=Math.round((1-y/1024)*65535)
         return p
       })
-      if(prior)strip(material,prior,section)
+      // Preserve the clear lens and its emitter on the opaque shell.
+      const draw=material===BLACK||material===DARK?joint:strip
+      if(prior)draw(material,prior,section)
       prior=section
     }
   }
@@ -714,32 +732,32 @@ export function dmiEnds({s,ax,h,l,sideAt,line,panel,point,strip,lightGuide}){
       [span*.981,y-.0007,.0078],[span+.029,y-.002,.0043],[span+.059,y-.002,.0009]],true)
     const fall=x=>1-smooth(x,.356,.671)
     const row=(f,d)=>lip.map(([x,y,r])=>point(F,x,y+f*r,.0025+d*fall(x)))
-    strip(BLACK,row(1.14,.021),row(1,.027))
+    joint(BLACK,row(1.14,.021),row(1,.027))
     strip(DARK,row(1,.027),row(.727,.004))
     strip(DARK,row(.727,.004),row(-.682,.004))
     strip(BLACK,row(-.682,.004),row(-1,.026))
-    strip(DARK,row(-1,.026),row(-1.23,.021))
+    joint(DARK,row(-1,.026),row(-1.23,.021))
     const tip=refine([[span*.778,y-.0112,y-.0117],[span*.913,y-.0088,y-.0164],
       [span+.003,y-.0043,y-.0176],[span+.044,y+.0007,y-.0159],
       [outer-.031,y+.0033,y-.014],[outer-.012,y+.0035,y-.0116],
       [outer-.005,y+.0026,y-.0104],[outer,y-.004,y-.008]],true)
     const band=(t,d)=>tip.map(([x,a,b])=>point(F,x,a+t*(b-a),d+.021*fall(x)))
     strip(DARK,band(-.044,.002),band(.076,.008))
-    strip(BLACK,band(.076,.008),band(.147,.009))
+    joint(BLACK,band(.076,.008),band(.147,.009))
     strip(PAINT,band(.147,.009),band(.369,.011))
     strip(PAINT,band(.369,.011),band(.765,.012))
-    strip(METAL,band(.765,.012),band(.832,.011))
-    strip(BLACK,band(.832,.011),band(1,.004))
+    joint(METAL,band(.765,.012),band(.832,.011))
+    joint(BLACK,band(.832,.011),band(1,.004))
     // The satin edge runs along the leading crease. A second, darker
     // ledge immediately below distinguishes it from the radiator behind.
     const cross=refine([[0,y-.0125],[.179,y-.0125],[.24,y-.0126],[.279,y-.0128],[.319,y-.0128],
       [span*.734,y-.0126],[span*.884,y-.0121],[span+.024,y-.0096],[outer-.016,y-.0081]],true)
     const ledge=(v,d)=>cross.map(([x,y])=>point(F,x,y+v,
       .004+d*fall(x)+.029*(1-smooth(x,.23,.558))))
-    strip(BLACK,ledge(.001,.021),ledge(-.0004,.025))
-    strip(METAL,ledge(-.0004,.025),ledge(-.0024,.026))
-    strip(GRILLE,ledge(-.0024,.026),ledge(-.0058,.025))
-    strip(BLACK,ledge(-.0058,.025),ledge(-.0077,.011))
+    joint(BLACK,ledge(.001,.021),ledge(-.0004,.025))
+    joint(METAL,ledge(-.0004,.025),ledge(-.0024,.026))
+    joint(GRILLE,ledge(-.0024,.026),ledge(-.0058,.025))
+    joint(BLACK,ledge(-.0058,.025),ledge(-.0077,.011))
   }
   dmiAirCurtain({l,h,sideAt,point,strip})
   const spoiler=[[0,.23,.113],[.25,.229,.112],[.381,.225,.111],[.466,.208,.11],

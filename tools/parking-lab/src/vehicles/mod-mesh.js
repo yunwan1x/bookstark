@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {expandMesh} from './mesh-packet.mjs'
 import {credits} from './fleet.js'
+import {fitFrontLiners} from './front-liners.js'
 const packed={}
 export const localCars=new Map()
 export function registerMesh(id,buffer){
@@ -72,6 +73,7 @@ export function unpack(car){
   }else mesh.setIndex(new T.BufferAttribute(f,1))
   mesh.setAttribute('position',new T.BufferAttribute(pos.subarray(0,used*3),3))
   mesh.setAttribute('surface',new T.BufferAttribute(k.subarray(0,used),1))
+  fitFrontLiners(mesh,car)
   if(car.id==='su7')separateReturnEdges(mesh,car)
   mesh.computeVertexNormals()
   fairPanels(mesh,car)

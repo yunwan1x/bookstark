@@ -24,6 +24,33 @@ hook.deregister()
 
 const car=fleet.find(s=>s.id==='sealdmi')
 
+test('后轮拱的开口不能在上方的整片门板留下高光折痕',()=>{
+  const {position,normal,surface}=cnBody(car,car.tireRadius).attributes
+  const side=new BufferGeometry(),index=[]
+  side.setAttribute('position',position)
+  side.setAttribute('normal',normal)
+  const leading=car.l/2-car.rear-car.tireRadius-.048
+  for(let i=0;i<position.count;i+=3)if(surface.getX(i)===1&&
+    Math.abs(position.getZ(i)-leading)<.15)index.push(i,i+1,i+2)
+  side.setIndex(index)
+  const target=new Mesh(side),ray=new Raycaster()
+  target.material.side=DoubleSide
+  // Stay at least 80 mm away from the sharp lip. In a 10 mm step on
+  // the door a 6° normal change would already swing a reflection by 12°.
+  for(const s of [-1,1])for(const y of [.68,.76]){
+    ray.ray.direction.set(-s,0,0)
+    let prior
+    for(let i=-5;i<=4;i++){
+      const z=leading+i*.01
+      ray.ray.origin.set(s*1.2,y,z)
+      const hit=ray.intersectObject(target,false)[0]
+      assert.ok(hit&&hit.point.x*s>.90)
+      if(prior)assert.ok(prior.angleTo(hit.normal)<Math.PI/30,`y=${y}, z=${z}`)
+      prior=hit.normal
+    }
+  }
+})
+
 test('海豹 DM-i 后排两侧头枕为平滑皮革，仅两侧带金属色标志，中间保持放低',()=>{
   const {headX,headY,headZ,sill}=rearOpening(car)
   const {position:p,color,finish}=makeCabin(car).children[0].geometry.attributes

@@ -219,6 +219,7 @@ function halt(exitLook=true){
   // At handover the session has already selected the incoming vehicle.
   if(s.roadRide?.active)settleRoad(s,s===layout.session?.duty?.state?layout.session.duty.spec||coachSpec:car,roadUnder(layout,s.pose),0)
   delete s.pitchMotion;delete s.rollMotion;delete s.pitchRate;delete s.rollRate
+  delete s.support
   if(!s.wheel)fixedAngle=false
   if(film)film.play=false
   if(stopped){

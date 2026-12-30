@@ -9,6 +9,8 @@ import {gateHumps,hump} from '../src/scenes/free/road-features.js'
 import {coachSpec} from '../src/scenes/free/bus-duty.js'
 import {createState,step} from '../src/physics/motor.js'
 import {parkingBodyPose} from '../src/physics/parking-drive.js'
+import {angles} from '../src/physics/physics.js'
+import {tireWidth} from '../src/physics/footprint.js'
 import {roadUnder,settleRoad} from '../src/physics/road-contact.js'
 
 const vendor=new URL('../../../static/vendor/three/0.185.1/three.module.min.js',import.meta.url).href
@@ -49,6 +51,39 @@ test('轮拱侧面有内衬，整车与后视镜版共用各自的车身缓存',
       assert.notEqual(body,shell.geometry)
       assert.equal(makeCar(cut).children[0].geometry,body)
       assert.equal(body.attributes.position.count,count)
+    }
+  }
+})
+
+test('满舵时两侧内轮胎肩有转向空间，单侧压缩后胎冠仍低于前轮罩',()=>{
+  const ray=new Raycaster()
+  for(const car of fleet.filter(drivable)){
+    const model=makeCar(car),shell=model.children[0]
+    const radius=car.tireRadius,width=tireWidth(car)
+    for(const side of [-1,1]){
+      const key=side<0?'left':'right',hub=model.userData[key].position
+      const tag=car.id+' '+key
+      // Follow the inboard tread rib during a full-lock turn. Probe the
+      // tub at the actual steering angle, clear of the lower control arm.
+      for(const lock of [.5,.75,1]){
+        const a=Math.abs(angles(car,side*lock*car.lock)[key])
+        const dz=Math.sqrt(radius**2-.04**2),inboard=.35*width
+        const reach=dz*Math.sin(a)+inboard*Math.cos(a)
+        const z=hub.z+dz*Math.cos(a)-inboard*Math.sin(a)
+        ray.ray.origin.set(hub.x,hub.y+.04,z)
+        ray.ray.direction.set(-side,0,0)
+        ray.far=Math.abs(hub.x)
+        const hit=ray.intersectObject(shell,false)[0]
+        assert.ok(hit&&hit.distance>reach+.006,tag+' '+lock+' '+hit?.distance+' / '+reach)
+      }
+      // The middle tread is at full rolling radius in these sections.
+      for(const dx of [-.34,0,.34]){
+        ray.ray.origin.set(hub.x+dx*width,hub.y+.18,hub.z)
+        ray.ray.direction.set(0,1,0)
+        ray.far=radius
+        const hit=ray.intersectObject(shell,false)[0]
+        assert.ok(hit&&hit.point.y>hub.y+radius+.031,tag+' roof '+hit?.point.y)
+      }
     }
   }
 })

@@ -1,6 +1,10 @@
 // Eastbound traffic leaves B2. Both the model and the pedestrian solver
 // use these dimensions, in world metres. The cabin stands on the exit side.
 export const gateX=102,hinge=3.29,boomLength=2.984,travel=1.49
+// The hanging lane signs are lower than the soffit. The upright booms
+// bound the space where a camera can follow a passing car.
+export const portico={x:gateX,z:0,yaw:Math.PI/2,length:7.55,halfWidth:hinge,
+  signY:3.57,signHeight:.64}
 export const booth={x:102,z:5.67,w:4.36,l:2.64,h:3.08}
 export const lockers={x:96.6,z:-7.35,w:4.28,l:.61,h:2.25}
 export function accessControl(net){

@@ -6,8 +6,10 @@ import {doorGradient,fairPaint} from '../cockpit/door-finish.js'
 import {indexStockShell,shareStockDmiShell,stockDmiShell} from './stock-dmi-index.js'
 import {cnBody,plateHeight,frontPlateHeight} from './cn-shell.js'
 import {wheelLoad} from '../physics/tire-load.js'
+import {suspensionFor} from '../physics/suspension.js'
+import {hump} from '../physics/speed-hump.js'
 import {tireWidth} from '../physics/footprint.js'
-import {roadWheel,wheelFinish,wheelSpec,sealSidewall,alloyAtlas} from './alloys.js'
+import {roadWheel,wheelFinish,wheelSpec,sealSidewall,alloyAtlas,machinedArea} from './alloys.js'
 import {isRoadCar} from './road-fleet.js'
 import {parkedGlass} from '../scenes/garage/parked-glass.js'
 import {turnOpticsGLSL} from './turn-optics.js'
@@ -15,7 +17,7 @@ import {lampSampling} from './vehicle-optics.js'
 import {su7OpticalGLSL} from './su7-headlamps.js'
 import {sealHeadlampGLSL} from './sealdmi-control-lamps.js'
 import {dmiShutGLSL} from './sealdmi-panels.js'
-import {dmiFritU,dmiFritV} from './sealdmi.js'
+import {dmiFritU,dmiFritV,dmiArmTag,dmiPivot} from './sealdmi.js'
 
 // One shared, surface-tagged body mesh plus independent steering knuckles.
 // Distances, including plate recesses and tyre contact patches, are metres.
@@ -51,6 +53,54 @@ varying vec2 lampUV;
 #endif
 attribute float surface;
 uniform vec4 contactPlane;
+#ifdef TYRE_CONTACT
+uniform vec4 axlePlane,roadLift,deflection,tyreSize;
+#ifdef SEAL_LAMPS
+uniform vec4 armSine;
+#endif
+uniform vec4 humpOrigin,humpBasis;
+float gateSurface(vec3 point,float road){
+  if(humpOrigin.w==0.)return road;
+  vec2 d=point.xz-humpOrigin.xz;
+  float x=dot(d,humpBasis.yx)*humpBasis.w;
+  float t=dot(d,humpBasis.xy*vec2(1.,-1.))*humpBasis.z;
+  const float endBlock=${hump.blocks/2},sections=${hump.halfSegments}.;
+  if(abs(t)>2.5||abs(x)>endBlock+1.)return road;
+  if(abs(t)>=1.||abs(x)>endBlock)
+    return dot(contactPlane,vec4(point.x,humpOrigin.y,point.z,1.));
+  // Same diagonal and drawing offset as the rubber module mesh.
+  float k=t*sections,lip=min(1.,endBlock-abs(x));
+  vec2 u=(floor(k)+vec2(0.,1.))/sections;
+  vec2 y=1.-u*u;
+  float w=x>0.?max(0.,fract(k)+lip-1.):min(fract(k),lip);
+  float rise=dot(y*y,vec2(lip-w,w));
+  float level=humpOrigin.y+humpOrigin.w*rise+${hump.lift};
+  return dot(contactPlane,vec4(point.x,level,point.z,1.));
+}
+// Translate the lower shoulder along the road normal. Flatten the crown,
+// not each individual vertex: drainage grooves keep their original depth.
+vec3 loadedTyre(vec3 p,float axle,float hand){
+  int i=(axle>0.?2:0)+(hand>0.?1:0);
+  vec3 origin=modelMatrix[3].xyz,up=contactPlane.xyz;
+  float centre=dot(contactPlane,modelMatrix[3]),height=centre-roadLift[i];
+  float r=tyreSize.z,rho=length(position.yz);
+  float down=-dot(up,p-origin)/max(.001,rho);
+  float weight=smoothstep(.64,.965,down)*smoothstep(tyreSize.w,.953,rho/r);
+  // Negative compression means the tyre has lost contact. Preserve the
+  // gap instead of stretching an unloaded tyre all the way to the ground.
+  float h=height+min(0.,deflection[i]),load=max(0.,deflection[i]);
+  float clearance=centre-gateSurface(p,roadLift[i]);
+  float crown=min(clearance,down*(h+.26*load));
+  // On a short ramp a sloping facet can meet the leading edge of the
+  // contact patch before the shoulder blend reaches its full weight.
+  float lift=(down*r-crown)*weight;
+  if(humpOrigin.w>0.)lift=max(lift,down*rho-clearance);
+  p+=up*lift;
+  float shoulder=smoothstep(tyreSize.w,.86,rho/r)*(1.-smoothstep(.89,.99,rho/r));
+  float bulge=.19*load*shoulder*smoothstep(.66,.985,down);
+  return p+sign(position.x)*bulge*modelMatrix[0].xyz;
+}
+#endif
 varying float kind;
 varying vec3 eyeLocal;
 varying vec3 n,p,eye,local;
@@ -59,10 +109,22 @@ void main(){
   vec3 vertex=position,axis=normal;
   // Compensate for reflected wheel meshes on lettering only.
   float hand=1.;
-  if(surface==16.||surface==17.||surface==20.)
+  if(surface==16.||surface==17.||surface==20.||surface==6.)
     hand=sign(dot(cross(modelMatrix[0].xyz,modelMatrix[1].xyz),modelMatrix[2].xyz));
   #ifdef SEAL_LAMPS
   lampUV=uv;
+  #ifdef TYRE_CONTACT
+  // A lower arm pivots about the inboard bushing in the sprung frame.
+  // Wheel spin and steering happen independently at the outboard joint.
+  if(surface>=6.&&uv.x==0.&&abs(uv.y-${dmiArmTag}./65535.)<.000004){
+    int corner=(position.z>0.?2:0)+(position.x>0.?1:0);
+    float side=sign(position.x),s=side*armSine[corner],c=sqrt(1.-s*s);
+    vec2 origin=vec2(side*${dmiPivot.x},${dmiPivot.y});
+    mat2 joint=mat2(c,s,-s,c);
+    vertex.xy=origin+joint*(position.xy-origin);
+    axis.xy=joint*axis.xy;
+  }
+  #endif
   if(surface==20.&&length(position.yz)<.031){
     vertex.z*=-hand;
     axis.z*=-hand;
@@ -78,9 +140,14 @@ void main(){
   }
   vec4 mvPosition = modelViewMatrix * vec4(vertex,1.);
   p = (modelMatrix * vec4(vertex,1.)).xyz;
-  float below=dot(contactPlane,vec4(p,1.));
-  if(below<0. && (surface==6.||surface==16.)) {
-    p-=contactPlane.xyz*below;
+  if(surface==6.||surface==16.){
+    #ifdef TYRE_CONTACT
+    // Rubber trim shares this shader. Its origin is between the axles.
+    float axle=dot(axlePlane,modelMatrix[3]);
+    if(abs(axle)>.5)p=loadedTyre(p,axle,hand);
+    else
+    #endif
+    p-=contactPlane.xyz*min(0.,dot(contactPlane,vec4(p,1.)));
     mvPosition=viewMatrix*vec4(p,1.);
   }
   gl_Position = projectionMatrix * mvPosition;
@@ -397,6 +464,9 @@ void main(){
   #endif
   vec3 base=paint;
   float gloss=.40, rough=.071;
+  // The joint draw contains only metal, rubber, dark trim and grilles.
+  // Keep their original lighting; exclude paint, glazing and active optics.
+  #ifndef PANEL_TRIM
   if(kind<1.5){
     #ifdef SHOWROOM
     float metallic=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
@@ -482,12 +552,15 @@ void main(){
       base+=.011*band(fract(heater)-.5,.025,.04)*(1.-smoothstep(.16,.57,fwidth(heater)));
     }
   }
-  else if(kind<3.5){
+  else
+  #endif
+  if(kind<3.5){
     base=vec3(.29,.33,.37);gloss=.88;rough=.048;
     if(lampFamily==8.&&pos.y>.42&&abs(pos.z)>.44){
       base=vec3(.66,.72,.75);L=.71+.25*direct;
     }
   }
+  #ifndef PANEL_TRIM
   else if(kind<4.5){
     base=vec3(.57,.66,.747);gloss=.22;
     // The Golf's silver lower trim runs all the way to the outer lens.
@@ -538,10 +611,11 @@ void main(){
         float reverse=band(abs(pos.x)-.282,.042,.004)*signalState.x;
         base=mix(base,vec3(1.97,2.12,2.22),reverse);
       }
-      if(signalState.y>.5)base+=vec3(.03,.016,.006);
+      if(signalState.y>.5&&lampFamily!=8.)base+=vec3(.03,.016,.006);
     }
     else gloss=.12;
   }
+  #endif
   else if(kind<6.5){base=vec3(.023,.025,.030);gloss=.014;}
   else if(kind<7.5){
     base=vec3(.005,.008,.012);gloss=.031;
@@ -554,6 +628,7 @@ void main(){
     }
     #endif
   }
+  #ifndef PANEL_TRIM
   else if(kind<8.5){
     float front=step(local.z,0.);
     float rear=lampFamily==13.?.274:lampFamily==14.?.473:lampFamily==15.?.418:
@@ -575,7 +650,9 @@ void main(){
     }
     base=textureGrad(plates,uvPlate,plateDx,plateDy).rgb;
     gloss=.029;L=.94;
-  } else if(kind<9.5){
+  }
+  #endif
+  else if(kind<9.5){
     // Dark mesh with staggered apertures in the upper and lower intake.
     vec2 grid=local.xy*vec2(35.,55.);
     grid.x+=.5*mod(floor(grid.y),2.);
@@ -587,7 +664,9 @@ void main(){
       base=vec3(.061,.073,.091);gloss=.37;rough=.146;
     }
     #endif
-  } else if(kind<10.5){
+  }
+  #ifndef PANEL_TRIM
+  else if(kind<10.5){
     float rib=.5+.5*cos(607.*local.x+114.*local.y);
     float reflector=pow(max(0.,normalW.y),3.);
     base=vec3(.009,.016,.025)+vec3(.055,.062,.078)*(rib*.31+.69*reflector);
@@ -611,7 +690,9 @@ void main(){
     base=vec3(.004,.005,.006)+vec3(.051,.057,.063)*returnLip;
     gloss=.025+.17*returnLip;
   }
+  #endif
   else if(kind<15.5){base=vec3(.012,.016,.019);gloss=.16;rough=.025;}
+  #ifndef PANEL_TRIM
   else {
     // Tyre and disc lighting stays aligned with the road as the UVs roll.
     float upright=0.;
@@ -646,7 +727,6 @@ void main(){
     base=lens*(.823+.102*front)+vec3(.006,.009,.013);
     if(front>.5)base=base*(.905+.135*smoothstep(.314,.747,lens.g));
     base+=(.027+.057*front)*pow(nh,28.);
-    if(pos.z>0.)base+=vec3(1.,.026,.009)*signalState.y*max(.01,lens.r*.46);
     gloss=.281+.018*front;rough=.047-.012*front;L=.838+.185*direct;
   }
   #endif
@@ -684,6 +764,7 @@ void main(){
     float rear=smoothstep(.338,.455,pos.z)*(1.-smoothstep(.702,.795,pos.y));
     rough+=rear*(.15+.057*smoothstep(.26,.47,abs(pos.x)))*(1.-.29*F);
   }
+  #endif
   vec3 env=probe(R,rough);
   #ifndef SHOWROOM
   if(outdoorEnv>.5){
@@ -710,7 +791,7 @@ void main(){
   #endif
   float coat=kind<1.5?.149:(kind<2.5||dmiTopFrit)?.187:.085;
   vec3 reflected=outdoorEnv>.5?gloss*(coat+.11+.84*F5)*env:gloss*(.21+.70*F)*env;
-  #ifndef SHOWROOM
+  #if !defined(SHOWROOM) && !defined(PANEL_TRIM)
   // Two layers share the existing reflection sample. The clear varnish
   // reflects the incident light; the broader flake response follows the
   // pigment. Preserve the garage's narrow reflected strip lights.
@@ -766,6 +847,7 @@ void main(){
     c=base*max(.09,L)+reflected;
     c*=.44+.56*smoothstep(.045,.47,dot(contactPlane,vec4(p,1.)));
   }
+  #ifndef PANEL_TRIM
   #ifndef SHOWROOM
   // Compress only paint and glass highlights. Signals, brake lamps,
   // reflectors and retroreflective registrations keep their full output.
@@ -990,6 +1072,7 @@ void main(){
       c=mix(c,vec3(.71,.009,.004)+.12*c,.94*guide);
     }
   }
+  #endif
   #endif
   float turnSide=pos.x<0.?indicatorState.x:indicatorState.y;
   if(turnSide>.5){
@@ -1442,24 +1525,39 @@ export function alignContact(group,{x,y=0,z,yaw,gradeAngle=0,bankAngle=0}){
   const a=-Math.sin(yaw)*along-Math.cos(yaw)*across,b=Math.cos(gradeAngle)*Math.cos(bankAngle)
   const c=Math.cos(yaw)*along-Math.sin(yaw)*across
   plane.set(a,b,c,-a*x-b*y-c*z)
+  const sn=Math.sin(yaw),cs=Math.cos(yaw)
+  group.userData.axlePlane?.set(-sn,0,cs,sn*x-cs*z)
 }
-const suspensionFrame=new T.Quaternion(),bodyAngles=new T.Euler()
+const suspensionFrame=new T.Quaternion(),bodyAngles=new T.Euler(),bodyUp=new T.Vector3()
 // A road feature lifts each tyre in its own carrier. Keep absolute hub
 // heights so repeated mirror draws cannot accumulate suspension travel.
 const carriers=['left','right','rearLeft','rearRight']
 function rideHeight(group,pose){
-  const data=group.userData,ride=pose?.roadRide
-  if(!ride&&!data.raised)return
+  const data=group.userData,ride=pose?.roadRide,support=pose?.support
+  if(!ride&&!support&&!data.raised)return
+  if(data.humpOrigin){
+    if(ride?.hump){
+      data.humpOrigin.fromArray(ride.hump)
+      data.humpBasis.fromArray(ride.hump,4)
+    }else data.humpOrigin.w=0
+  }
   for(const mesh of data.sprung)mesh.position.y=ride?.heave||0
   for(let i=0;i<4;i++){
     const wheel=data[carriers[i]]
     wheel.userData.baseY??=wheel.position.y
-    wheel.position.y=wheel.userData.baseY+(ride?.tyres[i]||0)
+    const lift=ride?.tyres[i]||0
+    const delta=support?.delta[i]??(ride?.hubs?lift-ride.hubs[i]:0)
+    wheel.position.y=wheel.userData.baseY+lift-delta
+    if(data.roadLift){
+      data.roadLift.setComponent(i,lift)
+      data.deflection.setComponent(i,data.nominal.getComponent(i)+delta)
+    }
   }
-  data.raised=!!ride
+  data.raised=!!(ride||support)
 }
 export function resetSuspension(group){
   for(const mesh of group.userData.sprung||[])mesh.quaternion.identity()
+  group.userData.armSine?.setScalar(0)
   rideHeight(group)
 }
 
@@ -1469,6 +1567,17 @@ export function suspendBody(group,pose){
   rideHeight(group,pose)
   const q=suspensionFrame.setFromEuler(bodyAngles.set(pose.gradeAngle,-pose.yaw,pose.bankAngle,'YXZ'))
   for(const mesh of sprung)mesh.quaternion.copy(group.quaternion).invert().multiply(q)
+  const {armSine}=group.userData
+  if(armSine){
+    const body=sprung[0]
+    bodyUp.set(0,1,0).applyQuaternion(body.quaternion)
+    const origin=bodyUp.dot(body.position)
+    for(let i=0;i<4;i++){
+      const wheel=group.userData[carriers[i]]
+      const travel=bodyUp.dot(wheel.position)-origin-(wheel.userData.baseY??wheel.position.y)
+      armSine.setComponent(i,T.MathUtils.clamp(travel/(dmiPivot.outer-dmiPivot.x),-.25,.25))
+    }
+  }
 }
 export function exteriorBody(car,{showroomMirrorShell=false}={}){
   const {id:kind,w=1.82,l=4.66,wb=2.74,rear=.94,h=1.48,suv=false,noHousing=false,track=w-(suv?.27:.25),rearTrack=track}=car
@@ -1520,6 +1629,28 @@ export function makeCar(car={},displayOptions){
     finish.dispose()
   }else{
   group.userData.contactPlane=finish.uniforms.contactPlane.value
+  const model=displayOptions?.suspension&&suspensionFor(car)
+  if(model){
+    const half=.5*model.mass*9.80665
+    const f=half*model.front/model.frontK,b=half*(1-model.front)/model.rearK
+    const nominal=new T.Vector4(f,f,b,b)
+    group.userData.nominal=nominal
+    finish.defines.TYRE_CONTACT=1
+    if(finish.defines.SEAL_LAMPS){
+      const value=group.userData.armSine=new T.Vector4(0,0,0,0)
+      finish.uniforms.armSine={value}
+    }
+    for(const [name,value] of Object.entries({axlePlane:new T.Vector4(0,0,1,0),
+      humpOrigin:new T.Vector4(0,0,0,0),humpBasis:new T.Vector4(),
+      roadLift:new T.Vector4(0,0,0,0),deflection:nominal.clone()})){
+      group.userData[name]=value
+      finish.uniforms[name]={value}
+    }
+  }
+  if(displayOptions?.filterWheels&&spec.style===4&&!car.custom){
+    finish.defines.WHEEL_LANDS=1
+    finish.uniforms.lands={value:machinedArea(wheelMesh(width),r*spec.lip)}
+  }
   // Compile the additional guides only for the player's two journey shells.
   if(displayOptions?.journeyLamps&&!car.custom&&(kind==='su7'||kind==='golf')){
     finish.defines.JOURNEY_LAMPS=1

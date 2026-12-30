@@ -50,6 +50,7 @@ import {drivingCamera,sampleCount} from '../scenes/highway/highway-camera.js'
 import {reflectionCamera} from '../scenes/highway/highway-radiance.js'
 import {highwayLight} from '../scenes/highway/highway-light.js'
 import {parkingLight} from './parking-light.js'
+import {resolvePanelJoints} from './panel-joints.js'
 import {buildOutdoor} from '../scenes/outdoor/outdoor-world.js'
 import {makePhysicsXray} from '../physics/physics-xray.js'
 import {angles,corners} from '../physics/physics.js'
@@ -85,7 +86,7 @@ function local(p,x,h,f){
 function place(obj,p){
   obj.position.set(p.x,p.gradeAngle===undefined?0:p.y,p.z)
   obj.rotation.set(p.gradeAngle||0,-p.yaw,p.bankAngle||0,'YXZ')
-  if(p.gradeAngle!==undefined)alignContact(obj,p)
+  if(p.gradeAngle!==undefined||obj.userData.axlePlane)alignContact(obj,p)
 }
 export {frontGroundBlind as blind} from '../cockpit/cabin-occlusion.js'
 // Full-screen and inset inspection views sample the physical glass feeds.
@@ -419,8 +420,8 @@ export function makeRenderer(canvas,cabin,textures){
      enableCarShadows(obj)
      addParked(obj,p)
    }
-   const lampOptions=journeyMount?{journeyLamps:true}:undefined
-   player=makeCar({...bodySpec,color:car.color||0xf4f7fa},lampOptions)
+   const lampOptions={journeyLamps:!!journeyMount,suspension:true}
+   player=makeCar({...bodySpec,color:car.color||0xf4f7fa},{...lampOptions,filterWheels:layout.freeDrive})
    wipers?.attach(player.children[0])
    dashboard.captureCar(renderer,player)
    enableCarShadows(player);traffic.add(player)
@@ -437,6 +438,7 @@ export function makeRenderer(canvas,cabin,textures){
    windowMask=new T.Group()
    if(!highway)parking=parkingLight(renderer,scene,layout,car,traffic,player,glassCar,cabinView,
      roof,[path,front,tread,windowMask,physicsXray.group,target],floatRT,layout.freeDrive?garage.userData.fog:null)
+   if(layout.freeDrive&&!hasMod)resolvePanelJoints(player.children[0])
    if(layout.freeDrive)dashboard.prepareScreens(renderer,cabinView,lens,ui.feeds[0])
    laminate=glassView(cabinView,car)
    occupant=cabinDriver(canvas,cabinView,car,lap)

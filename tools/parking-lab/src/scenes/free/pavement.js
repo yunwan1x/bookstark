@@ -8,11 +8,29 @@ const lam=opts=>new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true,.
 function coating(mat,road){
   mat.onBeforeCompile=s=>{
     s.uniforms.filmWear={value:road.userData.wear}
-    s.vertexShader='varying vec2 stripePoint; varying vec2 stripeUV;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+    const stripe=`
+      varying vec2 stripePoint,stripeUV;
+      #ifdef STREET_STRIPES
+        varying float stripeBand;
+      #endif
+    `
+    s.vertexShader=stripe+'attribute vec2 stripeAcross;\n'+s.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
-      stripePoint=(modelMatrix*vec4(position,1.)).xz;stripeUV=uv;
+      stripeUV=uv;
+      #ifdef STREET_STRIPES
+        // Pad both sides in the road plane. Continue the physical UV
+        // past each edge so 0 and 1 stay on the original survey lines.
+        vec2 axis=stripeAcross;
+        stripeBand=step(.0001,dot(axis,axis));
+        vec2 centre=position.xz-axis*(uv.x-.5);
+        float pad=min(3.,.12+.052*length(centre-cameraPosition.xz));
+        float extra=(2.*uv.x-1.)*pad*stripeBand;
+        transformed.xz+=extra*axis;
+        stripeUV.x+=extra;
+      #endif
+      stripePoint=(modelMatrix*vec4(transformed,1.)).xz;
     `)
-    s.fragmentShader='uniform sampler2D filmWear; varying vec2 stripePoint; varying vec2 stripeUV;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+    s.fragmentShader=stripe+'uniform sampler2D filmWear;\n'+s.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
       vec3 pore=texture2D(filmWear,stripePoint*.29).rgb;
       vec3 tread=texture2D(filmWear,stripePoint*.058).rgb;
@@ -30,6 +48,20 @@ function coating(mat,road){
       diffuseColor.rgb*=clamp(.927+grain-.215*worn-closeUp*edgeLoss*(1.-.81*coloured),.18,1.09);
       float cycleWear=.104+.17*worn+.21*chip+.12*tyre+.14*faded*chip;
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.085,.078,.069),coloured*cycleWear);
+    `).replace('#include <opaque_fragment>',`
+      #include <opaque_fragment>
+      #ifdef STREET_STRIPES
+        // Intersect the pixel footprint with the painted interval, even
+        // when both edges are within the same pixel. Leave all other
+        // surfaces, including their depth and wet coverage, untouched.
+        float span=max(.0001,length(vec2(dFdx(stripeUV.x),dFdy(stripeUV.x))));
+        if(stripeBand>.5){
+          float edge=abs(stripeUV.x-.5);
+          float ink=clamp(.5+(.5-edge)/span,0.,1.)-max(0.,.5-(.5+edge)/span);
+          if(ink<=.0)discard;
+          gl_FragColor.a=ink;
+        }
+      #endif
     `)
   }
   return mat
@@ -88,12 +120,34 @@ function paving(images){
   // Use metres for both surfaces, irrespective of the bend's tessellation.
   const mat=lam({map})
   mat.onBeforeCompile=s=>{
-    s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>',`
+    const flag='flat varying float apronStone;\n'
+    s.vertexShader=flag+'attribute float apron;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      apronStone=apron;
+    `)
+    // Integrate a 30 cm strip every four metres. A distant pixel can
+    // cover multiple joints, so a distance to the nearest edge alone
+    // would lose the inlays or break them into floating dashes.
+    s.fragmentShader=flag+`
+      float inlayLength(float x){
+        return .30*floor(x*.25)+min(mod(x,4.),.30);
+      }
+    `+s.fragmentShader.replace('#include <map_fragment>',`
       vec2 p=vMapUv*4.;
       vec3 block=texture2D(map,p/vec2(1.74,1.91)).rgb;
       float sand=texture2D(map,p*.34+.51).g;
       diffuseColor.rgb*=(block*.82+vec3(.098,.094,.089))*(1.18+.28*sand);
-      if(vColor.r>vColor.b*2.35){
+      vec2 span=max(fwidth(p),vec2(.001));
+      if(apronStone>.5){
+        float z=p.y+2.15;
+        float crossBand=(inlayLength(z+.5*span.y)-inlayLength(z-.5*span.y))/span.y;
+        vec2 a=(vec2(0.,6.)-p.x)/span.x+.5;
+        vec2 bands=clamp(a+.18/span.x,0.,1.)-clamp(a-.18/span.x,0.,1.);
+        float stripe=clamp(bands.x+bands.y,0.,1.);
+        vec3 stone=mix(vec3(1.),vec3(.79,.78,.75),smoothstep(5.82,6.18,p.x));
+        stone=mix(stone,vec3(.54,.55,.58),clamp(crossBand,0.,1.));
+        diffuseColor.rgb*=mix(stone,vec3(.47,.45,.44),stripe);
+      }else if(vColor.r>vColor.b*2.35){
         float ridges=fract(p.x*10.81);
         float joint=abs(fract(p.y*2.704)-.5);
         float line=1.-smoothstep(.17,.27,abs(ridges-.5));
@@ -106,7 +160,13 @@ function paving(images){
   return mat
 }
 export function groundMaterials(images,road){
-  const paint=lam({polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-1})
+  // Markings keep their opaque draw order, after the asphalt but before
+  // contact shade and glass. Alpha in the target also carries wetness.
+  const paint=lam({polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-1,
+    blending:T.CustomBlending,blendSrc:T.SrcAlphaFactor,blendDst:T.OneMinusSrcAlphaFactor,
+    blendSrcAlpha:T.OneFactor,blendDstAlpha:T.OneMinusSrcAlphaFactor})
+  paint.defines={...paint.defines,STREET_STRIPES:1}
+  paint.defaultAttributeValues={stripeAcross:[0,0]}
   const grate=new T.MeshStandardMaterial({map:tile(images.paving,3),metalness:.52,roughness:.62,
     vertexColors:true,side:T.DoubleSide})
   grate.bumpMap=grate.map;grate.bumpScale=.008

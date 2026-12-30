@@ -128,7 +128,7 @@ function produceStand(b,f,u){
 // Fold the panes at their actual jambs so walking past the entrance
 // reveals a recessed door and a pair of raised metal pulls.
 const jambs=[[.374,.642],[.382,.627],[.428,.649],[.392,.646],null,[.389,.632],[.378,.647],[.394,.642]]
-function glazing(b,f,u,width,n){
+function glazing(b,f,u,width,n,interior,seed){
   const uv=cell(n,2,4)
   if(!jambs[n]||width<6){
     f.panel('shop',u,1.746,-.036,width,3.14,uv)
@@ -137,9 +137,13 @@ function glazing(b,f,u,width,n){
   const [l,r]=jambs[n],bay=t=>u+width*(t-.5)
   const dark=n===3||n===7,depth=dark?-.171:-.143
   const stops=[0,l-.006,l+.009,r-.009,r+.006,1]
-  const at=(i,y)=>f.point(bay(stops[i]),y,i===2||i===3?-.039:depth)
+  const at=(i,y)=>f.point(bay(stops[i]),y,(i===2||i===3?-.039:depth)-(interior?.013:0))
   const sample=t=>uv[0]+(uv[2]-uv[0])*t
   for(let i=0;i<5;i++){
+    if(interior){
+      b.quad(i%2?'trim':'entryGlass',at(i,.176),at(i+1,.176),at(i+1,3.316),at(i,3.316),i%2?0x383c40:0xf1f8ff)
+      continue
+    }
     const a=sample(stops[i]),z=sample(stops[i+1])
     b.quad('shop',at(i,.176),at(i+1,.176),at(i+1,3.316),at(i,3.316),
       i===2?0xe6e9ed:i%2?0x909496:0xffffff,[a,uv[1],z,uv[1],z,uv[5],a,uv[5]])
@@ -154,6 +158,10 @@ function glazing(b,f,u,width,n){
       const h=y+(y===high?-.043:.043)
       b.quad('trim',bar(y,0),bar(y,1),p(.034,h,-.039),p(0,h,-.039),dark?0x8c714e:0x778690)
     }
+  }
+  if(interior){
+    interior(b,f,{u,width,n,seed,depth:depth-.013,left:bay(stops[2]),right:bay(stops[3])})
+    return true
   }
 }
 
@@ -178,6 +186,10 @@ function shopfront(b,f,site,form,details){
   const urban=form==='office'||form==='gallery'
   const {split}=shopBay(site,1)
   const base=(u,d)=>f.point(u,.214,d)
+  // The training route keeps its unbroken plinth. On a streamed street
+  // cut only the windows that have a finished room behind the glass.
+  let start=-w/2
+  const wall=(a,z,lo=-.71,hi=4.23)=>panel('wall',(a+z)/2,(lo+hi)/2,0,z-a,hi-lo,undefined,0x777b7e)
   shade(b,base(-w/2,-.034),base(w/2,-.034),base(w/2,-.759),base(-w/2,-.759),
     .56,[0,0,0,0,0,1,0,1])
   for(const d of [-1,1]){
@@ -199,7 +211,13 @@ function shopfront(b,f,site,form,details){
       for(const k of [-1,1])
         f.projection('trim',u+k*(width/2-.046),.091,.186,2.974,-.208,0x656d6a)
     }else{
-      glazing(b,f,u,width,n)
+      if(glazing(b,f,u,width,n,details?.interior,s)){
+        const a=u-width*.5,z=u+width*.5
+        wall(start,a)
+        wall(a,z,-.71,.21)
+        wall(a,z,3.316,4.23)
+        start=z
+      }
       if(produce!=null)produceStand(b,f,produce)
       if(!urban&&width>6.2&&(n===2||n===5||n===1)&&rand(s,d+8)<.62)
         condenser(f,u-d*(width/2-.711),2.373,-.063)
@@ -224,6 +242,7 @@ function shopfront(b,f,site,form,details){
       panel('trim',u,3.248,-canopy-.011,width-.09,.052,undefined,0xceb794)
     }
   }
+  if(details?.interior)wall(start,w/2)
   const props=shopProps(site)
   for(const item of props){
     if(item.name==='bakes')box(item.u,.18,-1.13,2.67,.062,.769,0xa0927e,'slab')
@@ -246,7 +265,7 @@ function plinth(b,f,site,form,details){
   // The cornice closes the top of the block. Its underside lies below
   // the pavement, so the structural shell only needs the four walls.
   const r=width/2,corners=[[-r,0],[r,0],[r,depth],[-r,depth]]
-  for(let i=0;i<4;i++){
+  for(let i=details?.interior?1:0;i<4;i++){
     const [a,d]=corners[i],[z,e]=corners[(i+1)%4]
     b.quad('wall',point(a,-.71,d),point(z,-.71,e),point(z,4.23,e),point(a,4.23,d),0x777b7e)
   }

@@ -1,6 +1,7 @@
 import {angles} from '../../physics/physics.js'
 import {wheelLoad} from '../../physics/tire-load.js'
 import {roadProfile,lateralCapacity} from '../../physics/road-drive.js'
+import {passengerRide,suspensionFor} from '../../physics/suspension.js'
 
 // Small-angle dry-road bicycle model. The lane planner specifies the path
 // of the vehicle centre. Solve for the heading and steering required for the
@@ -30,12 +31,21 @@ function spring(frequency,damping){
 export function chassis(car,ego,heading,profile=roadProfile(car)){
   const rear=car.l/2-car.rear,base=car.wb
   const roll=spring(car.suv?1.18:1.42,.62),pitch=spring(1.31,.7)
+  const model=suspensionFor(car)
+  function tilt(dt,load,grade){
+    const drive=ego.a+gravity*Math.sin(grade)
+    if(model)return passengerRide(ego,car,model,drive,load,dt)
+    ego.rollMotion=roll(dt,load*(car.suv?.0071:.0055))
+    ego.pitchMotion=pitch(dt,drive*(car.suv?.0044:.0036))
+  }
   // Equivalent axle cornering stiffness per unit of supported mass.
   // The front axle has slightly more compliance, giving mild understeer.
   const frontStiffness=car.suv?102:117,rearStiffness=car.suv?119:134
   const radii=[wheelLoad(car).rolling,wheelLoad(car,true).rolling]
   let prior=wheelFrame(ego,car)
   ego.rolling=[0,0,0,0]
+  delete ego.support
+  ego.pitchRate=ego.rollRate=0
   Object.assign(ego,{correction:0,correctionRate:0,frontSlip:0,rearSlip:0,
     lateralAcceleration:0,lateralLoad:0,cornerDemand:0,pitchMotion:0,rollMotion:0,pathYaw:heading})
   return {
@@ -96,8 +106,7 @@ export function chassis(car,ego,heading,profile=roadProfile(car)){
       ego.pathYaw+=align*Math.atan2(Math.sin(error),Math.cos(error))
       ego.lateralAcceleration=k*v2
       ego.lateralLoad=load
-      ego.rollMotion=roll(dt,load*(car.suv?.0071:.0055))
-      ego.pitchMotion=pitch(dt,(ego.a+gravity*Math.sin(start.gradeAngle))*(car.suv?.0044:.0036))
+      tilt(dt,load,start.gradeAngle)
     },
     steer(dt,start,end,tangent){
       ego.cornerDemand=0
@@ -125,8 +134,7 @@ export function chassis(car,ego,heading,profile=roadProfile(car)){
       // Use the existing steering calibration to invert this wheel angle.
       const beta=Math.tan(tangent-ego.yaw),r=Math.tan(ego.rearSlip)
       const delta=Math.atan((beta+r)*base/rear-r)+ego.frontSlip
-      ego.rollMotion=roll(dt,load*(car.suv?.0071:.0055))
-      ego.pitchMotion=pitch(dt,(ego.a+gravity*Math.sin(meanGrade))*(car.suv?.0044:.0036))
+      tilt(dt,load,meanGrade)
       return Math.tan(delta)/base
     }
   }

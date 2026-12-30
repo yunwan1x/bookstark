@@ -9,6 +9,7 @@ import {roadWater} from '../src/scenes/free/road-water.js'
 import {createState,step,shiftGear} from '../src/physics/motor.js'
 import {parkingBodyPose} from '../src/physics/parking-drive.js'
 import {setRoadGrip} from '../src/physics/road-contact.js'
+import {humpLift} from '../src/physics/speed-hump.js'
 import {freeArc,freeProfile} from '../src/physics/free-drive.js'
 
 const vendor=new URL('../../../static/vendor/three/0.185.1/three.module.min.js',import.meta.url).href
@@ -17,8 +18,10 @@ const hooks=registerHooks({resolve(id,ctx,next){
   if(id==='three'||ctx.parentURL===vendor)r.format='module'
   return r
 }})
-const {makeCar,suspendBody,resetSuspension}=await import('../src/vehicles/cars.js')
+const {makeCar,suspendBody,resetSuspension,alignContact}=await import('../src/vehicles/cars.js')
+const {dmiArmTag,dmiPivot}=await import('../src/vehicles/sealdmi.js')
 const {buildSlice}=await import('../src/scenes/free/street-model.js')
+const {speedHumps}=await import('../src/scenes/free/ramp.js')
 const {coats}=await import('../src/scenes/free/finishes.js')
 const {bus}=await import('../src/scenes/city/people.js')
 const {MeshBasicMaterial,Texture,Vector3,Quaternion,Euler,ShaderLib}=await import('three')
@@ -56,6 +59,37 @@ test('both streamed gate humps have black and yellow rubber, metal fixings and a
     close(Math.max(...points.map(p=>p[2]))-Math.min(...points.map(p=>p[2])),w,1e-6)
     close(Math.max(...points.map(p=>p[0]))-Math.min(...points.map(p=>p[0])),l,1e-5)
   }
+})
+
+test('a rolling contact follows the actual gate triangles, including a diagonal pass over both end blocks',()=>{
+  const f=roadFeatures(net.get('ramp')).find(k=>k.kind==='hump')
+  const mesh=[],road={pose:(s,x)=>({x:x-f.x,y:0,z:s-f.s})}
+  speedHumps({quad(id,...vertices){if(id==='rubber')mesh.push(vertices)}},road,f.s,f.s+1)
+  assert.equal(mesh.length,88)
+  // Independent dense sweep over the two triangles emitted by Batch.quad.
+  function ground(x,z){
+    for(const [a,b,c,d] of mesh){
+      if(x<a[0]||x>c[0]||z<a[2]||z>c[2])continue
+      const u=(x-a[0])/(c[0]-a[0]),v=(z-a[2])/(c[2]-a[2])
+      return (u>v?a[1]*(1-u)+b[1]*(u-v)+c[1]*v:a[1]*(1-v)+c[1]*u+d[1]*(v-u))-.002
+    }
+    return 0
+  }
+  const r=car.tireRadius,w=.225
+  for(const [x,z,angle] of [[0,0,0],[0,-.272,0],[0,.146,0],[.15,.4,.62],
+    [-1.49,-.09,.48],[1.52,.087,-.35],[1.61,.032,Math.PI/2],[-1.57,.113,1.9],[1.92,.172,.63]]){
+    const c=Math.cos(angle),s=Math.sin(angle)
+    const contact=humpLift(f,x,z,r,w,c,s)
+    close(contact,humpLift(f,x,z,r,w,-c,-s))
+    let sampled=0
+    for(const edge of [-.32*w,0,.32*w])for(let j=-2000;j<=2000;j++){
+      const p=j*.0001,y=ground(x+edge*c+p*s,z-edge*s+p*c)
+      sampled=Math.max(sampled,y+Math.sqrt(r*r-p*p)-r)
+    }
+    assert.ok(contact>=sampled-1e-9&&contact-sampled<.000025,[x,z,contact,sampled].join(' '))
+  }
+  assert.ok(humpLift(f,0,-.252,r,w,1,0)>0)
+  close(humpLift(f,0,-.352,r,w,1,0),0)
 })
 
 test('on a stopped front axle the body and wheels share the rise, but the collision and measurement planes remain fixed',()=>{
@@ -120,6 +154,88 @@ test('front and rear axles excite independent pulses, reversing changes the orde
     assert.equal(s.roadRide,undefined)
     assert.equal(s.roadHit,2)
   }
+})
+
+for(const speed of [3.2,5.56])test('road height, hub travel and tyre compression remain independent on both shells at '+speed+' m/s',()=>{
+  const {s:at,x}=gateHumps[0]
+  const l=layout('ramp',at-2.56,x-1.24)
+  const s={...createState(l,car),gear:'D',hold:false,v:speed}
+  const models=[false,true].map(noHousing=>makeCar({...car,noHousing},{suspension:true}))
+  const carriers=['left','right','rearLeft','rearRight']
+  let loaded=0,free=0,minLoad=Infinity,gap=0,motion=0
+  for(let i=0;i<420;i++){
+    step(s,l,car,i<204?{gas:.082}:{brake:1},1/120)
+    const body=parkingBodyPose(s,{view:2}),q=s.roadRide
+    if(q?.tyres[1]>.02)loaded++
+    if(s.support.force[3]===0)free++
+    minLoad=Math.min(minLoad,s.support.force[3])
+    gap=Math.max(gap,-models[0].userData.nominal.w-s.support.delta[3])
+    for(const model of models){
+      const {x,y,z,yaw,gradeAngle,bankAngle}=s.pose
+      model.position.set(x,y,z)
+      model.rotation.set(gradeAngle,-yaw,bankAngle,'YXZ')
+      alignContact(model,s.pose)
+      suspendBody(model,body);suspendBody(model,body)
+      model.updateMatrixWorld(true)
+      const u=model.userData
+      if(q?.hump){
+        assert.deepEqual([...u.humpOrigin.toArray(),...u.humpBasis.toArray()],q.hump)
+        close(u.humpOrigin.w,hump.height)
+      }else close(u.humpOrigin.w,0)
+      for(const [j,key] of carriers.entries()){
+        const wheel=u[key],hub=new Vector3().setFromMatrixPosition(wheel.matrixWorld)
+        const dot=p=>p.x*hub.x+p.y*hub.y+p.z*hub.z+p.w
+        assert.ok((j<2?-1:1)*dot(u.axlePlane)>.5)
+        assert.equal(wheel.material.uniforms.roadLift.value,u.roadLift)
+        assert.equal(wheel.material.uniforms.deflection.value,u.deflection)
+        const contact=q?.tyres[j]||0,dy=s.support.delta[j]
+        close(u.roadLift.getComponent(j),contact)
+        close(u.deflection.getComponent(j),u.nominal.getComponent(j)+dy)
+        close(dot(u.contactPlane),car.tireRadius+contact-dy)
+        const local=u.sprung[0].worldToLocal(hub.clone())
+        const arm=(dmiPivot.outer-dmiPivot.x)*u.armSine.getComponent(j)
+        close(arm,local.y-car.tireRadius)
+        motion=Math.max(motion,Math.abs(arm))
+        // Supported contact patches recover the applied spring force.
+        const spring=u.deflection.getComponent(j)*(j<2?238000:226000)
+        close(s.support.force[j],Math.max(0,spring))
+      }
+      resetSuspension(model)
+      close(u.humpOrigin.w,0)
+      assert.deepEqual(u.armSine.toArray(),[0,0,0,0])
+      assert.deepEqual(u.roadLift.toArray(),[0,0,0,0])
+      assert.deepEqual(u.deflection,u.nominal)
+      for(const name of carriers)close(u[name].position.y,car.tireRadius)
+    }
+  }
+  // At low speed the connected body maintains a small positive load.
+  // At 20 km/h the same profile briefly lifts the rear-right tyre.
+  assert.ok(loaded>5&&motion>.02)
+  if(speed===3.2){
+    assert.equal(free,0)
+    assert.ok(minLoad>300&&minLoad<450)
+    close(gap,0)
+  }else{
+    assert.ok(free>=3&&free<=5)
+    assert.ok(gap>.008&&gap<.010)
+  }
+})
+
+test('the lower-arm transform is confined to the four articulated links and stays off the paint and optics',()=>{
+  const shell=makeCar({...car,separateFrontWipers:true},{suspension:true})
+  const {attributes:{uv,surface,position},index}=shell.userData.sprung[0].geometry
+  // Mirrored triangulation shares a different number of normals per
+  // side. Compare all the actual corners sent to the vertex shader.
+  const corners=[[],[],[],[]]
+  for(const i of index.array){
+    if(uv.array[i*2]!==0||uv.array[i*2+1]!==dmiArmTag)continue
+    const x=position.getX(i),y=position.getY(i),z=position.getZ(i)
+    assert.ok([6,7,9,15].includes(surface.getX(i)))
+    assert.ok(Math.abs(x)<.75&&y<.31&&Math.abs(z)>1.18)
+    corners[+(x>0)+2*(z>0)].push([Math.abs(x),y,z,surface.getX(i)].join(','))
+  }
+  assert.deepEqual(corners.map(c=>c.length),[1080,1080,1080,1080])
+  for(const j of [0,2])assert.deepEqual(corners[j].sort(),corners[j+1].sort())
 })
 
 test('one-sided ironwork moves only the loaded tyre, a centreline miss and an unpainted surface stay quiet',()=>{

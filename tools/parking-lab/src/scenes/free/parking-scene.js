@@ -1,7 +1,8 @@
 import {mall,park} from './parking-paving.js'
 import {plots,frontage} from './frontage-plan.js'
 import {cell,offset,rand} from '../city/geom.js'
-import {tower,grass,courtWall,gardenPlan,recyclingBins} from './blocks.js'
+import {tower,towerWidth,grass,courtWall,gardenPlan,recyclingBins} from './blocks.js'
+import {officeCourt} from './office-court.js'
 import {photoUV} from './blocks-materials.js'
 import {contact} from './pavement.js'
 
@@ -47,6 +48,17 @@ function post(b,{base,id}){
   contact(b,base,.77,.76,.136,.43)
 }
 
+// One sloping slab per bay. Its local U origin is the row of bollards
+// and V increases continuously along the shops, including at setbacks.
+function forecourt(b,pt,i,far){
+  const half=mall.pitch/2,u=(mall.near-14.26)/4,v=(far-14.26)/4
+  const s=(i*mall.pitch-half)/4,t=(i*mall.pitch+half)/4
+  b.quad('pavers',pt(mall.near,.116,-half),pt(mall.near,.116,half),
+    pt(far,.114,half),pt(far,.114,-half),0xd6d4cb,[u,s,u,t,v,t,v,s])
+  const part=b.parts.get('pavers')
+  ;(part.forecourt??=[]).push(part.p.length/3-4)
+}
+
 // Retail arcade on the east side of the same block as the west entrance
 // on Mall St. Alternate deep glazed bays with stone piers and service risers.
 function shopBay(b,p,i,add){
@@ -63,8 +75,7 @@ function shopBay(b,p,i,add){
     for(let j=0;j<7;j++)block(face+6.77,h+.55+j*.334,0,.198,.121,7.6,steel)
   }
   const far=face+.4,end=face-.32
-  if(b)b.quad('stone',pt(mall.near,.116,-6),pt(mall.near,.116,6),pt(far,.114,6),pt(far,.114,-6),0xbdb8ad)
-  for(const z of [-5.98,-1.99,1.99])block((face+mall.near)/2,.119,z,face-mall.near,.006,.035,0x7a7974,'stone')
+  if(b)forecourt(b,pt,i,far)
   if(corner||recessed){
     for(const z of [-5.08,5.08])block(face-.19,h/2,z,.46,h,1.67,sand,'stone')
   }
@@ -167,11 +178,14 @@ export function parkingScene(b,r,a,z){
   for(const zone of r.zones)if(zone.base&&inside(zone.s))post(b,zone)
   const [first,last,side]=r.bays[0]
   if(r.id==='mallLot'){
+    // Steering eases out of the bend through the first parking spaces.
+    // The shop fronts meet on the straight surveyed row used by plan().
+    const door=r.pose(mall.s)
     for(let i=mall.first;i<=mall.last;i++){
       const d=mall.s+i*mall.pitch
-      if(inside(d))shopBay(b,r.pose(d),i)
+      if(inside(d))shopBay(b,{...r.pose(d),yaw:door.yaw},i)
     }
-    if(inside(mall.s))eastDoor(b,r.pose(mall.s))
+    if(inside(mall.s))eastDoor(b,door)
   }
   if(r.id==='parkLot'&&inside(park.s)){
     const p=r.pose(park.s)
@@ -208,7 +222,13 @@ export function parkingScene(b,r,a,z){
   if(r.id==='parkLot')return
   for(let d=first+13,i=0;d<last;d+=49,i++){
     if(!inside(d))continue
-    tower(b,lawn(d,-56-11*rand(d)),d*19,!home,7+Math.floor(rand(d,4)*8))
+    const depth=56+11*rand(d)
+    tower(b,lawn(d,-depth),d*19,!home,7+Math.floor(rand(d,4)*8))
+    if(r.id==='mallLot'){
+      const p=r.pose(d)
+      p.yaw+=Math.PI
+      officeCourt(b,frame(b,p),i,depth-towerWidth(d*19)/2)
+    }
     if(home)tower(b,lawn(d,42+8*rand(d,6)),d+17,false,9+i*2)
   }
 }

@@ -1,6 +1,7 @@
 import {crown,gateHumps,hump,rampDrains} from './road-features.js'
 import {rampLintel} from './valley.js'
 import {rampLamps} from './ramp-light.js'
+import {lowPlanter} from './planting.js'
 import {cell} from '../city/geom.js'
 
 const dark=0x464740,amber=0xe7ae3c
@@ -53,11 +54,7 @@ export function retainingWall(b,r,s,t,side){
     const edge=(d,x)=>{const p=point(d,x,0);p[1]=.01;return p}
     b.quad('pave',edge(s,4.07),edge(s,18),edge(t,18),edge(t,4.07),0x8a9775)
     if(!(s%4)&&s<62){
-      const p=r.pose(s,side*4.64)
-      b.cuboid({...p,y:.28},.92,.56,3.9,0x676e4e,'pave')
-      const a=point(s-2,4.43,0),v=point(s+2,4.43,0)
-      a[1]=v[1]=.23
-      b.quad('blockLeaf',a,v,[v[0],1.29,v[2]],[a[0],1.29,a[2]],0xbabf96,[.503,.252,.747,.252,.747,.497,.503,.497])
+      lowPlanter(b,{...r.pose(s,side*4.64),y:.01},3.9,s*side)
     }
   }
   if(s>=66)return
@@ -200,19 +197,19 @@ export function rampEquipment(b,r){
 export function speedHumps(b,r,a,z){
   for(const {s,x} of gateHumps){
     if(s<a||s>=z)continue
-    const unit=hump.width/11
+    const unit=hump.width/hump.blocks,end=(hump.blocks-1)/2,n=hump.halfSegments
     function point(u,t,h=0){
       const p=r.pose(s+t*hump.length/2,x+u*unit)
-      const lip=Math.min(1,Math.max(0,5.5-Math.abs(u)))
-      return [p.x,p.y+.002+hump.height*crown(t)*lip+h,p.z]
+      const lip=Math.min(1,Math.max(0,hump.blocks/2-Math.abs(u)))
+      return [p.x,p.y+hump.lift+hump.height*crown(t)*lip+h,p.z]
     }
-    for(let i=-5;i<=5;i++){
+    for(let i=-end;i<=end;i++){
       const lo=i-.5,hi=i+.5,black=i%2!==0
-      for(let j=-4;j<4;j++){
-        const u=j/4,v=(j+1)/4
+      for(let j=-n;j<n;j++){
+        const u=j/n,v=(j+1)/n
         b.quad('rubber',point(lo,u),point(hi,u),point(hi,v),point(lo,v),black?0x353536:0xd8a13a)
       }
-      if(Math.abs(i)<5)for(const t of [-.42,.42]){
+      if(Math.abs(i)<end)for(const t of [-.42,.42]){
         b.quad('metal',point(i-.047,t-.05,.002),point(i+.047,t-.05,.002),
           point(i+.047,t+.05,.002),point(i-.047,t+.05,.002),0x4d4946)
       }

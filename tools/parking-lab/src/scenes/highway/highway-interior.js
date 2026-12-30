@@ -4,6 +4,9 @@
 export const highwayInterior=`
 uniform vec3 size,sunDirLocal;
 uniform float outdoorEnv,keyLevel,ambientLevel;
+#ifdef STREET_SUN
+  varying vec3 streetPoint;
+#endif
 uniform vec3 cabinLight;
 uniform vec4 sideBodies[2];
 uniform vec4 postProfile[9];
@@ -119,6 +122,9 @@ void main(){
   vec3 n=normalize(N-bump*(relief-N*dot(N,relief)));
   vec3 L=normalize(sunDirLocal),R=reflect(-V,n),H=normalize(L+V);
   float sun=opening(local,L,.015)*(1.-blocked(local,L,.141))*outdoorEnv*keyLevel;
+  #ifdef STREET_SUN
+    if(sun>.001)sun*=streetSunAt(streetPoint,1.38);
+  #endif
   float passing=clamp(sideShade(local,sideBodies[0])+sideShade(local,sideBodies[1]),0.,1.);
   float exposure=max(0.,dot(n,L))*sun;
   float glazing=opening(local,R,chrome?.086:.205);

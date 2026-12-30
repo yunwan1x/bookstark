@@ -2,9 +2,10 @@ import {gateDrain} from './road-features.js'
 import {aboveRamp} from './blocks.js'
 import * as T from 'three'
 import {StreetBatch as Batch} from './finishes.js'
+import {limitStreetRanges} from './street-range.js'
 import {label,rand,sheet,tex,stroke,cell} from '../city/geom.js'
 import {photoUV} from './blocks-materials.js'
-import {booth,gateX,hinge,boomLength,travel,lockers} from './access.js'
+import {booth,gateX,hinge,boomLength,travel,lockers,portico as shelter} from './access.js'
 
 const sides=[-1,1],white=0xfffcf1,metal=0x3a4141,bronze=0x97754f,
   gold=0xe5bf84,brass=0xc9a979,oak=0x926043
@@ -161,7 +162,7 @@ function portico(b){
   const roof=new Batch(b.m)
   const cap=(x,y,z,w,h,d,c,id)=>box(roof,x,y,z,w,h,d,c,id)
   cap(102,4.58,0,7.28,.87,14.84,metal,'stone')
-  cap(102,5.045,0,7.55,.086,15.12,bronze,'metal')
+  cap(shelter.x,5.045,shelter.z,shelter.length,.086,15.12,bronze,'metal')
   cap(102,5.12,0,7.28,.092,14.88,metal)
   cap(102,4.15,0,7.43,.088,15.06,0x372f26)
   cap(102,4.09,0,7.2,.046,14.65,0x463529,'teak')
@@ -176,8 +177,8 @@ function portico(b){
     for(const s of sides){
       const sx=gateX,z=s*dir*1.88
       if(s>0)for(const q of [-.54,.54])cap(sx,3.91,z+q,.061,.27,.07,metal)
-      if(s>0)cap(sx,3.57,z,.16,.64,1.76,0x323536)
-      front(roof,sx-dir*.083,3.57,z,dir,s<0?1.18:1.64,.59,s<0?3:dir>0?1:2)
+      if(s>0)cap(sx,shelter.signY,z,.16,shelter.signHeight,1.76,0x323536)
+      front(roof,sx-dir*.083,shelter.signY,z,dir,s<0?1.18:1.64,.59,s<0?3:dir>0?1:2)
       cap(102,4.026,s*dir*3.57,6.53,.072,.092,0xfeeab3,'lamps')
       for(let j=0;j<4;j++)cap(99.6+j*1.6,4.01,s*dir*1.7,.212,.06,.19,0xffedc8,'lamps')
     }
@@ -188,6 +189,7 @@ function portico(b){
   }
   aboveRamp(roof)
   for(const _ of roof.bake()){}
+  limitStreetRanges(roof.root)
   b.root.add(roof.root)
   return roof.root
 }
@@ -417,6 +419,7 @@ export function entrance(parent,materials){
   reception(b);apron(b)
   const lanes=[lane(b,1),lane(b,-1)]
   for(const _ of b.bake()){}
+  limitStreetRanges(b.root)
   parent.add(b.root)
   parent.userData.canopy=canopy
   return (state,p)=>{

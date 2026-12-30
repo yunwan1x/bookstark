@@ -10,6 +10,7 @@ const hooks=registerHooks({resolve(id,ctx,next){
   return result
 }})
 const {Batch,cell}=await import('../src/scenes/city/geom.js')
+const {Ray,Vector3}=await import('three')
 const {shopDetails}=await import('../src/scenes/city/building-plan.js')
 const {address}=await import('../src/scenes/city/neighbourhood.js')
 const {housingDetails}=await import('../src/scenes/free/housing.js')
@@ -166,4 +167,89 @@ test('公寓照片与突出门楣对齐，净高不低于 2.1 米且不超出两
     count++
   }
   assert.equal(count,4)
+})
+
+// Cast from just outside the doors. An intact wall at the old address
+// would occlude the whole recess, even with a correctly modelled counter.
+function across(parts,y,z,glass){
+  const ray=new Ray(new Vector3(-.232,y,z),new Vector3(1,0,0))
+  const point=new Vector3(),tri=[new Vector3(),new Vector3(),new Vector3()]
+  let x=Infinity
+  for(const [name,{p,idx}] of parts){
+    if(glass?name!=='entryGlass':!['blockPhoto','solid','finish'].includes(name))continue
+    for(let i=0;i<idx.length;i+=3){
+      for(let j=0;j<3;j++)tri[j].fromArray(p,idx[i+j]*3)
+      if(ray.intersectTriangle(...tri,false,point))x=Math.min(x,point.x)
+    }
+  }
+  return x
+}
+
+test('七类街铺的近柜、玻璃与后墙在入口内独立可见，卷闸和取餐窗保留原墙',()=>{
+  const seen=new Set(),materials={}
+  for(const id of market){
+    const site=plotSite(id),b=new Batch(materials)
+    place(b,'plot'+id,origin,source=>{
+      address(source,site,housingDetails)
+      return pose(id,site.front,.034)
+    })
+    for(const dir of sides){
+      const {n,u,width,shutter,pickup}=shopDetails(site,dir)
+      if(shutter||pickup||n===4||width<6){
+        const x=across(b.parts,1.105,u,true)
+        assert.ok(x===Infinity||x<0)
+        assert.ok(across(b.parts,1.105,u,false)<.001)
+        continue
+      }
+      seen.add(n)
+      const pane=n===3||n===7?-.184:-.156
+      // Above both pulls, to the right of the centre stile.
+      const door=u+.55
+      assert.ok(Math.abs(across(b.parts,2.035,door,true)+.052)<.00001)
+      const back=across(b.parts,2.035,door,false)
+      assert.ok(back>3.46&&back<4.61,id+' / '+n+' / '+back)
+      for(const side of sides){
+        const z=u+side*width*.304
+        assert.ok(Math.abs(across(b.parts,.86,z,true)-pane)<.00001)
+        const counter=across(b.parts,.86,z,false)
+        assert.ok(counter>.27&&counter<1.51,id+' / '+n+' / '+counter)
+        assert.ok(Math.abs(across(b.parts,2.111,z,false)-back)<.00001)
+      }
+    }
+  }
+  assert.deepEqual(seen,new Set([0,1,2,3,5,6,7]))
+})
+
+test('纵向货架按单柜宽度摆放，药房中岛保持通道净空',()=>{
+  const trades=new Set()
+  for(const id of market){
+    const b=new Batch({}),site=plotSite(id)
+    address(b,site,{...housingDetails,interior(batch,f,shop){
+      const first=batch.parts.get('retail')?.p.length??0
+      housingDetails.interior(batch,f,shop)
+      if(![0,1,3,5].includes(shop.n))return
+      trades.add(shop.n)
+      const {p}=batch.parts.get('retail')
+      const point=new Vector3(),a=new Vector3(),c=new Vector3()
+      const into=new Vector3().fromArray(f.point(0,0,1)).sub(point.fromArray(f.point(0,0,0)))
+      const edge=new Vector3().fromArray(f.point(1,0,0)).sub(point)
+      let walls=0,counters=0
+      for(let i=first;i<p.length;i+=12){
+        a.fromArray(p,i).sub(point);c.fromArray(p,i+3).sub(point)
+        const w=a.distanceTo(c)
+        if(Math.abs(a.dot(into)-c.dot(into))>.1){
+          assert.ok(w>.79&&w<1.36,[id,shop.n,w])
+          walls++
+        }else if(shop.n===5&&a.dot(into)<2){
+          assert.ok(w>.7&&w<1.73,[id,shop.n,w])
+          const left=a.dot(edge)/edge.lengthSq(),right=c.dot(edge)/edge.lengthSq()
+          assert.ok(right<=shop.left-.269||left>=shop.right+.269,[id,left,right])
+          counters++
+        }
+      }
+      assert.ok(walls>=6&&walls<=8,shop.n+' / '+walls)
+      if(shop.n===5)assert.ok(counters>=2)
+    }})
+  }
+  assert.deepEqual(trades,new Set([0,1,3,5]))
 })

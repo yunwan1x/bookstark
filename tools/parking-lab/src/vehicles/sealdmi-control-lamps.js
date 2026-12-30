@@ -31,6 +31,10 @@ export function sealProjectorMask(z,kind,u,v,level){
   return (.5*face(u,v,boxes[0])+.82*face(u,v,boxes[1]))*(level===2?1.38:1)
 }
 export const sealGuideHeight=Object.freeze([.620,.668])
+// The high stop lamp is behind the lower edge of the sloping rear glass.
+// Half-width and fore/aft aperture in body fractions. Fitted to 2023
+// photographs, not OE photometry. The glass and lamp share one depth.
+export const highStop=Object.freeze({halfWidth:.134,z:.38,halfLength:.0046})
 export const sealHeadlampGLSL=`
 uniform float sealBeamLevel,sealRearFog;
 float sealEmitter(vec2 uv,vec4 box,float slope,float gain){
@@ -38,12 +42,61 @@ float sealEmitter(vec2 uv,vec4 box,float slope,float gain){
   q.y-=slope*q.x;
   vec2 t=abs(q)/box.zw;
   float core=(1.-smoothstep(.86,1.,t.x))*(1.-smoothstep(.80,1.,t.y));
+  // For a distant cell integrate the slanted footprint. The half extents
+  // are the integrals of the two original smooth edges, in lens units.
+  vec2 pixel=max(fwidth(q)/box.zw,vec2(.0001));
+  vec2 radius=vec2(.93,.90);
+  vec2 covered=clamp(.5*pixel+radius-t,vec2(0.),min(pixel,2.*radius))/pixel;
+  core=mix(core,covered.x*covered.y,smoothstep(.20,.68,max(pixel.x,pixel.y)));
   // Scattering stays close to the two sloping lens windows. The narrow
   // vertical footprint otherwise vanishes between pixels at driving range.
   float skirt=1.-smoothstep(.54,1.92,length(t*vec2(1.,.58)));
   return core+gain*(3.15*core+.43*skirt);
 }
+// Integrate a narrow emitter across the projected pixel. At a distance
+// its brightness falls with coverage instead of jumping between samples.
+float sealStrip(float d,float halfSize){
+  float pixel=max(.00001,fwidth(d));
+  return clamp((halfSize+.5*pixel-abs(d))/pixel,0.,min(1.,2.*halfSize/pixel));
+}
+vec3 sealTail(vec3 c,vec2 uv,float brake){
+  // Use the physical lens UV, including the curved outboard return.
+  // All dimensions below are pixels of the existing 1536 x 1024 sheet.
+  vec2 p=vec2(uv.x,1.-uv.y)*vec2(1536.,1024.);
+  float x=p.x,y=p.y;
+  float upper=655.-.005*x-.032*max(0.,x-962.)-.076*max(0.,x-1340.);
+  float bottom=910.-.031*(1280.-x)-.00009*(1280.-x)*(1280.-x);
+  float arc=length(vec2(x-1280.,y-694.))-216.;
+  float edge=mix(y-bottom,arc,smoothstep(1260.,1300.,x));
+  float low=sealStrip(edge,8.)*smoothstep(123.,171.,x)*smoothstep(667.,700.,y);
+  float ribbon=sealStrip(y-upper,7.5)*(1.-smoothstep(1477.,1500.,x));
+  // Staggered chevrons. At driving distance the pixel covers multiple
+  // elements; integrate their fill factor, preserving the diffuser.
+  vec2 tile=vec2(x+.24*(y-742.),y+.051*max(0.,x-1250.))/vec2(89.,36.);
+  float footprint=max(fwidth(tile.x),fwidth(tile.y));
+  tile.x+=.5*mod(floor(tile.y),2.);
+  vec2 q=fract(tile)-.5;
+  float cell=1.-smoothstep(.31,.42,abs(q.x)+.65*abs(q.y+.39*abs(q.x)));
+  cell=mix(cell,.39,smoothstep(.32,.95,footprint));
+  float panel=smoothstep(164.,310.,x)*(1.-smoothstep(1403.,1462.,x))
+    *smoothstep(726.,757.,y)*(1.-smoothstep(-43.,-14.,edge));
+  float stop=sealStrip(y-718.+.05*max(x-1080.,0.),8.)
+    *smoothstep(414.,460.,x)*(1.-smoothstep(1160.,1220.,x));
+  float running=step(.5,sealBeamLevel);
+  float dots=panel*(.072+.928*cell);
+  float light=running*(.97*ribbon+.88*low+.32*dots);
+  light+=brake*(1.71*stop+1.86*dots+.43*low);
+  c*=1.-.46*panel;
+  return c*(1.-.71*clamp(light,0.,1.))+vec3(1.08,.008,.003)*light;
+}
 vec3 sealLampFinish(vec3 c,vec3 pos,float surface,vec2 uv,float brake,vec3 view){
+  if(brake>.5&&abs(surface-2.)<.13&&pos.z>.34&&pos.y>.71&&view.z>0.){
+    float strip=sealStrip(pos.x,${highStop.halfWidth})*
+      sealStrip(pos.z-${highStop.z}+.013*pos.x*pos.x,${highStop.halfLength});
+    c+=strip*vec3(2.14,.019,.007)*smoothstep(.03,.38,normalize(view).z);
+  }
+  if(pos.z>0.&&abs(surface-10.)<.13&&uv.x>.0001&&(sealBeamLevel>.5||brake>.5))
+    return sealTail(c,uv,brake);
   if(sealBeamLevel<.5)return c;
   // Only the short left clear optical insert. Preserve part of its facet
   // pattern under the red emitter; the adjacent red strip is passive.
@@ -55,10 +108,6 @@ vec3 sealLampFinish(vec3 c,vec3 pos,float surface,vec2 uv,float brake,vec3 view)
     float b=sealEmitter(uv,vec4(.748,.787,.071,.018),.024,gain);
     c+=vec3(1.,.976,.925)*(.5*a+.82*b)*(sealBeamLevel>1.5?1.38:1.);
   }
-  // Only the existing thin rear optical guide, never the high brake lamp,
-  // bumper reflector, reversing lens or paint. The strip spans y/h=.624–.664.
-  if(pos.z>.35 && abs(surface-5.)<.13 && pos.y>${sealGuideHeight[0]} && pos.y<${sealGuideHeight[1]} && brake<.5)
-    c=mix(c,vec3(.73,.009,.004),.90);
   return c;
 }
 `

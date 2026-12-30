@@ -771,8 +771,14 @@ export function trimMaterial(car, textures = null, highway = false) {
       centroid varying vec3 albedo,vNorm;
       varying vec3 local,eye;
       varying float kind,along;
+      #ifdef STREET_SUN
+        varying vec3 streetPoint;
+      #endif
       void main(){
         local=position; albedo=color; kind=finish; along=stitchLength*.0001; vNorm=normal;
+        #ifdef STREET_SUN
+          streetPoint=(modelMatrix*vec4(position,1.)).xyz;
+        #endif
         vec4 p=modelViewMatrix*vec4(local,1.);
         eye=-p.xyz*mat3(modelViewMatrix);
         gl_Position=projectionMatrix*p;
@@ -782,6 +788,9 @@ export function trimMaterial(car, textures = null, highway = false) {
       uniform sampler2D leatherMap;
       uniform float outdoorEnv,alleyShade;
       uniform vec3 cabinLight;
+      #ifdef STREET_SUN
+        varying vec3 streetPoint;
+      #endif
       centroid varying vec3 albedo,vNorm;
       varying vec3 local,eye;
       varying float kind,along;
@@ -842,6 +851,9 @@ export function trimMaterial(car, textures = null, highway = false) {
         float windMask=smoothstep(.26,-.12,pos.z)*smoothstep(.30,.58,pos.y);
         float sideMask=smoothstep(.14,.40,side)*smoothstep(.34,.62,pos.y);
         float sunExpose=cabinLight.x*clamp(max(windMask,sideMask*.85),0.,1.)*(1.-alleyShade*.42);
+        #ifdef STREET_SUN
+          if(sunExpose>.001)sunExpose*=streetSunAt(streetPoint,1.38);
+        #endif
         float sunDiff=max(dot(Np,sL),0.)*sunExpose;
         vec3 H=normalize(V+sL);
         float nh=max(dot(Np,H),0.);

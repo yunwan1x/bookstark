@@ -142,6 +142,12 @@ const cockpitVertex=`
         nw=normalize(mat3(modelMatrix)*normal);
         vw=-eye.xyz*mat3(viewMatrix);
         gl_Position=projectionMatrix*eye;`
+const cockpitSun=`
+        float key=cabinLight.x;
+        #ifdef STREET_SUN
+          if(key>.001)key*=streetSunAt(cameraPosition-vw,1.38);
+        #endif
+`
 function wheelLeatherMat(color,rough=0.52,tinted=false){
   return new T.ShaderMaterial({
     vertexColors:tinted,
@@ -169,10 +175,11 @@ function wheelLeatherMat(color,rough=0.52,tinted=false){
         vec3 c=base*pigment*(.78+.22*max(N.y,0.)+grain);
         if(outdoorEnv>.5){
           vec3 sDir=normalize(sunDirW);
-          float sDiff=cabinLight.x*max(dot(N,sDir),0.)*(1.-alleyShade*.40);
+          ${cockpitSun}
+          float sDiff=key*max(dot(N,sDir),0.)*(1.-alleyShade*.40);
           float nh=max(dot(N,normalize(V+sDir)),0.);
           c=base*pigment*(.48+.30*max(N.y,0.)+.68*sDiff+grain);
-          c+=vec3(.68,.78,.92)*fres*(.16-rough*.10)+vec3(1.,.94,.82)*cabinLight.x*pow(nh,mix(64.,16.,rough))*(.12+.22*sDiff);
+          c+=vec3(.68,.78,.92)*fres*(.16-rough*.10)+vec3(1.,.94,.82)*key*pow(nh,mix(64.,16.,rough))*(.12+.22*sDiff);
         }else{
           c+=vec3(.55,.62,.70)*fres*.10;
           float brushed=smoothstep(.05,.36,pigment.r*base.r);
@@ -243,13 +250,14 @@ function wheelFaceMat(tex,isSport){
         vec3 c;
         if(outdoorEnv>.5){
           vec3 sDir=normalize(sunDirW);
-          float sDiff=cabinLight.x*max(dot(N,sDir),0.)*(1.-alleyShade*.42);
+          ${cockpitSun}
+          float sDiff=key*max(dot(N,sDir),0.)*(1.-alleyShade*.42);
           float nh=max(dot(N,normalize(V+sDir)),0.);
           // Subtle sky reflection + crisp sunlit sheen on leather rim and brushed aluminum spokes
           float topLit=.68+.32*max(N.y,0.);
           c=texLin*(.62*topLit+.58*sDiff);
           vec3 specCol=mix(vec3(.88,.93,1.),vec3(1.,.95,.86),metal);
-          c+=specCol*(cabinLight.x*pow(nh,mix(24.,72.,metal))*(.10+.30*metal)*(.4+.6*sDiff)+fres*vec3(.55,.68,.84)*(.07+.10*metal));
+          c+=specCol*(key*pow(nh,mix(24.,72.,metal))*(.10+.30*metal)*(.4+.6*sDiff)+fres*vec3(.55,.68,.84)*(.07+.10*metal));
         }else{
           // Keep indoor B2 garage wheel brightness faithful while adding gentle 3D rim relief
           c=texLin*(.92+.14*max(N.y,0.))+vec3(.35,.40,.46)*fres*(.03+.04*metal);
@@ -611,7 +619,8 @@ export function makeDashboard(car,feeds,highway=false,prepareWheel){
         vec3 c=base+env*cabinLight.y*(.05+.32*fres)*(0.6+0.4*streak);
         if(outdoorEnv>.5){
           float nh=max(dot(N,normalize(V+normalize(sunDirW))),0.);
-          c+=vec3(.9,.88,.84)*cabinLight.x*pow(nh,90.)*.18;
+          ${cockpitSun}
+          c+=vec3(.9,.88,.84)*key*pow(nh,90.)*.18;
         }
         if(cruising){
           float glare=smoothstep(.20,.86,R.y)*smoothstep(.30,.79,vUv.y+.3*vUv.x);
