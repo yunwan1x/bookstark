@@ -4,6 +4,8 @@ import {openCourse} from '../src/courses/catalog.js'
 import {align} from '../src/model/drive.js'
 import {mirror,reflectedGoal} from '../src/model/optics.js'
 import {shotFor} from '../src/scene/cameras.js'
+import {voice} from '../src/courses/posts-voice.js'
+import {wheelAt} from '../src/ui/readout.js'
 import {FPS} from '../src/model/vehicle.js'
 const {record:run,cache}=openCourse('posts')
 test('right mirror exercise shows the foot, then the pillar passes out of view',()=>{
@@ -36,5 +38,28 @@ test('straight uncorrected and overcorrected entries touch opposite mirror housi
     assert.ok(route.min[id].d<1e-6&&route.min[id].body>.1)
     assert.equal(route.frames.at(-1).s,hit.s)
     assert.equal(align(run,route,run.last),hit.i)
+  }
+})
+
+test('both steering peaks hand the narration to the new action on the next source sample',()=>{
+  const {unwind,counter,recentre,straight,watch}=run.eventIndex
+  const {frames}=run
+  assert.equal(unwind,334)
+  assert.equal(counter,380)
+  assert.equal(recentre,428)
+  assert.deepEqual([426,427,428].map(i=>wheelAt(frames,i).action),['向右转动','向右转动','向左回正'])
+  assert.equal(straight,474)
+  assert.equal(shotFor(frames[watch]),'backup')
+  assert.equal(shotFor(frames[watch-1]),'front')
+  assert.ok(frames[counter-1].wheel<0&&frames[counter].wheel>0)
+  assert.ok(Math.abs(frames[counter].yaw*180/Math.PI)>5.9)
+  assert.ok(Math.abs(frames[straight].yaw)<.0001)
+  for(const [start,end,sign] of [[run.eventIndex.turn+1,unwind,-1],[unwind,recentre,1],[recentre,straight,-1]]){
+    for(let i=start;i<end;i++){
+      assert.ok((frames[i].wheel-frames[i-1].wheel)*sign>0,'wrong action at '+i)
+      const cues=voice.filter(([a,b])=>i/FPS>=a&&i/FPS<b)
+      assert.equal(cues.length,1)
+      assert.match(cues[0][2],sign>0?/右/:/左/)
+    }
   }
 })

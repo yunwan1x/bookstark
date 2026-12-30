@@ -1,30 +1,34 @@
 import * as T from 'three'
+import {cityMaps} from './city-assets.js'
+import {daylight} from './daylight.js'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
-import {clamp,local,tyres} from '../model/vehicle.js'
+import {clamp,local,tyres,cars} from '../model/vehicle.js'
 import {buildStage,adjustGlass,background} from './stage.js'
 import {garageSection,inspectionFov} from './section.js'
 import {garageEnvelope} from './orbit.js'
 import {lighting} from './shading.js'
 import {viewOf} from './cameras.js'
-import {reflection} from './reflection.js'
+import {reflection,closeupTarget} from './reflection.js'
 import {overheadLayer} from './overhead.js'
-import {boundedRender} from './prune.js'
-import {mirrors,reflectedGoal,lensPoint,occluded,aperture} from '../model/optics.js'
+import {boundedRender,glassInFrame,unchangedVehicle} from './prune.js'
+import {glassOptions,mirrors,reflectedGoal,lensPoint,goalRay,aperture} from '../model/optics.js'
 const V=T.Vector3
-export async function assets(url) {
+export async function assets(url,course={},previous) {
   const loader=new GLTFLoader(),textures=new T.TextureLoader()
-  const models=await Promise.all(['vehicles','garage'].map(async k=>{
+  const models=previous?.models||await Promise.all(['vehicles','garage'].map(async k=>{
     const resp=await fetch(url(k+'.glb'))
     if(!resp.ok)throw Error('未找到 '+k+'.glb')
     return (await loader.parseAsync(await resp.arrayBuffer(),'')).scene
   }))
-  const names=['probe','ground','Floor','Concrete','Wall','hatch','door']
-  const maps={},missing=[]
+  const names=['probe','ground','Floor','Concrete','Wall','hatch','door','upper','boot']
+  const maps=previous?.maps||{},missing=[]
+  if(course.outdoor)names.push('asphalt','paving','bed','spray','sky',...(course.outdoor.maps||['shop','apt','estate']))
   await Promise.all(names.map(async k=>{
+    if(maps[k]&&!previous?.missing.includes(k))return
     let t
-    const field=k==='hatch'||k==='door'
+    const field=k==='hatch'||k==='door'||k==='upper'||k==='boot'
     try{
-      const path=url(k+(field?'.png':'.jpg'))
+      const path=url(cityMaps[k]||k+(field?'.png':'.jpg'))
       // The installed offline reader supplies files through window.fetch.
       // A plain Image.src request would silently bypass that file cache.
       if(path.startsWith('blob:'))t=await textures.loadAsync(path)
@@ -43,19 +47,23 @@ export async function assets(url) {
       t.needsUpdate=true
     }
     t.wrapS=t.wrapT=field?T.ClampToEdgeWrapping:T.RepeatWrapping;t.anisotropy=4
+    // The upper skin uses two matched fixed-resolution data pages.
+    if(k==='upper'||k==='boot'){t.generateMipmaps=false;t.minFilter=T.LinearFilter;t.anisotropy=1}
     maps[k]=t
   }))
   return {models,maps,missing}
 }
 export function createView(canvas,assets,course,options={}){
+  options=glassOptions(course,options)
   const stage=buildStage(...assets.models,course,options)
   const scene=new T.Scene()
   scene.background=new T.Color(0x8b929a)
   scene.add(stage.root)
   const section=(course.id==='bay'||course.indoor)?garageSection(stage):null
-  const light=lighting(stage,assets.maps,course.car)
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false,preserveDrawingBuffer:true})
   renderer.autoClear=false
+  const sun=course.outdoor?daylight(renderer,scene,stage,assets.maps):null
+  const light=lighting(stage,assets.maps,course.car,sun)
   const gl=renderer.getContext()
   let fence=null,dirty=false
   const recent=[]
@@ -76,7 +84,8 @@ export function createView(canvas,assets,course,options={}){
     gl.flush()
   }
   const perspectives=new Map()
-  const glass=Object.fromEntries(mirrors.map(k=>[k,reflection(renderer,scene,stage,k,options,render)]))
+  const closeup=closeupTarget(renderer)
+  const glass=Object.fromEntries(mirrors.map(k=>[k,reflection(renderer,stage,k,options,render,closeup)]))
   const caster=new T.Raycaster()
   function obstructed(from,to){
     const delta=to.clone().sub(from),d=delta.length()
@@ -90,8 +99,11 @@ export function createView(canvas,assets,course,options={}){
     })
     return hits.length>0
   }
-  let room=(course.id==='bay'||course.indoor)?garageEnvelope(course,background(course)):null
-  const frustum=new T.Frustum(),vp=new T.Matrix4()
+  const surroundings=()=>course.surroundings?.(course.frames[0])??background(course)
+  const envelope=()=>course.id==='bay'||course.indoor||course.outdoor?garageEnvelope(course,surroundings()):null
+  let room=envelope()
+  const vp=new T.Matrix4()
+  const externalEye=new V(),toEye=new V(),fromWorld=new T.Matrix4()
   function size(w,h,ratio){
     const x=Math.max(2,Math.round(w*ratio)),y=Math.max(2,Math.round(h*ratio))
     if(x!==canvas.width||y!==canvas.height){
@@ -107,19 +119,34 @@ export function createView(canvas,assets,course,options={}){
     const id=JSON.stringify([key,opt])
     const cached=recent[viewIndex]
     if(cached&&cached.f===f&&cached.id===id)return cached.ctx
+    const model=cars[f.model]||course.car
+    const shot=viewOf(f,opt.sideProfile?'side':key,opt,room)
+    // Include the director's camera in the equality test. In particular
+    // the opening dolly and a head turn keep moving while in park.
+    const still=!f.traffic&&typeof course.goal.point!=='function'&&f.speed===0
+    const signature=still?JSON.stringify(shot):null
+    if(still&&cached?.signature===signature&&cached.id===id&&unchangedVehicle(f,cached.f))return cached.ctx
     dirty=true
-    const shot=viewOf(f,key,opt,room)
-    if(section)section.visible=shot.key==='orbit'&&!!shot.cut
-    if(opt.solo&&shot.orthographic){
+    if(section)section.visible=!!shot.cut&&(shot.key==='orbit'||shot.key==='top'&&parts>1&&course.indoor)
+    if(opt.solo&&shot.orthographic&&!shot.axleSide){
       const detail=opt.detail
-      const [x,,z]=detail?detail.from.map((p,i)=>(p+detail.to[i])*.5):local(f,0,(course.car.rear-course.car.wb-course.car.front)/2)
-      const span=detail?clamp(detail.d*1.2+(detail.id.startsWith('mirror.')?.54:1.48),.54,13.7):7.86
-      const middle=detail?z:clamp(z,-11.16+span/2,5.62-span/2)
+      const [x,,z]=detail?detail.from.map((p,i)=>(p+detail.to[i])*.5):local(f,0,(model.rear-model.wb-model.front)/2)
+      const span=detail?clamp(Math.abs(detail.d)*1.2+(detail.id.startsWith('mirror.')?.54:1.48),.54,course.traffic?112:13.7):7.86
+      const middle=detail||course.outdoor?z:clamp(z,-11.16+span/2,5.62-span/2)
       shot.orthographic=span
       shot.pos.set(x,17,middle);shot.at.set(x,0,middle)
     }
     const detail=opt.detail
-    if(detail?.wheel!=null&&detail.d<.6){
+    if(detail?.wheel!=null&&detail.d<.6&&detail.id==='edge'){
+      // Show the 145 mm kerb top against the swept shoulder section.
+      const mid=new V(...detail.from).lerp(new V(...detail.to),.5)
+      const dir=mid.z>f.z?1:-1
+      shot.at.copy(mid)
+      const side=course.outdoor?.corner?new V(.105,.582,-.868):new V(.252,.44,.79*dir)
+      shot.pos.copy(mid).add(side.multiplyScalar(1+detail.d))
+      shot.orthographic=0;shot.up=[0,1,0];shot.fov=43
+      shot.treadDetail=true
+    }else if(detail?.wheel!=null&&detail.d<.6&&detail.id.startsWith('stop.')){
       // Aim at the actual shoulder and bevel. Remove the overhanging body
       // in this cutaway so neither the rim nor the bumper hides the gap.
       const wheel=tyres(f,course.car)[detail.wheel]
@@ -134,12 +161,23 @@ export function createView(canvas,assets,course,options={}){
     const W=canvas.width,H=canvas.height
     const left=Math.round(viewIndex*W/parts),right=Math.round((viewIndex+1)*W/parts)
     const a=(right-left)/H
+    if(shot.axleSide&&parts===1){
+      // Show more of the rear door when there is room. Do not change
+      // the projection scale or shift a three-way measurement.
+      const move=.465
+      for(const v of [shot.pos,shot.at]){
+        v.x+=move*Math.sin(f.yaw);v.z-=move*Math.cos(f.yaw)
+      }
+    }
     const cacheKey=shot.key+'_'+viewIndex+(shot.treadDetail?'_low':'')
     if(!perspectives.has(cacheKey))perspectives.set(cacheKey,shot.orthographic?new T.OrthographicCamera():new T.PerspectiveCamera())
     const camera=perspectives.get(cacheKey)
     if(shot.orthographic){
-      const span=opt.solo?shot.orthographic:Math.max(shot.orthographic,parts>1?(opt.width||8.3)/a:(shot.fitWidth||17.7)/a)
-      if(parts>1&&!shot.preserveZ)shot.pos.z=shot.at.z=5.51-span/2
+      const span=shot.axleSide?Math.max(shot.orthographic,(parts>1?2.865:shot.fitWidth)/a):opt.solo?shot.orthographic:Math.max(opt.follow?0:shot.orthographic,parts>1?opt.extentZ||0:0,parts>1?(opt.width||8.3)/a:(shot.fitWidth||17.7)/a)
+      if(parts>1&&!shot.axleSide&&opt.centerZ!=null){
+        shot.pos.z=shot.at.z=course.indoor?(span>16.76?-2.77:clamp(opt.centerZ,-11.15+span/2,5.61-span/2)):opt.centerZ
+      }
+      else if(parts>1&&!shot.preserveZ)shot.pos.z=shot.at.z=5.51-span/2
       camera.left=-span*a/2;camera.right=-camera.left
       camera.top=span/2;camera.bottom=-camera.top
     }else{
@@ -148,10 +186,13 @@ export function createView(canvas,assets,course,options={}){
     // A 14 mm near plane on a long lens left too few depth values for
     // the 2 mm painted bands of distant columns. Reserve lens clearance
     // on exterior shots and keep the close-up projection separate.
-    camera.near=shot.orthographic?.014:shot.treadDetail?.023:shot.key==='wheel'?.154:shot.inside?.095:
+    // A longitudinal section excludes the near-side retaining wall, its
+    // landscaping and the cut face. Keep the whole car behind the plane.
+    camera.near=shot.profile?shot.pos.x<0?Math.max(.08,-shot.pos.x-2.39):.08:
+      shot.orthographic?.014:shot.treadDetail?.023:shot.key==='wheel'?.154:shot.inside?.095:
       ['front','intro','end'].includes(shot.key)?.24:.078
-    camera.far=section?.visible?90:65;camera.position.copy(shot.pos)
-    camera.up.set(...(shot.up||[0,1,0]));if(parts>1){
+    camera.far=sun?180:section?.visible?90:65;camera.position.copy(shot.pos)
+    camera.up.set(...(shot.up||[0,1,0]));if(parts>1&&!shot.axleSide){
       const centerX=opt.centerX??Math.max(1.83,5.87-.64*f.s)
       camera.position.x=centerX
       camera.lookAt(new V(centerX,0,shot.at.z))
@@ -162,19 +203,28 @@ export function createView(canvas,assets,course,options={}){
     canvas.style.transform=shot.flipped?'scaleX(-1)':''
     camera.updateMatrixWorld()
     stage.setFrame(f)
-    stage.ceiling.visible=!shot.cut
+    sun?.update(f)
+    stage.ceiling.visible=!shot.cut&&!shot.profile&&!(course.outdoor?.grade&&shot.key==='orbit')
+    if(stage.sectionPanels)for(const mesh of stage.sectionPanels)mesh.visible=!shot.profile
+    if(stage.gradeCut)stage.gradeCut.visible=!!shot.profile
+    if(stage.crown)stage.crown.visible=shot.key==='top'
+    sun?.setOverhead(shot.key==='top')
     light.update(f,!!opt.cutaway,shot.treadDetail?'macro':shot.inside)
     renderer.setViewport(left,0,right-left,H)
     renderer.setScissor(left,0,right-left,H)
     renderer.setScissorTest(true)
-    frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
-    const targetPoint=new V()
+    vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
+    const cabin=!shot.glass&&['driver','wheel','shoulder'].includes(shot.key)
+    const exterior=!shot.inside&&!shot.orthographic&&!shot.treadDetail&&!stage.alternate?.visible&&
+      !shot.flipped&&parts===1
+    if(exterior)externalEye.copy(camera.position).applyMatrix4(fromWorld.copy(stage.hero.matrixWorld).invert())
     for(const id of mirrors){
-      const mirror=glass[id],p=stage.mounts[id].getWorldPosition(targetPoint)
-      const on=shot.glass===id||(!shot.glass&&['driver','wheel'].includes(shot.key)&&frustum.intersectsSphere(new T.Sphere(p,.126)))
-      const surface=stage.mounts[id].getObjectByName('MirrorSurface_'+id)
+      const mirror=glass[id],surface=mirror.surface
+      const outside=exterior&&id!=='center'&&glassInFrame(surface,vp)&&
+        toEye.subVectors(externalEye,mirror.g.center).normalize().dot(mirror.g.n)>.02
+      const on=outside||shot.glass===id||cabin&&glassInFrame(surface,vp)
       if(on){
-        mirror.draw(!!shot.glass)
+        mirror.draw(!!shot.glass,outside?externalEye:null)
         renderer.setViewport(left,0,right-left,H)
         renderer.setScissor(left,0,right-left,H)
         renderer.setScissorTest(true)
@@ -182,14 +232,24 @@ export function createView(canvas,assets,course,options={}){
       surface.visible=on
     }
     const hidden=[]
-    if(shot.treadDetail)for(const o of stage.hero.children){
+    if(shot.treadDetail||['inside','innerFront'].includes(detail?.id)&&detail.wheel!=null)for(const o of stage.hero.children){
       if(!o.visible||o.name==='Upright'+detail.wheel)continue
       o.visible=false;hidden.push(o)
     }
+    if(shot.axleSide&&stage.slices){
+      // Keep lighting from the full site, then show a solid section
+      // through just this bay. It must never appear in a reflection.
+      for(const o of [stage.park,stage.far,...stage.garage.children]){
+        if(o.visible){o.visible=false;hidden.push(o)}
+      }
+      for(const o of stage.slices)o.visible=true
+    }
     renderer.clear()
     const cachedRoom=(course.id==='bay'||course.indoor)&&shot.key==='top'&&!detail&&overhead.render(camera,f,opt)
-    if(!cachedRoom)render(camera)
-    for(const o of hidden)o.visible=true
+    try{if(!cachedRoom)render(camera)}finally{
+      if(shot.axleSide&&stage.slices)for(const o of stage.slices)o.visible=false
+      for(const o of hidden)o.visible=true
+    }
     const project=pos=>{
       const p=(pos.isVector3?pos.clone():new V(...pos)).project(camera)
       return {x:((shot.flipped?-p.x:p.x)+1)*.5,y:(1-p.y)*.5,visible:Math.abs(p.x)<=1&&Math.abs(p.y)<=1&&Math.abs(p.z)<=1}
@@ -202,7 +262,7 @@ export function createView(canvas,assets,course,options={}){
       if(hit){
         mark=project(hit.world)
         // Only the visible surface of the physical mirror accepts taps.
-        const surface=stage.mounts[shot.glass].getObjectByName('MirrorSurface_'+shot.glass)
+        const surface=glass[shot.glass].surface
         const g=glass[shot.glass].g
         canPick=(x,y)=>{
           caster.near=.006;caster.far=10
@@ -211,9 +271,7 @@ export function createView(canvas,assets,course,options={}){
           if(!sample||!aperture(g,sample.x,1-sample.y))return false
           const {p,ray}=lensPoint(g,sample.x,1-sample.y)
           if(!g.clear(p,ray))return false
-          const d=(target.y-(f.y||0)-p.y)/ray.y
-          if(d<=0||!isFinite(d))return false
-          return !occluded(f,course.car,p,p.clone().addScaledVector(ray,d),course.obstacles(f),objective.object)
+          return goalRay(course,f,p,ray)
         }
       }
     }else if(!shot.inside){
@@ -226,23 +284,24 @@ export function createView(canvas,assets,course,options={}){
       }
     }
     const ctx={camera,cachedRoom,shot,project,mark,canPick,triangles:renderer.info.render.triangles,calls:renderer.info.render.calls}
-    recent[viewIndex]={id,f,ctx}
+    recent[viewIndex]={id,f,ctx,signature}
     return ctx
   }
   function configure(next,config={}){
     // The optical adjustments do not replace the car or the WebGL context.
     recent.length=0
     course=next
-    room=(course.id==='bay'||course.indoor)?garageEnvelope(course,background(course)):null
+    room=envelope()
+    sun?.invalidate()
     for(const side of mirrors){
       const lens=glass[side]
-      lens.configure(config)
+      lens.configure(glassOptions(course,config))
       adjustGlass(stage.mounts[side],side,lens.g.orientation)
     }
   }
   return {draw,size,canvas,stage,busy,submitted,configure,lens:k=>glass[k].g,dispose(retire=false){
     if(fence)gl.deleteSync(fence)
-    overhead.dispose();light.dispose();for(const v of Object.values(glass))v.dispose()
+    overhead.dispose();closeup.dispose();light.dispose();sun?.dispose();for(const v of Object.values(glass))v.dispose()
     if(!gl.isContextLost()){
       renderer.resetState()
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false)

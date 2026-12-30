@@ -2,6 +2,8 @@
 // whole second of real-time 3D. This only bounds automatic progression.
 // Scrubbing, stepping and movie timestamps still address the exact sample.
 export const steeringBudget=65
+// A smaller per-sample change is below the readout's motion threshold.
+export const wheelDelta=.04
 export function nextUnambiguous(frames,from,to){
   if(to<=from+1)return to
   let travel=0
@@ -23,4 +25,14 @@ export function nextUnambiguous(frames,from,to){
     if(to>i+2&&a>.0001&&b<.0001)return i
   }
   return to
+}
+
+// Choose a sample on a real-time audio clock measured in source frames.
+// If a late refresh straddles two ticks, show the intermediate sample
+// only while it is close enough to the actual clock. A blanket +1 cap
+// accumulates lag on a 25 Hz renderer and later forces a +3 jump.
+export function narratedStep(previous,clock,elapsed,rate,last){
+  const sample=Math.min(last,Math.max(previous,Math.round(clock)))
+  if(rate<=1&&elapsed<57&&sample===previous+2&&clock-previous<=1.66)return previous+1
+  return sample
 }

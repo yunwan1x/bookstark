@@ -7,7 +7,7 @@ import numpy as np
 tool=Path(__file__).resolve().parents[1]
 root=tool.parents[1]/'artifacts'/'driving-classroom'
 tracks=root/'sources/audio'
-edition=root/'production/voice-v6'
+edition=root/'production/voice-v7'
 edition.mkdir(exist_ok=True,parents=True)
 rate=48000
 def read(name):
@@ -28,8 +28,9 @@ def clip(a,x,y):
 def mix(name,duration,lines,edits,room='garage'):
     n=sec(duration)
     voice=np.zeros(n,dtype='f')
-    for at,take,x,y in edits:
+    for at,take,x,y,*level in edits:
         p=clip(take,x,y)
+        if level:p*=level[0]
         v=voice[sec(at):sec(at)+len(p)]
         v+=p[:len(v)]
     roomtone=read(room)

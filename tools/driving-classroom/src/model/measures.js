@@ -21,8 +21,18 @@ export function wheelToCorner(c,f,index=3){
 }
 // Preserve a common scale and centre for all panels. Once the turn
 // progresses the camera centres on both neighbours, not the empty aisle.
-export function compareViewport(entries,origin){
-  if(entries[0][0].study?.viewport)return entries[0][0].study.viewport
+// The early and late runs can stop at different places. Keep the same
+// world bounds across all panels, including a car that froze long ago.
+export function movingViewport(entries,minWidth=7){
+  let l=Infinity,r=-Infinity,top=Infinity,bottom=-Infinity
+  for(const [c,f] of entries)for(const [x,,z] of outline(f,c.car)){
+    l=Math.min(l,x);r=Math.max(r,x);top=Math.min(top,z);bottom=Math.max(bottom,z)
+  }
+  return {width:Math.max(minWidth,r-l+.76),extentZ:bottom-top+1.64,centerX:(l+r)/2,centerZ:(top+bottom)/2}
+}
+export function compareViewport(entries,origin,focus,fullRange){
+  const box=entries[0][0].study?.viewport
+  if(box)return typeof box==='function'?box(entries,origin,focus,fullRange):box
   let right=-Infinity
   for(const [c,f] of entries){
     for(const p of outline(f,c.car))right=Math.max(right,p[0])
@@ -31,10 +41,17 @@ export function compareViewport(entries,origin){
   const centerX=Math.max(0,right+.21-width/2)
   return {width,centerX}
 }
+export const wheelName=i=>['左前轮','右前轮','左后轮','右后轮'][i]
+export function warning(hit){
+  if(hit.kind==='body'||hit.part==='车身外接框')return '外接框触及'+hit.label
+  if(hit.wheel!=null&&!hit.bothRear&&hit.kind==='stop'&&!block(hit))
+    return wheelName(hit.wheel)+'触及'+hit.label
+  return '已触及'+hit.label
+}
 export function endCondition(c,fmt){
   const last=c.frames.at(-1)
   if(c.study){
-    if(c.contact)return (c.contact.part||'车身外接框')+'触及'+c.contact.label+'，应提前停车调整'
+    if(c.contact)return c.study.contactResult||(c.contact.part||wheelName(c.contact.wheel)||'车身外接框')+'触及'+c.contact.label+'，应提前停车调整'
     return c.study.result||'两侧外镜已通过，最小间隙约 '+fmt(Math.min(c.min.gateR.d,c.min.gateL.d))
   }
   const edge=stripeClearance(last.x,c.car.width)
@@ -44,7 +61,7 @@ export function endCondition(c,fmt){
   if(c.contact){
     if(c.contact.kind==='mirror')return (c.contact.id==='mirror.east'?'右':'左')+'外镜触及'+c.contact.label+'，'+lines+'，需要调整'
     if(c.contact.bothRear)return '两后轮几乎同时触及挡轮器，'+lines+'，需要调整'
-    const wheel=['左前轮','右前轮','左后轮','右后轮'][c.contact.wheel]||'车身外接框'
+    const wheel=wheelName(c.contact.wheel)||'车身外接框'
     return wheel+'触及'+c.contact.label+'，'+lines+'，需要调整'
   }
   if(Math.abs(last.x)<.005)return '两侧距线各约 '+fmt(edge)

@@ -1,20 +1,21 @@
-import {labels,studyReading} from './ui/study.js'
+import {labels,studyReading,section,displayPosture} from './ui/study.js'
+import {liveClock} from './ui/live-clock.js'
 import {caption} from './ui/caption.js'
 import {approach,markDistance,focusDistance,focusMeasure} from './ui/approach.js'
 import {drawSwing,focusSwing} from './ui/swing.js'
-import {nextUnambiguous} from './model/cadence.js'
+import {nextUnambiguous,narratedStep} from './model/cadence.js'
 import {returnMarks,windMarks,displayAxle,focusAxle} from './ui/turn.js'
 import {fitLabels} from './ui/labels.js'
 import {recognition,findClearFrame} from './model/recognition.js'
-import {steeringReadout} from './ui/readout.js'
+import {wheelAt,speedKmh} from './ui/readout.js'
 import {credits,guidance} from './ui/credits.js'
-import {clearance,endCondition,objectName,wheelToCorner,compareViewport} from './model/measures.js'
+import {warning,wheelName,clearance,endCondition,objectName,wheelToCorner,compareViewport} from './model/measures.js'
 import {interval} from './ui/loop.js'
 import {media,frameAt,soundTrack,movieTrack} from './ui/media.js'
 import {courses,openCourse} from './courses/catalog.js'
 import {directory,showTimeline} from './ui/catalog.js'
 import {clamp,FPS,deg} from './model/vehicle.js'
-import {mirrors} from './model/optics.js'
+import {glassOptions,mirrors} from './model/optics.js'
 import {align} from './model/drive.js'
 import {groundMask} from './model/visibility.js'
 import {diagram} from './scene/diagram.js'
@@ -40,8 +41,11 @@ const adjusted=()=>Object.values(s.config).some(Boolean)
 function findMoment(){
   const {look,turn}=record.eventIndex
   const preferred=record.study?.preferred??record.arrival?.preferred??turn
-  return findClearFrame(record,web.lens('right'),preferred,look,turn)??preferred
+  const [start,end]=record.study?.lookRange??[look,turn]
+  return findClearFrame(record,web.lens(record.study?.view||'right'),preferred,start,end)??preferred
 }
+const studyLens=()=>record.study?.view||'right'
+const studyWheel=()=>record.study?.anchorWheel??3
 const eventAt=()=>record.events.findLast(e=>record.eventIndex[e.id]<=s.i)
 function notify(msg,ms=2700){
   clearTimeout(timer)
@@ -54,14 +58,15 @@ function notify(msg,ms=2700){
   if(msg)timer=setTimeout(()=>el.hidden=true,ms)
 }
 function bookmark(){
-  return {i:s.i,view:s.view,tab:s.tab,config:{...s.config},settings:!!s.settings,orbit:{...s.orbit},checks:{...s.checks},show:s.show,
+  return {i:s.i,view:s.view,nearHero:!!s.nearHero,tab:s.tab,panelScroll:$('#side').scrollTop,config:{...s.config},settings:!!s.settings,orbit:{...s.orbit},checks:{...s.checks},show:s.show,
     swingStudy:!!s.swingStudy,turnStudy:!!s.turnStudy,picked:s.picked,picking:s.picking,visible:s.visible,quiz:s.quiz,answer:s.answer,measureFront:s.measureFront,loop:s.loop,lock:s.lock}
 }
 function setOrigin(force=false){
   if(!s.origin||force)s.origin={...bookmark(),origin:s.origin}
 }
 function reset(){
-  s.swingStudy=s.turnStudy=false
+  exitListening();pace.reset()
+  s.nearHero=s.swingStudy=s.turnStudy=false
   s.measureFront=s.quiz=s.picking=s.picked=s.show=false;s.answer='';s.loop=null;s.variants=null
   s.checks={};s.tab='lesson';s.view='film';s.origin=s.resume=null;s.lock=false;pure(false)
 }
@@ -89,7 +94,7 @@ function showChapter(){
 function timelineReadout(){
   scrub.value=s.i
   $('#line').style.setProperty('--at',s.i/record.last*100+'%')
-  $('#time').innerHTML=stamp(f().t)+'.'+pad(Math.round((s.i%FPS)*100/FPS))+'<span> / '+stamp(record.duration)+'</span>'
+  $('#time').innerHTML=(s.variants?'<b>基准</b>':'')+stamp(f().t)+'.'+pad(Math.round((s.i%FPS)*100/FPS))+'<span> / '+stamp(record.duration)+'</span>'
 }
 // Thin triptychs have no spare space between the car, mirror and
 // limiting object. Keep the coloured endpoints in the picture and
@@ -101,31 +106,41 @@ function branchStrip(enabled){
   if(!enabled){if(strip.firstChild)strip.replaceChildren();lastStrip='';return}
   const width=box.clientWidth+'px'
   if(strip.style.maxWidth!==width)strip.style.maxWidth=width
-  const title=objectName(record,s.focus)+' · 首行是当前净距，第二行是全程最小值或接触情况'
+  const outcome=s.i===record.last&&record.study?.entryDistances
+  const sceneTime=record.study?.sceneTime
+  const title=objectName(record,s.focus)+(outcome?' · 首行是片尾净距或触及时的读数，第二行是各自汇入时的净距':
+    sceneTime?' · 首行是当前净距，第二行是各栏自己的时间，触框后定格':' · 首行是当前净距，第二行是全程最小值或接触情况')
   if(strip.title!==title){strip.title=title;strip.setAttribute('aria-label',title)}
   const markup=s.variants.map((c,j)=>{
     const i=j?align(record,c,s.i,s.align):s.i
     const now=clearance(c,s.focus,i),near=clearance(c,s.focus),hit=c.frames[i].contact
-    const label=hit?(hit.kind==='body'?'外接框触及':'已触及')+hit.label:'最小 '+money(near.d)
+    const entry=outcome&&c.study.entryDistances
+    const label=outcome?(entry?'汇入时 '+money(entry[s.focus],s.focus):'触及'+hit.label+'，未汇入'):
+      sceneTime?sceneTime(c,i):hit?warning(hit):(s.focus==='stopLine'?'最终 ':near.d<0?'':'最小 ')+money(near.d,s.focus)
     const which=s.focus==='gateR'?'右 ':s.focus==='gateL'?'左 ':''
-    return '<div style="--key:'+pathColor(j)+'"><b>'+labels(record)[j]+'</b> '+which+money(now.d)+
+    return '<div style="--key:'+pathColor(j)+'"><b>'+labels(record)[j]+'</b> '+which+money(now.d,s.focus)+
       '<small'+(hit?' class="hit"':'')+'>'+label+'</small></div>'
   }).join('')
   if(markup!==lastStrip){strip.innerHTML=markup;lastStrip=markup}
 }
 function compareReadings(){
-  branchStrip(!!s.variants&&!s.solo&&!s.pure&&box.clientWidth<820)
+  branchStrip(!!s.variants&&!s.solo&&!s.pure&&(box.clientWidth<820||record.study?.strip))
+  const card=$('#compareOutcome')
+  if(card)card.hidden=s.i!==record.last
   const slot=$('#difference')
   if(!slot||!s.variants)return
   const frames=s.variants.map((c,j)=>j===0?s.i:align(record,c,s.i,s.align))
   const distances=s.variants.map((c,j)=>clearance(c,s.focus,frames[j]).d)
   for(const el of $$('[data-current]')){
-    const next=money(distances[+el.dataset.current])
+    const j=+el.dataset.current
+    const title=s.focus==='edge'?wheelName(clearance(s.variants[j],s.focus,frames[j]).wheel)+' ':''
+    const next=title+money(distances[j],s.focus)
     if(el.textContent!==next)el.textContent=next
   }
   const d=Math.max(...distances.map(x=>Math.abs(Math.round(x*100)-Math.round(distances[0]*100))))
   const hit=s.variants.some((c,j)=>c.contact&&frames[j]>=c.contact.i)
-  const next=objectName(record,s.focus)+' · 当前与基准最大相差约 '+d+' cm'+(hit?'，触及后定格':'')
+  const amount=s.focus==='backWall'?money(Math.max(...distances.map(x=>Math.abs(x-distances[0]))),'backWall'):record.study?.simultaneous&&d>=1000?(d/100).toFixed(1)+' m':d+' cm'
+  const next=objectName(record,s.focus)+' · 当前与基准最大相差约 '+amount+(hit?'，触及后定格':'')
   if(slot.textContent!==next)slot.textContent=next
 }
 function sync(){
@@ -143,14 +158,22 @@ function sync(){
   if(lastPanelHTML!==markup){side.innerHTML=markup;lastPanelHTML=markup}
   side.dataset.tab=s.tab
   if(s.diagram){
-    for(const b of $$('[data-view]'))b.disabled=!['film','top','wheel',...mirrors].includes(b.dataset.view)
+    for(const b of $$('[data-view]'))b.disabled=!['film','top','wheel',...mirrors,...(record.study?.ruler?['side']:[]),...(record.diagram?.crest?['front']:[])].includes(b.dataset.view)
     for(const b of $$('[data-do="orbit"],[data-do="live"]'))b.disabled=true
   }
   side.scrollTop=oldTab===s.tab?scroll:0
   for(const b of $$('nav button'))b.classList.toggle('active',s.tab===b.dataset.tab)
+  const timelineLabel=s.variants?'基准组':''
+  $('#controls').classList.toggle('baseline',!!s.variants)
+  scrub.setAttribute('aria-label',timelineLabel+'播放进度')
+  $('#chapters').setAttribute('aria-label',timelineLabel+'章节')
   for(const b of $$('#chapters button')){
     const on=item.id===b.dataset.event
     b.classList.toggle('active',on)
+    const tag=b.querySelector('b')
+    if(on&&s.variants&&!tag){
+      const t=document.createElement('b');t.textContent='基准';b.prepend(t)
+    }else if(!on||!s.variants)tag?.remove()
     if(on)b.setAttribute('aria-current','step')
     else b.removeAttribute('aria-current')
   }
@@ -160,7 +183,7 @@ function sync(){
     if(activeGuide?.measure)requestAnimationFrame(focusMeasure)
     if(activeGuide?.sweep)requestAnimationFrame(focusSwing)
   }
-  if(changed&&s.tab==='lesson'&&side.querySelector('.stages')&&box.clientWidth<640)requestAnimationFrame(focusAxle)
+  if(changed&&s.tab==='lesson'&&side.querySelector('.turn-marks')&&box.clientWidth<640)requestAnimationFrame(focusAxle)
   for(const key of ['cc','mute','repeat'])$('#'+key).setAttribute('aria-pressed',String(!!(key==='repeat'?s.loop:s[key])))
   $('#mute').innerHTML=icon(s.mute?'mute':'volume')
   $('#catch').className=s.view==='orbit'?'explore':s.picking?'seek':''
@@ -171,43 +194,116 @@ function sync(){
     // even while a slow graphics queue prepares the three projections.
     compareReadings()
     $('#subtitles').textContent=''
-    $('#result').innerHTML=s.variants.map((c,j)=>
+    const optics=record.objects.some(o=>o.kind==='mirror'||o.kind==='pier')
+    const basis=record.study?.measureNote||('车身用外接框估算，'+(optics?'外镜只在设有镜壳检测的障碍处另计。':'未计外镜。')+
+      (s.variants.some(c=>c.contact)?'首次触及后定格。':''))
+    $('#result').innerHTML='<div class="eyebrow">'+(record.study?.outcomeTitle||'各方案最终结果')+'</div>'+s.variants.map((c,j)=>
       '<p class="fine"><b>'+labels(record)[j]+'</b>　'+endCondition(c,money)+'</p>').join('')+
-      '<p class="fine">车身用外接矩形估算，外镜单独计算。接触时停在首次触及的位置。</p>'
+      '<p class="fine">'+basis+'</p>'
   }
+}
+// The learner can keep the detailed camera, or listen at the same
+// source frame using the matching movie or a light diagram. Neither
+// option changes the trajectory, seat or mirrors.
+let listening=null,explainSlow=false,slowTimer=0
+function exitListening(){
+  listening?.plan.dispose()
+  listening=null
+}
+function liveNotice(){
+  // Stop an early voice immediately. Offer an alternative only if the
+  // delay persists. A single cold frame can be slow on a healthy GPU.
+  if(!s.slowVoice){
+    if(slowTimer)clearTimeout(slowTimer)
+    slowTimer=0
+    explainSlow=false
+  }else if(!explainSlow&&!slowTimer&&s.playing&&!s.mute&&!s.pure){
+    slowTimer=setTimeout(()=>{
+      slowTimer=0
+      if(!s.slowVoice||!s.playing)return
+      explainSlow=true
+      liveNotice()
+    },620)
+  }
+  const node=$('#slowNotice')
+  const show=!!listening||explainSlow&&s.slowVoice&&!s.mute&&!s.pass&&!s.pure
+  node.hidden=!show
+  if(!show)return
+  const movie=!adjusted()&&film.available(s.i)
+  const label=listening?'图解听讲 · 镜框细节已简化':
+    '此机位渲染较慢，讲解已暂停。'+(s.cc?'仍可看字幕。':'')
+  const text=node.querySelector('span')
+  if(text.textContent!==label)text.textContent=label
+  $('#slowLive').hidden=!listening
+  $('#slowFilm').hidden=!!listening||!movie
+  $('#slowPlan').hidden=!!listening||movie
+}
+const pace=liveClock(slow=>{
+  s.slowVoice=slow
+  if(s.playing&&!s.filmVoice&&audio){
+    if(slow){
+      s.warming=false
+      audio.stop()
+    }else{
+      start=lastAdvance=performance.now()
+      origin=s.i;adaptive=false
+      audio.update(s,true)
+    }
+  }
+  liveNotice()
+})
+function changePresentation(mode){
+  const camera=listening?.camera??s.view
+  stop()
+  exitListening()
+  pace.reset()
+  if(mode==='plan')listening={plan:diagram($('#plan'),record,s.config),camera,record}
+  setView(mode==='live'?camera:'film')
+  liveNotice()
 }
 function paint(){
   schedule=0
   if(!web)return
-  if(s.playing&&web.busy()&&!film.available(s.i)){request();return}
+  if(listening&&(web.diagram||s.view!=='film'||s.variants||s.pass||s.quiz||s.picking||s.picked||listening.record!==record))exitListening()
+  const target=listening?.plan||web
+  if(s.playing&&target.busy()&&!(s.view==='film'&&!adjusted()&&film.available(s.i))){request();return}
   const w=box.clientWidth,h=box.clientHeight
   if(w<2||h<2)return // Hidden iframe or transient zero-size viewport. ResizeObserver paints on return.
   const clean=$('#clean')
   const outside=w<625||s.variants&&!s.solo
   if(!s.pure&&outside&&clean.parentElement===box)$('#help').before(clean)
   if(!s.pure&&!outside&&clean.parentElement!==box)$('#loading').before(clean)
-  web.size(w,h,Math.min(devicePixelRatio||1,1440/Math.max(1,w)))
+  target.size(w,h,Math.min(devicePixelRatio||1,1440/Math.max(1,w)))
   const solo=s.variants&&s.solo
-  const arr=solo?[s.variants[solo-1]]:s.variants||[record],n=arr.length
+  const pairedQuiz=s.quiz&&!s.variants&&record.study?.quizVariant
+  const arr=pairedQuiz?[record,active.cache.read({variant:pairedQuiz})]:
+    solo?[s.variants[solo-1]]:s.variants||[record]
+  const n=arr.length
   const settings={...s.config,pure:s.pure,...(s.view==='orbit'?s.orbit:{}),cutaway:s.checks.cutaway&&!s.pure}
   const el=$('#badge')
   el.style.display=n>1?'none':''
   const fr=f()
   const previous=s.sight
-  if(s.quiz||s.picking||s.picked||s.view==='right'||fr.t>=5.3&&fr.t<=13.1){
-    s.sight=recognition(record,fr,web.lens('right'))
+  if(s.quiz||s.picking||s.picked||s.view===studyLens()||fr.t>=5.3&&fr.t<=13.1){
+    s.sight=recognition(record,fr,web.lens(studyLens()))
     s.canSeeLine=s.sight==='full'
   }
   const sightChanged=previous!==s.sight
-  const progress=arr.map((c,j)=>(solo?solo-1:j)===0?s.i:align(record,c,s.i,s.align))
-  if(n>1){
-    const layout=compareViewport(arr.map((c,j)=>[c,c.frames[progress[j]]]),fr)
-    settings.centerX=layout.centerX;settings.width=layout.width
+  const progress=arr.map((c,j)=>pairedQuiz||(solo?solo-1:j)===0?s.i:align(record,c,s.i,s.align))
+  // Only the common scale and this panel's own tracking centre affect
+  // its pixels. Other cars can keep moving while one view is stationary.
+  let centers
+  if(n>1&&!pairedQuiz){
+    const {centers:positions,...layout}=compareViewport(arr.map((c,j)=>[c,c.frames[progress[j]]]),fr,s.focus,s.fullRange)
+    centers=positions
+    Object.assign(settings,layout)
   }
   settings.angleStrip=w<720
-  settings.locate=s.show
-  settings.solo=!!solo
-  if(s.variants&&s.focus==='blocks'&&!s.pure)settings.cutaway=true
+  const study=section(record,s.i,s.picked)
+  settings.locate=s.show&&study?.mark!==false
+  settings.solo=!!solo||!!(s.nearHero&&study?.entryDistances&&s.tab==='views'&&s.view==='top'&&!s.variants)
+  settings.sideProfile=!!(pairedQuiz||s.variants&&study?.ruler&&s.fullRange&&!s.inspect&&s.focus==='backWall')
+  if(s.variants&&(s.focus==='blocks'||s.focus==='inside'&&s.inspect)&&!s.pure)settings.cutaway=true
   // A marked exercise can stay on the original director's plate. A
   // changed seat, mirror, route or camera always uses a fresh rendering.
   // A momentary steering study rejoins the director on playback.
@@ -215,39 +311,57 @@ function paint(){
   if(s.playing&&s.turnStudy&&!s.lock&&s.view==='wheel'&&shotFor(fr)!=='wheel'){
     s.turnStudy=false;s.view='film'
   }
-  const exercise=(s.picking||s.picked)&&s.view==='right'
+  const exercise=(s.picking||s.picked)&&s.view===studyLens()
   const onPlate=exercise&&film.clip?.cuts.findLast(([start])=>start<=s.i)?.[1]==='right'&&
     film.clip?.mirrorFrames?.[s.i]!==undefined
   const wheelStudy=s.turnStudy&&s.view==='wheel'&&film.clip?.cuts.findLast(([start])=>start<=s.i)?.[1]==='wheel'
   const allowFilm=(s.view==='film'||onPlate||wheelStudy)&&!s.variants&&!adjusted()
+  s.silence=!!fr.contact
+  const bundled=!!(allowFilm&&film.clip?.audio&&film.available(s.i))
+  if(s.filmVoice!==bundled){
+    s.filmVoice=bundled
+    // Suspend the detached track before starting the native stream.
+    // Returning to a free camera resumes exactly at this source frame.
+    if(bundled)audio.stop()
+    else audio.update(s,true)
+  }
   const inVideo=allowFilm&&film.show(s)
   if(!allowFilm)film.hide()
   const movieVisible=!!inVideo&&!$('#movie').hidden
-  canvas.hidden=!!web.diagram||movieVisible
-  $('#plan').hidden=!web.diagram||movieVisible
+  canvas.hidden=!!target.diagram||movieVisible
+  $('#plan').hidden=!target.diagram||movieVisible
+  const drawingAt=performance.now()
   let html=clipDefs(n),angle=''
-  if(s.checks.blind&&!mask)mask=groundMask(s.config,record.car)
+  if(s.checks.blind&&!mask)mask=groundMask(glassOptions(record,s.config),record.car,record.diagram?.crest?record.diagram:null)
   for(const [j,c] of arr.entries()){
     const branch=solo?solo-1:j
     const i=progress[j]
+    if(settings.follow)settings.centerZ=centers?.[j]??c.frames[i].z+(c.car.rear-c.car.wb-c.car.front)*.5
     settings.detail=solo&&s.inspect?clearance(c,s.focus,i):null
-    const ctx=inVideo?{shot:viewOf(fr,film.clip.cuts?.findLast(([i])=>i<=s.i)?.[1]??'film')}:web.draw(c.frames[i],s.view,settings,j,n)
+    // solve() holds every physical state at first contact. The independent
+    // comparison clocks and overlays still receive their own progress.
+    const pose=n>1&&s.view==='top'?c.frames[i].contact?.i??i:i
+    const ctx=inVideo?{shot:viewOf(fr,film.clip.cuts?.findLast(([i])=>i<=s.i)?.[1]??'film')}:target.draw(c.frames[pose],s.view,settings,j,n)
     if(onPlate&&inVideo){
       const g=web.lens('right')
       Object.assign(ctx,lensPick(c,c.frames[i],g,lensProjection('right',{},g),film.clip.mirrorFrames[i]))
     }
-    if(!j){lastResult=ctx;angle=ctx.shot.treadDetail?'轮胎剖视':settings.detail?'最近点放大':ctx.shot.lifted?'环绕 · 自动避障':names[ctx.shot.key]}
-    if((!inVideo||onPlate&&movieVisible&&!$('#movie').seeking)&&!s.pure)html+=drawOverlay(ctx,c,i,{showTarget:s.show&&(ctx.shot.glass!=='right'||s.canSeeLine),checks:s.checks,index:j,cols:n,branch,screenWidth:w,externalReadings:n>1&&w<820,focus:s.variants?s.focus:s.measureFront?'opposite':null,detail:settings.detail,
+    if(!j){lastResult=ctx;angle=ctx.shot.treadDetail?'轮胎剖视':settings.detail?'最近点放大':ctx.shot.lifted?'环绕 · 自动避障':record.angleNames?.[ctx.shot.key]||names[ctx.shot.key]}
+    if((!inVideo||onPlate&&movieVisible&&!$('#movie').seeking)&&!s.pure)html+=drawOverlay(ctx,c,i,{showTarget:settings.locate&&(!ctx.shot.glass||ctx.shot.glass===studyLens()&&s.canSeeLine),checks:s.checks,ruler:pairedQuiz?!!s.answer:!s.quiz&&(s.view!=='side'||s.checks.ruler),quizLabel:pairedQuiz?c.car.name:null,index:j,cols:n,branch,screenWidth:w,externalReadings:n>1&&(w<820||record.study?.strip),focus:s.variants?s.focus:s.measureFront?'opposite':study?.focus,detail:settings.detail,
       blindPolygons:s.checks.blind?mask(c.frames[i]):null})
   }
-  if(!inVideo)web.submitted()
+  if(!inVideo)target.submitted()
+  if(!inVideo&&!target.diagram&&!s.variants&&!s.quiz&&!s.pass&&!s.picking&&!s.picked&&!bundled)
+    pace.sampleDraw(target,s.view,lastResult,drawingAt,s.playing&&!s.warming)
+  else pace.reset()
+  liveNotice()
   ink.innerHTML=html
   $('#angle').textContent=solo?labels(record)[solo-1]+' · '+angle:angle
   $('#mode').textContent=inVideo?(film.positioning?'定位中':film.clip.width>=1280?'高清示范':'试渲片段'):lastResult.diagram||'实时三维'
   $('#mode').classList.toggle('hd',!!inVideo)
-  el.classList.toggle('rack',!inVideo&&!!web.diagram&&lastResult.shot.key==='wheel'&&w<575)
+  el.classList.toggle('rack',!inVideo&&!!target.diagram&&lastResult.shot.key==='wheel'&&w<575)
   const angles=$('#rackAngles')
-  angles.hidden=s.pure||inVideo||!web.diagram||!settings.angleStrip||lastResult.shot.key!=='wheel'
+  angles.hidden=s.pure||inVideo||!target.diagram||!settings.angleStrip||lastResult.shot.key!=='wheel'
   if(!angles.hidden){
     const text=fr.front.map((theta,i)=>(i?'右':'左')+'前轮 '+
       (Math.abs(theta*deg)<.05?'0.0°':(theta>0?'右偏 ':'左偏 ')+Math.abs(theta*deg).toFixed(1)+'°'))
@@ -255,28 +369,47 @@ function paint(){
   }
   const info=$('#telemetry')
   info.classList.toggle('steering',lastResult.shot.key==='wheel')
-  const {position:wheelPosition,action,center}=steeringReadout(fr.wheel,record.frames[Math.max(0,s.i-1)].wheel,record.frames[Math.min(record.last,s.i+1)].wheel)
+  const {position:wheelPosition,action,center}=wheelAt(record.frames,s.i)
   info.innerHTML=n===1&&(s.checks.angle||lastResult.shot.key==='wheel'||lastResult.shot.key==='driver'&&!center)?
-    '<span class="travel"><b>'+fr.gear+'</b> '+Math.abs(fr.speed*3.6).toFixed(1)+' km/h</span> <span class="wheel-position">方向盘 <b>'+wheelPosition+'</b></span> <span class="handwheel-motion">'+action+'</span>':''
+    '<span class="travel"><b>'+fr.gear+'</b> '+speedKmh(fr.speed)+' km/h</span> <span class="wheel-position">方向盘 <b>'+wheelPosition+'</b></span> <span class="handwheel-motion">'+action+'</span>':''
+  if(!s.variants&&fr.signal&&['driver','wheel'].includes(lastResult.shot.key))
+    info.innerHTML='<span class="turn-light'+(fr.flash?' lit':'')+'">'+(fr.signal<0?'← 左灯':'右灯 →')+'</span>'+info.innerHTML
+  if(s.tab==='lesson'&&s.view==='top'&&study?.posture?.events.includes(eventAt().id)&&!s.quiz&&!s.picking&&!s.picked&&!s.variants){
+    const yaw=(fr.yaw-study.posture.bayHeading)*deg
+    const heading=Math.abs(yaw)<.05?'接近平行':'车头偏'+(yaw>0?'右':'左')+' '+Math.abs(yaw).toFixed(1)+'°'
+    info.innerHTML='<span>车身与车位线　<b>'+heading+'</b></span>'
+  }
   if(solo){
-    const c=arr[0],current=c.frames[align(record,c,s.i,s.align)]
-    info.textContent=current.contact?'已触及'+current.contact.label+' · 停止推算':'已行 '+current.s.toFixed(1)+' m'
-  }else if(!s.variants&&fr.contact)info.textContent='触及'+fr.contact.label+' · 停止推算'
+    const c=arr[0],current=c.frames[progress[0]]
+    const seconds=(current.contact?.i??current.i)/FPS
+    const state=current.contact?warning(current.contact):'已行 '+current.s.toFixed(1)+' m'
+    const branchLabel=labels(c)[solo-1]
+    if(s.i===record.last&&record.study?.entryDistances){
+      // When the selector scrolls the outcome card out of sight, keep the
+      // two moments distinct in the caption attached to this viewport.
+      const entry=c.study.entryDistances,who=objectName(c,s.focus)
+      const now=money(clearance(c,s.focus,current.i).d,s.focus)
+      info.textContent=entry?
+        branchLabel+' · '+who+'片尾 '+now+' · 汇入时 '+money(entry[s.focus],s.focus):
+        branchLabel+' '+seconds.toFixed(2)+' s · '+state+'，未汇入'
+    }else info.textContent=branchLabel+' '+seconds.toFixed(2)+' s · '+current.gear+' 挡 · '+state
+  }else if(!s.variants&&fr.contact)info.textContent=warning(fr.contact)+' · 停止推算'
   box.classList.toggle('comparison',!!s.variants)
   const leg=[]
   const branch=solo?solo-1:0
   if(s.checks.wheels){
     for(const [j,label] of ['左前','右前','左后','右后'].entries())leg.push([pathColor(branch,j),'solid',label])
-  }else if(s.checks.past)leg.push([pathColor(branch),'solid','右后轮'])
-  if(s.checks.future||s.checks.wheels)leg.push([pathColor(branch),'dashed','预测'])
+  }else if(s.checks.past)leg.push([pathColor(branch,studyWheel()),'solid',wheelName(studyWheel())])
+  if(s.checks.future||s.checks.wheels)leg.push([pathColor(branch,studyWheel()),'dashed','预测'])
   if(s.checks.sweep)leg.push(['#f9bb6d','dashed','车角扫掠'])
   if(s.checks.blind)leg.push(['#ee928b','solid','地面盲区'])
   $('#legend').innerHTML=n===1&&!settings.detail&&(lastResult.shot.key==='top'||lastResult.shot.key==='orbit'&&lastResult.shot.pos.y-lastResult.shot.at.y>lastResult.shot.pos.distanceTo(lastResult.shot.at)*.56)?leg.map(([col,kind,k])=>'<span><i style="border-top:3px '+kind+' '+col+'"></i>'+k+'</span>').join(''):''
   fitLabels(ink,box,n===1&&!s.pure&&html.includes('data-callout'))
   timelineReadout()
-  s.silence=!!fr.contact
-  audio.gate(s.silence)
-  const line=s.pass?.kind==='approach'&&s.cc?
+  audio.gate(s.silence||s.warming)
+  const line=s.pass?.kind==='correction'&&s.cc?
+    record.study.correctionPass.caption(s.i,s.diagram):
+    s.pass?.kind==='approach'&&s.cc?
     '看车头和对面车辆之间的距离':
     s.pass?.kind==='swing'&&s.cc?
     '慢放 · 观察近处线角在右镜里的移动':
@@ -295,15 +428,15 @@ function paint(){
     s.sight==='partial'?'还没露全，等白线的两段都看清。':
     !lastResult.mark?.visible?'这里看不到完整的折角。':
     referenceCorner(s,record)?'点近处白线拐向空位的内角。':'点右邻车旁白线拐向空位的内角。'):line||cue
-  caption(subtitles,{line:phrase,subject,source:mismatch?names[source]:'',
+  caption(subtitles,{line:phrase,subject,source:mismatch?(record.angleNames?.[source]||names[source]):'',
     canFollow:mismatch&&s.view!=='film'&&(!web.diagram||film.available(s.i)&&!adjusted()||['wheel','left','right','center','top'].includes(source))})
   const visible=!!lastResult?.mark?.visible
   const change=visible!==s.visible
   s.visible=visible
   const context=$('#studyStatus')
   const custom=s.pure&&(s.variants||adjusted())
-  const fallback=s.pure&&web.diagram
-  const status=fallback?(inVideo?'高清示范 · 其余机位使用示意图':'三维暂不可用 · '+lastResult.diagram):''
+  const fallback=s.pure&&target.diagram
+  const status=listening?'图解听讲 · '+lastResult.diagram:fallback?(inVideo?'高清示范 · 其余机位使用示意图':'三维暂不可用 · '+lastResult.diagram):''
   context.hidden=!custom&&!fallback
   const extra=custom?(s.variants?(record.study?.heading||'时机对照'):'自定义路线')+(s.variants?
     (arr.some((c,j)=>c.frames[progress[j]].contact)?' · 接触后定格':''):fr.contact?' · 触及'+fr.contact.label+'后定格':''):''
@@ -312,10 +445,12 @@ function paint(){
   const touchChanged=s.held!==!!fr.contact
   s.held=!!fr.contact
   if(touchChanged||tireChange||sightChanged||activeEvent!==eventAt()||activeGuide!==guideAt(record,s.i)||s.picking&&cornerCue!==referenceCorner(s,record)||change&&(s.picking||s.picked))sync()
+  if(study?.posture&&s.tab==='lesson'&&study.posture.events.includes(activeEvent.id))
+    displayPosture($('#side'),study.posture,record.eventIndex,s.i,lastResult.shot.key)
   const plot=$('#swingPlot')
   if(plot)drawSwing(plot,record,fr,!!s.swingStudy)
   const axle=$('#frontRow')
-  if(axle)displayAxle(axle,fr,record)
+  if(axle)displayAxle(axle,fr,record,lastResult.shot.key,s.view==='film')
   if($('#demoGap')){
     const g=clearance(record,activeGuide.measure,s.i)
     const n=activeGuide.near
@@ -327,12 +462,13 @@ function paint(){
     $('#frontGap').innerHTML='<span class="distance">'+money(g.d)+'</span> · 全程最小 <span class="distance">'+money(record.min.opposite.d)+'</span>'
     markDistance(record,s.i)
   }
-  if($('#studyReading'))$('#studyReading').innerHTML=studyReading(record,s.i)
+  if($('#studyReading'))$('#studyReading').innerHTML=studyReading(record,s.i,s.picked,s.config,web.lens(studyLens()))
   if($('#wheelToPoint')){
-    $('#wheelToPoint').innerHTML='右后轮中心至'+(record.goal.short||'线角')+' <span class="distance">'+money(wheelToCorner(record,fr))+'</span>'
+    $('#wheelToPoint').innerHTML=wheelName(studyWheel())+'中心至'+(record.goal.short||'线角')+' <span class="distance">'+money(wheelToCorner(record,fr,studyWheel()))+'</span>'
     const guide=s.checks.gap&&lastResult.shot.key==='top'&&lastResult?.mark?.visible
-    const sight=recognition(record,fr,web.lens('right'))
-    $('#mirrorState').textContent=(sight==='full'?'右镜中可见。':sight==='partial'?'右镜里只有部分白线，折角难辨。':'右镜中看不到。')+
+    const sight=recognition(record,fr,web.lens(studyLens()))
+    const label=({left:'左镜',right:'右镜',center:'中央后视镜'})[studyLens()]
+    $('#mirrorState').textContent=(sight==='full'?label+'中可见。':sight==='partial'?label+'里只有部分白线，折角难辨。':label+'中看不到。')+
       (guide?'白色点线连接轮心与观察点的投影，黄色线段标示障碍物净距。':'切到俯视并开启净距，可看连线。')
   }
   if($('#minGap'))$('#minGap').hidden=s.i<activeGuide.near.i
@@ -359,19 +495,43 @@ function transport(){
 function run(now){
   if(!s.playing)return
   const delivered=film.clock()
-  if(delivered===null&&web.busy()){
+  if(delivered===null&&!listening&&web.busy()){
     tick=requestAnimationFrame(run);return
   }
-  let step
+  // Once the first *moving* pose is presented, start its narration at
+  // that source time. Shader compilation can block the entire browser
+  // thread, even when the previous paused frame was already available.
+  if(s.warming){
+    s.warming=false
+    origin=s.i;start=lastAdvance=now
+    audio.update(s,true)
+  }
+  let step,hearing=null
   if(delivered!==null){
     step=delivered;start=now;origin=step
   }else{
     step=frameAt(origin,now-start,s.speed,record.last)
     if(!adaptive){
-      const hearing=audio.atFrame(s,step)
-      if(hearing!=null)step=Math.min(record.last,hearing)
+      hearing=audio.frameClock(s)
+      if(hearing!=null){
+        step=narratedStep(s.i,hearing,now-lastAdvance,s.speed,record.last)
+        // If narration stops or the learner mutes, continue from the last
+        // heard sample, including its sub-frame remainder.
+        origin=step
+        start=now-1000*Math.max(0,hearing-step)/(s.speed*FPS)
+      }
     }
     if(s.view==='film'&&!adjusted()&&film.clip&&s.i<film.clip.first&&step>=film.clip.first&&film.available(film.clip.first))step=film.clip.first
+  }
+  // On a 60 Hz display a late refresh can cross two 30 Hz ticks.
+  // Use this refresh and the following one. Larger delays still catch up
+  // directly, and an actual video frame always owns its presentation time.
+  if(delivered===null&&hearing==null&&s.speed<=1&&step===s.i+2&&now-lastAdvance<57)step=s.i+1
+  if(delivered===null&&s.slowVoice&&!s.pure&&!s.pass){
+    // Don't skip whole spoken cues while the visual queue is backed up.
+    const boundary=record.events.find(e=>record.eventIndex[e.id]>s.i)
+    const limit=Math.min(s.i+Math.max(1,Math.round(6*s.speed)),boundary?record.eventIndex[boundary.id]:record.last)
+    if(step>limit){origin=step=limit;start=now}
   }
   if(s.pass&&step>=s.pass.hold){
     const {hold,kind}=s.pass
@@ -424,13 +584,18 @@ function slowPass(kind,{start,rate,hold}){
   s.checks={};s.show=s.picked=s.picking=s.turnStudy=false
   s.swingStudy=kind==='swing'
   s.view=kind==='approach'?'top':'film'
+  if(kind==='correction'){
+    s.view=s.diagram?'wheel':'driver'
+    s.lock=false;s.measureFront=false;s.checks.angle=true
+    $('#side').scrollTop=0
+  }
   if(kind==='approach'){s.measureFront=true;s.checks={gap:true,sweep:true}}
   seek(start);sync();play()
   if(kind==='swing')requestAnimationFrame(focusSwing)
   if(kind==='approach')requestAnimationFrame(focusDistance)
 }
 function stop(pausing=false){
-  s.playing=false;audio?.stop();$('#movie').pause();film?.jump()
+  s.warming=false;s.playing=false;audio?.stop();$('#movie').pause();film?.jump()
   if(!pausing)leavePass()
   cancelAnimationFrame(tick);transport();request()
 }
@@ -440,7 +605,21 @@ function play(){
   if(s.i===record.last)seek(s.loop?.[0]||0)
   if(s.loop&&(s.i<s.loop[0]||s.i>=s.loop[1]))seek(s.loop[0])
   start=lastAdvance=performance.now();origin=s.i;adaptive=false
-  s.playing=true;audio.update(s,true);transport();request();tick=requestAnimationFrame(run)
+  pace.probe()
+  s.playing=true
+  s.warming=!!(!s.slowVoice&&!s.filmVoice&&!web.diagram&&!listening&&
+    !s.mute&&!s.pure&&!s.pass&&!s.variants&&!s.picking&&!s.picked&&!s.quiz&&
+    s.speed>=.5&&!s.loop&&s.i+1<record.last)
+  audio.update(s,true)
+  if(s.warming){
+    // Only advance the one sample allowed by the 30 Hz clock tolerance.
+    // Keep the sound element authorised by this very click, muted until
+    // the outstanding pose clears the GPU fence.
+    if(schedule)cancelAnimationFrame(schedule)
+    s.i++
+    paint()
+  }else request()
+  transport();liveNotice();tick=requestAnimationFrame(run)
 }
 function navigate(i){
   leavePass()
@@ -458,31 +637,40 @@ function go(id){
   }
   s.swingStudy=s.measureFront=s.picked=s.picking=s.show=s.quiz=s.turnStudy=false
   seek(record.eventIndex[id]);sync()
+  if(s.tab==='lesson'&&$('#side .revisit'))$('#side').scrollTop=0
   if(id==='turn'||id==='straight')requestAnimationFrame(focusAxle)
 }
 function clearExperiment(){s.variants=null;s.quiz=s.picking=false;s.loop=null}
 function setView(key,opt={}){
-  stop();notify('');s.turnStudy=false
+  stop();notify('');s.nearHero=s.turnStudy=false
   if(key!=='film'&&s.view==='film')setOrigin(true)
   clearExperiment()
   if(s.tab==='views'){s.measureFront=s.picked=s.show=false;s.checks={}}
   s.view=key
-  if(key==='orbit')s.orbit={...opt}
+  if(key==='side')s.checks={ruler:true}
+  if(key==='orbit')s.orbit={...record.study?.orbit,...opt}
   if(key==='film'){s.checks={};s.show=false;s.origin=savedExperiment;s.lock=false}
   sync();request()
+}
+function prepareBranches(){
+  const list=alternatives()
+  if(record.study?.quizVariant)list.push({variant:record.study.quizVariant})
+  active.cache.warm(list)
 }
 const alternatives=()=>record.study?[1,2].map(variant=>({...s.config,variant})):[-s.offset,s.offset].map(shift=>({...s.config,shift}))
 function compare(){
   if(!s.variants){
     s.resume={...bookmark(),origin:s.origin}
     s.solo=box.clientWidth<540?1:0
-    s.inspect=false
+    if(record.study?.sections)s.focus=section(record,s.i,s.picked).focus
+    s.inspect=s.fullRange=false
   }
   stop();clearExperiment();pure(false)
   s.tab='compare';s.view='top';s.show=false
   s.variants=[record,...alternatives().map(active.cache.read)]
   s.checks={past:true,future:true,gap:true}
-  if(s.i<record.eventIndex.turn)seek(record.eventIndex.turn)
+  const start=record.study?.comparisonStart??record.eventIndex.turn
+  if(s.i<start)seek(start)
   sync();request()
 }
 function toBaseline(j,k){
@@ -495,10 +683,14 @@ function toBaseline(j,k){
   }
   return ii
 }
-function clarifyFrame(){
-  return record.study.detailFrame??clearance(record,record.study.focus).i
+function clarifyFrame(q){
+  return q.detailFrame??clearance(record,q.focus).i
 }
 function widest(){
+  const contact=s.variants.find(c=>c.contact?.id===s.focus)?.contact
+  if(record.study?.simultaneous&&contact){
+    stop();s.align='time';seek(contact.i);sync();return
+  }
   let diff=-1,id=0
   for(let i=0;i<=record.last;i++){
     const [base,...test]=s.variants.map(c=>clearance(c,s.focus,align(record,c,i,s.align)).d)
@@ -511,11 +703,17 @@ function revealExercise(){
   // A short phone can keep the player fixed and independently scroll
   // the lesson panel. Move only that panel to the new question.
   requestAnimationFrame(()=>{
-    if(!(s.picking||s.picked)||s.tab!=='lesson')return
+    if(!(s.picking||s.picked||s.quiz)||s.tab!=='lesson')return
     const side=$('#side'),note=side.querySelector('.note')
     if(!note||side.scrollHeight<=side.clientHeight)return
-    const top=note.getBoundingClientRect().top-side.getBoundingClientRect().top
+    const panel=side.getBoundingClientRect()
+    const top=note.getBoundingClientRect().top-panel.top
     side.scrollTop+=top-6
+    const next=note.querySelector('[data-do="top"]')
+    if(next){
+      const extra=next.getBoundingClientRect().bottom-panel.bottom
+      if(extra>-3)side.scrollTop+=extra+3
+    }
   })
 }
 function action(k){
@@ -537,8 +735,11 @@ function action(k){
     s.view='film';s.checks={}
     sync();request();return
   }
+  if(k==='near-hero'&&s.view==='top'&&record.study?.entryDistances&&s.tab==='views'){
+    stop();s.nearHero=!s.nearHero;sync();request();return
+  }
   if(k==='orbit-reset'&&s.view==='orbit'){
-    stop();s.orbit={};request();return
+    stop();s.orbit={...record.study?.orbit};request();return
   }
   if(k==='tread-top'){
     setOrigin(true);stop();clearExperiment()
@@ -559,6 +760,22 @@ function action(k){
     requestAnimationFrame(focusSwing)
     return
   }
+  if(k.startsWith('posture-')&&record.study?.posture){
+    const key=k.slice(8),{moments,views}=record.study.posture
+    const jump=moments.some(([id])=>id===key)
+    if(!jump&&!views.some(([id])=>id===key))return
+    if(!s.origin)setOrigin()
+    stop();clearExperiment();s.lock=s.turnStudy=s.show=false
+    s.picked=s.picking=s.quiz=false;s.measureFront=false
+    // Keep the chosen view when alternating two moments. If the learner
+    // starts from the film, expose the otherwise invisible body heading.
+    if(!jump)s.view=key
+    else if(!views.some(([id])=>id===s.view))s.view='top'
+    s.checks={}
+    if(jump)seek(record.eventIndex[key])
+    sync();request()
+    return
+  }
   if(k.startsWith('turn-')){
     const points=['turn-pass','turn-center'].includes(k)?returnMarks(record):windMarks(record)
     if(!Number.isInteger(points?.[k.slice(5)]))return
@@ -572,19 +789,64 @@ function action(k){
     s.view='right';s.show=s.canSeeLine
     sync();request();return
   }
+  if(k.startsWith('check-')&&record.study?.shoulder){
+    const key=k.slice(6)
+    if(![studyLens(),'shoulder','driver','top'].includes(key))return
+    stop();s.view=key
+    s.show=s.picking=false
+    s.checks=key==='top'?{gap:true,past:true,future:true}:{}
+    sync();request();return
+  }
+  if(k==='study-correction'&&record.study?.correctionPass){
+    // A second replay still returns to the frame that opened the exercise.
+    if(s.origin?.returnFrom!=='correction'){
+      setOrigin(true);s.origin.returnFrom='correction'
+    }
+    return slowPass('correction',record.study.correctionPass)
+  }
+  const pause=k==='study-along'?record.study?.alongside:k==='study-pause'?record.study?.pause:null
+  if(pause){
+    setOrigin(true);stop();clearExperiment()
+    s.show=s.picked=false;s.tab='analysis';s.view=pause.view||'top';s.measureFront=false
+    s.checks=s.view==='top'?{gap:true,past:true,future:true,angle:true}:s.view==='front'?{axles:true}:s.view==='side'?{ruler:true}:{}
+    seek(pause.frame);sync();$('#side').scrollTop=0;request()
+    return
+  }
   if(k==='study-near'&&record.study){
+    const q=section(record,s.i,s.picked||s.quiz)
+    const proof=s.quiz?q.quizProof:q.proof
+    if(proof){
+      compare()
+      s.align=proof.align||'event';s.focus=proof.focus
+      if(q.ruler)s.fullRange=!!proof.event
+      s.solo=proof.event?0:box.clientWidth<540?proof.variant+1:0
+      seek(proof.event?record.eventIndex[proof.event]:toBaseline(proof.variant,clearance(s.variants[proof.variant],proof.focus).i))
+      sync();request();return
+    }
     setOrigin(true);stop();clearExperiment()
     s.show=s.picked=false;s.tab='analysis';s.view='top';s.measureFront=false
     s.checks={gap:true,past:true,future:true}
-    seek(clarifyFrame());sync();request()
+    seek(clarifyFrame(q));sync();request()
     return
   }
   if(k==='compare')return compare()
+  if(k==='coverage'&&s.variants&&record.study?.paired){
+    if(record.study.ruler){s.inspect=false;s.focus='backWall'}
+    s.fullRange=!s.fullRange
+  }
+  if(k==='paired'&&s.variants&&record.study?.paired){
+    stop();s.solo=0;s.align='event';s.loop=null;s.inspect=false
+    if(record.study.ruler){s.fullRange=true;s.focus='backWall'}
+    seek(record.eventIndex[record.study.paired.id]);sync();request();return
+  }
   if(k==='delta')return widest()
   if(k==='finish'){
-    stop();s.loop=null;s.inspect=false;s.align='event'
+    stop();s.loop=null;s.inspect=false;s.align=record.study?.simultaneous?'time':'event'
     if(box.clientWidth>=540)s.solo=0
     seek(record.last)
+    if(record.study?.entryDistances){
+      sync();$('#side').scrollTop=0;return
+    }
   }
   if(k==='live'){
     setView(lastResult?.shot.key||'driver')
@@ -593,11 +855,24 @@ function action(k){
   if(k.startsWith('single-')){s.solo=+k.slice(7);if(!s.solo)s.inspect=false}
   if(k==='inspect')s.inspect=!s.inspect
   if(k.startsWith('align-'))s.align=k.slice(6)
-  if(k.startsWith('focus-'))s.focus=k.slice(6)
+  if(k.startsWith('focus-')){
+    s.focus=k.slice(6)
+    if(record.study?.ruler)s.fullRange=false
+  }
   if(k.startsWith('near-')){
     const j=Number(k.slice(5));stop()
     if(s.solo)s.solo=j+1
-    seek(toBaseline(j,clearance(s.variants[j],s.focus).i))
+    const course=s.variants[j],at=clearance(course,s.focus).i
+    let i=toBaseline(j,at),change=''
+    // A shorter baseline may end before the other car's minimum.
+    // It can also stand still while another road user is moving.
+    if(s.align==='distance'&&Math.abs(align(record,course,i,s.align)-at)>1){
+      s.align=record.study?.simultaneous?'time':'event'
+      i=toBaseline(j,at)
+      change=s.align==='time'?'相同时刻':'相同节点'
+    }
+    seek(i)
+    if(change)notify('按路程无法定位这个最近点，已切换到'+change+'。')
   }
   if(k==='arrival'&&record.arrival&&!adjusted()){
     if(s.pass?.kind!=='arrival'&&!s.picking&&!s.picked)setOrigin(true)
@@ -606,7 +881,7 @@ function action(k){
   if(k==='find'){
     if(s.pass?.kind!=='arrival'&&!s.picking&&!s.picked)setOrigin(true)
     stop();clearExperiment();pure(false);s.picking=true;s.picked=s.show=false
-    s.checks={};s.view='right';seek(findMoment());revealExercise()
+    s.checks={};s.view=record.study?.view||'right';seek(findMoment());revealExercise()
   }
   if(k==='hint'){notify('');s.show=!s.show}
   if(k==='resetViewAndFind'){
@@ -619,14 +894,15 @@ function action(k){
     notify('')
     if(s.view!=='top'&&s.view!=='orbit')setOrigin(true)
     stop();s.variants=null;s.picking=false;s.show=true;s.view='top'
-    s.checks={past:true,future:true,gap:true,sweep:true,angle:true}
+    s.checks=section(record,s.i,s.picked)?.wheels?
+      {gap:true,wheels:true,cutaway:true}:{past:true,future:true,gap:true,sweep:true,angle:true}
     if(k==='reveal'){
       s.loop=null;s.tab='analysis';s.measureFront=true;s.show=false
       s.checks={sweep:true,gap:true};seek(record.min.opposite.i)
       requestAnimationFrame(focusDistance)
     }else {s.measureFront=false;s.tab='analysis';$('#side').scrollTop=0}
   }
-  if(k==='orbit')return setView('orbit',{elevation:.32,azimuth:2.6-f().yaw,distance:5.7})
+  if(k==='orbit')return setView('orbit',{elevation:.32,azimuth:2.6-f().yaw,distance:5.7,...record.study?.orbit})
   if(k==='return'){
     const target=s.variants?s.resume:s.origin
     stop();reset()
@@ -634,9 +910,16 @@ function action(k){
       if(target.config&&JSON.stringify(target.config)!==JSON.stringify(s.config)){
         s.config={...target.config};rebuild()
       }
-      Object.assign(s,target)
+      const {panelScroll,returnFrom,...state}=target
+      Object.assign(s,state)
       seek(target.i)
-      if(s.turnStudy)requestAnimationFrame(focusAxle)
+      // Recreate the card before restoring its scroll. After rotation,
+      // keep the axle diagram and its observations inside the new bounds.
+      requestAnimationFrame(()=>{
+        if(s.i!==target.i||s.tab!==target.tab||s.playing)return
+        if(panelScroll!=null)$('#side').scrollTop=panelScroll
+        if(s.tab==='lesson'&&!s.picked&&!s.picking)focusAxle()
+      })
       if(guideAt(record,s.i)?.sweep)requestAnimationFrame(focusSwing)
       if(guideAt(record,s.i)?.measure)requestAnimationFrame(focusMeasure)
       if(s.picking||s.picked)revealExercise()
@@ -645,8 +928,13 @@ function action(k){
   if(k==='clear'){if(s.pass?.kind==='approach')stop();s.measureFront=false;s.checks={};s.show=false}
   if(k==='quiz'){
     setOrigin(true);stop();clearExperiment();pure(false)
+    if(record.study?.fixedQuiz&&adjusted()){
+      const previous=s.origin
+      s.config={};rebuild();s.origin=previous
+      notify('这道题使用示范坐姿和镜面。返回后恢复你的设置。',3540)
+    }
     s.quiz=true;s.answer='';s.show=s.picked=false;s.view='film';s.checks={}
-    s.loop=record.study?.loop.slice()||[238,434];seek(s.loop[0]);play()
+    s.loop=record.study?.loop.slice()||[238,434];seek(s.loop[0]);play();revealExercise()
   }
   if(k.startsWith('answer-')){stop();s.answer=k.slice(7)}
   if(k==='cleanfilm'){
@@ -673,12 +961,15 @@ function pick(ev){
   if(s.sight==='partial'){notify('只露出一小段白线，先换到能辨认折角的时刻。');return}
   const dist=Math.hypot(ev.clientX-b.left-m.x*b.width,ev.clientY-b.top-m.y*b.height)
   const radius=ev.pointerType==='touch'?Math.min(17,b.width*.026):clamp(b.width*.014,7,18)
-  if(dist>radius||!lastResult.canPick((ev.clientX-b.left)/b.width,(ev.clientY-b.top)/b.height)){
-    notify(record.study?record.study.tip:referenceCorner(s,record)?'再看白线转折处，找靠近柱脚、离你更近的那个角。':'找靠右邻车这一侧的白线，点它朝空位转折的一角。');return
+  if(!record.goal.intersect&&dist>radius||!lastResult.canPick((ev.clientX-b.left)/b.width,(ev.clientY-b.top)/b.height)){
+    const dx=ev.clientX-b.left-m.x*b.width,dy=ev.clientY-b.top-m.y*b.height
+    const direction=Math.abs(dx)>Math.abs(dy)?(dx<0?'右':'左'):(dy<0?'下':'上')
+    const retry=dist<=radius?'请点在可见的镜面内。':'点偏了，往'+direction+'找'+record.goal.short+'。'
+    notify(record.study?retry:referenceCorner(s,record)?'再看白线转折处，找靠近柱脚、离你更近的那个角。':'找靠右邻车这一侧的白线，点它朝空位转折的一角。');return
   }
   s.picked=s.show=true;s.picking=false
   notify(record.study?'已找到'+record.goal.short+'，切到俯视对照。':'已找到线角。切到俯视，同一个点会保留。')
-  sync();request()
+  sync();request();revealExercise()
 }
 function interactions(){
   $('#play').onclick=play;$('#prev').onclick=()=>step(-1);$('#next').onclick=()=>step(1)
@@ -714,6 +1005,9 @@ function interactions(){
     leavePass();s.speed=rate;e.target.value=rate+'×'
     seek(s.i)
   }
+  $('#slowFilm').onclick=()=>changePresentation('film')
+  $('#slowPlan').onclick=()=>changePresentation('plan')
+  $('#slowLive').onclick=()=>changePresentation('live')
   $('#clean').onclick=()=>pure(!s.pure)
   $('#cc').onclick=()=>{s.cc=!s.cc;sync();request()}
   $('#mute').onclick=()=>{s.mute=!s.mute;audio.update(s,true);sync();request()}
@@ -819,7 +1113,8 @@ function interactions(){
   window.addEventListener('resize',request)
   new ResizeObserver(request).observe(box)
   new ResizeObserver(()=>{
-    if(s.turnStudy)focusAxle()
+    if(s.turnStudy||!s.playing&&$('#frontRow'))focusAxle()
+    if(s.picked&&s.tab==='lesson')revealExercise()
     if($('#swingPlot')&&!s.playing)focusSwing()
     if(s.measureFront&&!s.playing)focusDistance()
     else if(!s.playing&&activeGuide?.measure)focusMeasure()
@@ -829,10 +1124,11 @@ function interactions(){
   new ResizeObserver(showChapter).observe($('#chapters'))
 }
 function rebuild(){
+  exitListening();pace.reset()
   savedExperiment=null
   if(web){
     record=active.cache.read(s.config)
-    active.cache.warm(alternatives())
+    prepareBranches()
     if(s.adjusted!==adjusted())voiceTrack()
     s.sight=s.canSeeLine=undefined
     s.picked=s.show=s.picking=false;s.origin=s.resume=null
@@ -854,7 +1150,14 @@ function voiceTrack(){
 }
 function configureFilm(){
   film?.destroy()
-  film=movieTrack($('#movie'),record.id==='bay'?__CLIP__:active.entry.clip,text=>issues.warn('movie',text,configureFilm),request)
+  film=movieTrack($('#movie'),record.id==='bay'?__CLIP__:__REELS__[record.id],text=>issues.warn('movie',text,configureFilm),request)
+}
+// In the installed offline reader, package fetches are messages to the
+// host. Let it deliver the local bytes before synchronous WebGL startup
+// can stall the message queue, especially between two indoor lessons
+// which share every model and otherwise never yield to an asset load.
+function receiveOfflineMedia(){
+  if(navigator.onLine===false)return Promise.all([audio.sourceReady,film.sourceReady])
 }
 function useDiagram(text){
   web?.dispose()
@@ -874,8 +1177,8 @@ function resetCanvas(){
 async function loadScene(){
   let timer
   try{
-    if(!loaded||loaded.missing.length)loaded=await Promise.race([
-      assets(media),
+    if(!loaded||loaded.missing.length||record.outdoor)loaded=await Promise.race([
+      assets(media,record,loaded),
       new Promise((_,reject)=>timer=setTimeout(()=>reject(Error('三维资源载入超时')),18000))
     ])
     if(web&&!web.diagram)web.dispose()
@@ -905,6 +1208,13 @@ async function prepareProjection(){
   const ratio=Math.min(devicePixelRatio||1,1440/w)
   target.size(w,h,Math.min(ratio,320/w))
   target.draw(f(),'driver',s.config)
+  if(record.study){
+    // Warm the narrow-FOV reflection and instrument passes and their
+    // separate render targets before the first live cut.
+    const pose=record.frames[record.study.preferred]||f()
+    target.draw(pose,record.study.view||'right',s.config)
+    target.draw(pose,'wheel',s.config)
+  }
   // Prime the materials visible straight after a partial movie. The
   // wheel, close exterior and orthographic shaders have different inputs.
   const end=film?.clip?.last
@@ -913,6 +1223,10 @@ async function prepareProjection(){
   }
   target.size(w,h,ratio)
   target.draw(f(),'top',s.config)
+  // Complete the initial full-size perspective pass as part of opening.
+  // The first frame behind the loading mask is now the one being resumed.
+  target.draw(f(),'film',{...s.config,pure:false,cutaway:false,
+    angleStrip:w<720,locate:false,solo:false,detail:null})
   target.submitted()
   // Give the graphics queue a chance to finish without a synchronous
   // GPU readback. Hidden tabs and lost contexts must never block opening.
@@ -955,7 +1269,7 @@ async function chooseCourse(id,restart=false){
     active=next
     record=next.record
     Object.assign(s,{config,i:Math.min(resume?.i||0,record.last),sight:undefined,canSeeLine:undefined,
-      tab:'lesson',view:'film',focus:entry.focus,orbit:{},settings:false,offset:.3,align:'distance',
+      tab:'lesson',view:'film',focus:entry.focus,orbit:{},settings:false,offset:.3,align:entry.simultaneous?'time':'distance',
       solo:0,inspect:false,silence:false,held:false,tread:false,swingStudy:false})
     origin=s.i;adaptive=false
     showTimeline(record)
@@ -963,7 +1277,8 @@ async function chooseCourse(id,restart=false){
     if(!same)issues.reset()
     issues.clear('movie')
     voiceTrack();configureFilm()
-    active.cache.warm(alternatives())
+    await receiveOfflineMedia()
+    prepareBranches()
     if(!web)await loadScene()
     else web.configure(record,config)
     if(schedule)cancelAnimationFrame(schedule)
@@ -995,7 +1310,8 @@ async function startUp(){
   issues=recovery($('#recovery'),$('#retry'),stop,request)
   voiceTrack()
   configureFilm()
-  active.cache.warm(alternatives())
+  await receiveOfflineMedia()
+  prepareBranches()
   await loadScene()
   cancelAnimationFrame(schedule)
   schedule=0
@@ -1005,7 +1321,7 @@ async function startUp(){
   $('#app').inert=false
   $('#loading').hidden=true
   performance.mark('driving-ready')
-  if(__DEBUG__)window.lesson={s,f,get record(){return record},get audio(){return audio},get film(){return film},get scene(){return web},get debug(){return lastResult}}
+  if(__DEBUG__)window.lesson={s,f,get render(){return __SIGNATURES__[record.id]},get record(){return record},get audio(){return audio},get film(){return film},get scene(){return web},get debug(){return lastResult}}
 }
 startUp().catch(e=>{
   console.error(e)

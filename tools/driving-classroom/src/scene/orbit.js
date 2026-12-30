@@ -6,13 +6,18 @@ import {cars,clamp,ease,local} from '../model/vehicle.js'
 export function garageEnvelope(course,background){
   const solids=[]
   const place=({x,z,w,l,h,yaw=0})=>solids.push({
-    x,z,w:w*.5,l:l*.5,h,cs:Math.cos(yaw),sn:Math.sin(yaw)
+    x,z,w:w*.5,l:l*.5,radius:Math.hypot(w*.5+.145,l*.5+.145),h,cs:Math.cos(yaw),sn:Math.sin(yaw)
   })
   for(const o of [...course.objects,...background]){
+    if(o.moving)continue
     if(o.car){
       const c=cars[o.car]
       place({...o,w:c.width,l:c.wb+c.front+c.rear,h:c.height})
     }else if(o.h>.5&&o.w&&o.l&&o.id!=='wall')place(o)
+  }
+  if(course.outdoor){
+    for(const o of course.cameraSolids||[])place(o)
+    return {solids,west:-120,east:120,front:-160,rear:160,...course.outdoor.limits,course,plan:null}
   }
   for(let i=-4;i<=4;i++){
     const x=3.96+i*7.92
@@ -30,7 +35,7 @@ export function garageEnvelope(course,background){
 // including a ray tangent to a corner, without marching along a boom.
 const tau=2*Math.PI
 function wraps(x){return x-tau*Math.round(x/tau)}
-function horizon(at,room,max,yaw){
+function horizon(at,room,max,yaw,traffic){
   const arcs=[]
   function face(a,b,c,side,offset,h){
     const count=Math.max(1,Math.ceil((c-b)/.92)),stride=(c-b)/count
@@ -50,9 +55,14 @@ function horizon(at,room,max,yaw){
       arcs.push(r,Math.atan2(h,r),centre,span,end)
     }
   }
-  for(const o of room.solids){
+  const extra=traffic?.map(a=>{
+    const c=cars[a.car],w=c.width/2,l=(c.front+c.wb+c.rear)/2
+    return {x:a.x,z:a.z,w,l,radius:Math.hypot(w+.145,l+.145),h:c.height,cs:Math.cos(a.yaw),sn:Math.sin(a.yaw)}
+  })
+  for(const o of extra?room.solids.concat(extra):room.solids){
     const ox=at.x-o.x,oz=at.z-o.z
-    if(ox*ox+oz*oz>(max+3.1)**2)continue
+    // Long fences can be near the car even when their centre is far away.
+    if(ox*ox+oz*oz>(max+o.radius)**2)continue
     const u=ox*o.cs+oz*o.sn,v=oz*o.cs-ox*o.sn
     const w=o.w+.145,l=o.l+.145
     const h=o.h+.18-at.y
@@ -124,7 +134,7 @@ function plan(room,angle,elevation,distance){
   const limit=distance<=7?7:15
   if(!room.arcs||room.limit<limit){
     room.limit=limit
-    room.arcs=frames.map(f=>horizon(at.fromArray(local(f,0,-1.22,.68)),room,limit,f.yaw))
+    room.arcs=frames.map(f=>horizon(at.fromArray(local(f,0,-1.22,.68)),room,limit,f.yaw,f.traffic))
   }
   for(let i=0;i<frames.length;i++){
     const {pitch,shrink}=clearance(room.arcs[i],frames[i],angle,elevation,distance)
@@ -139,7 +149,7 @@ export function boom(f,at,angle,elevation,distance,room){
     profile=room.plan=plan(room,angle,elevation,distance)
   }
   const base=room.course.frames[f.i]===f
-  const {pitch,shrink,d,capacity}=clearance(base?room.arcs[f.i]:horizon(at,room,room.limit,f.yaw),f,angle,elevation,distance)
+  const {pitch,shrink,d,capacity}=clearance(base?room.arcs[f.i]:horizon(at,room,room.limit,f.yaw,f.traffic),f,angle,elevation,distance)
   const alpha=base?profile.angles[f.i]:pitch
   const length=d-Math.min(capacity,base?profile.pull[f.i]:shrink)
   const horizontal=length*Math.cos(alpha)

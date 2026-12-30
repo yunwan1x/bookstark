@@ -2,7 +2,7 @@
 #app{max-width:2048px;margin:auto;padding:0 clamp(12px,2.4vw,52px) 18px}header{height:74px;display:flex;align-items:center;gap:14px}header button{font-size:14px;color:var(--muted)}header #courseSwitch{color:#d8dedf}.wordmark{display:flex;align-items:center;gap:11px;font-size:20px;font-weight:650;letter-spacing:.035em}.brand{background:var(--green);border-radius:9px;display:grid;place-items:center;width:32px;height:32px}.brand svg{width:24px;fill:#142a23}.divide{height:18px;border-left:1px solid #3f4649;margin-left:5px}main{display:grid;gap:clamp(14px,1.52vw,30px);grid-template-columns:minmax(0,1fr) clamp(300px,23.6vw,380px);align-items:start}
 #frame{background:#080a0b;position:relative;border-radius:14px 14px 0 0;overflow:hidden;display:grid;place-items:center}
 #player{min-width:0}#screenBox{width:100%;aspect-ratio:16/9;position:relative;max-width:calc((100dvh - 264px)*16/9);min-width:min(100%,620px);user-select:none;-webkit-user-select:none;overflow:hidden;isolation:isolate}
-#world,#movie,#ink,#catch,#loading{width:100%;height:100%;position:absolute;inset:0}#world{display:block;touch-action:none}#movie{background:#0a0c0e;object-fit:contain}#ink{pointer-events:none;overflow:visible}#catch{touch-action:none;cursor:pointer}#catch.explore{cursor:grab}#catch.explore:active{cursor:grabbing}#catch.seek{cursor:crosshair}#loading{display:flex;align-items:center;justify-content:center;gap:12px;color:#ccd4d7;background:#171c1f;padding:22px;text-align:center}.loader{width:20px;height:20px;border-radius:50%;border:2px solid #596867;border-top-color:var(--green);animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+#world,#movie,#still,#ink,#catch,#loading{width:100%;height:100%;position:absolute;inset:0}#world{display:block;touch-action:none}#movie{background:#0a0c0e;object-fit:contain}#still{pointer-events:none;object-fit:contain}#ink{pointer-events:none;overflow:visible}#catch{touch-action:none;cursor:pointer}#catch.explore{cursor:grab}#catch.explore:active{cursor:grabbing}#catch.seek{cursor:crosshair}#loading{display:flex;align-items:center;justify-content:center;gap:12px;color:#ccd4d7;background:#171c1f;padding:22px;text-align:center}.loader{width:20px;height:20px;border-radius:50%;border:2px solid #596867;border-top-color:var(--green);animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
 #badge,#telemetry,#legend,#notification{display:flex;align-items:center;gap:12px;position:absolute;z-index:1;pointer-events:none}#badge,#clean,#telemetry,#notification{border:1px solid #ffffff24;background:#101619ba;backdrop-filter:blur(9px);border-radius:8px;text-shadow:0 1px 4px #0004}
 #badge{left:16px;top:16px;padding:7px 11px;font-size:13px;gap:9px}#mode{color:var(--green);display:flex;align-items:center;gap:6px;font-weight:550}#mode:before{content:'';display:block;border-radius:50%;width:6px;height:6px;background:currentColor}#mode.hd{color:var(--orange)}#angle{font-weight:500;border-left:1px solid #ffffff35;padding-left:10px}#clean{position:absolute;right:16px;top:16px;min-height:36px;color:#fff}
 #telemetry{right:14px;bottom:12px;font-size:13px;padding:6px 11px;font-variant-numeric:tabular-nums}#telemetry:empty,#legend:empty{display:none}#telemetry b{color:var(--orange);font-weight:550}#notification{bottom:14px;left:50%;transform:translateX(-50%);text-align:center;padding:8px 14px;max-width:92%;width:max-content;font-size:14px;background:#111819ed}#legend{flex-wrap:wrap;left:10px;bottom:8px;max-width:74%;font-size:12px;background:#101619c9;border-radius:6px;gap:4px 11px;padding:5px 9px}#legend span{display:flex;align-items:center;gap:5px}#legend i{width:15px}
@@ -313,7 +313,9 @@ body.pure #player:has(#studyStatus:not([hidden])) #screenBox{max-width:calc((100
 #branchStrip b{color:var(--key);font-weight:600}
 #branchStrip small{display:block;color:#b8c4c7;font-size:max(.88em,11px)}
 #branchStrip .hit{color:#ffc69d}
-#branchStrip:not([hidden])+#subtitles,body.pure #branchStrip{display:none}
+/* The wheel-angle strip sits between the readings and the captions.
+   Only suppress a blank caption track, preserving any future prompt. */
+#branchStrip:not([hidden])~#subtitles:empty,body.pure #branchStrip{display:none}
 @media(max-width:570px) and (orientation:portrait) and (min-height:510px) and (max-height:690px){
   header{height:42px}
   #chapters{padding:4px 0}
@@ -446,7 +448,7 @@ button.cc-source:hover{background:#24423a}
 }
 @media(max-width:360px) and (max-height:630px) and (orientation:portrait){
   /* Both numbers are already present on the visible axle card. */
-  #app:has(#side .turn-marks.stages) #rackAngles{display:none}
+  #app:has(#side .turn-marks) #rackAngles{display:none}
 }
 dialog:has(.course-list){width:min(550px,95vw);padding:24px}
 .course-list{display:grid;gap:5px;margin:14px 0}
@@ -465,3 +467,76 @@ dialog:has(.course-list){width:min(550px,95vw);padding:24px}
   #sheet .course-heading strong{font-size:15px}
   dialog:has(.course-list) h2{font-size:17px;padding-left:4px}
 }
+#time b,#chapters button b{font:500 11px system-ui;color:var(--green);white-space:nowrap}
+#time b{margin-right:4px}
+#chapters button b{display:inline-block}
+#chapters button:has(>b){flex-shrink:0;min-width:max-content}
+@container playbar (max-width:420px){
+  #controls.baseline #line{margin-right:91px}
+  #controls.baseline #time{position:absolute;top:5px;right:7px}
+}
+#controls.baseline{position:relative}
+#telemetry .turn-light{color:#bfd4c6;white-space:nowrap}#telemetry .turn-light.lit{color:#65ff9e;text-shadow:0 0 .5em #12bc44ce}
+/* A successful identification should lead to the same instant above
+   the car, even when a recovery notice leaves a short lesson panel. */
+#side .note.found{padding:10px 12px 12px}
+#side .found h3{margin:0 0 7px}
+#side .found [data-do=top]{min-height:41px}
+#side .found p{margin:8px 0}
+#side[data-tab=compare]{scroll-padding-block-start:58px}
+#side .compare-head{position:sticky;top:-1px;z-index:3;min-height:38px;padding:3px 0;background:var(--paper);box-shadow:0 -22px 0 var(--paper)}
+#side .compare-head button{flex-shrink:0}
+@media(max-width:570px),(orientation:landscape) and (max-height:600px){
+  #side .compare-head{top:-7px}
+  #side .compare-head button{min-height:34px}
+  #side .note.found{padding:7px 10px 10px}
+  #side .found h3{margin:0 0 5px}
+}
+
+.turn-cue{display:none}
+#side .short-turn .turn-cue{display:block;font-size:13px;line-height:18px;margin:3px 0;color:#e5eae9}
+#side .short-turn :is(#returnTransition,#returnTransition+p){display:none}
+#side .short-turn .axle{padding:1px}
+#side .short-turn .axle #frontRow{aspect-ratio:268/44;max-height:min(var(--row-cap,55px),55px)}
+#side .short-turn .turn-marks{margin-top:3px}
+
+
+/* Compare the entry event and the end of the clip without losing the
+   current readings. Keep the full three-outcome card above the fold. */
+#compareOutcome{margin:8px 0 12px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 0;background:#132724;color:#c2e5da;border-radius:9px;text-align:center;padding:8px 0 10px;font-size:13px;line-height:1.5;font-variant-numeric:tabular-nums}
+#compareOutcome>div:first-child{grid-column:1/-1;color:#d3eee7;font-weight:500}
+#compareOutcome>div:nth-child(n+3){border-left:1px solid #34504b}
+#compareOutcome b{display:block;font-weight:600;white-space:nowrap;color:#99eacb}
+#compareOutcome .low{color:#ffd190}
+@media(max-width:570px),(orientation:landscape) and (max-height:600px){
+  #compareOutcome{margin:1px 0 8px;line-height:1.35;gap:3px 0;padding:4px 0;font-size:12px}
+}
+@media(max-width:570px) and (max-height:640px) and (orientation:portrait){
+  #side:has(#compareOutcome:not([hidden])){padding-top:3px}
+  #side:has(#compareOutcome:not([hidden])) .compare-head{min-height:35px;padding:0}
+  #compareOutcome{gap:0;line-height:1.29;padding:2px 0}
+}
+
+@media(max-width:360px) and (max-height:630px) and (orientation:portrait){
+  /* A locked camera has its own return-to-narration button. Give short
+     steering captions the remaining space on the same line. */
+  #app:has(#returnTransition) #subtitles:has(.cc-source){flex-direction:row;flex-wrap:wrap;gap:1px 6px}
+}
+#side .near-caption{display:grid;gap:1px;text-align:right}#side .near-caption small{color:var(--muted);font-weight:400;font-size:11px}
+.revisit{display:flex;gap:6px;margin:0 0 12px}.revisit button{flex:auto;font-size:13px;min-height:41px}
+#side .revisit button{padding:0 5px}
+@media(max-width:370px),(max-height:470px){#side .revisit button{gap:4px;font-size:12px}#side .revisit .alt svg{display:none}}
+
+/* Steering review. Keep both source moments in reach of a thumb. */
+#side .posture{border-top:1px solid #3b474b;margin-top:11px;padding-top:10px}
+#side .posture .eyebrow{margin:0 0 9px}
+#side .posture .choice{display:grid;grid-auto-columns:1fr;grid-auto-flow:column;margin:6px 0 0}
+#side .posture button{min-width:0;min-height:37px;padding:3px;font-size:13px;white-space:normal;line-height:1.3}
+#side .posture .active{background:#153c32;border-color:#4a9177;color:#9becc7}
+@media(max-width:740px),(any-pointer:coarse){#side .posture button{min-height:44px}}
+
+#slowNotice{flex:none;display:flex;align-items:center;gap:8px;padding:9px 13px;background:#202f30;border-bottom:1px solid #41524e;color:#d1e8de;font-size:13px;line-height:1.5}
+#slowNotice span{flex:1}
+#slowNotice button{padding:6px 11px;color:#a2f1d3;border-color:#57927a;height:auto;min-height:40px}
+@media(max-height:510px),(max-width:730px){#slowNotice{padding:5px 9px;font-size:12px}#slowNotice button{min-height:36px}}
+@media(any-pointer:coarse){#slowNotice button{min-height:44px}}

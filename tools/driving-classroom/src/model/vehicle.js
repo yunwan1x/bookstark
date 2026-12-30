@@ -13,11 +13,20 @@ export const cars={
 }
 export function local(p,x,z,y=0) {
   const c=Math.cos(p.yaw),s=Math.sin(p.yaw)
+  if(p.pitch){
+    const a=Math.cos(p.pitch),b=Math.sin(p.pitch),depth=a*z+b*y
+    return [p.x+c*x-s*depth,p.y+a*y-b*z,p.z+s*x+c*depth]
+  }
   return [p.x+c*x-s*z,y+(p.y||0),p.z+s*x+c*z]
 }
 export function inverse(p,[x,y,z]) {
   const c=Math.cos(p.yaw),s=Math.sin(p.yaw)
-  return [c*(x-p.x)+s*(z-p.z),y-(p.y||0),-s*(x-p.x)+c*(z-p.z)]
+  const depth=-s*(x-p.x)+c*(z-p.z),height=y-(p.y||0)
+  if(p.pitch){
+    const a=Math.cos(p.pitch),b=Math.sin(p.pitch)
+    return [c*(x-p.x)+s*(z-p.z),a*height+b*depth,a*depth-b*height]
+  }
+  return [c*(x-p.x)+s*(z-p.z),height,depth]
 }
 export function steering(car,rack) {
   const k=Math.tan(clamp(rack,-car.lock,car.lock)*rad/car.ratio)/car.wb
@@ -35,6 +44,7 @@ export function move(p,car,rack,ds) {
   return p
 }
 export function tyres(p,car) {
+  if(p.contacts)return p.contacts
   return [[-car.tf/2,-car.wb],[car.tf/2,-car.wb],[-car.tr/2,0],[car.tr/2,0]].map(([x,z])=>local(p,x,z))
 }
 export function outline(p,c){
@@ -84,7 +94,13 @@ export function gaps(p,car,objects){
   const shape=outline(p,car),sections=new Map(),wheels=tyres(p,car),result=[]
   for(const o of objects){
     if(o.solid===false)continue
-    if(o.kind==='pier'&&car.id==='b17'){
+    if(o.kind==='limit'){
+      // The near edge of a painted stop line is a signed reference, not
+      // a solid obstacle. Retain negative values after crossing the line.
+      const a=shape[0],b=shape[1],k=o.z+o.l/2
+      const from=[(a[0]+b[0])/2,a[1],(a[2]+b[2])/2]
+      result.push({id:o.id,d:from[2]-k,from,to:[from[0],0,k]})
+    }else if(o.kind==='pier'&&car.id==='b17'){
       const body=distance(shape,obstacle(o))
       const right=shellGap(p,o,'right'),left=shellGap(p,o,'left')
       const near=left.d<right.d?left:right
@@ -98,11 +114,13 @@ export function gaps(p,car,objects){
       let best
       const radius=Math.hypot(car.unloaded??car.radius,car.tire/2)
       for(const [wheel,w] of sections.get(o.h).entries()){
+        if(o.wheel!=null&&o.wheel!==wheel)continue
         // Lower bound eliminates outlying wheels without skipping a contact.
         const dx=Math.max(0,Math.abs((w[0][0]+w[2][0])/2-o.x)-radius)
         const dz=Math.max(0,Math.abs((w[0][2]+w[2][2])/2-o.z)-radius)
         if(best&&Math.hypot(dx,dz)>Math.max(0,best.d)+Math.hypot(o.w,o.l)/2)continue
         const g=distance(w,q)
+        if(o.profile==='curb')g.from[1]=g.to[1]=o.h
         if(!best||g.d<best.d)best={id:o.id,...g,wheel}
       }
       if(best)result.push(best)

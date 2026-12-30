@@ -1,4 +1,7 @@
+import {courses} from '../src/courses/catalog.js'
+import {cityMaps} from '../src/scene/city-assets.js'
 import {restore} from './runtime.mjs'
+import {collectFilms,signatures,assetHashes} from './reels.mjs'
 import {build} from 'esbuild'
 import {mediaFor} from './integrity.mjs'
 import {out,tool,production,soundFile,vehiclePack,write} from './dirs.mjs'
@@ -19,7 +22,7 @@ function productionFiles(){
     execFileSync('ffmpeg',['-v','error','-threads','1','-i',src,'-filter_threads','1','-vf',k==='probe'||k==='ground'?'null':'scale=640:-2','-q:v','2','-threads','1','-y',file])
   }
   const clip=mediaFor('bay')
-  const fields=['hatch.png','door.png']
+  const fields=['hatch.png','door.png','upper.png','boot.png']
   for(const k of fields)fs.copyFileSync(path.join(production,'mobile-close',k),path.join(media,k))
   const pack=['bay.mp3','bay-adjusted.mp3','posts.mp3']
   if(clip)pack.push(clip.file)
@@ -30,14 +33,28 @@ function productionFiles(){
   const expected=['vehicles.glb','garage.glb','probe.jpg','ground.jpg','Floor.jpg','Concrete.jpg','Wall.jpg',...fields,...pack]
   return {clip,expected}
 }
-const {clip,expected}=process.env.CLASSROOM_PREVIEW||process.env.CLASSROOM_WORKING==='1'?
+const {clip,expected,reels:bundled}=process.env.CLASSROOM_PREVIEW||process.env.CLASSROOM_WORKING==='1'?
   productionFiles():restore(media)
+for(const {id} of courses){
+  const track=id+'.mp3'
+  if(expected.includes(track))continue
+  fs.copyFileSync(soundFile(track),path.join(media,track))
+  expected.push(track)
+}
+for(const name of Object.values(cityMaps)){
+  if(expected.includes(name))continue
+  fs.copyFileSync(path.join(tool,'../parking-lab/assets/textures',name),path.join(media,name))
+  expected.push(name)
+}
+const reels=bundled??collectFilms(media,expected)
+const debug=process.argv.includes('--debug')
+const stamps=debug?signatures(assetHashes(media,expected)):{}
 for(const f of fs.readdirSync(media))if(!expected.includes(f)){
   const dst=path.join(production,'retired',Date.now()+'-'+path.basename(f))
   fs.mkdirSync(path.dirname(dst),{recursive:true})
   fs.renameSync(path.join(media,f),dst)
 }
-const cfg={entryPoints:['src/main.js'],format:'iife',bundle:true,legalComments:'none',target:'es2021',minify:true,write:false,define:{__THREE_LICENSE__:JSON.stringify(license),__CLIP__:JSON.stringify(clip),__DEBUG__:JSON.stringify(process.argv.includes('--debug'))}}
+const cfg={entryPoints:['src/main.js'],format:'iife',bundle:true,legalComments:'none',target:'es2021',minify:true,write:false,define:{__THREE_LICENSE__:JSON.stringify(license),__CLIP__:JSON.stringify(clip),__REELS__:JSON.stringify(reels),__DEBUG__:JSON.stringify(debug),__SIGNATURES__:JSON.stringify(stamps)}}
 const js=(await build(cfg)).outputFiles[0].text
 const css=fs.readFileSync('src/ui/style.css','utf8')
 const html=fs.readFileSync('src/index.html','utf8').replace('/*STYLE*/',()=>css).replace('/*PROGRAM*/',()=>js)

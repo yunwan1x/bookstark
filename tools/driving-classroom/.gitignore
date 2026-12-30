@@ -6,3 +6,5 @@ __pycache__/
 # Shader input maps, never screenshots.
 !assets/door.png
 !assets/hatch.png
+!assets/upper.png
+!assets/boot.png

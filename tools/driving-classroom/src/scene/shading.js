@@ -1,4 +1,8 @@
 import * as T from 'three'
+import {cars} from '../model/vehicle.js'
+import {plateSurfaces,mountOffset} from './plates.js'
+import {outdoors} from './daylight.js'
+import {tailLight} from './taillight.js'
 // The shader family is specialised by surface at link time. Colour
 // maps and the Cycles radiance capture are already display-referred.
 export const shadowGLSL=`float contact(vec2 p,vec2 box,float scale){
@@ -32,12 +36,19 @@ void main(){
 const fragment=`
 uniform vec3 tint,glow;
 uniform vec4 surface,car;
-uniform float energy,exposure;
+uniform float energy,exposure,flasher;
 uniform vec2 bounds;
 uniform sampler2D probe,floorBake,textureA;
 varying vec3 W,N,modelPoint,across,along;
 varying vec2 coord;
+#ifdef DAYLIGHT
+  ${outdoors}
+  uniform samplerCube daySky;
+#endif
 vec3 panorama(vec3 r,float blur){
+  #ifdef DAYLIGHT
+    return textureLod(daySky,r,max(0.,blur-.8)).rgb;
+  #endif
   float a=atan(r.x,-r.z)*.15915494+.5;
   float b=asin(clamp(r.y,-1.,1.))*.31830989+.5;
   return textureLod(probe,vec2(a,b),blur).rgb;
@@ -57,6 +68,14 @@ float lightFootprint(vec2 pt){
 // convolved width increases with reach and local curvature. Keep integrated
 // flux bounded as the highlight is broadened at shallow angles.
 float reflectedStrip(vec3 r,float spread,float curvature){
+  #ifdef DAYLIGHT
+    float light=max(0.,dot(r,sun));
+    // The clear finish is much sharper than a stamped reflector. Convolve
+    // the solar spot with projected curvature rather than sampling an
+    // unresolved glint at full intensity in a chrome facet.
+    float area=1.+min(12.,144.*curvature*curvature);
+    return .18*pow(light,48.)+.78*pow(light,720./area)/area;
+  #endif
   float vertical=max(r.y,.023);
   vec2 ray=(2.882-W.y)*r.xz/vertical;
   vec2 plane=W.xz+ray;
@@ -83,6 +102,7 @@ float lineCover(float d,float r,float filterSize){
   float w=max(.0001,filterSize);
   return max(0.,min(d+.5*w,r)-max(d-.5*w,-r))/w;
 }
+${tailLight}
 float slabJoints(){
   float dx=mod(W.x+1.32,5.28)-2.64;
   vec2 fw=fwidth(W.xz);
@@ -117,6 +137,28 @@ vec3 finishNormal(vec3 n) {
   // highlights. The lens surrounds keep their own high-curvature normals.
   return normalize(mix(n,broad,weight));
 }
+#ifdef SEDAN_UPPER
+uniform sampler2D upperFinish;
+// Coordinates and tangent derivatives come from the model-space skin.
+// Keep the original normal on the underside and on steep return lips.
+vec3 upperNormal(vec3 n){
+  vec2 at=(modelPoint.zx+vec2(3.608,.912))/vec2(4.608,1.824);
+  // Sample matching high and residual pages. Request the base level
+  // explicitly so mip generation cannot round away a fractional code.
+  at.y*=.5;
+  vec3 field=textureLod(upperFinish,at,0.).rgb;
+  vec3 finer=textureLod(upperFinish,at+vec2(0.,.5),0.).rgb;
+  field+=(finer-128./255.)/224.;
+  vec2 xy=field.rg*2.-1.;
+  vec3 fy=normalize(cross(along,across));
+  vec3 surfaceN=normalize(normalize(across)*xy.x+normalize(along)*xy.y+
+      fy*sqrt(max(.001,1.-dot(xy,xy))));
+  float offset=abs(modelPoint.y-(.58+.96*field.b));
+  float fit=1.-smoothstep(.006,.026,offset);
+  fit*=smoothstep(.653,.914,dot(surfaceN,n))*smoothstep(.216,.601,dot(fy,n));
+  return normalize(mix(n,surfaceN,.989*fit));
+}
+#endif
 #ifdef SEDAN_PANEL
 // The same field can be read from the full body, the parked shell and the
 // mirrors. The height map belongs to body-local coordinates, not a camera.
@@ -137,6 +179,43 @@ vec3 panelNormal(vec3 n, out float cavity, out float recess){
   float weight=body*smoothstep(.637,.901,dot(ax,n));
   weight*=.976-.466*smoothstep(.007,.024,abs(depth-abs(p.x)));
   return normalize(mix(n,fitted,weight));
+}
+#endif
+#ifdef BOOT_TRIM
+// X sections of the chrome reveal show a 38 mm sag at 381 mm from
+// centre. Its small upper roll bends towards the leading edge of the lid.
+vec3 trimNormal(vec3 n){
+  vec3 p=modelPoint;
+  vec3 axis=normalize(along);
+  float depth=dot(n,axis);
+  if(abs(p.x)>.403||p.y<.913||p.y>.983||p.z<.874||depth<.18)return n;
+  vec3 fy=normalize(cross(along,across));
+  float level=p.y-.057*p.x*p.x;
+  float rise=.078+.282*smoothstep(.931,.958,level)
+    -.264*(1.-smoothstep(.917,.926,level));
+  vec3 fitted=normalize(axis+normalize(across)*(.508*p.x)+fy*rise);
+  float fit=smoothstep(.27,.812,depth)*(1.-smoothstep(.377,.402,abs(p.x)));
+  return normalize(mix(n,fitted,.998*fit));
+}
+#endif
+#ifdef SEDAN_BOOT
+uniform sampler2D bootFinish;
+vec3 bootNormal(vec3 n){
+  vec3 p=modelPoint;
+  vec3 axis=normalize(along),side=normalize(across);
+  float face=dot(n,axis);
+  if(p.z<.42||p.y<.18||p.y>1.198||face<.02)return n;
+  // Both halves share a stamping. Decode the substep before reflecting
+  // so a small change of eye position never jumps a normal code.
+  vec2 uv=vec2(abs(p.x)/.9,(p.y-.18)/2.04);
+  vec3 page=textureLod(bootFinish,uv,0.).rgb;
+  page+=(textureLod(bootFinish,uv+vec2(0.,.5),0.).rgb-128./255.)/224.;
+  vec2 m=page.xy*2.-1.;
+  vec3 vertical=normalize(cross(along,across));
+  vec3 fitted=normalize(m.x*sign(p.x)*side+m.y*vertical+axis*sqrt(max(.0001,1.-dot(m,m))));
+  float proximity=1.-smoothstep(.008,.027,abs(p.z-(.4+.64*page.b)));
+  float weight=proximity*smoothstep(.034,.32,face)*smoothstep(.14,.73,dot(n,fitted));
+  return normalize(mix(n,fitted,.998*weight));
 }
 #endif
 #ifdef HATCHBACK
@@ -169,13 +248,30 @@ vec3 rearCoat(vec3 n){
 }
 #endif
 void main(){
+  #ifdef CENTRE_BRAKE
+    // The two outboard sources are now on the combination-lamp meshes.
+    // Keep just the dedicated high-mounted stop inside the rear glass.
+    if(abs(modelPoint.x)>.18)discard;
+  #endif
   vec3 n=normalize(N);
   if(!gl_FrontFacing)n=-n;
   float cavity=1.,recess=0.;
+  #ifdef B17_TAIL
+    n=lensNormal(n);
+  #endif
   #ifdef SEDAN_PANEL
     n=panelNormal(n,cavity,recess);
   #else
     if(KIND==2.)n=finishNormal(n);
+  #endif
+  #ifdef SEDAN_UPPER
+    n=upperNormal(n);
+  #endif
+  #ifdef BOOT_TRIM
+    n=trimNormal(n);
+  #endif
+  #ifdef SEDAN_BOOT
+    n=bootNormal(n);
   #endif
   #ifdef HATCHBACK
     n=rearCoat(n);
@@ -186,10 +282,20 @@ void main(){
   float f=pow(1.-incidence,4.);
   float rough=surface.x,metal=surface.y,kind=KIND;
   float alpha=surface.w;
-  float h=clamp(W.y/1.2,.0,1.);
-  float under=clamp(W.y/.303,0.,1.);
+  float baseHeight=W.y;
+  #ifdef HILL
+    baseHeight-=streetHeight(W.z);
+  #endif
+  float h=clamp(baseHeight/1.2,.0,1.);
+  float under=clamp(baseHeight/.303,0.,1.);
   float d2=lightFootprint(W.xz);
   float illumination=.69+.37/(1.+.196*d2);
+  #ifdef DAYLIGHT
+    float incidentSun=litAt(W,n);
+    float surfaceLight=incidentSun*max(0.,dot(sun,n));
+    illumination=.85+.73*surfaceLight+.22*max(n.y,0.);
+    d2=0.;
+  #endif
   float hemi=.66+.34*n.y;
   vec3 col=tint*(.255+.69*hemi*hemi)*illumination*(.63+.37*under);
   // The radiance capture has a fixed world position. A local box
@@ -198,6 +304,13 @@ void main(){
 
   if(kind==1.){
     vec2 floorUV=vec2(.5+W.x/54.,.5-(W.z+2.7)/18.);
+    #ifdef NARROW_SPACE
+      // Reproject only the parked-car footprint in the radiance bake.
+      // Painted geometry remains fixed at the original stall pitch.
+      float bay=smoothstep(.04,.51,W.z)*(1.-smoothstep(4.64,5.34,W.z));
+      floorUV.x+=bay*(.21*(1.-smoothstep(.88,1.73,abs(W.x-2.36)))
+              -.29*(1.-smoothstep(.88,1.71,abs(W.x+2.39))))/54.;
+    #endif
     #ifdef DOUBLE_POSTS
       // The opposite stall is empty in this take. Sample the matching
       // bay eight pitches away, including the floor under its wheel stop.
@@ -235,6 +348,9 @@ void main(){
     vec3 local=normalize(hit-vec3(1.25,1.21,-2.549));
     float blur=1.98+1.96*rough+2.87*band;
     vec3 coat=mix(panorama(r,blur),panorama(local,blur+.39),.44);
+    #ifdef DAYLIGHT
+      coat=panorama(r,blur+.09);
+    #endif
     float sky=smoothstep(-.2,.79,n.y);
     float flake=.367+.257*sky;
     vec3 base=tint*(flake+.132*illumination)*(.61+.39*h);
@@ -245,6 +361,17 @@ void main(){
     col*=.531+.301*h+.101*sky;
     col+=vec3(.028,.038,.05)*pow(max(.0,1.-abs(n.y-.21)),9.)*smoothstep(.43,1.,h);
     float lamp=reflectedStrip(r,1.04,band);
+    #ifdef DAYLIGHT
+      // The probe is display-referred and clips the high sky to near
+      // white. Restore the relative radiance of the sky lobe before
+      // applying the shoulder. Trees and asphalt retain their own levels.
+      float reflectedSky=smoothstep(.026,.43,r.y);
+      float high=smoothstep(.161,1.06,dot(coat,vec3(.213,.715,.072)));
+      float face=smoothstep(.27,.93,n.y)*(.6+.4*incidentSun);
+      float gloss=reflectedSky*(.38+.62*high)*(.081+.136*face+.171*f);
+      col+=coat*gloss*mix(vec3(.897,.936,1.),vec3(1.),surfaceLight);
+      lamp*=incidentSun;
+    #endif
     col+=vec3(.742,.763,.793)*(.28+.684*illumination)*lamp*(1.-.28*band);
     col*=(.585+.415*under)*(.448+.552*cavity)*(1.-.203*recess);
   }else if(kind==15.){
@@ -259,11 +386,40 @@ void main(){
     alpha=clamp(stain+specular+.64*lamp,.1,.957);
     vec3 sum=vec3(.029,.083,.11)*stain+reflected*(specular+.094*outside);
     sum+=vec3(.82,.88,.934)*lamp;
+    #ifdef DAYLIGHT
+      float bright=smoothstep(.29,.92,dot(reflected,vec3(.213,.715,.072)));
+      float ambient=outside*(.195+.805*bright)*smoothstep(.05,.51,r.y)*(.132+.073*edge);
+      alpha=min(.973,alpha+.78*ambient);
+      sum+=reflected*ambient;
+    #endif
+    #ifdef REAR_WINDOW
+      float source=centreTransmission(v)*outside;
+      sum+=source*vec3(.454,.044,.012);
+      alpha=min(.98,alpha+source*.126);
+    #endif
     col=sum/alpha;
   }else if(kind==3.){
     col=mix(panorama(r,2.09+band),tint,.17)*.532;
     col+=vec3(.72,.78,.84)*reflectedStrip(r,.81,band);
     alpha=clamp(alpha+.64*f,.065,.88);
+  }else if(kind==16.){
+    // Average paint coverage before lighting. At steep angles a stroke
+    // can be narrower than one pixel, including in a side mirror.
+    float ink=texture2D(textureA,coord).r;
+    float emboss=texture2D(textureA,coord+vec2(0.,.0072)).r-
+                 texture2D(textureA,coord-vec2(0.,.0072)).r;
+    float light=.555*illumination+.168+.048*smoothstep(.15,.73,baseHeight);
+    vec3 enamel=mix(vec3(.051,.216,.514),tint,ink);
+    vec2 mounts=abs(modelPoint.xy)-vec2(${mountOffset},.053);
+    float dist=length(mounts);
+    float fw=max(.00001,fwidth(dist));
+    float seal=1.-smoothstep(.003,.0105,dist);
+    float washer=lineCover(dist-.0062,.00135,fw);
+    // The metal screws themselves are present in both meshes.
+    vec3 rim=vec3(.44,.49,.528)+.268*mounts.y/max(.006,dist)*sign(modelPoint.y);
+    col=enamel*light*(1.-.39*seal)-.122*emboss;
+    col=mix(col,rim*light,washer);
+    col+=panorama(r,3.2+2.*band)*(.048+.094*f);
   }else if(kind==13.){
     // Formwork seams and a narrow shadow reveal, both in world metres.
     vec2 at=W.xz;
@@ -281,7 +437,7 @@ void main(){
     col*=1.-.57*(1.-smoothstep(.0,.045+length(q),abs(edge-.17)));
   }else if(kind==4.){
     vec3 pat=texture2D(textureA,coord).rgb;
-    float edge=1.-.22*exp(-max(0.,W.y)*5.);
+    float edge=1.-.22*exp(-max(0.,baseHeight)*5.);
     col=(.273+.715*pat)*tint*illumination*(.825+.175*n.y)*edge;
   }else if(kind==5.){
     vec3 pat=texture2D(textureA,W.xz*.59).rgb;
@@ -340,7 +496,7 @@ void main(){
       col=col*(.76+.27*grain)+(.024*top+.063*spec+.045*f)*grooves;
       col*=1.08+.18*top-.115*rim;
       col+=.027*grain+.014*top;
-      col*=.696+.304*smoothstep(.005,.113,W.y);
+      col*=.696+.304*smoothstep(.005,.113,baseHeight);
     }
     if(kind==8.){
       // Shadow each recess by its true depth behind the wheel face. Keep
@@ -351,7 +507,7 @@ void main(){
       float shield=smoothstep(.012,.075,depth);
       float up=.5+.5*n.y;
       float angle=abs(dot(n,normalize(across)));
-      float shade=.922-.332*smoothstep(.337,.635,W.y);
+      float shade=.922-.332*smoothstep(.337,.635,baseHeight);
       float lip=smoothstep(.184,.205,rad);
       float sky=smoothstep(-.48,.76,r.y);
       float sheen=.46+.35*up+.31*sky;
@@ -386,11 +542,61 @@ void main(){
     if(kind==6.||kind==10.||kind==11.||kind==12.)col*=exposure>1.02?1.:.648;
     if(kind==8.||kind==7.)col*=.802;
   }
+  #ifdef B17_TAIL
+    if(modelPoint.y>.8)col=rearHousing(n,v,r,f,illumination,band);
+  #endif
   #ifdef HATCHBACK
     col*=1.-.84*coverJoint(modelPoint);
   #endif
+  #ifdef DAYLIGHT
+    if(kind==2.){
+      col=col*(vec3(1.12,1.165,1.23)+vec3(.51,.44,.33)*surfaceLight);
+      col+=panorama(r,1.82+band)*(.072+.127*f)*smoothstep(.24,1.1,baseHeight);
+    }else if(kind==15.){
+      col*=1.24;
+      alpha=clamp(alpha*1.13,.06,.96);
+    }else{
+      if(kind==0.&&metal>.6){
+        // The sky is already included in a polished metal's reflection.
+        // Smooth over the cones covered by the subpixel projector rings.
+        float spread=smoothstep(.012,.63,band);
+        vec3 env=panorama(r,1.21+rough*3.4+3.18*spread);
+        vec3 metalLight=env*(.887+.11*f)*(.44+.56*tint);
+        col=mix(col,metalLight,.82-.17*spread);
+        col+=vec3(.295,.279,.245)*reflectedStrip(r,.55,band)*surfaceLight;
+      }else col*=vec3(1.03,1.08,1.13)+vec3(.49,.44,.38)*surfaceLight;
+    }
+    vec3 excess=max(vec3(0.),col-.736);
+    col-=excess*excess/(.276+excess);
+    float depthFog=smoothstep(6.,84.,length(W-cameraPosition));
+    col=mix(col,vec3(.8,.86,.91),depthFog*.43);
+  #else
   if(W.y>2.15&&kind!=5.)col*=mix(.571,1.,1.-smoothstep(2.15,3.11,W.y));
-  col+=glow*min(1.6,sqrt(energy));
+  #endif
+  #ifdef CENTRE_BRAKE
+    // The inactive red cover is passive. Keep the individual reflector
+    // cells only at distances where they still occupy a full pixel.
+    float grain=1.-smoothstep(.004,.014,fwidth(modelPoint.x));
+    float cell=.83+.17*grain*cos(442.*modelPoint.x);
+    vec3 lens=vec3(.205,.019,.023)*(.56+.42*illumination)+.024*col;
+    col=mix(lens,vec3(1.,.058+.112*cell,.032),rearSwitch.y);
+  #else
+    col+=glow*min(1.6,sqrt(energy));
+  #endif
+  #ifdef TURN_LENS
+    // Illuminate only the lamp bank on the indicated side. The mask
+    // follows the existing lamp mesh as the body moves and turns.
+    if(modelPoint.x*flasher>0.){
+      #ifdef FRONT_TURN
+        float hot=1.;
+      #else
+        vec2 q=(vec2(abs(modelPoint.x)-.748,modelPoint.y-.740))/vec2(.057,.044);
+        float hot=1.-smoothstep(.24,1.32,length(q));
+        alpha=max(alpha,hot*.86);
+      #endif
+      col+=hot*vec3(1.04,.572,.071);
+    }
+  #endif
   col=col*exposure;
   gl_FragColor=vec4(min(vec3(1.),col),alpha);
 }`
@@ -399,6 +605,7 @@ function classify(name){
   if(name==='Floor')return 1
   if(name.startsWith('Enamel'))return 2
   if(name==='Glazing')return 15
+  if(name==='Registration')return 16
   if(name==='Lens')return 3
   if(name==='Concrete'||name==='Wall')return 4
   if(name==='PaintLine')return 5
@@ -411,53 +618,78 @@ function classify(name){
   if(['Liner','VentWell'].includes(name))return 9
   return 0
 }
-export function lighting(stage,maps,car){
-  const used=new Map(),faded=new Map(),panels=new Map(),hoods=new Map(),surrounds=new Set()
+export function lighting(stage,maps,car,day){
+  const lettering=plateSurfaces()
+  const used=new Map(),faded=new Map(),panels=new Map(),brightwork=new Map(),hoods=new Map(),surrounds=new Set()
   for(const mount of Object.values(stage.mounts))mount.traverse(o=>{
     if(o.isMesh&&['Black','Grille','MirrorRim'].includes(o.material.name))surrounds.add(o)
   })
-  const shared={car:{value:new T.Vector4()},bounds:{value:new T.Vector2(car.width/2,car.wb)},
+  const shared={...day?.uniforms,flasher:{value:0},rearSwitch:{value:new T.Vector2()},car:{value:new T.Vector4()},bounds:{value:new T.Vector2(car.width/2,car.wb)},
     probe:{value:maps.probe},floorBake:{value:maps.ground},exposure:{value:1}}
+  const parkedTail=new Map()
   stage.root.traverse(o=>{
-    if(!o.isMesh||o.material.name.startsWith('Mirror_'))return
+    if(!o.isMesh||o.userData.exterior||o.material.name.startsWith('Mirror_'))return
+    if(o.userData.registration)lettering.attach(o)
+    const tail=o.name==='Body_Tail',stationary=o.name==='Sedan_Tail'
+    // Other vehicle families also use a material named Tail. Never
+    // let a neighbouring car inherit the driver's electrical switches.
+    if(stationary){
+      if(!parkedTail.has(o.material))parkedTail.set(o.material,o.material.clone())
+      o.material=parkedTail.get(o.material)
+    }
+    const indicator=stage.course.signals&&({Body_Indicator:{TURN_LENS:1,FRONT_TURN:1},Body_Lens:{TURN_LENS:1}})[o.name]
+    const backlight=o.name==='Body_Glazing'
+    if(tail||indicator||backlight)o.material=o.material.clone()
     const sedan=maps.door&&/^(Body|Sedan)_Enamel$/.test(o.name)
+    const trim=/^(Body|Sedan)_Chrome$/.test(o.name)
+    const boot=maps.boot&&/^(Body|Sedan)_Enamel$/.test(o.name)
+    const upper=maps.upper&&/^(Body|Sedan)_(Enamel|Glazing)$/.test(o.name)
     const rear=maps.hatch&&/^Golf_(Enamel|Grille|Tail|Chrome)$/.test(o.name)
-    if(rear||sedan||surrounds.has(o)){
-      const variants=rear||sedan?panels:hoods
+    if(trim||rear||sedan||upper||boot||surrounds.has(o)){
+      const variants=trim?brightwork:rear||sedan||upper||boot?panels:hoods
       if(!variants.has(o.material))variants.set(o.material,o.material.clone())
       o.material=variants.get(o.material)
     }
     const m=o.material
-    if(m.name==='Joint'){o.visible=false;return}
+    if(m.name==='Joint'||m.name==='Reverse'){o.visible=false;return}
     if(!used.has(m)){
       const kind=surrounds.has(o)?14:classify(m.name),alpha=m.name==='Glazing'?.177:m.opacity
       const material=new T.ShaderMaterial({name:m.name,vertexShader:vertex,fragmentShader:fragment,
         // The compiler can discard all extra mirror / noise / coat lookups
         // for unrelated surfaces. Instances share the resulting program.
-        defines:{KIND:kind.toFixed(1),...(stage.course?.id==='posts'&&kind===1?{DOUBLE_POSTS:1}:{}),...(rear?{HATCHBACK:1}:sedan?{SEDAN_PANEL:1}:{})},
-        uniforms:{...shared,tint:{value:m.color.clone().convertLinearToSRGB()},
+        defines:{...indicator,...(backlight?{REAR_WINDOW:1}:{}),...(tail?{B17_TAIL:1,ACTIVE_REAR:1}:stationary?{B17_TAIL:1}:{}),...(m.name==='Brake'?{CENTRE_BRAKE:1}:{}),...(trim?{BOOT_TRIM:1}:{}),...(boot?{SEDAN_BOOT:1}:{}),...(upper?{SEDAN_UPPER:1}:{}),KIND:kind.toFixed(1),...(day?{DAYLIGHT:1}:{}),...(stage.traffic?{TRAFFIC:1}:{}),...(stage.course.outdoor?.grade?{HILL:1}:{}),...(stage.course?.id==='exit'&&kind===1?{NARROW_SPACE:1}:{}),...(stage.course?.id==='posts'&&kind===1?{DOUBLE_POSTS:1}:{}),...(rear?{HATCHBACK:1}:sedan?{SEDAN_PANEL:1}:{})},
+        uniforms:{...shared,...(boot?{bootFinish:{value:maps.boot}}:{}),...(upper?{upperFinish:{value:maps.upper}}:{}),tint:{value:m.color.clone().convertLinearToSRGB()},
           glow:{value:m.emissive.clone().convertLinearToSRGB()},
           energy:{value:m.emissiveIntensity},surface:{value:new T.Vector4(m.roughness,m.metalness,kind,alpha)},
-          textureA:{value:rear?maps.hatch:sedan?maps.door:maps[m.name]||(kind===10||kind===11||kind===12||kind===13?maps.Concrete:maps.Floor)}},
+          textureA:{value:kind===16?m.map:rear?maps.hatch:sedan?maps.door:maps[m.name]||(kind===10||kind===11||kind===12||kind===13?maps.Concrete:maps.Floor)}},
         transparent:m.transparent,side:m.side,depthWrite:!m.transparent})
       used.set(m,material)
     }
     o.material=used.get(m)
   })
-  stage.hero.getObjectByName('Body').traverse(o=>{
+  function cutawayMaterial(o){
     if(!o.isMesh)return
-    const mat=o.material.clone()
-    Object.assign(mat.uniforms,shared)
+    // A body cutaway changes only opacity. Keep shared shadow buffers,
+    // reflection targets and image samplers bound to their original textures.
+    const m=o.material
+    const mat=new T.ShaderMaterial({name:m.name,vertexShader:m.vertexShader,fragmentShader:m.fragmentShader,
+      defines:{...m.defines},side:m.side,
+      uniforms:{...m.uniforms,surface:{value:m.uniforms.surface.value.clone()}}})
     mat.uniforms.surface.value.w=.168;mat.transparent=true;mat.depthWrite=false
     faded.set(o,[o.material,mat])
-  })
+  }
+  stage.hero.getObjectByName('Body').traverse(cutawayMaterial)
+  for(const child of stage.hero.children)if(child.userData.registration)cutawayMaterial(child)
   return {
     update(f,cutaway=false,inside=false){
+      if(f.model)shared.bounds.value.set(cars[f.model].width/2,cars[f.model].wb)
+      shared.flasher.value=f.flash||0
+      shared.rearSwitch.value.set(f.gear==='R'?1:0,T.MathUtils.smoothstep(f.brake,.025,.146))
       shared.car.value.set(f.x,f.z,Math.cos(f.yaw),Math.sin(f.yaw))
       shared.exposure.value=inside==='macro'?1.36:inside?1.128:1
       for(const [o,mats] of faded)o.material=mats[Number(cutaway)]
-      for(const [m,k] of used)if(m.name==='Reverse'||m.name==='Brake')k.uniforms.energy.value=m.emissiveIntensity
+      for(const [m,k] of used)if(m.name==='Brake')k.uniforms.energy.value=m.emissiveIntensity
     },
-    dispose(){for(const m of used.values())m.dispose();for(const pair of faded.values())pair[1].dispose()}
+    dispose(){lettering.dispose();for(const m of used.values())m.dispose();for(const pair of faded.values())pair[1].dispose()}
   }
 }

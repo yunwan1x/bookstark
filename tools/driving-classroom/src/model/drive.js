@@ -24,23 +24,25 @@ export function arc(car,angle,radius,ramp) {
 }
 // Stop a parking demonstration at the first geometric contact. This is a
 // limit of a kinematic prediction, not a simulation of riding over a barrier.
-function atContact(a,b,car,objects){
+function atContact(a,b,car,objects,spec){
   const target=b.gaps[0].id
   const nearby=objects.filter(o=>o.id===target||b.gaps.find(g=>g.id===o.id)?.d<=0)
   const between=(v,w,u)=>v.map((x,j)=>lerp(x,w[j],u))
   const state=u=>({
-    ...b,x:lerp(a.x,b.x,u),z:lerp(a.z,b.z,u),yaw:lerp(a.yaw,b.yaw,u),
+    ...b,...(spec.traffic?{traffic:spec.traffic(lerp(a.t,b.t,u))}:{}),x:lerp(a.x,b.x,u),z:lerp(a.z,b.z,u),yaw:lerp(a.yaw,b.yaw,u),
     s:lerp(a.s,b.s,u),wheel:lerp(a.wheel,b.wheel,u),roll:between(a.roll,b.roll,u),
     front:between(a.front,b.front,u),brake:1,gas:0,speed:0
   })
   let low=0,high=1
   for(let j=0;j<19;j++){
     const mid=(low+high)/2
-    if(gaps(state(mid),car,nearby)[0].d>0)low=mid
+    const pose=state(mid)
+    const at=spec.traffic?spec.obstacles(pose):nearby
+    if(gaps(pose,car,at)[0].d>0)low=mid
     else high=mid
   }
   const stopped=state(low)
-  stopped.gaps=gaps(stopped,car,objects)
+  stopped.gaps=gaps(stopped,car,spec.traffic?spec.obstacles(stopped):objects)
   return stopped
 }
 // A lesson can be solved in small batches while the user watches the
@@ -54,16 +56,20 @@ export const timeline=spec=>finish(solve(spec))
 export function* solve(spec) {
   const c=cars[spec.car],p={...spec.start,roll:[0,0,0,0]}
   const frames=[],min={},n=Math.round(spec.duration*FPS)
+  const dynamics=spec.dynamics?.(c,p,spec.drive)
   let traveled=0,prev=spec.drive(0),contact=null
   for(let i=0;i<=n;i++){
     if(i&&!(i%3))yield
     const t=i/FPS,state=spec.drive(t),step=state.at-prev.at
     if(contact){
       const held=frames[contact.i]
-      frames.push({...held,i,t,gear:state.gear})
+      frames.push({...held,i,t})
       continue
     }
-    if(i!==0){
+    if(dynamics&&i){
+      dynamics.frame(p,i)
+      traveled=p.traveled
+    }else if(i!==0){
       const sub=Math.max(3,Math.ceil(Math.abs(step)/.03))
       for(let j=0;j<sub;j++){
         const tb=(i-1+(j+1)/sub)/FPS,ta=(i-1+j/sub)/FPS
@@ -71,17 +77,19 @@ export function* solve(spec) {
       }
       traveled+=Math.abs(step)
     }
-    const speed=(spec.drive(t+.001).at-spec.drive(t-.001).at)/.002
+    const speed=p.speed??state.u??(spec.drive(t+.001).at-spec.drive(t-.001).at)/.002
     const wheel=state.wheel
-    let f={...p,roll:[...p.roll],i,t,s:traveled,speed,wheel,front:steering(c,wheel).front,
+    const pose=spec.pose?.(p,state,t)??p
+    let f={...pose,roll:[...pose.roll],i,t,s:traveled,speed,wheel,front:steering(c,wheel).front,
       gear:state.gear,brake:state.brake??clamp(1-Math.abs(speed)/.46),gas:state.gas??0,
-      ...spec.animate?.(t,p,state)}
+      ...spec.animate?.(t,pose,state)}
+    if(spec.traffic)f.traffic=spec.traffic(t)
     const objects=spec.obstacles(f)
     const before=frames[i-1]
     const still=spec.staticObstacles&&before&&before.x===f.x&&before.z===f.z&&before.yaw===f.yaw&&before.wheel===wheel
     f.gaps=still?before.gaps:gaps(f,c,objects)
     if(spec.stopAtContact&&f.gaps[0]?.d<=0){
-      if(i)f=atContact(frames[i-1],f,c,objects)
+      if(i)f=atContact(frames[i-1],f,c,objects,spec)
       const hit=f.gaps[0],o=objects.find(o=>o.id===hit.id)
       // A grazing shoulder can be less than 1 mm from a block but
       // travel several mm before reaching it. Only combine the second
@@ -107,7 +115,10 @@ export function* solve(spec) {
 export function align(origin,target,i,mode='distance'){
   if(mode==='time')return Math.min(i,target.last)
   if(mode==='event'){
-    const a=origin.events,b=target.eventIndex
+    const b=target.eventIndex
+    // An early merge can skip the entire waiting section. Interpolate
+    // between landmarks that actually exist on both time lines.
+    const a=origin.events.filter(e=>b[e.id]!=null)
     const e=a.findLastIndex(e=>origin.eventIndex[e.id]<=i)
     const id=a[Math.max(0,e)].id,mid=origin.eventIndex[id]
     if(b[id]==null)return Math.min(i,target.last)

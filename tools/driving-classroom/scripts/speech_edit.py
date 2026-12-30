@@ -33,3 +33,34 @@ if __name__=='__main__':
         with wave.open(str(directory/(name+'.wav')),'wb') as f:
             f.setparams((1,2,rate,len(source),'NONE','NONE'))
             f.writeframes(np.round(np.clip(source,-1,1)*32767).astype('<i2').tobytes())
+
+def rear_overhang(take,rate=48000):
+    """Restore the rising tone of 悬 on the coach's alternate noun phrase.
+    Remap pitch marks on the final vowel only, keeping each double pulse
+    intact. The sibilant and the preceding words remain unchanged.
+    """
+    s=lambda t:round(t*rate)
+    voice=take.copy()
+    # Periods measured on this particular close-mic take.
+    def period(t):
+        return rate/np.interp(t,[3.986,4.020,4.048,4.075,4.13,4.19],[129,118,114,109,110,106])
+    start,end=3.994,4.206
+    peaks=[]
+    j=s(start)
+    while j<s(end):
+        peaks.append(j)
+        j+=round(period(j/rate))
+    x=peaks[0]
+    mixdown=np.zeros_like(voice)
+    weight=np.zeros_like(voice)
+    while x<s(end):
+        i=min(peaks,key=lambda p:abs(p-x))
+        n=round(period(i/rate))
+        window=np.hanning(n*2)
+        weight[x-n:x+n]+=window
+        mixdown[x-n:x+n]+=take[i-n:i+n]*window
+        x+=round(rate/np.interp(x/rate,[3.994,4.033,4.089,4.145,4.20],[128,114,120,142,151]))
+    a,b=peaks[0],s(end)
+    k=np.interp(np.arange(a,b)/rate,[start,start+.023,end-.016,end],[0,1,1,0])*np.minimum(1,weight[a:b])
+    voice[a:b]=take[a:b]*(1-k)+mixdown[a:b]/np.maximum(weight[a:b],.02)*k
+    return voice

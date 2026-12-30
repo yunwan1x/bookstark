@@ -13,11 +13,16 @@ export function shotFor(f){
     t<20.1?'front':t<23.9?'top':t<26.98?'wheel':t<28.4?'tire':t<29.91?'driver':t<32?'backup':t<34.42?'top':'end'
 }
 export function viewOf(f,key='film',opts={},room=null){
-  if(key==='film')key=shotFor(f)
+  const directed=key==='film'
+  if(directed)key=shotFor(f)
   const v=(x,y,z)=>new V(...local(f,x,z,y)),a=eyeAt(opts)
   const eye=v(a.x,a.y,a.z)
   const center=v(0,.68,-1.22)
-  const cam=(pos,at,fov,extra={})=>({key,pos,at,fov,...extra})
+  const cam=(pos,at,fov,extra={})=>{
+    if(f.pitch&&(extra.inside||extra.flipped||key==='tire'))
+      extra.up=v(0,1,0).sub(v(0,0,0)).toArray()
+    return {key,pos,at,fov,...extra}
+  }
   if(['right','left','center'].includes(key)){
     const g=mirror(key,opts),at=v(...g.center.toArray())
     return cam(eye,at,(key==='center'?7.2:5.86)*1.56/eye.distanceTo(at),{inside:true,glass:key})
@@ -32,8 +37,13 @@ export function viewOf(f,key='film',opts={},room=null){
       const k=ease(f.t/3.72)
       return cam(new V(-3.66+.52*k,2.217-.157*k,-4.967+.26*k),new V(1.69,.501,-.01),53)
     }
+    case 'shoulder':{
+      const rot=f.shoulder??-1.73
+      return cam(eye,v(a.x+Math.sin(rot),a.y-.131,a.z-Math.cos(rot)),60,{inside:true})
+    }
     case 'driver':{
       const rot=(opts.head??(f.head||0))*1.06
+      if(directed&&f.steerView)return cam(eye,v(a.x+Math.sin(rot),a.y-.365,a.z-Math.cos(rot)),68,{inside:true})
       return cam(eye,v(a.x+Math.sin(rot),a.y-.141,a.z-Math.cos(rot)),64,{inside:true})
     }
     case 'wheel':return cam(v(a.x+.038,1.194,-1.299),v(hub[0]+.04,hub[1]-.009,hub[2]-.037),49,{inside:true})

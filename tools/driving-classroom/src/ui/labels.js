@@ -62,7 +62,9 @@ export function fitLabels(ink,box,active){
   if(box.contains(clean)&&clean.offsetWidth)occupied.push(bounds(clean))
   const ring=ink.querySelector('circle[stroke="#ffd96f"]')
   if(ring)occupied.push(bounds(ring))
-  for(const wheel of ink.querySelectorAll('[data-wheel]')){
+  // Reserve the actual path and point markers, including stroke width.
+  // A contact can make the segment shorter than a single glyph.
+  for(const wheel of ink.querySelectorAll('[data-wheel],[data-clearance]')){
     const p=bounds(wheel)
     occupied.push({x:p.x-7,y:p.y-7,w:p.w+14,h:p.h+14})
   }

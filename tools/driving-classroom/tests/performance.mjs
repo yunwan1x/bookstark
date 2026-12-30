@@ -31,12 +31,20 @@ await inspect(round,process.env.PAGE_PATH||'dist/',async(p,shot,dir)=>{
   const timer=setInterval(sample,260)
   try{
     await ready()
+    const unit=process.env.PROFILE_COURSE||'bay'
+    if(unit!=='bay'){
+      await click('#courseSwitch')
+      await click('[data-course="'+unit+'"]')
+      await ready()
+    }
     const platform=await p.evaluate(()=>{
       const surface=document.querySelector('#world')
       const gl=surface.getContext('webgl2'),gpu=gl?.getExtension('WEBGL_debug_renderer_info')
       return {agent:navigator.userAgent,viewport:[innerWidth,innerHeight,devicePixelRatio],canvas:[surface.width,surface.height],
         driver:gpu&&gl.getParameter(gpu.UNMASKED_RENDERER_WEBGL),load:performance.now(),video:document.querySelector('#movie').videoWidth}
     })
+    platform.unit=unit
+    if(!platform.driver||await p.isVisible('#plan'))throw Error('Performance run requires a live 3D renderer')
     console.log('platform',JSON.stringify(platform))
     const results=[]
     await p.evaluate(()=>{
@@ -79,6 +87,34 @@ await inspect(round,process.env.PAGE_PATH||'dist/',async(p,shot,dir)=>{
       if(v.requestVideoFrameCallback)v.requestVideoFrameCallback(observe)
       window.passiveLogs={log,movie,long}
     })
+    // Optional diagnostic only. Keep the main timing run free of wrappers.
+    // Observe the queue without a readback, getParameter, or forced flush.
+    if(process.env.PROBE_QUEUE)await p.evaluate(()=>{
+      const proto=WebGL2RenderingContext.prototype,created=new WeakMap()
+      const scrub=document.querySelector('#scrub')
+      const fences=window.queueLog={events:[]}
+      let seq=0
+      for(const name of ['fenceSync','clientWaitSync','deleteSync']){
+        const native=proto[name]
+        proto[name]=function(...args){
+          const result=native.apply(this,args)
+          if(name==='fenceSync'&&result)created.set(result,++seq)
+          const stream=window.perfRun
+          if(!stream?.start||stream.done)return result
+          const f=name==='fenceSync'?result:args[0]
+          const kind=name==='clientWaitSync'?
+            (result===this.TIMEOUT_EXPIRED?'pending':result===this.WAIT_FAILED?'failed':'ready'):
+            name==='fenceSync'?'submit':'retire'
+          fences.events.push([performance.now()-stream.start,kind,created.get(f),+scrub.value])
+          return result
+        }
+      }
+      const native=HTMLMediaElement.prototype.play
+      HTMLMediaElement.prototype.play=function(...args){
+        if(this.localName==='audio')fences.coach=this
+        return native.apply(this,args)
+      }
+    })
     for(const mode of modes){
       await tab('views')
       await view(mode==='compare'?'top':mode)
@@ -88,18 +124,23 @@ await inspect(round,process.env.PAGE_PATH||'dist/',async(p,shot,dir)=>{
       if(mode==='compare')await tab('compare')
       await click('#next');await click('#prev');await wait(3)
       console.log('mode',mode,'ready',await frame(),await p.textContent('#angle'))
-      await shot(mode+'-before')
+      if(!process.env.NO_SHOT)await shot(mode+'-before')
+      if(process.env.SETTLE_MS)await p.waitForTimeout(+process.env.SETTLE_MS)
       const live=await p.evaluate(()=>{
         const v=document.querySelector('#movie'),scrub=document.querySelector('#scrub'),mode=document.querySelector('#mode')
         const stream=window.perfRun={start:0,log:[]}
         document.querySelector('#play').addEventListener('click',()=>{
           stream.start=performance.now()
+          const queue=window.queueLog
+          if(queue){queue.events=[];stream.sound=[]}
           const quality=v.getVideoPlaybackQuality()
           stream.startQuality=[quality.totalVideoFrames,quality.droppedVideoFrames]
           const record=()=>{
             if(stream.done)return
             const now=performance.now()
             stream.log.push([now-stream.start,+scrub.value,mode.textContent,performance.memory?.usedJSHeapSize])
+            if(queue?.coach&&!queue.coach.paused&&!queue.coach.seeking)
+              stream.sound.push([now-stream.start,+scrub.value,queue.coach.currentTime*30])
             requestAnimationFrame(record)
           }
           requestAnimationFrame(record)
@@ -112,7 +153,7 @@ await inspect(round,process.env.PAGE_PATH||'dist/',async(p,shot,dir)=>{
         const v=document.querySelector('#movie'),stream=window.perfRun
         stream.done=true
         const quality=v.getVideoPlaybackQuality()
-        return {...stream,movie:window.passiveLogs.movie.filter(x=>x[0]>=stream.start),
+        return {...stream,queue:window.queueLog?.events,movie:window.passiveLogs.movie.filter(x=>x[0]>=stream.start),
           quality:[quality.totalVideoFrames-stream.startQuality[0],quality.droppedVideoFrames-stream.startQuality[1]]}
       })
       if(await p.locator('#play').getAttribute('aria-label')==='暂停')await click('#play')
@@ -120,7 +161,7 @@ await inspect(round,process.env.PAGE_PATH||'dist/',async(p,shot,dir)=>{
       const ms=log.slice(1).map(([t],i)=>t-log[i][0])
       const jumps=log.slice(1).map(([,f],i)=>f-log[i][1])
       const row={mode,live,start:log[0]?.[1],end:log.at(-1)?.[1],spanMs:round2(log.at(-1)?.[0]-log[0]?.[0]),
-        displayed:log.length,fps:ms.length?round2(ms.length*1000/ms.reduce((a,b)=>a+b,0)):0,frameMs:stats(ms),sourceStride:stats(jumps),
+        droppedSource:jumps.reduce((n,d)=>n+Math.max(0,d-1),0),displayed:log.length,fps:ms.length?round2(ms.length*1000/ms.reduce((a,b)=>a+b,0)):0,frameMs:stats(ms),sourceStride:stats(jumps),
         video:data.quality,compositor:data.movie.length,heapMiB:round2(Math.max(...data.log.map(r=>r[3]||0))/1048576)}
       console.log(JSON.stringify(row))
       fs.writeFileSync(dir+'/'+mode+'.json',JSON.stringify({row,data},null,2))

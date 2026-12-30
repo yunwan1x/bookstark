@@ -4,7 +4,7 @@ import {refineCoat,doorFinish,wheelhouse,doorReveals,tireDetails} from './finish
 import {material,bright,group,box,disk,rod,ring,oval,tube,fold,mesh,readModel,H,PI,V} from './kit.mjs'
 import {cars} from '../../src/model/vehicle.js'
 import {mirror,lensPoint,mirrors} from '../../src/model/optics.js'
-import {fixtures} from '../../src/scene/plates.js'
+import {fixtures,mountOffset} from '../../src/scene/plates.js'
 import {sources} from '../dirs.mjs'
 
 const paint=material('Enamel',0x335f79,.229,.54),chrome=material('Chrome',0xb9c4ce,.186,.95)
@@ -93,13 +93,13 @@ function bodyDetail(body,low){
 }
 function fitPlates(body,model){
   for(const s of [-1,1]){
-    const [height,z]=fixtures[model][s===1?1:0]
-    const a=group(body,'PlateMount',[0,height,z],[0,s===1?0:PI,0])
+    const [height,z,tilt=0]=fixtures[model][s===1?1:0]
+    const a=group(body,'PlateMount',[0,height,z],[tilt,s===1?0:PI,0])
     box(a,matte,[.471,.157,.019],[0,0,0],.012)
     box(a,plate,[.44,.14,.004],[0,0,.012],.007)
     for(const y of [-.058,.058])box(a,print,[.419,.003,.001],[0,y,.015])
     for(const x of [-.21,.21])box(a,print,[.003,.117,.001],[x,0,.015])
-    for(const x of [-.173,.173])for(const y of [-.053,.053])disk(a,chrome,.0049,.003,[x,y,.016],[H,0,0],8)
+    for(const x of [-mountOffset,mountOffset])for(const y of [-.053,.053])disk(a,chrome,.0049,.003,[x,y,.016],[H,0,0],8)
   }
 }
 export const treadProfile=[[.197,-.079],[.217,-.094],[.256,-.101],[.291,-.098],[.306,-.086],[.314,-.078],

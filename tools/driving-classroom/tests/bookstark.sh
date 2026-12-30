@@ -28,5 +28,8 @@ if [[ "$1" == compile ]]; then
 else
     export BOOKSTARK_BROWSER_TEST=1 CLASSROOM_ZIP="$1" CLASSROOM_RESULTS="$2"
     mkdir -p "$CLASSROOM_RESULTS"
-    "$work/book.test" -test.run '^TestDrivingClassroomBrowser$' -test.v -test.timeout=8m
+    limit=8m
+    # Each outdoor entry initializes new shaders with the CPU renderer.
+    if [[ "${OFFLINE_UNITS:-}" == all ]]; then limit=16m; fi
+    "$work/book.test" -test.run '^TestDrivingClassroomBrowser$' -test.v -test.timeout="$limit"
 fi

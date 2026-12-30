@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {driveLetter} from './drive-letter.js'
 import {hub,tilt} from '../model/optics.js'
 import {rad} from '../model/vehicle.js'
 
@@ -16,6 +17,9 @@ export function createRig(hero,find,animated){
   const brake=link('ServiceBrake'),gas=link('Throttle')
   const indicator=link('GearIndicator'),leg=link('GearLeg')
   const drive=link('GearDrive'),idle=link('GearNeutral')
+  // The archived cabin used four separate rectangles. Keep its verified
+  // chassis and all rig pivots while updating the display face in place.
+  drive.traverse(o=>{if(o.isMesh)o.geometry=driveLetter()})
   const speed=link('SpeedPointer'),rpm=link('TachPointer')
   for(const [i,p] of [speed,rpm].entries()){
     p.position.set(-.342+(i?-1:1)*.083,.936+.012*Math.sin(.197),-1.966+.012*Math.cos(.197))

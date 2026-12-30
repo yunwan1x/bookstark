@@ -25,13 +25,13 @@ function attachMedia(tag,name,fail,attached){
   const url=media(name)
   if(url.startsWith('blob:')){
     tag.src=url
-    return ()=>{} // the standalone page owns this shared object URL
+    return {ready:Promise.resolve(),release(){}} // the standalone page owns this shared object URL
   }
   const controller=new AbortController()
   const {signal}=controller
   let local
   const timer=setTimeout(()=>{controller.abort();fail()},30000)
-  fetch(url,{signal}).then(async response=>{
+  const ready=fetch(url,{signal}).then(async response=>{
     if(!response.ok)throw Error('media unavailable')
     const blob=await response.blob()
     if(signal.aborted)return
@@ -42,27 +42,38 @@ function attachMedia(tag,name,fail,attached){
     tag.src=local
     attached?.()
   }).catch(()=>{if(!signal.aborted)fail()}).finally(()=>clearTimeout(timer))
-  return ()=>{clearTimeout(timer);controller.abort();if(local)URL.revokeObjectURL(local)}
+  return {ready,release(){clearTimeout(timer);controller.abort();if(local)URL.revokeObjectURL(local)}}
 }
 export const frameAt=(source,elapsed,speed,last)=>clamp(source+Math.floor(Math.max(0,elapsed)*speed*FPS/1000+.000001),0,last)
+// Only one media element owns narration at a time. A native director
+// track uses the video decoder's audio clock. Live views keep the full
+// standalone recording, including the portion before a partial film.
+const wantsVoice=s=>s.playing&&!s.pass&&!s.pure&&!s.quiz&&!s.picking&&!s.picked&&!s.variants&&!s.mute
 export function soundTrack(name,onError,onBlocked=onError){
   const tag=new Audio()
   let broken=false,attempt=0
+  let measured=0,movedAt=0,disconnected=false
+  function locate(i){
+    tag.currentTime=i/FPS
+    measured=i
+    movedAt=performance.now()
+    disconnected=false
+  }
   tag.preload='auto'
   tag.preservesPitch=true
   tag.onerror=()=>{broken=true;onError('未能载入讲解，仍可看字幕。')}
   let pending=null
-  const release=attachMedia(tag,name+'.mp3',tag.onerror,()=>{if(pending)update(pending,true)})
+  const {ready:sourceReady,release}=attachMedia(tag,name+'.mp3',tag.onerror,()=>{if(pending)update(pending,true)})
   const stop=()=>{++attempt;pending=null;tag.pause()}
   function update(s,seek=false){
     if(broken)return
-    const audible=s.playing&&!s.pass&&!s.pure&&!s.quiz&&!s.picking&&!s.picked&&!s.variants&&!s.mute
+    const audible=wantsVoice(s)&&!s.filmVoice&&!s.slowVoice
     if(!audible){if(pending||!tag.paused)stop();return}
     pending=tag.hasAttribute('src')?null:s
     if(pending)return
-    tag.muted=!!s.silence
     if(tag.playbackRate!==s.speed)tag.playbackRate=s.speed
-    if(seek||tag.paused)tag.currentTime=s.i/FPS
+    if(seek||tag.paused)locate(s.i)
+    tag.muted=!!(s.silence||s.warming)
     if(tag.paused&&s.i>0+Math.round(tag.duration*FPS))return
     if(tag.paused){
       const id=++attempt
@@ -75,25 +86,63 @@ export function soundTrack(name,onError,onBlocked=onError){
     const speed=clamp(rate,Math.min(.25,s.speed),s.speed)
     if(Math.abs(speed-tag.playbackRate)>.022||rate===s.speed)tag.playbackRate=speed
   }
-  function atFrame(s,expected){
-    if(broken||tag.paused||tag.seeking||tag.readyState<2||s.loop||s.speed<.5)return null
-    // Use the actual audio position when it is playing locally. Edge's
-    // sound output can start a couple of frames later than the first rAF.
-    const sample=tag.currentTime*FPS
-    if(Math.abs(sample-expected)>4||tag.ended)return null
-    return Math.max(s.i,Math.round(sample))
+  function frameClock(s){
+    if(broken||tag.paused||tag.ended||s.loop||s.speed<.5)return null
+    // On a camera change the separate narration can take a few refreshes
+    // to seek and warm up. Keep its precise requested pose until it moves.
+    // Comparing to a wall clock here would permanently drop a late track.
+    const now=performance.now()
+    if(!tag.seeking&&tag.readyState>=2){
+      const sample=tag.currentTime*FPS
+      if(Math.abs(sample-measured)>.0001){
+        if(disconnected&&Math.abs(sample-s.i)>1){
+          locate(s.i)
+          return s.i
+        }
+        measured=sample
+        movedAt=now
+        disconnected=false
+      }
+    }
+    // A broken or indefinitely starved audio decoder must never trap the
+    // learner at a frame. Resume silently and rejoin on the next progress.
+    if(now-movedAt>440)disconnected=true
+    return disconnected?null:measured
   }
   function follow(s){
-    if(!broken&&!tag.paused&&!tag.seeking&&Math.abs(tag.currentTime-s.i/FPS)>.105)tag.currentTime=s.i/FPS
+    if(!broken&&!tag.paused&&!tag.seeking&&Math.abs(tag.currentTime-s.i/FPS)>.105)locate(s.i)
   }
   const destroy=()=>{stop();tag.onerror=null;tag.removeAttribute('src');tag.load();release()}
-  return {stop,update,tag,gate,follow,destroy,adapt,atFrame}
+  return {sourceReady,stop,update,tag,gate,follow,destroy,adapt,frameClock}
 }
 export function movieTrack(tag,clip,onFallback,onReady){
   const none={show:()=>false,hide(){},jump(){},clock:()=>null,available:()=>false,destroy(){}}
   if(!clip)return none
   let failed=false,visible=false,ready=false,changed=true,presented=-1,watcher=0,epoch=0,hold=false
-  let decoded=-1
+  // A newly revealed paused video can have a decoded frame and still
+  // present an empty compositor layer for one refresh after orientation
+  // changes. Hold that exact frame above the video while paused. No
+  // canvas reads or copies on the playback path.
+  const still=tag.ownerDocument.getElementById('still')
+  let decoded=-1,heldFrame=-1
+  function pausedFrame(i,waiting,playing){
+    if(playing||tag.hidden){still.hidden=true;return}
+    if(waiting)return
+    if(heldFrame!==i){
+      if(!tag.videoWidth||!tag.videoHeight)return
+      if(still.width!==tag.videoWidth)still.width=tag.videoWidth
+      if(still.height!==tag.videoHeight)still.height=tag.videoHeight
+      try{
+        still.getContext('2d',{alpha:false}).drawImage(tag,0,0)
+        heldFrame=i
+      }catch{
+        still.hidden=true
+        heldFrame=-1
+        return
+      }
+    }
+    still.hidden=false
+  }
   const shot=i=>clip.cuts?.findLast(([first])=>first<=i)?.[1]
   const requestFrame=typeof tag.requestVideoFrameCallback==='function'
   const parse=t=>clamp(clip.first+Math.round(t*FPS),clip.first,clip.last)
@@ -132,11 +181,11 @@ export function movieTrack(tag,clip,onFallback,onReady){
     onReady()
   }
   tag.onerror=fallback
-  const release=attachMedia(tag,clip.file,fallback)
+  const {ready:sourceReady,release}=attachMedia(tag,clip.file,fallback)
   function hide(){
     if(!visible)return
     cancel()
-    tag.pause();visible=false;tag.hidden=true;decoded=presented=-1;hold=false
+    tag.pause();visible=false;tag.hidden=true;still.hidden=true;decoded=presented=-1;hold=false
   }
   function available(i){return !failed&&ready&&i>=clip.first&&i<=clip.last}
   function clock(){
@@ -150,6 +199,8 @@ export function movieTrack(tag,clip,onFallback,onReady){
     const i=s.i
     if(!available(i)){hide();return false}
     const entering=!visible,previous=presented
+    const muted=!clip.audio||!wantsVoice(s)||s.silence
+    if(tag.muted!==muted)tag.muted=muted
     visible=true
     if(entering||changed||!s.playing&&i!==presented){
       cancel()
@@ -177,13 +228,15 @@ export function movieTrack(tag,clip,onFallback,onReady){
     const adjacent=!tag.hidden&&decoded>=clip.first&&shortStep&&shot(decoded)===shot(i)
     const waiting=hold||tag.seeking||tag.readyState<2
     if(tag.hidden!==(!adjacent&&waiting))tag.hidden=!adjacent&&waiting
+    pausedFrame(i,waiting,s.playing)
     return !tag.hidden
   }
   function jump(){changed=true}
   function destroy(){
     hide();cancel()
+    still.hidden=true;still.width=still.height=1
     tag.onseeked=tag.onerror=tag.onloadeddata=null
     tag.removeAttribute('src');tag.load();release()
   }
-  return {available,show,hide,clip,clock,jump,destroy,get presented(){return presented},get positioning(){return visible&&hold&&Math.abs(decoded-presented)>1}}
+  return {sourceReady,available,show,hide,clip,clock,jump,destroy,get presented(){return presented},get positioning(){return visible&&hold&&Math.abs(decoded-presented)>1}}
 }

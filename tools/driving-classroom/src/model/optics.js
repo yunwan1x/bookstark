@@ -7,6 +7,13 @@ export const hub=[-.362,.884,-1.827]
 export const tilt=-.384
 export const eyeAt=(options={})=>new V(seat[0]+(options.eyeX||0),seat[1]+(options.eyeY||0),seat[2]+(options.eyeZ||0))
 export const mirrors=['left','right','center']
+// Road driving uses less downward tilt than parking. Apply the user’s
+// adjustment relative to a fixed calibration for the entire lesson.
+export function glassOptions(course,options={}){
+  if(!course.glass)return options
+  return {...options,mirrorPitch:(course.glass.mirrorPitch||0)+(options.mirrorPitch||0),
+    mirrorYaw:(course.glass.mirrorYaw||0)+(options.mirrorYaw||0)}
+}
 export function mirror(side='right',options={}) {
   const s=side==='right'?1:-1, inside=side==='center'
   const center=inside?new V(0,1.27,-1.852):new V(.956*s,1.057,-1.991)
@@ -76,10 +83,16 @@ export function intersects(start,end,center,size,yaw=0){
 export function occluded(p,car,start,end,objects,ignore){
   if(intersects(start,end,new V(0,.57,(car.rear-car.wb-car.front)/2),
     new V(car.width-.04,.85,car.rear+car.wb+car.front-.08)))return true
+  const world=p.pitch?(pt=>new V(...local(p,pt.x,pt.z,pt.y))):null
+  const a=world?world(start):null,b=world?world(end):null
   for(const o of objects){
-    if(o.id===ignore||o.ghost)continue
+    if(o.id===ignore||o.ghost||o.noOcclusion)continue
     const c=cars[o.car],h=o.h??(c?1.22:3.6)
-    const pos=new V(...inverse(p,[o.x,h/2,o.z]))
+    if(world){
+      if(intersects(a,b,new V(o.x,h/2+(o.y||0),o.z),new V(c?.width??o.w,h,c?c.wb+c.front+c.rear:o.l),o.yaw))return true
+      continue
+    }
+    const pos=new V(...inverse(p,[o.x,h/2+(o.y||0),o.z]))
     if(intersects(start,end,pos,new V(c?.width??o.w,h,c?c.wb+c.front+c.rear:o.l), (o.yaw||0)-p.yaw))return true
   }
   return false
@@ -93,4 +106,14 @@ export function reflectedGoal(course,p,g,goal=course.goal) {
   const world=new V(...local(p,point.p.x,point.p.z,point.p.y))
   if(goal.normal&&new V(...goal.normal).dot(world.clone().sub(new V(...lookup)))<=0)return null
   return {...point,world}
+}
+
+// Both the low-GPU mirror diagram and the rendered mirror use the same
+// outgoing ray. A physical target can accept any point on its surface.
+export function goalRay(course,f,p,ray){
+  const goal=course.goal
+  const point=typeof goal.point==='function'?goal.point(f):goal.point
+  const distance=goal.intersect?goal.intersect(f,p,ray):(point[1]-(f.y||0)-p.y)/ray.y
+  if(!(distance>0&&Number.isFinite(distance)))return false
+  return !occluded(f,course.car,p,p.clone().addScaledVector(ray,distance),course.obstacles(f),goal.object)
 }
