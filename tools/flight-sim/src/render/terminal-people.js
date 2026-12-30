@@ -123,14 +123,14 @@ function garment(source,role,tint,night){
   mat.color.setScalar(1)
   mat.opacity=1
   mat.transparent=false
-  const uniform=role==='cleaner'||role==='agent'||role==='security'
+  const uniform=role==='ramp'||role==='cleaner'||role==='agent'||role==='security'
   const hue=role==='cleaner'?0x296d69:role==='agent'?0x163957:role==='security'?0x345472:tint
   mat.customProgramCacheKey=()=>night?'concourse-clothes-night':'concourse-clothes'
   mat.onBeforeCompile=shader=>{
     source.onBeforeCompile(shader)
     shader.uniforms.jacket={value:new T.Color(hue)}
     shader.uniforms.uniformMix={value:uniform?.87:.34}
-    shader.uniforms.safety={value:role==='cleaner'?1:0}
+    shader.uniforms.safety={value:role==='ramp'?2:role==='cleaner'?1:0}
     shader.vertexShader='varying vec3 garmentPosition;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       garmentPosition=position;`)
@@ -143,7 +143,12 @@ function garment(source,role,tint,night){
       float grain=dot(diffuseColor.rgb,vec3(.299,.587,.114));
       float shirt=smoothstep(.42,.79,grain)*(1.-smoothstep(.044,.113,abs(gp.x)));
       vec3 dye=jacket*(.079+grain*2.53);
-      float stripe=safety*(1.-smoothstep(.011,.014,abs(gp.y-1.165)));
+      float stripe=min(1.,safety)*(1.-smoothstep(.011,.014,abs(gp.y-1.165)));
+      if(safety>1.5){
+        shirt=0.;
+        dye=vec3(.88,1.,.034)*(.57+grain);
+        stripe=max(stripe,1.-smoothstep(.018,.027,min(abs(gp.y-1.26),abs(abs(gp.x)-.12)+max(0.,1.26-gp.y))));
+      }
       dye=mix(dye,vec3(.74,.85,.72)*(.59+grain),stripe);
       diffuseColor.rgb=mix(diffuseColor.rgb,dye,cloth*uniformMix*(1.-shirt));
       // Project an identity badge in the bind pose so it bends with the jacket.
@@ -369,5 +374,82 @@ export function terminalPeople(parent,sources,disc,a){
         elbow.rotation.x=-1.065
       }
     }
+  }
+}
+
+// Share the gate's geometry and maps. Each stand actor owns its pose and
+// material, so walking on the apron does not animate a boarding clone.
+export function standActor(parent,sources,index,night,driver=false){
+  const id=driver?7:index%7,source=sources[id].model
+  const actor=rig(parent,source),{model,limbs,hips}=actor
+  const scale=driver?.93:sizes[id]
+  model.scale.setScalar(scale)
+  model.material=garment(source.material,driver?'agent':'walking',coats[(index*3)%7],night)
+  model.visible=false
+  if(driver){
+    model.visible=true
+    const seat=driver===true?[5.38,.58,.61,pi/2]:driver
+    model.position.set(...seat.slice(0,3))
+    model.rotation.y=seat[3]
+    pose(actor,{role:'seated',index:0},0)
+    actor.head.rotation.x-=.14
+    for(const {thigh,knee,ankle,arm,elbow,s} of limbs){
+      thigh.rotation.x=-1.66
+      knee.rotation.x=1.32
+      ankle.rotation.x=.34
+      arm.rotation.set(-.79,0,-s*.14)
+      elbow.rotation.x=-.89
+    }
+    return
+  }
+  return (p,x,time)=>{
+    model.visible=!!p
+    if(!p)return
+    model.position.set(x,p.y,p.z)
+    model.rotation.y=p.yaw??0
+    pose(actor,{index,role:'waiting'},time)
+    const moving=p.motion??1
+    const swing=moving*Math.sin(p.phase)
+    hips.position.set(0,.934-.042*swing*swing,-.037)
+    actor.torso.rotation.x=p.step===undefined?.05:.11
+    for(const {s,thigh,knee,ankle,arm,elbow} of limbs){
+      const foot=p.feet[s>0?1:0]
+      // Two-link solve in the sagittal plane. Keep the shoe level while
+      // the pelvis drops from one stair tread to the next.
+      const dy=hips.position.y-.085-(foot.y-p.y)/scale
+      const dz=(foot.z-p.z)/scale
+      const angle=Math.atan2(dz,dy)
+      const length=T.MathUtils.clamp(Math.hypot(dy,dz),.14,.849)
+      const bend=Math.acos((length*length-.434**2-.415**2)/(2*.434*.415))
+      const pitch=-angle-Math.atan2(.415*Math.sin(bend),.434+.415*Math.cos(bend))
+      thigh.rotation.x=pitch
+      knee.rotation.x=bend
+      ankle.rotation.x=-pitch-bend
+      arm.rotation.x=.24*s*swing
+      elbow.rotation.x=-.18-.1*Math.max(0,-s*swing)
+    }
+  }
+}
+
+// Reuse the terminal skeleton and reflective workwear. The last stride
+// ends beside the outboard nose tyre before the handler kneels.
+export function rampAgent(parent,sources,night){
+  const source=sources[7].model,r=rig(parent,source),{model,hips,torso,limbs}=r
+  model.material=garment(source.material,'ramp',0,night)
+  model.castShadow=true
+  return (seconds,x,z,heading,walk,bend)=>{
+    model.position.set(x,0,z)
+    model.rotation.y=heading
+    pose(r,{index:0,role:'agent',route:[0,0,0,0,0,1]},walk)
+    hips.position.y-=bend*.31
+    torso.rotation.x+=bend*1.01
+    for(const {arm,elbow,knee,thigh,ankle} of limbs){
+      thigh.rotation.x-=bend*.88
+      knee.rotation.x+=bend*1.66
+      ankle.rotation.x-=bend*.78
+      arm.rotation.x-=bend*1.04
+      elbow.rotation.x-=bend*.35
+    }
+    r.head.rotation.y=.12*Math.sin(seconds)
   }
 }

@@ -1,5 +1,12 @@
+import {airframeWet} from './airframe-wet.js'
+import {mountFinish,nacelleContact,saddleContact} from './mount-finish.js'
+import {flapFinish} from './flap-finish.js'
+import {windowRetainers} from './windshield-depth.js'
+import {cargoCutout} from './cargo-opening.js'
+import {cloudReflection,exteriorWindshield} from './windshield-finish.js'
 import * as T from 'three'
 import {markings} from './livery.js'
+import {skySampling} from './sky-sampling.js'
 import enamelUrl from '../../assets/fuselage.webp'
 import metalUrl from '../../assets/metal.webp'
 
@@ -16,21 +23,43 @@ const types={
       ao=1.-.51*fillet-.34*wells-.49*tailplane;`
   },
   nacelle:{
-    tex:'vec2(p.z*.28,atan(p.x,p.y)*.62)',
-    contact:`ao=1.-.6*exp(-2.6*abs(p.x)-2.4*abs(p.y-1.62))*
-      smoothstep(-1.75,-.39,p.z);
-      ao*=1.-.19*smoothstep(.3,1.7,p.y);`
+    tex:'vec2(p.z*.28,vMapUv.x*4.)',
+    contact:nacelleContact
   },
   wing:{
     tex:'vec2(p.x*.21,p.z*.36)',
     contact:`float rootDist=max(abs(p.x)-3.2,0.);
-      float mount=min(length(p.xz-mix(vec2(11.4,-2.),vec2(14.8,-3.45),airbus)),length(p.xz-mix(vec2(21.8,6.),vec2(25.7,4.754),airbus)));
-      ao=(1.-.44*exp(-rootDist*.61))*(1.-.37*exp(-1.4*mount));`
+      ao=1.-.44*exp(-rootDist*.61);
+      ${saddleContact}`
   },
-  rim:{tex:'vMapUv*vec2(4.,1.4)',metal:true,
+  rim:{tex:'vMapUv*vec2(4.,.54)',metal:true,
     contact:`ao=.255+.745*smoothstep(.045,.61,vMapUv.y);` },
-  edge:{tex:'vec2(p.x/3.,p.z*.79)',metal:true},
+  edge:{tex:'vec2(abs(p.x)/3.,(p.z-abs(p.x)*mix(.721,.749,airbus))*.54)',metal:true,contact:saddleContact},
   fin:{tex:'p.zy/4.5'}
+}
+
+// In fair weather the main light keeps a 15% diffuse fill under cloud.
+// Correct the native gloss for that floor, without attenuating diffuse
+// light, the environment probe or the intrinsic colour of a lit fitting.
+// The night floods and hangar lights have their own lighting model.
+function shadeGlints(material,cloud){
+  if(!material?.isMeshStandardMaterial)return
+  const previous=material.onBeforeCompile,key=material.customProgramCacheKey()
+  material.customProgramCacheKey=()=>key+'-solar'
+  material.onBeforeCompile=function(shader,renderer){
+    previous.call(this,shader,renderer)
+    if(!shader.uniforms.filmCloud){
+      shader.uniforms.filmCloud=cloud
+      shader.fragmentShader='uniform vec2 filmCloud;\n'+shader.fragmentShader
+    }
+    shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_begin>',`
+      #include <lights_fragment_begin>
+      float solarResponse=filmCloud.y/(.15+.85*filmCloud.y);
+      reflectedLight.directSpecular*=solarResponse;
+      #ifdef USE_CLEARCOAT
+        clearcoatSpecularDirect*=solarResponse;
+      #endif`)
+  }
 }
 
 export async function surfaceFinish(m,lighting){
@@ -42,53 +71,36 @@ export async function surfaceFinish(m,lighting){
     tex.wrapS=tex.wrapT=T.RepeatWrapping
     tex.anisotropy=4
   }
-  // Laminated windshields retain the dark flight deck behind the reflection.
-  // Map the glazing in pane UVs so the gasket has constant width as we orbit.
-  if(m.glass){
-    m.glass.customProgramCacheKey=()=> 'laminated-windshield'
-    m.glass.onBeforeCompile=shader=>{
-      shader.uniforms.windshieldLight={value:hangar?1:dusk?.045:sunset?.47:.76}
-      shader.uniforms.windowGrid={value:+!!hangar}
-      shader.vertexShader='varying vec2 paneUV;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\npaneUV=uv;')
-      shader.fragmentShader='varying vec2 paneUV;uniform float windshieldLight,windowGrid;\n'+shader.fragmentShader.replace('#include <opaque_fragment>', `
-        vec3 look=normalize(vViewPosition);
-        vec3 ray=inverseTransformDirection(reflect(-look,normal),viewMatrix);
-        float fresnel=pow(1.-abs(dot(look,normal)),2.);
-        vec2 edge=min(paneUV,1.-paneUV);
-        float trim=smoothstep(.005,.047,min(edge.x,edge.y));
-        float sky=smoothstep(.035,.49,ray.y);
-        vec2 grid=vec2(atan(ray.z,ray.x)*6.8,ray.y*7.1);
-        vec2 joints=smoothstep(vec2(.016),vec2(.09),abs(fract(grid)-.5));
-        float bay=mix(1.,.29+.71*joints.x*joints.y,windowGrid);
-        vec3 tint=mix(vec3(.018,.046,.066),vec3(.21,.33,.43),sky)*bay;
-        float brow=1.-smoothstep(.66,.98,paneUV.y);
-        float frame=exp(-65.*abs(edge.y-.067))*.057;
-        outgoingLight=outgoingLight*.58+windshieldLight*(tint*(.31+.61*fresnel)*(.45+.55*brow)+frame);
-        outgoingLight*=.36+.64*trim;
-        #include <opaque_fragment>`)
-    }
-  }
+  if(m.frame)windowRetainers(m.frame,lighting.model==='a380')
+  if(m.glass)m.syncWindshield=exteriorWindshield(m.glass,lighting)
   const coat=(material,role)=>{
     const recipe=types[role]
     const grain=recipe.metal?metal:enamel
     material.userData.textures=markings[role]?[grain,lettering]:[grain]
     material.customProgramCacheKey=()=> 'paint-'+role
     material.onBeforeCompile=shader=>{
+      // Hinged panels use the original paint atlas, without punching a
+      // second opening into their own mesh. Only film coordinates move.
+      const panel=!!shader.uniforms.panelStation
       Object.assign(shader.uniforms,{
-        airbus:{value:Number(lighting.model==='a380')},badge:m.badge,bareCowling:m.bareCowling,titleFrame:m.titleFrame,boarding:lighting.door,signature:{value:lettering},grainMap:{value:grain},
+        airbus:{value:Number(lighting.model==='a380')},badge:m.badge,bareCowling:m.bareCowling,titleFrame:m.titleFrame,boarding:panel?{value:0}:lighting.door,holdOpen:panel?{value:0}:lighting.hold,signature:{value:lettering},grainMap:{value:grain},
         bayStation:{value:lighting.station||0},
         opticalSky:{value:hangar?environment:sky},
-        opticalCoast:{value:ridge},
+        opticalCoast:sunset&&lighting.skyControl?.coast||{value:ridge},
+        filmCloud:lighting.skyControl?.cloudLight||{value:new T.Vector2(0,1)},
         filmNorth:lighting.skyControl?.north||{value:0},
         filmHills:lighting.skyControl?.highlands||{value:+hk},
-        filmSun:{value:lighting.light||new T.Vector3(74,112,-48)},
+        filmSun:lighting.skyControl?.solarVector||{value:lighting.light||new T.Vector3(74,112,-48)},
         lightingMode:{value:new T.Vector4(+dusk,+sunset,+hangar,0)}
       })
-      shader.vertexShader='varying float sideSign,localUp;varying vec3 metalLocal,filmWorld;\n'+shader.vertexShader.replace(
-        '#include <begin_vertex>', '#include <begin_vertex>\nsideSign=sign(determinant(mat3(modelMatrix)));metalLocal=position;localUp=normal.y;filmWorld=(modelMatrix*vec4(position,1.)).xyz;')
+      shader.vertexShader=(panel?'uniform vec3 panelStation;\n':'')+'varying float sideSign,localUp;varying vec3 metalLocal,filmWorld;\n'+shader.vertexShader.replace(
+        '#include <begin_vertex>', '#include <begin_vertex>\nsideSign=sign(determinant(mat3(modelMatrix)));metalLocal=position;localUp=normal.y;filmWorld=(modelMatrix*vec4(position,1.)).xyz;'+(panel?'metalLocal+=panelStation;':''))
       shader.fragmentShader=`
-        uniform float boarding,airbus,badge,bayStation,bareCowling,filmNorth,filmHills;
+        ${skySampling}
+        ${cloudReflection}
+        uniform float boarding,holdOpen,airbus,badge,bayStation,bareCowling,filmNorth,filmHills;
         uniform vec3 filmSun;
+        uniform vec2 filmCloud;
         uniform sampler2D signature,grainMap,opticalSky,opticalCoast;
         varying float sideSign,localUp;
         uniform vec4 lightingMode,titleFrame;
@@ -96,13 +108,22 @@ export async function surfaceFinish(m,lighting){
       `+shader.fragmentShader.replace('#include <map_fragment>',`
         #include <map_fragment>
         vec3 p=metalLocal;
-        ${role==='body'?'if(boarding>.5&&p.x< -2.76&&abs(p.z+27.7)<.625&&p.y>-.54&&p.y<1.6)discard;':''}
+        ${role==='body'&&!panel?cargoCutout+'if(boarding>.5&&p.x< -2.76&&abs(p.z+27.7)<.625&&p.y>-.54&&p.y<1.6)discard;':''}
         ${markings[role]||''}
         float ao=1.;
         ${recipe.contact||''}
         vec2 grainCoord=${recipe.tex};
         float grain=texture2D(grainMap,grainCoord).r;
         float variation=grain-${recipe.metal?'.74':'.88'};
+        ${recipe.metal?`
+        // Follow the rolled circumference or swept span. The coarse pass
+        // survives at aircraft scale, the fine brush resolves only up close.
+        float brushFade=1.-smoothstep(.008,.061,fwidth(grainCoord.y));
+        float polish=texture2D(grainMap,grainCoord*vec2(2.,4.1)+vec2(.17,.31)).r-.74;
+        float brush=clamp(variation*.54+polish*brushFade*.65,-.10,.10);
+        float crown=${role==='rim'?'smoothstep(.445,.65,vMapUv.y)*(1.-smoothstep(.75,.995,vMapUv.y))':'1.'};
+        variation=brush+.047*crown-.025;
+        `:''}
         diffuseColor.rgb*=clamp(1.+variation*2.78,.47,1.14)*ao;
         ${role==='wing'?`
         // Walkway paint and elliptical fuel access plates use wing stations.
@@ -141,21 +162,39 @@ export async function surfaceFinish(m,lighting){
       `).replace('#include <roughnessmap_fragment>',`
         #include <roughnessmap_fragment>
         roughnessFactor=clamp(roughnessFactor-variation*.92,.12,.57);
+      `).replace('#include <normal_fragment_maps>',`
+        #include <normal_fragment_maps>
+        ${recipe.metal?`
+        vec3 brushAxis=dFdy(vViewPosition)*dFdx(grainCoord.y)-dFdx(vViewPosition)*dFdy(grainCoord.y);
+        vec3 crossBrush=cross(normal,brushAxis);
+        crossBrush*=inversesqrt(max(dot(crossBrush,crossBrush),1.e-17));
+        normal=normalize(normal+crossBrush*brush*brushFade*.18);
+        vec3 brushWorld=(vec4(crossBrush,0.)*viewMatrix).xyz;`:''}
       `).replace('#include <opaque_fragment>',`
         // Match the clear coat to the view direction, the surrounding sky and
         // the warm lower horizon. The filtered environment supplies the broad lobe.
         vec3 V=normalize(vViewPosition);
         vec3 r=inverseTransformDirection(reflect(-V,normal),viewMatrix);
         float grazing=pow(1.-clamp(dot(V,normal),0.,1.),3.);
-        float u=fract(atan(r.z,r.x)/6.2831853+.5+filmNorth);
+        float u=atan(r.z,r.x)/6.2831853+.5+filmNorth;
         float v=asin(clamp(r.y,-1.,1.))/3.1415926;
         float heightMix=smoothstep(100.,2700.,cameraPosition.y);
         float night=lightingMode.x, dusk=lightingMode.y, indoor=lightingMode.z;
-        vec2 coords=vec2(u,mix(.48,.395,dusk)+v);
-        vec3 image=texture2D(opticalSky,coords,1.25).rgb;
+        vec2 coords=skyCoords(u,v,dusk);
+        float filmBlur=1.2+4.8*roughnessFactor;
+        // Derivatives of a brushed normal change by an entire mip across
+        // adjacent quads. Filter the broad reflection by lobe width and the
+        // smooth geometric curvature. The brush still tilts the highlight.
+        ${recipe.metal?`
+        float coatFootprint=.012+.21*roughnessFactor*roughnessFactor+.57*length(fwidth(nonPerturbedNormal));
+        float filmLevel=log2(max(1.,min(.21,coatFootprint)*float(textureSize(opticalSky,0).y)));
+        `:'float filmLevel=-1.;'}
+        vec3 image=dusk>.5?eveningSky(opticalSky,opticalCoast,coords,u,v,cameraPosition.y,filmBlur,filmLevel)
+          :skyTone(skyTexel(opticalSky,coords,filmBlur,filmLevel),dusk);
         // Intersect the reflected ray with the truss height or the wall,
         // keeping the window bands fixed in the bay while the camera pans.
         if(indoor>.5){
+          image=texture2D(opticalSky,vec2(fract(u),.48+v),1.25).rgb;
           vec3 bay=filmWorld+vec3(0.,0.,bayStation);
           vec3 side=mix(vec3(-1.),vec3(1.),step(vec3(0.),r));
           vec3 reach=(side*vec3(108.,33.75,108.)-bay)/(side*max(abs(r),vec3(.0001)));
@@ -176,8 +215,9 @@ export async function surfaceFinish(m,lighting){
           }
           image=image*.61+glazing*.82;
         }
-        vec3 hills=texture2D(opticalCoast,vec2(u*4.,clamp(.1+v*6.,.01,.99)),1.2).rgb;
-        float band=smoothstep(-.037,.008,v)*(1.-smoothstep(.07,.145,v));
+        vec3 hills=texture2D(opticalCoast,vec2((u-.852)*10.8+.45,.086+14.3*v),1.2).rgb;
+        float band=smoothstep(-.004,.001,v)*(1.-smoothstep(.048,.073,v))*
+          (1.-smoothstep(.037,.092,abs(u-.852)));
         image=mix(image,hills,filmHills*band*(1.-heightMix)*(1.-indoor)*(1.-dusk));
         vec3 lower=mix(vec3(.11,.094,.076),vec3(.22,.26,.32),heightMix);
         // Project the glossy lobe towards the runway. Its markings and lamps
@@ -192,19 +232,33 @@ export async function surfaceFinish(m,lighting){
         surface+=vec3(1.,.89,.65)*(.5*stripe+.27*centerDash+stripe*passingLights*1.55);
         float localGround=(1.-smoothstep(27.,255.,cameraPosition.y))*(1.-indoor);
         lower=mix(lower,surface,localGround);
-        image=mix(image,lower,(1.-smoothstep(-.21,-.032,v))*(1.-indoor));
-        float fogged=exp(-73.*abs(v+.021));
-        image+=vec3(1.,.79,.56)*fogged*(1.-indoor)*.62;
+        float belowClouds=dusk*smoothstep(5500.,9150.,cameraPosition.y);
+        lower=mix(lower,mix(vec3(.077,.125,.178),image,smoothstep(-.152,-.066,v)),belowClouds);
+        image=mix(image,lower,(1.-smoothstep(-.093,.008,v))*(1.-indoor));
+        // Inside opaque cloud the lacquer reflects diffuse water droplets,
+        // not a second copy of the bright open sky or a hard horizon.
+        image=mix(image,cloudReflection(r,dusk),filmCloud.x);
+        float horizonView=1.-filmCloud.x;
         vec3 sunlight=normalize(filmSun);
+        vec3 coatWorldNormal=inverseTransformDirection(normal,viewMatrix);
+        float facing=smoothstep(-.024,.14,dot(coatWorldNormal,sunlight));
         float angle=max(0.,dot(r,sunlight));
-        float shine=.72*pow(angle,96.)+.31*pow(angle,22.)+dusk*.78*pow(angle,38.);
-        shine*=clamp(1.+variation*5.,.46,1.21);
+        // The brushed finish spreads light across the grain. Keep the
+        // broad environment lobe separate from this solar reflection.
+        vec3 difference=r-sunlight;
+        float spread=.035+roughnessFactor*roughnessFactor;
+        float error2=dot(difference,difference);
+        ${recipe.metal?`
+        float across=dot(difference,brushWorld);
+        error2=max(0.,error2-.78*across*across);`:''}
+        float lobe=1./(1.+error2/(spread*spread));
+        float shine=(lobe*lobe*(1.25+.6*dusk)+.18*pow(angle,24.))*facing;
+        shine*=filmCloud.y*clamp(1.+variation*3.,.58,1.21);
         float spec=${recipe.metal?'.38':'.064'}+${recipe.metal?'.44':'.285'}*grazing;
         // A low sun reflects off the long crown of a swept wing and the
         // clear lacquer. Retain a blue skylight fill on the away side.
         vec3 skyLight=(image*spec+shine*vec3(1.1,.79,.53)*(.62+.74*dusk)*(1.-indoor));
         skyLight*=mix(1.,.104,night)*ao;
-        vec3 coatWorldNormal=inverseTransformDirection(normal,viewMatrix);
         float under=smoothstep(.02,.55,-coatWorldNormal.y);
         float darkPaint=1.-smoothstep(.05,.28,max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b)));
         vec3 bounced=vec3(.003,.009,.022)*darkPaint*(.42+.58*under);
@@ -214,7 +268,7 @@ export async function surfaceFinish(m,lighting){
           .074*surface*localGround*under);
         bounced*=mix(1.,.57,night);
         float glancing=exp(-41.*abs(v+.08));
-        bounced+=vec3(.099,.081,.063)*glancing*(1.-night)*(.28+.72*under);
+        bounced+=vec3(.099,.081,.063)*glancing*(1.-night)*(.28+.72*under)*horizonView;
         vec3 baseLight=outgoingLight*mix(1.,.54,under*(1.-night));
         float shadowTint=1.-.31*darkPaint;
         skyLight*=mix(1.,.44,darkPaint)+.065*variation;
@@ -226,14 +280,14 @@ export async function surfaceFinish(m,lighting){
         ${role==='wing'||role==='edge'?`
         // Roll off the sharp grazing reflection. Individual panels still gather
         // a narrow warm lobe at their own reflection angle.
-        vec3 toned=outgoingLight/(1.+outgoingLight*2.58);
+        vec3 toned=outgoingLight/(1.+outgoingLight*${role==='edge'?'1.2':'2.24'});
         float patchTone=clamp(.76+variation*3.2,.42,.98);
         // A low sun makes an elongated highlight on the cambered panels.
         float elevation=r.y-sunlight.y;
         float streak=pow(angle,14.)*exp(-85.*elevation*elevation);
-        vec3 spark=vec3(1.,.575,.222)*(pow(angle,255.)+.62*streak)*patchTone;
-        outgoingLight=mix(outgoingLight,toned*vec3(.88,.94,1.09)+spark*.59,dusk*(1.-indoor));
-        float angleTint=exp(-7.*abs(r.y-.112));
+        vec3 spark=vec3(1.,.575,.222)*(lobe*lobe+.42*streak)*patchTone*facing*filmCloud.y;
+        outgoingLight=mix(outgoingLight,toned*vec3(.88,.94,1.09)+spark*.64,dusk*(1.-indoor));
+        float angleTint=exp(-7.*abs(r.y-.112))*horizonView;
         float freeAir=(1.-indoor)*(1.-night)*(1.-dusk);
         vec3 aluminium=outgoingLight*vec3(.68,.78,.92)+vec3(.21,.228,.24)*angleTint;
         outgoingLight=mix(outgoingLight,aluminium,freeAir*(.62+.38*grazing));`:''}
@@ -241,9 +295,12 @@ export async function surfaceFinish(m,lighting){
         // The hangar probe already includes the roof trusses and windows.
         float horizontal=exp(-5.4*abs(r.y-.14));
         float sideSun=pow(max(0.,dot(normalize(r.xz+vec2(.00001)),normalize(sunlight.xz))),3.);
-        vec3 amber=vec3(1.,.422,.136)*(.25+.64*sideSun)*horizontal;
+        // The warm horizon remains visible in a remote shadow. Only the
+        // directional component follows the beam through the cloud bank.
+        float solarAmber=.055*.55*facing+.36*sideSun*(.45+.55*facing);
+        vec3 amber=vec3(1.,.422,.136)*horizontal*(.055*.45*horizonView+solarAmber*filmCloud.y);
         outgoingLight+=dusk*(1.-indoor)*ao*(amber+vec3(.025,.038,.072)*grazing);
-        float warmBounce=exp(-19.*abs(r.y-.072))*smoothstep(-.12,.51,dot(coatWorldNormal,sunlight));
+        float warmBounce=exp(-19.*abs(r.y-.072))*smoothstep(-.12,.51,dot(coatWorldNormal,sunlight))*filmCloud.y;
         outgoingLight+=vec3(1.,.57,.29)*warmBounce*(.075+.15*dusk)*ao*(1.-indoor)*(1.-night);
         outgoingLight+=image*indoor*ao*(.064+.15*grazing);
         outgoingLight*=mix(1.,mix(.59,1.036,smoothstep(-.74,.31,coatWorldNormal.y)),indoor);`:''}
@@ -263,4 +320,11 @@ export async function surfaceFinish(m,lighting){
   coat(m.leading,'edge')
   coat(m.wing,'wing')
   coat(m.fin,'fin')
+  if(!dusk&&!hangar&&lighting.skyControl?.cloudLight){
+    const skins=[m.body,m.nacelle,m.intake,m.leading,m.wing,m.fin,m.pylon,m.spoiler,m.frame]
+    if(m.wing&&m.spoiler)skins.push(flapFinish(m))
+    for(const mat of skins)shadeGlints(mat,lighting.skyControl.cloudLight)
+  }
+  m.syncAirframeWet=airframeWet(m,lighting)
+  mountFinish(m,lighting.model==='a380')
 }

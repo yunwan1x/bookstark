@@ -144,7 +144,7 @@ test('Chinese explanations cover controls and displays without issuing flight co
   assert.match(describeControl(a,'at')[1],/断开/)
   command(a,'feed',3)
   assert.match(describeControl(a,'engine:3')[2],/供油中断/)
-  assert.equal(describeDisplay(a,'n1-3')[2],'关车')
+  assert.match(describeDisplay(a,'n1-3')[2],/关车余转 · [0-9.]+%/)
   const b=createFlight()
   command(b,'feed',3)
   assert.match(departureCue(b),/供油中断/)

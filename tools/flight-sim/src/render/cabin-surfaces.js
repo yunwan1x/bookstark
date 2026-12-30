@@ -2,6 +2,7 @@ import * as T from 'three'
 import {mesh,boxes} from './primitives.js'
 import {panelDetail,rounded} from './interior-materials.js'
 import {textile} from './cabin-finishes.js'
+import {paneRain} from './window-rain.js'
 
 const hardwareMetal=new Set([0xb5b3ad,0xb5b8b6,0x92959b,0x9f9fa4,0xbdbdc4,0x797065,0x54585d])
 export function hardwareBatch(deck,finish,parts){
@@ -67,7 +68,10 @@ export function cabinWindows(deck,batch,trim,levels,daylight){
   mesh(deck,geo,frame)
   const pane=new T.MeshBasicMaterial({map:trim,side:T.DoubleSide,transparent:true,depthWrite:false})
   pane.forceSinglePass=true
+  const cabin=deck.userData.windowRain?deck.userData:deck.parent.userData
   pane.onBeforeCompile=shader=>{
+    Object.assign(shader.uniforms,cabin.windowRain.uniforms)
+    shader.uniforms.cabinSky=cabin.cabinSky
     shader.uniforms.zoneLevels={value:levels}
     shader.uniforms.windowDay={value:daylight}
     shader.vertexShader='varying vec3 roomPoint, viewRay, paneNormal;\n'+shader.vertexShader.replace('#include <project_vertex>',`
@@ -78,7 +82,7 @@ export function cabinWindows(deck,batch,trim,levels,daylight){
       viewRay=(-mvPosition.xyz)*mat3(modelViewMatrix);
       paneNormal=normal;
     `)
-    shader.fragmentShader='varying vec3 roomPoint, viewRay, paneNormal; uniform vec3 zoneLevels; uniform float windowDay;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.fragmentShader=paneRain+'varying vec3 roomPoint, viewRay, paneNormal; uniform vec3 zoneLevels; uniform float windowDay; uniform vec4 cabinSky;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       ${aperture}
       if(rim>=0.)discard;
       ${zoneLight}
@@ -92,13 +96,24 @@ export function cabinWindows(deck,batch,trim,levels,daylight){
       float scratch=smoothstep(.994,1.,dust)*.05;
       // At night a dark cabin leaves the exterior clear. The lamp and
       // its secondary reflection on the inner pane follow the zone dimmer.
-      float ambient=.075+.925*windowDay;
-      float lamp=strip*level*(1.45-.78*windowDay);
+      float side=roomPoint.x<0.?cabinSky.x:cabinSky.y;
+      float day=windowDay+side;
+      float ambient=.075+.925*day;
+      float lamp=strip*level*(1.45-.78*day);
       float rimLight=glint*(.61*ambient+.39*level);
-      vec3 tint=mix(vec3(.08,.13,.23),vec3(.32,.55,.69),windowDay);
+      vec3 tint=mix(vec3(.08,.13,.23),vec3(.32,.55,.69),day);
+      tint=mix(tint,vec3(.92,.55,.27),cabinSky.w*smoothstep(-.11,.25,side));
       diffuseColor=vec4(mix(tint,vec3(.98,.9,.77),clamp(lamp+rimLight,0.,1.)),
         (.055+.21*fresnel+scratch)*ambient+.16*lamp+.29*rimLight);
+      diffuseColor=wetLaminate(diffuseColor,roomPoint,ray,axis,level,lamp,length(viewRay));
     `)
   }
-  mesh(deck,geo,pane)
+  const glass=mesh(deck,geo,pane)
+  if(deck.userData.windowRain){
+    // The atmosphere is composited at order 100. Only this deck has
+    // close-up window seats, so upper glazing never copies the screen.
+    glass.renderOrder=115
+    glass.onBeforeRender=deck.userData.windowRain.capture
+    pane.addEventListener('dispose',deck.userData.windowRain.release)
+  }
 }

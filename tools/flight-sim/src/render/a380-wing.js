@@ -2,7 +2,8 @@ import * as T from 'three'
 import {a380} from '../sim/models.js'
 import {group,mesh,unlit} from './primitives.js'
 import {glow,patch,mix,weld} from './airframe-geometry.js'
-import {panel,rib,hinge,flexible,control,spoiler,slat,fairing} from './wings.js'
+import {panel,rib,section,flexible,spoiler,slat} from './wings.js'
+import {trailingEdges} from './flaps.js'
 
 const tip=a380.span/2
 export const flex380=x=>Math.max(0,(x-3)/(tip-3))**2
@@ -53,19 +54,9 @@ export function superWing(parent,m,side,mirror){
       panel(half,m.wing,wing380,a,b,.738,1,sign,0,5)
   }
   rib(half,m,wing380,tip,0,1,true)
-  hinge(half,m,wing380,4.75,38.5,.738,true)
-  const tracks=[6.08,10.32,13.68,16.49,20.553,24.14,27.66]
-  for(const x of tracks)fairing(half,m,x,false,wing380)
+  const controls=[trailingEdges(half,m,wing380,section,flex380,true)]
   fence(half,m)
   weld(half)
-  const controls=[]
-  // Split the inboard and outboard flap runs at changes of sweep.
-  // Three independent aileron panels continue the trailing edge.
-  const trailing=[4.75,9.44,14.8,20.2,24.39,28.1,31.5,35,38.5]
-  for(let i=1;i<trailing.length;i++){
-    const left=trailing[i-1]+(i>1?.023:0)
-    controls.push(control(half,m,left,trailing[i],i>5,wing380,tracks))
-  }
   const brakes=[5.15,8.21,11.44,14.78,17.71,20.53,23.14,25.68,28.04]
   for(let i=1;i<brakes.length;i++)
     controls.push(spoiler(half,m,brakes[i-1]+.025,brakes[i],wing380))
@@ -77,8 +68,8 @@ export function superWing(parent,m,side,mirror){
   const lamps=group(half,tip-.127,2.855,15.502)
   const nav=mesh(lamps,new T.SphereGeometry(.097,10,6),unlit(side>0?0x15ffa0:0xff1923))
   const flash=mesh(lamps,new T.SphereGeometry(.084,10,6),unlit(0xf8ffff),0,.047,.245)
-  glow(nav,side>0?m.green:m.red,1.09)
-  glow(flash,m.flash,1.61)
+  glow(nav,side>0?m.green:m.red,1.09,0,0,0,'position')
+  glow(flash,m.flash,1.61,0,0,0,'strobe')
   function update(a,load){
     for(const move of controls)move(a,side,load)
     bend(load)

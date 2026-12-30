@@ -27,16 +27,21 @@ const points=mesh=>Array.from({length:mesh.geometry.attributes.position.count},(
 test('windshield wipers follow both front panes without entering the glass',()=>{
   const body=fuselage(new T.Group(),mats)
   const glass=body.children.find(o=>o.material===mats.glass)
-  const carbon=body.children.find(o=>o.material===mats.carbon)
-  const ray=new T.Raycaster()
+  const arms=body.getObjectByName('Exterior windshield wipers')
+  const ray=new T.Raycaster(),matrix=new T.Matrix4()
   const gaps=[]
-  for(const p of points(carbon)){
-    if(p.y<3.02||p.y>3.18||Math.abs(p.x)>1.03||p.z> -33.9)continue
-    ray.set(new T.Vector3(p.x,p.y,-40),new T.Vector3(0,0,1))
-    const hit=ray.intersectObject(glass)[0]
-    if(hit)gaps.push(hit.point.z-p.z)
+  for(const first of [0,arms.count/2])for(let k=0;k<arms.userData.stripCount;k++){
+    arms.getMatrixAt(first+k,matrix)
+    const direction=new T.Vector3().setFromMatrixColumn(matrix,2).normalize().negate()
+    for(const v of [-.5,0,.5]){
+      const p=new T.Vector3(0,v,0).applyMatrix4(matrix)
+      ray.set(p,direction)
+      const hit=ray.intersectObject(glass)[0]
+      assert.ok(hit)
+      gaps.push(hit.distance)
+    }
   }
-  assert.ok(gaps.length>40&&Math.min(...gaps)>0&&Math.max(...gaps)<.07)
+  assert.ok(gaps.length>40&&Math.min(...gaps)>0&&Math.max(...gaps)<.018)
 })
 
 function canvasStub(t){

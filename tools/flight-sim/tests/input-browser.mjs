@@ -21,6 +21,9 @@ const app=await build({
     add(root,-150,0,0,100,160,'power:0','油门')
     add(root,-20,0,0,100,160,'power:1','油门 2')
     add(root,150,0,0,100,160,'yoke','驾驶盘')
+    add(root,300,0,0,100,100,'spoilers','减速板')
+    window.cleanCruise=()=>Object.assign(a,createFlight('cruise'))
+    window.detent=()=>a.system.flightBrake
     keys.project(new T.OrthographicCamera(-400,400,300,-300,-1,1),false,800,600)
     window.merged=()=>({...window.input.read(),...keys.axes()})
     window.state=()=>({power:a.throttle,cmd:a.ap.cmd,at:a.ap.at,mode:a.ap.mode,axes:keys.axes()})
@@ -114,6 +117,14 @@ try{
   await touch('Move',[1,250,280],[3,550,315],[4,566,250])
   assert.deepEqual(await state(),{...both,axes:null})
   await touch('End')
+  await page.evaluate(()=>{window.cleanCruise()})
+  for(const [dy,value] of [[36,1],[36,2],[-72,0]]){
+    await touch('Start',[7,700,300])
+    await touch('Move',[7,700,300+dy])
+    await state()
+    await touch('End')
+    assert.equal(await page.evaluate(()=>window.detent()),value)
+  }
   assert.deepEqual(errors,[])
   console.log('APP interlock, throttle and yoke touch ownership, two controls and focus release passed')
 }finally{await browser.close()}

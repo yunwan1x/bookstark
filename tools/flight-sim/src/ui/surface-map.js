@@ -1,4 +1,5 @@
 import {clamp,knots} from '../sim/aero.js'
+import {pad,bayLine,remoteBays} from '../sim/remote-stands.js'
 import {apronX,apronStart,apronEnd,standLine,countLinks,lane,linkAt,noseArmFor,nosePosition,routePoint,sideOf,stands} from '../sim/taxiways.js'
 const manualScale=a=>[0,100,200,400,800,1600][a.system?.instruments?.range]
 
@@ -49,6 +50,8 @@ export function drawSurface(c,a,text){
     }
     slab(sign*115,77,sign*2,r.length-154,axis)
   }
+  slab(-side*pad.inner,pad.start,-side*(pad.outer-pad.inner),pad.end-pad.start,apron)
+  for(const bay of remoteBays)path(bayLine(-side,bay),axis,Math.max(.6,2*scale))
   slab(side*154,59,side*39,r.length-118,pavement)
   slab(side*(lane-1),77,side*2,r.length-154,axis)
   for(const stand of stands){
@@ -95,7 +98,22 @@ export function drawSurface(c,a,text){
     c.fillStyle=ink;c.fillRect(u-w,v-7,w*2,14)
     text(caption,u,v+4.5,13,color)
   }
+  for(const t of a.taxiTraffic||[]){
+    if(t.h>3||t.phase==='departed')continue
+    const [u,v]=point(t.x+23*Math.sin(t.turn),t.s+23*Math.cos(t.turn))
+    if(Math.abs(u)>100||v>15||v< -122)continue
+    const color=t.id===a.taxiConflict?'#ffac35':cyan
+    c.save();c.translate(u,v);c.rotate(Math.PI+t.turn-a.yaw)
+    c.beginPath();c.moveTo(0,-6);c.lineTo(4,4);c.lineTo(0,2);c.lineTo(-4,4);c.closePath()
+    c.fillStyle=color;c.fill()
+    if(t.speed>.1){
+      c.fillRect(-.65,-6-Math.min(23,t.speed*scale*6),1.3,Math.min(23,t.speed*scale*6))
+    }
+    c.restore()
+    badge(t.id,[u,v],color,v< -102?14:-13)
+  }
   const label=stand=>badge(stand.id,point(side*(apronX+noseArm),stand.s),cyan,-10)
+  for(const bay of remoteBays)badge(bay.id,point(-side*197,bay.s),cyan,-10)
   if(stands[g.stand])label(stands[g.stand])
   for(const stand of stands)if(stand!==stands[g.stand])label(stand)
   for(const sign of [side,-side])for(let i=0;i<n;i++)

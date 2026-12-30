@@ -7,6 +7,7 @@ import {fileURLToPath} from 'node:url'
 
 const root=fileURLToPath(new URL('..',import.meta.url))
 const bundle=await build({stdin:{resolveDir:root,contents:`
+  import {serviceRoad} from './src/sim/service-road.js'
   import {sound} from './src/ui/sound.js'
   import {movePanel} from './src/sim/panel.js'
   import {command} from './src/sim/systems.js'
@@ -29,6 +30,41 @@ const bundle=await build({stdin:{resolveDir:root,contents:`
     const random=Math.random
     Math.random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
     try{audio.unlock()}finally{Math.random=random}
+  }
+  window.terrainSound=async()=>{
+    const {ctx,seek}=timeline(5)
+    const a=createFlight('start'),audio=sound()
+    unlock(audio,43)
+    for(let i=0;i<100;i++){
+      const t=i/20
+      seek(t)
+      a.system.bus=t<3
+      a.terrainRisk=t>=4?null:{urgent:t>=1}
+      audio.update(a,true,t>=2&&t<3?'cabin':'cockpit')
+    }
+    const pcm=(await ctx.startRendering()).getChannelData(0)
+    return [0,1,2,3,4].map(t=>{
+      const part=pcm.subarray(t*24000,(t+.9)*24000)
+      return Math.sqrt(part.reduce((s,x)=>s+x*x,0)/part.length)
+    })
+  }
+  window.tugPass=async model=>{
+    const {ctx,seek}=timeline(8)
+    const a=createFlight('circuit',{model}),w=walkState(a,'service'),bar=[],audio=sound()
+    serviceRoad(-1,[],bar)
+    unlock(audio,23)
+    for(let i=0;i<960;i++){
+      if(i%6===0){
+        seek(i/120)
+        audio.walk(a,true,w,220,i<720?bar:undefined)
+      }
+      walkStep(w,a,{},1/120,bar)
+    }
+    const pcm=(await ctx.startRendering()).getChannelData(0)
+    return [1.5,5,7.5].map(t=>{
+      const part=pcm.subarray(t*24000,(t+.3)*24000)
+      return Math.sqrt(part.reduce((s,x)=>s+x*x,0)/part.length)
+    })
   }
   window.startup=async (model,save)=>{
     const {ctx,seek}=timeline(15)
@@ -109,7 +145,13 @@ try{
   const page=await browser.newPage()
   await page.context().setOffline(true)
   await page.addScriptTag({content:bundle.outputFiles[0].text})
+  const terrain=await page.evaluate(()=>window.terrainSound())
+  console.log('terrain caution, warning, cabin, bus loss, clear',terrain)
+  assert.ok(terrain[1]>terrain[0]&&terrain[0]>.001&&terrain.slice(2).every(x=>x<.0001))
   for(const model of ['b748','a380']){
+    const pass=await page.evaluate(m=>window.tugPass(m),model)
+    console.log(model,'service drive, idle, away',pass)
+    assert.ok(pass[0]>pass[1]&&pass[1]>.001&&pass[2]<.0001)
     const levels=await page.evaluate(async m=>{
       const values=[]
       for(const h of [0,.5,null])values.push(await window.sample(m,h))

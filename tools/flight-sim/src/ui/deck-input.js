@@ -62,7 +62,7 @@ export function deckInput(layer,tip,get,notify,refresh,inDeck,focusDisplay){
         }
         const rect=button.getBoundingClientRect()
         drag={id:e.pointerId,room:Math.max(16,(window.innerHeight-e.clientY)*.84),threshold:e.pointerType==='touch'?10:3,x:e.clientX,y:e.clientY,d:0,step:0,scale:rect.width/w,half:e.clientX<rect.left+rect.width/2?-1:1,
-          power:a.system.levers[key],flaps:a.flapTarget}
+          power:a.system.levers[key],flaps:a.flapTarget,speedBrake:a.system.flightBrake}
         button.setPointerCapture(e.pointerId)
         if(action==='pedal')pedals.set(item,{side:Number(key),rudder:0,toe:true})
         if(e.pointerType==='touch')tips.inspect(e)
@@ -74,7 +74,7 @@ export function deckInput(layer,tip,get,notify,refresh,inDeck,focusDisplay){
         drag.d=Math.max(drag.d,Math.hypot(dx,dy))
         if(drag.d<drag.threshold)return
         // A sideways swipe on a lever cancels its click without taking control.
-        if((action==='power'||action==='flaps')&&!drag.engaged){
+        if((action==='power'||action==='flaps'||action==='spoilers')&&!drag.engaged){
           if(Math.abs(dy)<drag.threshold)return
           if(action==='power'){
             if(a.system.linked&&throttleDrags.size)return
@@ -88,6 +88,13 @@ export function deckInput(layer,tip,get,notify,refresh,inDeck,focusDisplay){
         }else if(action==='power'){
           const error=setThrottle(a,drag.power-dy/Math.max(55,108*drag.scale),Number(key))
           if(error)notify(error)
+        }else if(action==='spoilers'){
+          const detent=clamp(drag.speedBrake+Math.round(dy/Math.max(16,34*drag.scale)),0,2)
+          if(drag.detent!==detent){
+            const msg=command(a,'speedBrake',detent)
+            if(msg)notify(msg)
+            drag.detent=detent
+          }
         }else if(action==='flaps'){
           const delta=Math.round(dy/Math.max(16,34*drag.scale))
           command(a,'flaps',clamp(drag.flaps+10*delta,0,30))

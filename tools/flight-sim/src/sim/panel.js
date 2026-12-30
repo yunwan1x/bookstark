@@ -1,7 +1,12 @@
-import {rainExposure,stepGlass} from './rain.js'
+import {trafficPhase,blockedApproach,taxiingArrival,bayStatus} from './departure-traffic.js'
+import {configurationSpeed} from './speed-limits.js'
+import {radioHeight} from './radio-height.js'
+import {surfaceWind} from './wind.js'
+import {standbyState,updateStandby} from './standby.js'
+import {rainExposure,stepGlass,showerRange} from './rain.js'
 import {conditionAir,overheadInfo,moveOverhead} from './overhead.js'
 import {electrical} from './electrical.js'
-import {clamp,feet} from './aero.js'
+import {airColumn,clamp,feet} from './aero.js'
 
 // Local training radios are stepped in integer kHz. No transmitter or live
 // service is involved. The airfield bulletin is generated from this flight.
@@ -9,12 +14,12 @@ export const tuning=(n)=>(n/1000).toFixed(3)
 const band=19000,lower=118000
 const wrap=(v,n)=>((v%n)+n)%n
 export function panelState(a){
-  const state={baro:1013,range:0,nd:0,n1Page:0,sysPage:0,
+  const state={standby:standbyState(a),baro:a?.id==='cruise'?1013:a?.qnh??1013,std:a?.id==='cruise',preset:a?.qnh??1013,range:0,nd:0,n1Page:0,sysPage:0,
     dimPfd:1,dimNd:1,dimSys:1,dimStandby:1,backlight:1,overhead:1,
     dome:0,flood:0,source:0,volume:.55,monitor:false,squelch:true,
     radio:[{active:121900,standby:123450},{active:124850,standby:131100}],
     acknowledged:'',testUntil:-1,rainFilm:rainExposure(a),mist:0,chronometer:0,running:false,
-    receive:0,defog:false,windowHeat:false}
+    receive:0,defog:false,windowHeat:!!(a?.h>0&&!a.cold)}
   for(const side of ['L','R']){
     for(const key of ['map','read','shoulder','foot','vent','wiper'])state[key+side]=0
     state['temp'+side]=21
@@ -23,7 +28,7 @@ export function panelState(a){
   return state
 }
 
-const modes=['地图','全向罗盘','着陆引导'],pages=['综合','燃油','液压与操纵','轮组与制动']
+const modes=['地图','全向罗盘','着陆引导'],pages=['综合','燃油','液压与操纵','轮组与制动','大气与载荷','风场剖面']
 const pct=n=>Math.round(n*100)+'%'
 const binary=['关闭','开启']
 const sweep=['停止','间歇','低速','高速']
@@ -34,14 +39,29 @@ const brightness={
 export function alertState(a){
   const s=a.system,d=s.instruments
   if(!s.bus)return ''
-  if(d.testUntil>a.time)return 'TEST'
+  if(a.terrainRisk?.urgent)return 'PULL UP'
   if(a.warning)return a.warning
+  if(!a.grounded&&a.vh<0&&radioHeight(a)<110&&a.gear<.99)return 'GEAR'
+  if(s.overhead.altitude*feet>10000)return 'CAB ALT'
+  if(blockedApproach(a))return 'RWY OCC'
+  if(a.grounded&&a.taxiConflict)return 'TRAFFIC'
+  if(d.speedWarning)return d.speedWarning
+  if(d.testUntil>a.time)return 'TEST'
+  if(a.terrainRisk)return 'TERRAIN'
   if(!s.hydPump||s.hyd<.33)return 'HYD'
   if(!a.grounded&&s.feed.some((f,i)=>!f||!s.tank[i]))return 'FUEL'
-  if(!a.grounded&&a.vh<0&&a.h<110&&a.gear<.99)return 'GEAR'
-  if(s.overhead.altitude*feet>10000)return 'CAB ALT'
   if(!a.grounded&&!s.overhead.active.includes(true))return 'PACK'
+  if(a.ground.brakesHot)return 'BRK HOT'
   return ''
+}
+// Simplified priority classes shared by both glare shields. Only a
+// deliberate lamp test illuminates both lenses at the same time.
+const cautions=new Set(['TRAFFIC','TERRAIN','HYD','FUEL','PACK','BRK HOT'])
+export function masterLamps(a){
+  const message=alertState(a),test=message==='TEST'
+  const caution=cautions.has(message),ack=a.system.instruments.acknowledged===message
+  const flash=test||!!message&&!ack&&a.time%1<.6
+  return {message,red:flash&&!caution,amber:flash&&(test||caution)}
 }
 export const timerText=t=>[Math.floor(t/60)%100,Math.floor(t)%60].map(n=>String(n).padStart(2,'0')).join(':')
 export function receiveReport(a){
@@ -50,9 +70,21 @@ export function receiveReport(a){
   if(d.source===2)return '内话 · '+(a.system.cabin.calls.some(Boolean)?'客舱呼叫中':'线路接通')
   const radio=d.radio[d.source],channel='VHF '+(d.source+1)+' · '+tuning(radio.active)
   if(radio.active!==121900&&radio.active!==124850)return channel+(d.squelch?' · 静噪':' · 空频')
-  const detail=radio.active===121900?'跑道 '+a.region.runway+' · '+(a.wet?'道面湿滑':'道面干燥'):
-    '逆风 '+Math.round(a.wind*1.94384)+' kt · 侧风 '+Math.round(a.crosswind*1.94384)+' kt'
-  return channel+' · '+a.region.airport+' 模拟通报 · '+detail
+  let traffic=''
+  if(radio.active===121900&&(a.grounded||blockedApproach(a))&&a.taxiTraffic?.length){
+    const t=a.taxiTraffic.find(t=>t.id===a.taxiConflict)??a.taxiTraffic.find(t=>!t.clear)
+    const arrival=taxiingArrival(a)
+    if(arrival)traffic=' · '+arrival.id+' '+bayStatus(arrival)
+    if(t&&t!==arrival){
+      const onTaxiway=['taxi','hold','yield'].includes(t.phase)
+      traffic+=' · '+(onTaxiway?'B 滑行道 ':'')+t.id+' '+trafficPhase[t.phase]+(t.exit?' '+t.exit.id:'')+
+        (t.phase==='taxi'?' '+Math.round(t.speed*1.94384)+' kt':'')
+    }
+  }
+  const {head,cross}=surfaceWind(a)
+  const detail=radio.active===121900?'跑道 '+a.region.runway+' · '+(a.wet?'道面湿滑 · 雨中能见度约 '+showerRange/1000+' km':'道面干燥'):
+    (head<0?'顺风 ':'逆风 ')+Math.round(Math.abs(head)*1.94384)+' kt · 侧风 '+Math.round(cross*1.94384)+' kt'
+  return channel+' · '+a.region.airport+' 模拟通报 · '+detail+(a.gust?' · 低空阵风增量 '+Math.round(a.gust*1.94384)+' kt':'')+' · QNH '+(a.qnh??1013)+' hPa · 气温 '+Math.round(airColumn(a,a.region.elevation).temperature-273.15)+' °C'+traffic
 }
 // [Chinese label, interaction, current value]. The three-dimensional panel and
 // keyboard / touch controls all use the same state and transition functions.
@@ -84,16 +116,26 @@ export function panelInfo(a,key){
   const m=alertState(a)
   switch(key){
     case 'trim':return info('俯仰配平','切到手动配平后，用滚轮或拖动调节配平角。',a.direct&&!a.ap.cmd?(a.trim*180/Math.PI).toFixed(1)+'°':'自动')
-    case 'baro':return info('气压基准 · BARO','调整指示高度气压修正，雷达高度保持不变。',d.baro+' hPa')
-    case 'std':return info('标准气压 · STD','将气压基准复位到 1013 hPa。',d.baro+' hPa')
+    case 'baro':return info('气压基准 · BARO',d.std?'预选当地气压，按 STD 切回。':'调整气压高度，雷达高度不变。',(d.std?'预选 ':'QNH ')+(d.std?d.preset:d.baro)+' hPa')
+    case 'std':return info('标准气压 · STD','在标准气压与当地气压之间切换。',d.std?'STD · 预选 '+d.preset+' hPa':'QNH '+d.baro+' hPa')
     case 'range':return info('导航范围 · RANGE','调节机场图或空中导航显示比例。',d.range?a.grounded&&!d.nd?100*2**(d.range-1)+' m':[0,3,6,10,20,40][d.range]+' NM':'自动')
     case 'nd':return info('导航方式 · ND','切换地图、全向罗盘与着陆引导。',modes[d.nd])
-    case 'sysPage':return info('系统页 · SYS','轮流查看综合、燃油、液压操纵和轮组数据。',pages[d.sysPage])
+    case 'sysPage':return info('系统页 · SYS','轮流查看综合、燃油、液压操纵、轮组、大气数据和风场剖面。',pages[d.sysPage])
     case 'n1Page':return info('发动机页 · ENG','切换风扇转速和发动机明细。',d.n1Page?'明细':'转速')
     case 'dome':return info('驾驶舱顶灯','调整驾驶舱整体照明。',pct(d.dome))
     case 'flood':return info('仪表板泛光灯','调节遮光罩下方的暖色泛光。',pct(d.flood))
-    case 'defog':return info('风挡除雾','打开风扇，消除雨天的玻璃边缘凝雾。',binary[+d.defog])
-    case 'windowHeat':return info('风挡加热','在雨天逐步降低玻璃边缘凝雾。',binary[+d.windowHeat])
+    case 'defog':
+    case 'windowHeat':{
+      const fan=key==='defog',g=d.glassClimate
+      const name=fan?'风挡除雾':'风挡加热'
+      const tip=fan?'向内侧玻璃送风，空调组件供气可加快除雾。':'电热膜逐渐加热玻璃，接近目标温度时自动减小功率。'
+      const state=s.bus?binary[+d[key]]:'电源断开'
+      if(!g)return info(name,tip,state)
+      const air='舱内湿度 '+pct(g.humidity)+' · 露点 '+g.dew.toFixed(1)+' °C'
+      const glass='玻璃中央 '+g.pane.toFixed(1)+' °C · 边缘 '+g.edge.toFixed(1)+' °C'
+      const load=fan?'风量 '+pct(g.flow):'加热 '+pct(s.bus?g.heat:0)
+      return info(name,tip+(fan?air:glass),state+' · '+load+' · 凝雾 '+pct(d.mist))
+    }
     case 'warning':return info('主警告 · MASTER','按下确认当前告警，原因消除前保留提示。无告警时执行两秒灯光测试。',!m?'正常':m===d.acknowledged?'已确认 · '+m:m)
     case 'clock':return info('计时器 · CHR','按下启动或暂停，使用 RESET 清零。',timerText(d.chronometer))
     case 'reset':return info('计时器复位','停止本次计时并将读数清零。',timerText(d.chronometer))
@@ -141,7 +183,7 @@ export function movePanel(a,key,amount=1){
     }else r.standby=lower+wrap(r.standby-lower+step*(key.endsWith('MHz')?1000:25),band)
     return
   }
-  const counts={nd:3,range:6,sysPage:4,n1Page:2,wiperL:4,wiperR:4,source:3}
+  const counts={nd:3,range:6,sysPage:pages.length,n1Page:2,wiperL:4,wiperR:4,source:3}
   if(Object.hasOwn(counts,key)){
     d[key]=wrap(d[key]+step,counts[key])
     if(key==='source'&&d.monitor){d.receive++;return receiveReport(a)}
@@ -153,8 +195,15 @@ export function movePanel(a,key,amount=1){
     return
   }
   switch(key){
-    case 'baro':d.baro=clamp(d.baro+step,950,1050);break
-    case 'std':d.baro=1013;break
+    case 'baro':
+      if(d.std)d.preset=clamp(d.preset+step,950,1050)
+      else d.baro=clamp(d.baro+step,950,1050)
+      break
+    case 'std':
+      if(d.std)d.baro=d.preset
+      else {d.preset=d.baro;d.baro=1013}
+      d.std=!d.std
+      break
     case 'defog':case 'windowHeat':case 'squelch':d[key]=!d[key];break
     case 'monitor':d.monitor=!d.monitor;d.receive++;return receiveReport(a)
     case 'handset':
@@ -175,7 +224,13 @@ export function movePanel(a,key,amount=1){
 }
 export function stepPanel(a,dt){
   conditionAir(a,dt)
+  updateStandby(a,dt)
   const s=a.system,d=s.instruments
+  if(a.grounded||!a.air||!s.bus)d.speedWarning=''
+  else{
+    const limit=configurationSpeed(a)
+    d.speedWarning=a.air.ias>limit.max-(d.speedWarning?3:0)?limit.source+' SPD':''
+  }
   if(d.running&&s.bus)d.chronometer+=dt
   if(d.acknowledged&&alertState(a)!==d.acknowledged)d.acknowledged=''
   if(!a.grounded||Math.abs(a.vs)+Math.abs(a.vx)>.5)d.trayL=d.trayR=false

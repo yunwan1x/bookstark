@@ -1,6 +1,8 @@
 import * as T from 'three'
 import { mesh } from './primitives.js'
 import { lathe, patch, tau, mix, strut, weld } from './airframe-geometry.js'
+import { fanShutter, spinnerMark } from './fan-exposure.js'
+import { engineMounts } from './engine-mount.js'
 
 // Each swept blade twists from its hub toward the tip. A separate narrow strip
 // follows the leading edge, so the polished edge catches light as the fan turns.
@@ -44,19 +46,14 @@ function rotor(m,count) {
   // The aft end of every twisted blade root must meet the rotating drum.
   cone.push([.11,.378],[.556,.388],[.627,.409],[.74,.41])
   mesh(fan,lathe(cone,48),m.spin)
-  mesh(fan,patch(3,64,(u,v)=>{
-    const t=v*8.42+2.59
-    const r=.012+.213*v**1.49+Math.min(.021+.28*v,.05-.041*v**6)*(u-.5)
-    const z=.018-.57*Math.sqrt(1-(r/.378)**2)-.004
-    return [r*Math.cos(t),r*Math.sin(t),z]
-  },true),m.white)
+  mesh(fan,patch(3,64,spinnerMark,true),m.white)
   mesh(fan,lathe([[-.082,.374],[-.074,.378],[-.064,.378],[-.059,.375]],48),m.titanium)
   const bolt=new T.SphereGeometry(.006,5,4)
   for(let i=0;i<28;i++){
     const a=i*tau/28
     mesh(fan,bolt,m.steel,.364*Math.cos(a),.364*Math.sin(a),-.137)
   }
-  return weld(fan)
+  return {fan:weld(fan),shutter:fanShutter(m,{count,blade,arc,edge,cone})}
 }
 
 // Scallops around the fan nozzle and core exhaust form a thin double-wall lip.
@@ -75,7 +72,9 @@ export function makeTurbofan(m,wide=false) {
   const shell=[[-2.23,1.638],[-2.04,1.675],[-1.66,1.7],[-1.08,1.709],[-.57,1.7],
     [.19,1.655],[.77,1.59],[1.15,1.535],[1.48,1.483]].map(([z,r])=>[z,r,(z+2.23)/3.71])
   const split=[.032,1.665,2.262/3.71]
-  mesh(pod,lathe([...shell.slice(0,5),split],96),m.nacelle)
+  const fixed=[...shell.slice(0,5),split]
+  const attach=engineMounts(m,wide,fixed)
+  mesh(pod,lathe(fixed,96),m.nacelle)
   mesh(cowl,lathe([split,...shell.slice(5)],96),m.nacelle)
   // The translating sleeve uncovers the stationary cascade vanes.
   mesh(pod,lathe([[.032,1.615],[.79,1.535]],80),m.dark)
@@ -161,37 +160,13 @@ export function makeTurbofan(m,wide=false) {
     for(const [z,r] of [[2.997,.365],[2.429,.837]])
       mesh(pod,rivet,m.titanium,r*Math.cos(a),r*Math.sin(a),z)
   }
-  // Closed pylon saddle, faired into the casing at the front and into the spar aft.
-  const rail=[[-1.22,.025,1.68,1.64],[-.88,.16,1.78,1.62],[-.16,.238,1.88,1.42],
-    [.68,.292,1.945,1.22],[1.32,.32,2,1.05],[2.7,.36,2.095,.83],[3.39,.38,2.29,.814],
-    [4.32,.332,2.31,1.08],[5.62,.202,2.25,1.495],[6.69,.04,2.2,1.946]]
-  const profile=[[0,1],[-.72,.966],[-.978,.86],[-1,.34],[-.92,.1],[-.62,.026],[0,0],
-    [.62,.026],[.92,.1],[1,.34],[.978,.86],[.72,.966],[0,1]]
-  mesh(pod,patch(profile.length-1,rail.length-1,(u,v,i,j)=>{
-    const [z,b,top,bottom]=rail[j]
-    const [x,h]=profile[i]
-    return [b*x,mix(bottom,top,h),z,u,z/5]
-  }),m.pylon)
-  for(const side of [-1,1]){
-    // Serrated aft pylon fairing and the access panel on its forward cheek.
-    mesh(pod,patch(7,2,(u,v)=>{
-      const x=side*(.317+.059*u+.011*v)
-      const z=1.67+1.65*u
-      return [x,1.034-.156*u+.147*v*(1-u),z]
-    },side>0),m.titanium)
-    const fasteners=[[.35,1.39,2],[.379,1.39,2.94],[.372,1.74,2.94],[.326,1.75,2],[.35,1.39,2]]
-    for(let i=1;i<fasteners.length;i++){
-      const pt=j=>[fasteners[j][0]*side,...fasteners[j].slice(1)]
-      strut(pod,m.titanium,pt(i-1),pt(i),.007,.007,5)
-    }
-  }
   weld(pod)
   weld(cowl)
-  const fan=rotor(m,wide?24:18)
-  const disk=new T.RingGeometry(.368,1.385,64)
+  const {fan,shutter}=rotor(m,wide?24:18)
   return (parent,x,y,z)=>{
     const assembly=pod.clone()
     const blades=fan.clone(),sleeve=cowl.clone()
+    attach(parent,assembly,sleeve,x)
     assembly.add(sleeve)
     parent.add(assembly)
     assembly.add(blades)
@@ -203,8 +178,6 @@ export function makeTurbofan(m,wide=false) {
       assembly.scale.set(radius,radius,1.17)
     }
     blades.position.z=-1.52
-    const blur=mesh(assembly,disk,m.blur.clone(),0,0,-1.651)
-    blur.rotation.y=Math.PI
-    return {assembly,blades,blur,sleeve}
+    return {assembly,blades,sleeve,...shutter(blades)}
   }
 }

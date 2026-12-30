@@ -1,3 +1,5 @@
+import assert from 'node:assert/strict'
+
 // Eye-level positions in the simulator, using the production walking camera.
 const views={
   concourse:['gate',-8.6,-80.52,-14.3,-61,.104,1.2],
@@ -47,17 +49,51 @@ const views={
   airport:['apron',-24.7,-39.8,-3.9,-29,.296]
 }
 
+// Read the actual saved seatbacks and aisle, including the final lighting
+// pass. This catches a frozen material even if the four dimmers move.
+async function seatExposure(png){
+  const shot=new Image()
+  shot.src='data:image/png;base64,'+png
+  await shot.decode()
+  const {width:w,height:h}=shot,canvas=new OffscreenCanvas(w,h)
+  const ctx=canvas.getContext('2d')
+  ctx.drawImage(shot,0,0)
+  const {data}=ctx.getImageData(Math.round(.31*w),Math.round(.343*h),Math.round(.371*w),Math.round(.585*h))
+  let sum=0
+  for(let i=0;i<data.length;i+=4)sum+=data[i]+data[i+1]+data[i+2]
+  return +(sum*4/(3*data.length)).toFixed(3)
+}
+
 export async function gateView(page,base,records){
+  const setting=process.env.GATE_LIGHT
+  if(setting!=null)assert.match(setting,/^[0-3]$/)
+  const level=setting==null?null:Number(setting)
   for(const model of (process.env.GATE_MODELS||'b748').split(',')){
     const airport=model==='a380'?'circuitJP':'circuit'
+    const readings={}
     await page.evaluate(args=>window.boardingScene(...args),[model,airport,process.env.GATE_WEATHER||'day'])
     for(const label of (process.env.GATE_VIEWS?.split(',')||Object.keys(views))){
       const name=model+'-'+label
-      const pose=await page.evaluate(v=>window.boardingFrame(v),views[label])
+      // Seek back to the same intermediate step after full output once.
+      // A one-way clock, or a stale output left by another view, must fail.
+      const elapsed={cold:0,rising:.75,steady:1.5,seek:.75}[label]
+      const view=elapsed===undefined?views[label]:[...views.seated.slice(0,6),elapsed]
+      assert.ok(view,'Unknown boarding camera '+label)
+      const pose=await page.evaluate(([v,level])=>window.boardingFrame(v,{level}),[view,level])
+      assert.ok(pose.lighting.external)
+      assert.deepEqual(pose.lighting.levels,Array(4).fill(level??3))
+      const output=Math.min([0,.185,.49,1][level??3],Math.round(pose.boardTime*120)/180)
+      for(const v of pose.lighting.output)assert.ok(Math.abs(v-output)<1e-8,name+' '+v+' vs '+output)
       records[name]=pose
-      await page.screenshot({path:base+'/'+name+'.png',timeout:90000})
+      const png=await page.screenshot({path:base+'/'+name+'.png',timeout:90000})
+      if(elapsed!==undefined)readings[label]=pose.exposure=await page.evaluate(seatExposure,png.toString('base64'))
       console.log(name,pose,new Date().toTimeString().slice(0,8))
     }
+    const {cold,rising,steady,seek}=readings
+    if((level??3)===3&&[cold,rising,steady].every(Number.isFinite))
+      assert.ok(cold<rising&&rising<steady,model+' cabin lamps '+JSON.stringify(readings))
+    if(Number.isFinite(rising)&&Number.isFinite(seek))
+      assert.ok(Math.abs(seek-rising)<.1,model+' cabin seek '+JSON.stringify(readings))
     if(process.env.GATE_ROUTE){
       const result=await page.evaluate(()=>window.gateTrip())
       console.log('apron to flight deck',result)

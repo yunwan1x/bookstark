@@ -4,9 +4,11 @@ import {titleFrame} from '../sim/brands.js'
 import {upperDoors} from '../sim/a380-cabin.js'
 import {fuselagePaint,signature,hasBadge} from './livery.js'
 import {surfaceFinish} from './finish.js'
+import {captureNosePaint,noseCoat} from './nose-coat.js'
 import alloyUrl from '../../assets/alloy.webp'
-import { randomSequence,paint } from './primitives.js'
+import { randomSequence,paint,attenuateGlow } from './primitives.js'
 import { jet } from '../sim/aero.js'
+import {a380} from '../sim/models.js'
 
 // A separate UV layout for each surface keeps the circumferential seams on the
 // nacelles and the longitudinal seams on the fuselage aligned with the geometry.
@@ -23,7 +25,7 @@ function sheet(w,h,draw,target) {
     if(color){g.fillStyle=color;g.fill()}
     g.stroke()
   }
-  draw(g,line,panel)
+  draw(g,line,panel,c)
   const texture=target||new T.CanvasTexture(c)
   texture.needsUpdate=true
   texture.colorSpace=T.SRGBColorSpace
@@ -31,19 +33,25 @@ function sheet(w,h,draw,target) {
   return texture
 }
 
-function fuselage(design,wide,target) {
-  return sheet(4096,512,(g,line,panel)=>{
+function fuselage(design,wide,nose,target) {
+  return sheet(4096,512,(g,line,panel,canvas)=>{
     const toX=z=>(z/jet.length+.5)*4096
     const toY=y=>(5.5-y)*512/9.5
     const rand=randomSequence(303)
     fuselagePaint(g,toX,toY,design)
+    if(nose)captureNosePaint(canvas,nose)
+    const seal=toX(wide?-34.85:-36.43)
     g.strokeStyle='#3d425332'
     g.lineWidth=1
     g.fillStyle='#41445354'
     for(let x=104;x<4096;x+=99){
+      // Consume the same dye sequence on both types, including the
+      // omitted barrel bay under the radome and its line of latches.
+      const wash=rand()*.036
+      if(x<seal+16)continue
       line(x,0,x,512)
       for(let y=3;y<512;y+=5)g.fillRect(x+2,y,1,1)
-      g.fillStyle='rgba(23,38,42,'+rand()*.036+')'
+      g.fillStyle='rgba(23,38,42,'+wash+')'
       g.fillRect(x,0,99,512)
       g.fillStyle='#373d4a48'
     }
@@ -61,20 +69,24 @@ function fuselage(design,wide,target) {
     g.lineWidth=1
     // The moulded radome has its own seal and short lightning diverters.
     // The fuselage stringers terminate at the bulkhead behind that seal.
-    const seal=toX(wide?-34.85:-36.43)
     for(const h of [4.09,2.3,1.17,.04,-.83,-1.42,-2.56])line(seal,toY(h),4096,toY(h))
-    g.lineWidth=.96
-    g.strokeStyle='#64313466'
-    for(const h of [-1.49,-.59,.59,1.49]){
+    // Each strip starts on the real cap. The A380 tip is nearly 96
+    // texels from the origin of this shared projection.
+    const tip=toX(-(wide?a380:jet).length/2),reach=seal-tip
+    const start=wide?-.279:-.491,end=wide?-.296:-.32
+    g.lineWidth=.79
+    g.strokeStyle='#625e594e'
+    for(const f of [-.72,-.3,.3,.72]){
+      const h=f*(wide?1.54:1.99)
       g.beginPath()
-      g.moveTo(seal*.087,toY(-.48+.29*h))
-      g.bezierCurveTo(seal*.22,toY(-.47+.63*h),seal*.59,toY(-.39+.89*h),seal-1,toY(-.32+h))
+      g.moveTo(tip+.087*reach,toY(start+.29*h))
+      g.bezierCurveTo(tip+.22*reach,toY(start+.63*h),tip+.59*reach,toY(end+.89*h),seal-1,toY(end+h))
       g.stroke()
     }
     // Flush latches and static ports sit behind the radome, below the glass.
     g.lineWidth=.79
     for(let i=0;i<7;i++){
-      const y=toY(-1.79+.49*i)
+      const y=toY(wide?-1.62+.414*i:-1.79+.49*i)
       g.strokeStyle='#352c2d8a'
       panel(seal+4,y,4.7,7.8,1.58,'#8d8d8582')
       g.fillStyle='#fff8e8ad'
@@ -193,10 +205,11 @@ function fuselage(design,wide,target) {
       if(z>=-28.95&&z<=-13&&Math.abs(z+.333-upperDoor)>=.84)
         window(toX(z+.333),toY(3.7),14,21)
     }
-    g.strokeStyle='#44495775'
-    g.lineWidth=1.35
-    line(seal,toY(1.9),seal,toY(-2.4))
-    line(seal+2,toY(1.9),seal+2,toY(-2.4))
+    if(!nose){
+      g.strokeStyle='#4449574b'
+      g.lineWidth=.68
+      line(seal,toY(1.9),seal,toY(-2.4))
+    }
     for(const z of [-24.1,-18.6,16.3,22.4]){
       g.strokeStyle='#857d6d88'
       panel(toX(z),toY(-.65),124,67,7)
@@ -366,25 +379,6 @@ function lens() {
   })
 }
 
-// At high spool rates the eye integrates over several blade passages.
-function fanBlur() {
-  return sheet(256,256,g=>{
-    const rand=randomSequence(2212)
-    const shade=g.createRadialGradient(128,128,25,128,128,129)
-    for(const [pos,color] of [[0,'#0b0c0e'],[.22,'#131417'],[.64,'#201f20'],[.93,'#121418'],[1,'#070809']])
-      shade.addColorStop(pos,color)
-    g.fillStyle=shade
-    g.fillRect(0,0,256,256)
-    g.lineWidth=.9
-    for(let i=32;i<128;i++){
-      g.strokeStyle=rand()<.5?'#b3a5890c':'#0000004a'
-      g.beginPath()
-      g.arc(128,128,i,0,Math.PI*2)
-      g.stroke()
-    }
-  })
-}
-
 export function aircraftMaterials(lighting) {
   const alloy=new T.Texture()
   const ready=new T.ImageLoader().loadAsync(alloyUrl).then(image=>{
@@ -404,15 +398,17 @@ export function aircraftMaterials(lighting) {
     return mat
   }
   const design=lighting?.livery,wide=lighting?.model==='a380'
-  const body=fuselage(design,wide),cowl=nacelle(design),rim=intake()
+  const nose=lighting?sheet(512,256,()=>{}):null
+  const body=fuselage(design,wide,nose),cowl=nacelle(design),rim=intake()
   const glow=lens()
   function halo(color){
-    return new T.SpriteMaterial({map:glow,color,blending:T.AdditiveBlending,depthWrite:false,transparent:true})
+    const mat=new T.SpriteMaterial({map:glow,color,blending:T.AdditiveBlending,depthWrite:false,transparent:true})
+    mat.onBeforeCompile=attenuateGlow
+    return mat
   }
   const m={
     ready,
     warm:halo(0xffbf6b),red:halo(0xff2914),green:halo(0x14ff89),flash:halo(0xfffefe),
-    blur:new T.MeshBasicMaterial({map:fanBlur(),transparent:true,depthWrite:false}),
     // Dielectric enamel with a smoother clear film over the sheet metal.
     body:coating(0xd5cdc3,.326,.012,body,.005,.67),
     nacelle:coating(0xe8e6e2,.261,.092,cowl,.012,.74),
@@ -435,7 +431,7 @@ export function aircraftMaterials(lighting) {
   m.badge={value:+hasBadge(design)}
   if(lighting?.sky)m.signature=signature(design)
   m.repaint=next=>{
-    fuselage(next,wide,body)
+    fuselage(next,wide,nose,body)
     nacelle(next,cowl)
     m.fin.color.set(next.paint)
     m.titleFrame.value.set(...titleFrame(next))
@@ -443,7 +439,9 @@ export function aircraftMaterials(lighting) {
     m.bareCowling.value=+(next.id==='chinasouthernairlines')
     if(m.signature)signature(next,m.signature)
   }
-  m.ready=Promise.all([ready,surfaceFinish(m,lighting)])
+  m.ready=Promise.all([ready,surfaceFinish(m,lighting).then(()=>{
+    if(nose)noseCoat(m.body,nose)
+  })])
   m.spoiler.side=T.DoubleSide
   m.intake.bumpMap=rim
   m.intake.bumpScale=.013

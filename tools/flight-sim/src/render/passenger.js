@@ -1,3 +1,6 @@
+import {cabinBeams,windowSources} from './cabin-beams.js'
+import {cabinSunShader} from './cabin-sun.js'
+import {indoorAir} from './cabin-air.js'
 import {wideUpper} from './a380-cabin.js'
 import * as T from 'three'
 import fittingsUrl from '../../assets/cabin-fittings.webp'
@@ -15,6 +18,7 @@ import {upperCabin} from './upper-deck.js'
 import {group,mesh,boxes} from './primitives.js'
 import {pools} from './apron.js'
 import {surfaceBatch} from './structures.js'
+import {windowRain} from './window-rain.js'
 
 export async function cabinTextures(){
   const loader=new T.TextureLoader()
@@ -28,13 +32,15 @@ export async function cabinTextures(){
 }
 // Work in cabin coordinates, including the per-seat instance transform.
 // Long overhead light strips and shared trim span multiple service zones.
-function zoned(material,levels,daylight,lamp,upper=false){
+function zoned(sky,beams,up,wide,material,levels,daylight,lamp,upper=false){
   const before=material.onBeforeCompile,key=material.customProgramCacheKey()
-  material.customProgramCacheKey=()=>key+'-cabin-'+lamp+'-'+upper
+  material.customProgramCacheKey=()=>key+'-cabin-'+lamp+'-'+upper+'-'+wide
   material.onBeforeCompile=shader=>{
     before.call(material,shader)
     shader.uniforms.zoneLevels={value:levels}
     shader.uniforms.windowDay={value:daylight}
+    shader.uniforms.cabinSky=sky
+    shader.uniforms.cabinUp=up
     shader.vertexShader='varying vec3 roomPoint;\n'+shader.vertexShader.replace('#include <project_vertex>',`
       #ifdef USE_INSTANCING
         roomPoint=(instanceMatrix*vec4(transformed,1.)).xyz;
@@ -42,10 +48,17 @@ function zoned(material,levels,daylight,lamp,upper=false){
         roomPoint=transformed;
       #endif
       #include <project_vertex>`)
-    shader.fragmentShader='varying vec3 roomPoint; uniform vec3 zoneLevels; uniform float windowDay;\n'+
+    shader.fragmentShader='varying vec3 roomPoint; uniform vec3 zoneLevels; uniform float windowDay; uniform vec4 cabinSky; uniform vec3 cabinUp;\n'+
+      (lamp?'':cabinSunShader(wide,upper))+
       shader.fragmentShader.replace('#include <opaque_fragment>',`
       ${zoneLight}
       ${lamp?`outgoingLight*=mix(vec3(.028,.033,.05),vec3(1.),level);`:`
+      // The exterior sun, rim and ramp lights illuminate the whole scene
+      // because the shell is hidden for a passenger. Clip their direct
+      // component at the actual windows, leaving the zone fill independent.
+      vec3 directBeam=reflectedLight.directDiffuse+reflectedLight.directSpecular;
+      outgoingLight=max(vec3(0.),outgoingLight-directBeam);
+      float facing=dot(inverseTransformDirection(normal,viewMatrix),cabinUp);
       // Light from each window falls onto the outboard seat. The lower
       // footwells and the join under each bin receive much less sky.
       float edgeX=abs(roomPoint.x),hY=roomPoint.y;
@@ -59,18 +72,17 @@ function zoned(material,levels,daylight,lamp,upper=false){
       float storage=smoothstep(1.7,1.96,edgeX)*(1.-smoothstep(.54,.68,hY));
       outgoingLight*=1.-.47*storage;
       `:''}
-      // Align the daylight pools with the actual first window centre on
-      // each deck. The projection shifts around the window centre height.
-      float phase=${upper?'(roomPoint.z+29.897+.28*(hY-1.0525))/.666':`
-        roomPoint.z< -29.3?(roomPoint.z+35.08+.28*(hY-1.15))/.68:
-        (roomPoint.z+26.617+.28*(hY-1.15))/.666`};
-      float lobe=pow(.5+.5*cos(6.2831853*phase),2.);
-      float wash=smoothstep(.32,2.32,edgeX)*(.14+.7*lobe)*windowDay;
+      float side=mix(cabinSky.x,cabinSky.y,smoothstep(-.92,.92,roomPoint.x));
+      float day=windowDay+side;
+      vec2 spill=windowSpill(roomPoint,cabinSky.z);
+      float wash=smoothstep(.32,2.32,edgeX)*(.14+.7*spill.x)*day;
       float shadow=mix(.63,1.,smoothstep(.02,.92,hY));
       float floorWash=mix(1.,.76,smoothstep(.12,.4,hY)*(1.-smoothstep(.4,.65,hY)));
       float bottom=1.-smoothstep(1.46,1.91,hY);
-      vec3 skylight=vec3(.83,.939,1.09)*(wash*.8+.12*windowDay);
-      outgoingLight+=diffuseColor.rgb*(.17+.15*windowDay+.09*level)*bottom;
+      float warm=cabinSky.w*smoothstep(-.11,.25,side);
+      vec3 daylightTint=mix(vec3(.83,.939,1.09),vec3(1.31,.895,.54),warm);
+      vec3 skylight=daylightTint*(wash*.8+.12*day);
+      outgoingLight+=diffuseColor.rgb*(.17+.15*day+.09*level)*bottom;
       outgoingLight*=mix(vec3(1.),shadow*floorWash*(vec3(.74)+skylight),bottom);
       float foot=1.-smoothstep(.04,.12,hY);
       outgoingLight*=1.-.27*foot;
@@ -83,20 +95,28 @@ function zoned(material,levels,daylight,lamp,upper=false){
       float shade=(1.-smoothstep(.139,.181,consoleX))*(1.-smoothstep(.682,.766,hY));
       outgoingLight*=1.-.34*shade;
       `:''}
-      float daylightFloor=windowDay*(.06+.28*smoothstep(.95,2.9,abs(roomPoint.x)));
-      vec3 spillColor=vec3(.024,.033,.058)+daylightFloor*vec3(.83,.96,1.);
-      outgoingLight*=mix(spillColor,vec3(1.),level);`}
+      float daylightFloor=day*(.06+.28*smoothstep(.95,2.9,abs(roomPoint.x)));
+      vec3 spillColor=vec3(.024,.033,.058)+daylightFloor*mix(vec3(.83,.96,1.),vec3(1.14,.85,.62),warm);
+      outgoingLight*=mix(spillColor,vec3(1.),level);
+      // The lining reflects light from both sides across the aisle. The
+      // local component falls away from the windows and behind solid panels.
+      // Neither depends on the electrical supply or the zone dimmer.
+      float crossSky=windowDay+.5*(cabinSky.x+cabinSky.y);
+      float diffuseSky=.102*crossSky+day*spill.y*(.055+.155*spill.x);
+      vec3 lining=mix(vec3(.935,.971,1.),daylightTint,.56);
+      outgoingLight+=diffuseColor.rgb*lining*diffuseSky*shadow*(.85+.15*facing);
+      // The overhead strip is inside the cabin. Its diffuse contribution
+      // follows the deck normal, never the translated position of a
+      // HemisphereLight mounted thousands of metres from the scene origin.
+      vec3 ceiling=mix(vec3(.111,.093,.079),vec3(.315,.279,.206),.5+.5*facing);
+      outgoingLight+=diffuseColor.rgb*ceiling*(.097*day+level)*shadow;
+      outgoingLight+=directBeam*.88;`}
       #include <opaque_fragment>`)
+    if(!lamp)windowSources(shader,beams)
   }
 }
 
-function cabinLighting(inside,stripMaterial,daylight,exitSigns,levels,rear){
-  const seen=new Set()
-  inside.traverse(({material:m})=>{
-    if(!m||seen.has(m)||(!m.isMeshStandardMaterial&&!m.isMeshLambertMaterial&&m!==stripMaterial))return
-    seen.add(m)
-    zoned(m,levels,daylight,m===stripMaterial)
-  })
+function cabinLighting(inside,stripMaterial,daylight,exitSigns,levels,rear,shade){
   const signs=group(inside),rims=[],paths=[]
   const alerts=exits.map(z=>{
     const lamps=[]
@@ -113,13 +133,20 @@ function cabinLighting(inside,stripMaterial,daylight,exitSigns,levels,rear){
     }
     return boxes(inside,new T.MeshBasicMaterial({toneMapped:false}),lamps)
   })
-  boxes(inside,new T.MeshLambertMaterial(),rims)
+  boxes(inside,new T.MeshLambertMaterial(),rims).name='Seat belt sign housings'
   for(const s of [-1,1])for(const x of [.922,1.561]){
     for(let i=0;i<62&&-26.98+i*.801<rear-.32;i++)paths.push([s*x,.024,-26.98+i*.801,.023,.01,.59,0xffdb94])
   }
   const path=boxes(inside,new T.MeshBasicMaterial({toneMapped:false}),paths)
   const entry=boxes(inside,new T.MeshLambertMaterial(),[
     [-2.976,1.046,doorZ,.114,2.092,1.26,0xdbd7ce],[-2.895,1.054,doorZ,.07,.055,.39,0x716f6b]])
+  entry.name='L1 inside panel'
+  const seen=new Set()
+  inside.traverse(({material:m})=>{
+    if(!m||seen.has(m)||(!m.isMeshStandardMaterial&&!m.isMeshLambertMaterial&&m!==stripMaterial))return
+    seen.add(m)
+    shade(m,levels,daylight,m===stripMaterial)
+  })
   return (a,walking)=>{
     const c=a.system.cabin,power=servicePower(a)
     const emergency=emergencyOn(a)
@@ -140,6 +167,25 @@ export function passengerCabin(root,maps,daylight,model='b748'){
   const rear=wide?20.474:24.47,cut=24.47-rear
   const [fabric,trim,,finish]=maps
   const inside=group(root,0,floorHeight,0),exitSigns=[]
+  inside.userData.cabinDay=daylight
+  const rain=inside.userData.windowRain=windowRain()
+  const sky=inside.userData.cabinSky={value:new T.Vector4(0,0,0,0)}
+  const ray=inside.userData.cabinRay={value:new T.Vector4(0,1,0,0)}
+  const up=inside.userData.cabinUp={value:new T.Vector3(0,1,0)}
+  const beams=inside.userData.cabinBeams=cabinBeams(root,inside)
+  const shade=zoned.bind(null,sky,beams,up,wide)
+  inside.userData.daylight=light=>{
+    beams.update(light)
+    up.value.set(0,1,0).applyQuaternion(inside.quaternion)
+    if(light){
+      sky.value.set(light.left-daylight,light.right-daylight,light.shift,+light.warm)
+      const {x,y,z}=light.direction
+      ray.value.set(x,y,z,light.through)
+    }else{
+      sky.value.set(0,0,0,0)
+      ray.value.set(0,1,0,0)
+    }
+  }
   const eye=new T.Vector3()
   inside.userData.rows=[]
   inside.userData.detail=camera=>{
@@ -378,11 +424,13 @@ export function passengerCabin(root,maps,daylight,model='b748'){
   ceiling(inside,finish,arches,headliner,trim)
   const levels=new T.Vector3(1,1,1)
   cabinWindows(inside,windows,trim,levels,daylight)
-  const strip=new T.HemisphereLight(0xfff5de,0xe2c9bb,.99)
-  inside.userData.fill=strip
-  inside.add(strip)
-  const main=cabinLighting(inside,strips.material,daylight,exitSigns,levels,rear)
-  const upper=(model==='a380'?wideUpper:upperCabin)(inside,maps,daylight,zoned)
-  inside.userData.sync=(a,walking)=>{main(a,walking);upper(a)}
+  const main=cabinLighting(inside,strips.material,daylight,exitSigns,levels,rear,shade)
+  const upper=(model==='a380'?wideUpper:upperCabin)(inside,maps,daylight,shade)
+  inside.userData.sync=(a,walking)=>{
+    main(a,walking)
+    upper(a)
+    rain.sync(a.system.cabin.windowWater)
+  }
+  indoorAir(inside)
   return inside
 }

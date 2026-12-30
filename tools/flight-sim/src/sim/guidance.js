@@ -1,4 +1,5 @@
-import { clamp, feet, knots, jetFor, atmosphere, maxThrust, polar } from './aero.js'
+import {maximumIAS,supportSpeed} from "./speed-limits.js"
+import { passiveYaw, rudderRate, sideSlope, stallAngle, clamp, feet, knots, jetFor, airColumn, indicatedHeight, baroSlope, selectedHeight, maxThrust, polar } from './aero.js'
 import { departureWarning, takeoffSpeeds } from './runway.js'
 import { rad } from './regions.js'
 
@@ -25,7 +26,7 @@ export const approaching=a=>a.arrival&&!a.touch&&!a.grounded&&!a.missed&&a.vs>25
   a.s>a.region.threshold-14000&&Math.abs(a.x)<2300&&a.h<1200
 export function autopilot(a){
   return {cmd:false,at:false,fd:!!a.descent,mode:'HDG',vertical:'ALT',
-    heading:wrap(Math.round(headingOf(a))),altitude:a.descent?2000:a.grounded?5000:Math.max(1000,Math.round((a.h+a.region.elevation)*feet/100)*100),
+    heading:wrap(Math.round(headingOf(a))),altitude:a.descent?2000:a.grounded?5000:Math.max(1000,Math.round(indicatedHeight(a)*feet/100)*100),
     speed:a.descent?150:a.h?Math.round(a.air.ias):180,vs:0,vref:150,
     cmdPitch:a.pitch/rad,cmdBank:0,integral:0,assisted:false,hold:a.h,
     thrust:'',loc:false,gs:false,flare:false,managed:false,protect:false,
@@ -54,15 +55,25 @@ export function unavailable(a){
   return ''
 }
 export const manualFlare=a=>!a.ap.managed&&!a.ap.cmd&&approaching(a)&&a.h<15.5
+// An automatic touchdown remains in the log after directional takeover.
+export function rolloutMode(a){
+  if(!a.system.bus||!a.system.hydPump||a.system.hyd<.35||a.ended)return ''
+  if(a.touch)return a.touch.auto&&a.ground.rollout?(a.grounded?'active':'armed'):''
+  const p=a.ap
+  return p.managed&&p.cmd&&p.loc&&p.gs&&p.flare?'armed':''
+}
 export function annunciations(a){
   if(!a.system.bus)return {active:['','',''],armed:['','','']}
   const p=a.ap,fd=p.fd||p.cmd,app=p.mode==='APP'
-  const power=a.system.reversePower>0?'REV':p.at?(p.thrust||'SPD'):''
+  const power=a.system.reversePower>0?'REV':p.at&&p.limitedSpeed?'SPD LIM':p.at?(p.thrust||'SPD'):''
   const prior=followingDirect(p)?'DIR':p.track?'TRK':'HDG'
-  const roll=!fd?'':app?(p.loc?'LOC':prior):p.mode==='GA'||p.mode==='TO'?'TO/GA':prior
+  const rollout=rolloutMode(a)
+  const roll=rollout==='active'?'ROLLOUT':!fd?'':app?(p.loc?'LOC':prior):p.mode==='GA'||p.mode==='TO'?'TO/GA':prior
   const selected=p.vertical==='TO'||p.vertical==='GA'?'TO/GA':p.path?'FPA':p.vertical
   const vertical=!fd||manualFlare(a)?'':p.protect?'SPD':app&&p.flare?'FLARE':app&&p.gs?'G/S':selected
-  return {active:[power==='ARM'?'':power,roll,vertical],armed:[power==='ARM'?'ARM':'',app&&!p.loc?'LOC':'',app&&!p.gs?'G/S':'']}
+  const lateralArm=rollout==='armed'?'ROLLOUT':app&&!p.loc?'LOC':''
+  const verticalArm=!app?'':!p.gs?'G/S':p.managed&&!p.flare?'FLARE':''
+  return {active:[power==='ARM'?'':power,roll,vertical],armed:[power==='ARM'?'ARM':'',lateralArm,verticalArm]}
 }
 export function brakeTakeoff(a){
   if(!a.grounded||a.ap.mode!=='TO')return
@@ -74,7 +85,7 @@ export function takeoff(a){
   const s=a.system,p=a.ap
   if(a.ground.afterLanding)return '先在跑道对正后选择准备起飞'
   if(a.touch||a.ground.rejected)return '先完成滑跑操作'
-  if(p.altitude<(a.region.elevation*feet+300))return '预选高度过低'
+  if(selectedHeight(a)*feet<300)return '预选高度过低'
   if(a.air.ias>50)return '已超过本模拟的 TO/GA 接通速度'
   const error=unavailable(a)||departureWarning(a)
   if(error)return error
@@ -133,7 +144,7 @@ export function goAround(a){
   a.system.levers.fill(a.throttle)
   a.system.autobrake=0
   a.system.reverse=false
-  a.system.spoiler=0
+  a.system.flightBrake=0
   return ''
 }
 
@@ -141,6 +152,7 @@ export function goAround(a){
 // pilot. It never writes position, velocity, attitude or touchdown state.
 export function guidance(a,input,dt){
   const p=a.ap, sys=a.system
+  p.limitedSpeed=0
   if((p.cmd||p.at)&&unavailable(a))disconnect(a,true)
   if(p.cmd&&(input.turn||input.pull||input.rudder||input.trim))disconnect(a,true)
   if(input.power||input.throttle!=null||!sys.bus){
@@ -152,16 +164,17 @@ export function guidance(a,input,dt){
     if(a.air.ias>=80)p.thrust='HOLD'
     if(p.thrust==='THR REF')a.throttle=Math.min(1,a.throttle+dt*.38)
   }
-  if(a.grounded){
-    if(a.touch?.auto&&a.ground.rollout){
-      if(input.turn||input.rudder||input.tiller||input.leftBrake||input.rightBrake||input.power>0||input.throttle>.02)a.ground.rollout=false
-      else return {...input,auto:true,rudder:clamp(-6*a.yaw-.03*a.x-.08*a.vx,-1,1)}
-    }
-    return input
+  if(a.ground.rollout){
+    // A takeover during a rebound must also prevent re-engagement on contact.
+    const takeover=input.turn||input.rudder||input.tiller||input.leftBrake||input.rightBrake||input.power>0||input.throttle>.02
+    const mode=rolloutMode(a)
+    if(!mode||takeover)a.ground.rollout=false
+    else if(mode==='active')return {...input,auto:true,rudder:clamp(-6*a.yaw-.03*a.x-.08*a.vx,-1,1)}
   }
-  if(p.vertical==='TO'&&a.h>Math.min(457,p.altitude/feet-a.region.elevation-Math.max(40,a.vh*8))){
+  if(a.grounded)return input
+  if(p.vertical==='TO'&&a.h>Math.min(457,selectedHeight(a)-Math.max(40,a.vh*8))){
     if(p.mode==='TO')p.mode='HDG'
-    Object.assign(p,{vertical:'ALT',hold:p.altitude/feet-a.region.elevation,thrust:'',speed:225})
+    Object.assign(p,{vertical:'ALT',hold:selectedHeight(a),thrust:'',speed:225})
   }
   const app=p.mode==='APP', ga=p.vertical==='GA',to=p.vertical==='TO'
   if(app){
@@ -172,7 +185,7 @@ export function guidance(a,input,dt){
     if(p.managed&&p.flare)p.thrust='IDLE'
   }
   const f=a.air, v=Math.max(45,f.airspeed), gs=Math.max(20,a.vs)
-  const selected=p.altitude/feet-a.region.elevation
+  const selected=selectedHeight(a)
   const error=(p.vertical==='ALT'?p.hold:selected)-a.h
   if(followingDirect(p)&&(!a.route||a.route.joined)){
     const r=a.region.threshold
@@ -190,7 +203,7 @@ export function guidance(a,input,dt){
   const course=app&&(p.loc||p.managed)
   let target=clamp(error*.135,-10,11)
   if(p.vertical==='VS'&&!p.gs){
-    const climb=p.vs/(feet*60)
+    const climb=p.vs/(feet*60*Math.max(.5,baroSlope(a)))
     if(Math.abs(error)<Math.max(4,Math.abs(climb)*5)&&climb*error>=0){p.vertical='ALT';p.hold=selected}
     else target=climb
   }
@@ -206,27 +219,51 @@ export function guidance(a,input,dt){
   if(inbound)target=clamp(-gs*Math.tan(3*rad)-deviation(a)*.23,-8,3)
   const flare=app&&p.gs&&p.managed&&p.flare
   if(flare)target=-clamp(.75+.104*a.h,.75,4)
-  const {density}=atmosphere(a.h+a.region.elevation)
+  const {density}=airColumn(a)
   const jet=jetFor(a)
   const weight=a.mass*jet.g
   const q=Math.max(1200,f.q)*jet.area
-  const cl=weight/(q*Math.max(.78,Math.cos(a.bank)))
+  const cl=weight/(q*Math.max(.78,Math.cos(a.bank))*(1-.67*sys.spoiler))
   const alpha=(cl-.16-.023*a.flaps)/5.2
   // Unload before an excessive climb demand pushes through the lift limit.
-  const stallAngle=(15.5-a.flaps*.09)*rad
-  p.protect=p.cmd&&!inbound&&cl>.83*(.16+.023*a.flaps+5.2*stallAngle)
+  const criticalAngle=stallAngle(a.flaps)
+  p.protect=p.cmd&&!inbound&&cl>.83*(.16+.023*a.flaps+5.2*criticalAngle)
   if(p.protect)target=Math.min(target,-3)
   const gamma=Math.asin(clamp(target/v,-.2,.2))
   const pitch=alpha+gamma+clamp((target-a.vh)*.004,-.041,.041)
-  p.cmdPitch=clamp(Math.min(pitch,stallAngle-2*rad+gamma)/rad,-10,ga?12:inbound?8:16)
+  p.cmdPitch=clamp(Math.min(pitch,criticalAngle-2*rad+gamma)/rad,-10,ga?12:inbound?8:16)
   p.cmdBank=course?clamp(-.18*a.x-2.8*a.vx,-10,10):p.track?clamp(-2.8*a.vx,-10,10):clamp(turn*1.5,-25,25)
-  if(flare)p.cmdBank=clamp(-a.vx*1.8-.14*a.x-.18*a.crosswind,-4,4)
-  const rudder=flare?clamp(-19*a.yaw-4*a.yawRate,-1,1):0
+  // As the nose aligns, sideslip replaces the crab angle. Anticipate the
+  // resulting side force before the slower roll response can catch up.
+  if(app&&p.gs&&p.managed&&a.h<24){
+    const u=clamp((24-a.h)/(24-15.5),0,1)
+    const slip=Math.asin(clamp(-a.crosswind/v,-.2,.2))
+    // During the crab, thrust still acts into wind. Introduce the drag
+    // correction with measured sideslip as the aircraft straightens.
+    const bank=Math.atan2(sideSlope*slip+f.cd*f.beta,Math.max(.6,f.cl))/rad
+    const correction=clamp(bank-a.vx*2.8-.18*a.x,-4,4)
+    p.cmdBank+=(correction-p.cmdBank)*u*u*(3-2*u)
+  }
+  // Cancel the passive yaw rate induced by sideslip and coordinated turn.
+  const rudder=flare?clamp(-19*a.yaw-4*a.yawRate-passiveYaw(a)/rudderRate,-1,1):0
   if(p.at&&!to){
-    const speedError=(p.speed-f.ias)/knots
-    const drag=polar(alpha,a.flaps,a.gear,f.mach,a.h+5,jet).cd*q
+    let targetIAS=p.speed
+    if(!ga&&!flare&&!p.protect){
+      const ceiling=maximumIAS(a)
+      // Permit a valid managed speed during acceleration through flap
+      // retraction. Reserve recovery margin for an invalid selection or
+      // a close approach to the limit, with room to clear the warning.
+      const recover=p.speed>ceiling||sys.instruments.speedWarning||
+        p.speed>=ceiling&&f.ias>=ceiling-4&&(a.flapTarget>=a.flaps||!sys.hyd)
+      const upper=Math.floor(ceiling-(recover?4:0))
+      const lower=Math.ceil(1.08*supportSpeed(a))
+      targetIAS=clamp(p.speed,Math.min(lower,upper),upper)
+      if(targetIAS!==p.speed)p.limitedSpeed=targetIAS
+    }
+    const speedError=(targetIAS-f.ias)/knots
+    const drag=(polar(alpha,a.flaps,a.gear,f.mach,a.h+5,jet).cd+.105*sys.spoiler)*q
     const trim=(drag+weight*Math.sin(gamma))/(4*maxThrust(density,f.mach,jet))
-    p.integral=clamp(p.integral+speedError*dt*.0025,-.16,.16)
+    if(!flare&&!p.protect)p.integral=clamp(p.integral+speedError*dt*.0025,-.16,.16)
     let demand=clamp((trim-.02)/.98,0,1)**.625+speedError*.047+p.integral
     if(ga&&p.thrust==='THR REF'||p.protect)demand=1
     if(flare)demand=0

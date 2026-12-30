@@ -1,3 +1,4 @@
+import {glassDrift} from '../sim/rain.js'
 import * as T from 'three'
 import {displayFrames,windscreen} from './a380-trim.js'
 import { clamp } from '../sim/aero.js'
@@ -13,6 +14,8 @@ import { patch,weld } from './airframe-geometry.js'
 import {auxiliary} from './avionics.js'
 import {wipers,clearParkedWipers,sweepRain,rainSweepFilm} from './wipers.js'
 import { rainPaths, dropVertex, dropFragment } from './rain.js'
+import {cockpitMist} from './pane-mist.js'
+import {linerDepth,pilotLiner} from './pilot-liner.js'
 
 function slidingRain(glass){
   const paths=rainPaths()
@@ -30,7 +33,7 @@ function slidingRain(glass){
   }))
   film.frustumCulled=false
   return (a,wide)=>{
-    const changed=paths.update(a.time,a.air.q,a.system.bus&&a.system.landing?1:0,a.system.instruments.rainFilm)
+    const changed=paths.update(a.time,a.air.q,a.system.bus&&a.system.landing?1:0,a.system.instruments.rainFilm,glassDrift(a))
     if(sweepRain(a,wide,paths)||changed)beads.needsUpdate=axes.needsUpdate=true
   }
 }
@@ -46,25 +49,89 @@ function lining(root,atlas,wide) {
   // Preserve the apertures and projected detail of the fixed lining.
   material.onBeforeCompile=shader=>{
     deckPaint(shader,root.userData.airbus)
-    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.uniforms.deckSun=root.userData.deckSun
+    shader.fragmentShader='uniform vec2 deckSun;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       vec2 cell=floor(vMapUv*vec2(2820.,1580.));
       float grain=fract(sin(dot(cell,vec2(3.82,23.16)))*13482.)-.5;
       float trim=1.-smoothstep(.09,.28,diffuseColor.r);
       diffuseColor.rgb*=1.+grain*trim*.108;
       diffuseColor.rgb+=vec3(.004,.005,.006)*trim*diffuseColor.a*diffuse.r;
+      float side=deckSun.x*(2.*smoothstep(.09,.91,vMapUv.x)-1.);
+      vec3 source=mix(vec3(.68,.83,1.),vec3(1.,.67,.39),deckSun.y);
+      diffuseColor.rgb*=vec3(1.)+side*source;
     `)
   }
   const geo=patch(72,42,(u,v)=>{
     const x=u*1672,y=(1-v)*941
-    const side=Math.abs(x-836)/836
-    const z=-67+Math.max(0,side-.72)*303+Math.max(0,235-y)*.44+Math.max(0,y-585)*(wide?.55:.16)
+    const z=linerDepth(x,y)+Math.max(0,y-585)*(wide?.55:.16)
     return [...location(x,y,z),u,v]
   })
   return mesh(root,geo,material)
 }
 
-function panelScreens(parent,{map,prepare},wide,bind){
+// All instruments in a station share aircraft-local light directions. Keep
+// these separate from the live atlas and the three display dimmers.
+function stationLight(){
+  const beam=new T.Vector4(0,1,0,0),tint=new T.Color(),lamps=new T.Vector2()
+  const uniforms={panelBeam:{value:beam},panelTint:{value:tint},panelLamps:{value:lamps}}
+  return {uniforms,update(s,daylight,incident){
+    const d=s.instruments
+    lamps.set(s.bus?d.dome:0,s.bus?d.flood:0)
+    if(daylight){
+      const {x,y,z}=daylight.direction
+      beam.set(x,y,z,incident*(daylight.day||daylight.warm?1:.26))
+    }else beam.set(0,1,0,0)
+    tint.setHex(daylight?.warm?0xffb173:daylight?.day?0xfff1dc:0xbac7ff)
+  }}
+}
+
+const deckLighting=`
+  uniform vec4 panelBeam;
+  uniform vec3 panelTint;
+  uniform vec2 panelLamps;
+  // A low source reaches the side windows. A high one lights mostly the
+  // coaming. The incident term already accounts for cloud and aft occlusion.
+  float windowLight(float lateral){
+    float side=clamp(lateral/610.,-1.,1.)*panelBeam.x;
+    float wash=smoothstep(-.67,.81,side);
+    return panelBeam.w*mix(.68,1.,1.-abs(panelBeam.y))*(.08+.92*wash);
+  }
+`
+
+// Window light bounces off the sill onto the underside of the overhead.
+// Inject it only into the powder coat. Use the undimmed atlas to separate
+// the paint from lenses, lettering and lit annunciators, even on a dead bus.
+function overheadLight(root,lighting){
+  const seen=new Set()
+  // Upper console, four light controls and recessed annunciator faces are
+  // all mounted above the windshield in the original station coordinates.
+  for(const unit of root.children)if(unit.position.y>240)unit.traverse(({material:m})=>{
+    if(!m?.isMeshStandardMaterial||!m.map?.isCanvasTexture||m.toneMapped||seen.has(m))return
+    seen.add(m)
+    const before=m.onBeforeCompile,key=m.customProgramCacheKey()
+    m.customProgramCacheKey=()=>key+'-overhead-spill'
+    m.onBeforeCompile=shader=>{
+      before.call(m,shader)
+      Object.assign(shader.uniforms,lighting.uniforms)
+      shader.fragmentShader=deckLighting+shader.fragmentShader.replace('#include <opaque_fragment>',`
+        vec3 rawCoat=sampledDiffuseColor.rgb;
+        float coatMax=max(rawCoat.r,max(rawCoat.g,rawCoat.b));
+        float paintMask=smoothstep(.012,.045,coatMax)*(1.-smoothstep(.14,.31,coatMax));
+        vec3 coatColor=mix(rawCoat,dot(rawCoat,vec3(.3,.57,.13))*vec3(.82,1.25,1.58),airbusDeck);
+        vec3 place=cameraPosition-vViewPosition*mat3(viewMatrix);
+        vec3 bounce=reflect(-normalize(vViewPosition),normal)*mat3(viewMatrix);
+        float portal=windowLight(place.x+210.*bounce.x);
+        float dome=panelLamps.x*(.20+.12*abs(bounce.x));
+        // The glareshield hides the flood strip from the upper panels.
+        float scatter=panelLamps.y*.033*(1.-smoothstep(260.,530.,place.y));
+        outgoingLight+=paintMask*coatColor*(.59*portal*panelTint+vec3(1.,.72,.42)*(dome+scatter));
+        #include <opaque_fragment>`)
+    }
+  })
+}
+
+function panelScreens(parent,{map,prepare},wide,bind,lighting){
   const data=wide?[
     [432,434,114,109,574,620,222,202],[1123,434,115,109,574,620,222,202],
     [557,434,111,109,814,620,219,202],[1003,434,111,109,814,620,219,202],
@@ -76,38 +143,58 @@ function panelScreens(parent,{map,prepare},wide,bind){
   const lip=mat(0x363330,.56,.08,'rubber')
   const edge=mat(0x62584c,.49,.44)
   const glass=new T.ShaderMaterial({
-    transparent:true,depthWrite:false,uniforms:{strength:{value:1},airbus:parent.userData.airbus},
+    transparent:true,depthWrite:false,toneMapped:false,
+    uniforms:{strength:{value:1},airbus:parent.userData.airbus,...lighting.uniforms},
     vertexShader:`
-      varying vec2 coord;
-      varying vec3 view;
+      varying vec2 coord,station;
+      varying vec3 sight;
       void main(){
         coord=uv;
-        vec4 mv=modelViewMatrix*vec4(position,1.);
-        view=-mv.xyz;
-        gl_Position=projectionMatrix*mv;
+        vec4 point=modelMatrix*vec4(position,1.);
+        // The captain crop enlarges and offsets the same display bank.
+        // Register its PFD and ND centres in the wide station coordinates.
+        station=${wide?'point.xy':'point.xy*.55+vec2(-268.,112.)'};
+        sight=reflect(point.xyz-cameraPosition,normalize(mat3(modelMatrix)*normal));
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
     fragmentShader:`
-      varying vec2 coord;
-      varying vec3 view;
+      ${deckLighting}
+      varying vec2 coord,station;
+      varying vec3 sight;
       uniform float strength,airbus;
       void main(){
-        vec2 p=coord;
-        vec3 dir=normalize(view);
+        // Approximate the side windows and their lower sills in the
+        // reflected view. The field is continuous across the whole bank.
+        vec3 ray=normalize(sight);
+        vec2 hit=station+1100.*ray.xy/max(.2,ray.z);
+        float outboard=smoothstep(292.,785.,abs(hit.x));
+        float opening=outboard*smoothstep(-265.,77.,hit.y);
+        float sill=outboard*exp(-.024*abs(hit.y+85.));
+        float side=windowLight(hit.x);
+        // Frontal sun cannot appear directly on rear-facing glass.
+        float alignment=max(0.,dot(panelBeam.xyz,ray));
+        float direct=panelBeam.w*opening*pow(alignment,48.);
+        float natural=max(0.,strength-dot(panelLamps,vec2(.24,.16)));
+        float sky=natural*(.007+.026*opening+.009*sill);
+        float sunlight=side*(.012+.034*opening+.014*sill)+.047*direct;
+        // Diffuse dome wash and the recessed flood strip have different
+        // angular extents. The latter grazes the top edge under the hood.
+        float dome=panelLamps.x*(.008+.014*smoothstep(-345.,230.,hit.y));
+        float flood=panelLamps.y*.053*exp(-5.4*(1.-coord.y));
+        float sum=sky+sunlight+dome+flood;
+        vec3 colour=(sky*vec3(.29,.43,.59)+sunlight*panelTint+
+          dome*vec3(1.,.76,.49)+flood*vec3(1.,.56,.24))/max(.0001,sum);
+        float fresnel=pow(max(0.,1.-ray.z),5.);
+        // Limit veiling glare over the FMA and scales. The narrow gasket
+        // only darkens the outside border and never adds a luminous line.
+        float glaze=min(.073,(sum+.56*fresnel)*mix(1.,.82,airbus));
         vec2 inset=min(coord,1.-coord);
-        float rim=exp(-95.*min(inset.x,inset.y));
-        float t=p.y-.21*p.x+dir.x*.34;
-        float reflection=smoothstep(.47,.72,t)*.068+.013*exp(-61.*abs(t-.53));
-        float gleam=pow(max(0.,t),7.)*.052;
-        gl_FragColor=vec4(.41,.59,.72,(.019+reflection+gleam+rim*.15)*strength);
-        if(airbus>.5){
-          float lip=exp(-58.*inset.y)+exp(-93.*inset.x);
-          float v=p.y+.43*p.x-.33*dir.x;
-          float sheen=smoothstep(.86,1.32,v)*.085+.012*(1.-smoothstep(0.,.045,abs(v-1.08)));
-          float shade=.82*exp(-44.*(1.-p.y))+.31*lip;
-          vec3 film=mix(vec3(.24,.39,.57),vec3(.005,.008,.014),min(1.,shade*4.));
-          gl_FragColor=vec4(film,(.014+sheen+min(.68,shade))*strength);
-        }
+        float seal=mix(.19,.31,airbus)*exp(-121.*min(inset.x,inset.y));
+        float opacity=seal+glaze*(1.-seal);
+        gl_FragColor=vec4(colour,opacity);
         #include <colorspace_fragment>
+        // Match the actual framebuffer's alpha blend at the dark seal.
+        gl_FragColor.rgb*=glaze*(1.-seal)/max(.0001,opacity);
       }`})
   parent.userData.glass=glass.uniforms.strength
   for(const [x,y,w,h,s=x,t=y,sw=w,sh=h] of data){
@@ -318,8 +405,11 @@ function station(scene,wide,bind,gauges,background,finish,airbus){
   const root=group(scene)
   root.userData.finish=finish
   root.userData.airbus=airbus
+  root.userData.deckSun={value:new T.Vector2()}
   const cover=lining(root,background,wide),shell=cover.material
-  const screens=panelScreens(root,gauges,wide,bind)
+  const header=wide?null:pilotLiner(root,cover.geometry)
+  const lighting=stationLight()
+  const screens=panelScreens(root,gauges,wide,bind,lighting)
   clearParkedWipers(shell,wide)
   const effects=[standby(root,wide,bind),wipers(root,wide),auxiliary(root,wide,bind),windscreen(root,cover,gauges,wide)]
   const controls=(wheel,side)=>{
@@ -406,11 +496,15 @@ function station(scene,wide,bind,gauges,background,finish,airbus){
   effects.push(a=>{for(const part of variants)part.visible=part.userData.model===a.model})
   effects.push(hardwarePalette(root))
   coatHardware(root,finish)
-  return {root,cover,refresh(a,light,up){
+  if(wide)overheadLight(root,lighting)
+  return {root,cover,header,refresh(a,light,up,reference,daylight,incident){
+    lighting.update(a.system,daylight,incident)
     root.userData.glass.value=light
+    const lateral=daylight ? .39*daylight.side/Math.max(.001,light) : 0
+    root.userData.deckSun.value.set(lateral,daylight?.warm ? 1 : daylight?.day ? .39 : 0)
     shell.color.setScalar(light)
     screens(a.system)
-    const backlight=a.system.bus?Math.min(1.3,(.62+.38*light)*a.system.lamps*a.system.instruments.backlight):light*.42
+    const backlight=a.system.bus?Math.min(1.3,(.62+.38*reference)*a.system.lamps*a.system.instruments.backlight):light*.42
     for(const fn of effects)fn(a,backlight,up)
   }}
 }
@@ -457,17 +551,8 @@ export function flightdeck(gaugeCanvas,pilot,overview,input,finish) {
     transparent:true,depthWrite:false,toneMapped:false,opacity:.52
   }),0,215,-120)
   const slide=slidingRain(drops),wipeFilm=rainSweepFilm(drops.material)
-  const mist={value:0}
-  const haze=mesh(scene,new T.PlaneGeometry(2030,1400),new T.ShaderMaterial({
-    transparent:true,depthWrite:false,uniforms:{mist},
-    vertexShader:'varying vec2 p;void main(){p=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader:`varying vec2 p;uniform float mist;
-      void main(){
-        float edge=smoothstep(.265,.49,abs(p.x-.5))+.54*smoothstep(.11,.28,abs(p.y-.5));
-        gl_FragColor=vec4(.36,.46,.56,edge*.31*mist);
-        #include <colorspace_fragment>
-      }`
-  }),0,215,-132)
+  const mist=cockpitMist(base,captain.cover.geometry)
+  scene.add(mist.glass)
   const lamps=[-1,1].map(sign=>{
     const light=new T.PointLight(0xffcf89,0,631)
     scene.add(light);light.position.set(sign*521,47,186);return light
@@ -496,6 +581,7 @@ export function flightdeck(gaugeCanvas,pilot,overview,input,finish) {
       const [x,y,fw,fh]=frames[mode]
       const focused=mode!=='pilot'&&mode!=='wide'
       const portrait=aspect<1
+      if(!wide)captain.header(portrait)
       let h=focused?Math.max(fh,fw/aspect):941
       let w=focused?Math.max(fw,h*aspect):1672
       if(portrait){
@@ -534,13 +620,13 @@ export function flightdeck(gaugeCanvas,pilot,overview,input,finish) {
       try{renderer.render(world,eye)}
       finally{renderer.autoClear=clear}
     },
-    draw(renderer,a){
+    draw(renderer,a,daylight=null){
       const wide=mode!=='pilot'
       const {clientWidth:width,clientHeight:height}=renderer.domElement
       const s=a.system,d=s.instruments
       drops.visible=d.rainFilm>.001
       drops.material.opacity=.52*d.rainFilm
-      haze.visible=(mist.value=d.mist)>.005
+      mist.update(a,wide,daylight,dusk,width<height)
       if(drops.visible){slide(a,wide);wipeFilm(a,wide)}
       lamps.forEach((lamp,i)=>{
         const k=i?'R':'L'
@@ -555,16 +641,33 @@ export function flightdeck(gaugeCanvas,pilot,overview,input,finish) {
         seats.add(active.root)
         active.root.visible=true
       }
-      const lit=s.bus?d.dome*.24+d.flood*.16:0
-      active.refresh(a,Math.min(1.3,(a.wet?.44:dusk?.78:1)+lit),mode==='ceiling'||mode==='wide'&&screenH>941)
+      const dome=s.bus?d.dome:0,flood=s.bus?d.flood:0
+      const lit=dome*.24+flood*.16
+      const base=a.wet?.44:dusk?.78:1
+      const natural=daylight?.forward??base
+      const ratio=natural/base
+      const up=mode==='ceiling'||mode==='wide'&&screenH>941
       if(!paint)map.needsUpdate=true
       const airframe=a.model==='a380'
-      key.color.setHex(dusk?0xffb173:airframe?0xfff6eb:0xffe1bf)
+      key.color.setHex(dusk&&!daylight?0xffb173:airframe?0xfff6eb:0xffe1bf)
       key.position.set(airframe?-6:-4,dusk?1.9:7,airframe?3:5)
-      key.intensity=(a.wet?.96:dusk?2.32:2.64)+lit*3.5
-      fill.intensity=a.wet?.69:dusk?.86:1.24
-      scene.environmentIntensity=a.wet?.46:dusk?.77:1.12
-      sky.intensity=(a.wet?.82:dusk?1.31:1.76)+lit*2.6
+      // The dome and flood remain fixed to the panel. Only the exterior
+      // source moves with the aircraft heading and traverses the cloud.
+      key.intensity=(a.wet?.96:dusk?2.32:2.64)*ratio+lit*3.5
+      let incident=1
+      if(daylight){
+        const {x,z}=daylight.direction
+        // The aft bulkhead blocks light directly behind the pilots.
+        incident=daylight.through*Math.min(1,Math.max(0,-z)+.9*Math.abs(x))
+        fill.position.copy(daylight.direction)
+      }else fill.position.set(4,3,2)
+      active.refresh(a,Math.min(1.3,natural+lit),up,Math.min(1.3,base+lit),daylight,incident)
+      fill.color.setHex(daylight?.warm?0xffb173:daylight?.day?0xfff1dc:0xc5deff)
+      fill.intensity=(a.wet?.69:dusk?.86:1.24)*incident
+      scene.environmentIntensity=(a.wet?.46:dusk?.77:1.12)*ratio
+      // Most flood light stays below the glareshield. The dome illuminates
+      // the station broadly, including the ceiling and side consoles.
+      sky.intensity=(a.wet?.82:dusk?1.31:1.76)*ratio+.624*dome+.074*flood
       const clear=renderer.autoClear
       renderer.autoClear=false
       try{

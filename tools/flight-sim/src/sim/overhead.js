@@ -1,4 +1,4 @@
-import {atmosphere,clamp,feet} from './aero.js'
+import {airColumn,atmosphere,pressureHeight,clamp,feet} from './aero.js'
 
 // Training model. All electrical sources share one bus. The two pneumatic
 // manifolds can be coupled. PACK capacity, leakage and thermal inertia are
@@ -42,26 +42,27 @@ export function conditionAir(a,dt){
     if(o.active[i])active++
   }
   const field=a.region.elevation,ambient=field+Math.max(0,a.h)
-  const ambientPressure=atmosphere(ambient).pressure
+  const ambientPressure=airColumn(a,ambient).pressure
+  const cabinReference=a.isaOffset?pressureHeight(ambientPressure,a.qnh):ambient
   if(dt){
     const capacity=active/o.packs.length
-    const drift=clamp(27-a.h*.003,4,34)
+    const drift=clamp(27-a.h*.003+(a.isaOffset||0),-12,49)
     const exchange=capacity?capacity*dt/25:dt/220
     o.cockpitTemp+=((capacity?o.cockpitSet:drift)-o.cockpitTemp)*exchange
     o.cabinTemp+=((capacity?o.cabinSet:drift)-o.cabinTemp)*exchange*.55
     const previous=o.altitude
     const vent=a.grounded||!active
-    const target=vent?ambient:o.automatic?schedule(a):field+(ambient-field)*o.outflow/100
+    const target=vent?cabinReference:o.automatic?schedule(a):field+(cabinReference-field)*o.outflow/100
     const limit=vent?18:3+capacity
-    o.altitude=clamp(previous+clamp((target-previous)*.11,-limit,limit)*dt,field,ambient)
+    o.altitude=clamp(previous+clamp((target-previous)*.11,-limit,limit)*dt,field,Math.max(field,cabinReference))
     // Bound differential pressure with a passive relief valve, including
     // manual operation. Inverse ISA below the tropopause for cabin altitude.
     const maxPressure=ambientPressure+8.8*6894.76
-    if(atmosphere(o.altitude).pressure>maxPressure)
-      o.altitude=288.15/.0065*(1-(maxPressure/101325)**(1/5.25588))
+    if(atmosphere(o.altitude,a.qnh).pressure>maxPressure)
+      o.altitude=pressureHeight(maxPressure,a.qnh)
     o.rate=(o.altitude-previous)/dt*feet*60
   }
-  o.delta=Math.max(0,(atmosphere(o.altitude).pressure-ambientPressure)/6894.76)
+  o.delta=Math.max(0,(atmosphere(o.altitude,a.qnh).pressure-ambientPressure)/6894.76)
 }
 
 const selected=b=>b?'接通':'断开'

@@ -35,18 +35,65 @@ export function boxes(parent,material,items,geometry=new T.BoxGeometry(1,1,1)) {
   parent.add(out)
   return out
 }
-export function dispose(root) {
-  const resources=new Set()
+function resourcesOf(root,visit){
   root.traverse(o=>{
-    if(o.isInstancedMesh)resources.add(o)
-    if(o.isSkinnedMesh)resources.add(o.skeleton)
-    if(o.geometry)resources.add(o.geometry)
+    if(o.isInstancedMesh)visit(o)
+    if(o.isSkinnedMesh&&o.skeleton)visit(o.skeleton)
+    if(o.geometry)visit(o.geometry)
     if(o.material)for(const m of [o.material].flat()){
-      resources.add(m)
-      for(const tex of m.userData?.textures||[])resources.add(tex)
-      for(const val of Object.values(m))if(val?.isTexture)resources.add(val)
+      visit(m)
+      for(const tex of m.userData?.textures||[])if(tex)visit(tex)
+      for(const val of Object.values(m))if(val?.isTexture)visit(val)
     }
   })
+}
+
+export function dispose(root){
+  const resources=new Set()
+  resourcesOf(root,r=>resources.add(r))
   resources.forEach(r=>r.dispose())
   root.removeFromParent()
+}
+
+// A departing terminal can share textures, skinned geometry and even whole
+// materials with the passenger cabin or with an airport currently detached
+// from the render tree. Destroy only resources unique to this visit.
+export function retireBranch(root,owners,shared=[]){
+  root.removeFromParent()
+  const pending=new Set()
+  resourcesOf(root,item=>pending.add(item))
+  for(const item of shared)pending.delete(item)
+  for(const owner of owners){
+    if(!owner||owner===root)continue
+    resourcesOf(owner,item=>{
+      pending.delete(item)
+      // Uniforms can borrow sheets from another group, including sampler
+      // arrays. Owning passes register their own images in userData.textures.
+      if(item.isMaterial&&item.uniforms)for(const {value} of Object.values(item.uniforms)){
+        if(value?.isTexture)pending.delete(value)
+        if(Array.isArray(value))for(const tex of value)if(tex?.isTexture)pending.delete(tex)
+      }
+    })
+  }
+  pending.forEach(item=>item.dispose())
+  root.clear()
+}
+
+// Ordinary fog mixes an object with air colour. Adding that result over
+// already fogged scenery would deposit yet more light for every hidden
+// lamp. Attenuate additive radiance over its full path instead.
+export function attenuateGlow(shader){
+  shader.vertexShader=shader.vertexShader.replace('#include <fog_vertex>',`
+    #ifdef USE_FOG
+      vFogDepth=length(mvPosition.xyz);
+    #endif`)
+  shader.fragmentShader=shader.fragmentShader.replace('#include <fog_fragment>',`
+    #ifdef USE_FOG
+      #ifdef FOG_EXP2
+        float opticalPath=vFogDepth*fogDensity;
+        gl_FragColor.a*=exp(-.72*opticalPath*opticalPath);
+      #else
+        gl_FragColor.a*=1.-smoothstep(fogNear,fogFar,vFogDepth);
+      #endif
+    #endif`)
 }

@@ -18,7 +18,7 @@ test('current settings round trip for every flight and invalid options fall back
     assert.deepEqual(restoreSettings(settings,true),settings)
   }
   const defaults=restoreSettings(null,false)
-  for(const saved of [[],42,'old',{id:['final'],weather:'constructor',wind:-1,crosswind:120,
+  for(const saved of [[],42,'old',{id:['final'],weather:'constructor',wind:-11,crosswind:120,
     quality:0,view:'walk',lesson:'constructor',stand:true,direct:{},audio:null}]){
     assert.deepEqual(restoreSettings(saved,false),defaults)
   }
@@ -112,4 +112,19 @@ test('temporary hangar takeoff and restarts preserve the selected route and netw
   assert.ok(resumed.route&&resumed.full)
   const legacy=restoreSettings({id:'circuitJP',route:true,onlineTerrain:'true'},false)
   assert.ok(!legacy.onlineTerrain&&!launchFlight(legacy).a.route)
+})
+
+test('flight history retains the surface report without importing unrelated or invalid fields',()=>{
+  const config=restoreSettings({id:'final',weather:'night',qnh:977,wind:10,crosswind:-4,shear:12,isaOffset:-7})
+  const logs=[],log=flightLogger(logs,()=>{})
+  const a=launchFlight(config).a
+  for(let i=0;i<200;i++)step(a)
+  log(a)
+  const [saved]=restoreHistory(JSON.parse(JSON.stringify(logs)))
+  assert.deepEqual(saved.conditions,{weather:'night',qnh:977,wind:10,crosswind:-4,shear:12,isaOffset:-7})
+  for(const patch of [{weather:'other'},{qnh:0},{wind:{}},{shear:17},{crosswind:99}]){
+    const [legacy]=restoreHistory([{...saved,conditions:{...saved.conditions,...patch}}])
+    assert.equal(legacy.name,saved.name)
+    assert.equal(legacy.conditions,undefined)
+  }
 })

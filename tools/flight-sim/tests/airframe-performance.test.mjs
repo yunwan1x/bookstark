@@ -48,7 +48,8 @@ for(const model of ['b748','a380']){
       assert.equal(pair[0].material,pair[1].material)
     }
 
-    // Before batching, 472 / 470 visible meshes drew the same triangles.
+    // Compare the same posed aircraft, counting each source mesh once.
+    // Also check the submitted triangle count of the new instanced blades.
     a.flaps=30
     a.system.spoiler=1
     plane.update(a,false,false)
@@ -58,8 +59,24 @@ for(const model of ['b748','a380']){
       meshes++
       triangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3
     })
-    assert.ok(meshes<=(model==='b748'?432:438))
-    assert.equal(triangles,model==='b748'?311528:343904)
+    assert.ok(meshes<=(model==='b748'?432:438),model+' meshes '+meshes+', triangles '+triangles)
+    const blades=root.getObjectByName('Exterior windshield wipers')
+    assert.equal(blades.count,96)
+    assert.equal(blades.geometry.index.count/3*blades.count,3072)
+    // Curved trailing edges, flap noses and linkage mounts add 1744
+    // or 2404 source triangles. Preserve the original draw budget.
+    assert.equal(triangles,model==='b748'?311512+1744:343616+2404)
+    const lamps=root.getObjectByName('Wing root landing lights')
+    assert.equal(lamps.children.filter(o=>o.isMesh).length,2)
+    const lens=lamps.children.find(o=>o.isMesh&&o.material.emissiveIntensity===1&&o.material.emissive.getHex()===0xfff3d9)
+    assert.ok(lens)
+    for(const [bus,landing] of [[true,false],[false,true],[true,true]]){
+      Object.assign(a.system,{bus,landing})
+      plane.update(a,false,false)
+      assert.equal(lens.material.emissiveIntensity,+(bus&&landing))
+      assert.equal(lamps.children.filter(o=>o.isSprite&&o.visible).length,bus&&landing?4:0)
+      assert.ok(lamps.children.every(o=>o.isSprite||o.visible))
+    }
 
     const composed=new T.Matrix4(),view={position:new T.Vector3()}
     for(const [flaps,gear,load,stick] of [[0,0,1,0],[30,1,1.1,.78],[7,.47,-.32,-.9],

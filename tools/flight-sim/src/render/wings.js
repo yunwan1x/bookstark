@@ -2,7 +2,7 @@ import * as T from 'three'
 import { group, mesh, unlit } from './primitives.js'
 import { glow, lathe, mix, patch, strut, weld } from './airframe-geometry.js'
 import { clamp, jet } from '../sim/aero.js'
-import { rad } from '../sim/regions.js'
+import { trailingEdges } from './flaps.js'
 
 // Stations give the span coordinate, leading edge height, sweep, chord, thickness.
 const tip=jet.span/2
@@ -87,7 +87,7 @@ function morphSurface(geo,axes,flexAt,spanTip){
   const attribute=()=>new T.BufferAttribute(new Float32Array(position.count*3),3)
   const points=axes.map(attribute),normals=axes.map(attribute)
   for(let i=0;i<position.count;i++){
-    const x=position.getX(i),bend=flexAt(x)
+    const x=position.getX(i),bend=flexAt(x,i)
     const slope=2*Math.max(0,x-3)/(spanTip-3)**2
     for(let j=0;j<axes.length;j++){
       const axis=axes[j]
@@ -110,7 +110,16 @@ export function flexible(wing,seam,profile,bendFn=bending,spanTip=tip,mirror=[])
     if(other&&other.rigid===rigid&&other.joint===joint&&sameSurface(geo,other.geo)){
       part.geometry=other.geo
     }else{
-      const flexAt=joint?x=>skinBend(x,profile,bendFn):bendFn
+      let flexAt=joint?x=>skinBend(x,profile,bendFn):bendFn
+      if(rigid&&part.material.userData?.flapSkin){
+        // The cove has extra stations at the panel boundaries. Match its
+        // two lips to the coarser skin, then return to the carriage's
+        // local bend inside the well so the nose clearance stays intact.
+        flexAt=(x,i)=>{
+          const lip=T.MathUtils.smoothstep(Math.abs(geo.attributes.uv.getX(i)-2.5),.31,.5)
+          return mix(bendFn(x),skinBend(x,profile,bendFn),lip)
+        }
+      }
       morphSurface(geo,rigid?[1]:[0,1,2],flexAt,spanTip)
       mirror[slot]={geo,rigid,joint}
     }
@@ -135,47 +144,6 @@ export function flexible(wing,seam,profile,bendFn=bending,spanTip=tip,mirror=[])
 }
 
 const wing747=wing
-export function control(wingRoot,m,left,right,aileron,wing=wing747,tracks=guides) {
-  const f=group(wingRoot)
-  const start=.738
-  for(const s of [-1,1]){
-    panel(f,m.wing,wing,left,right,start,1,s)
-    panel(f,m.seam,wing,left,right,.738,.7405,s,s*.004,1)
-    panel(f,m.seam,wing,left,right,.902,.904,s,s*.004,1)
-  }
-  hinge(f,m,wing,left,right,start,false)
-  rib(f,m,wing,left,start,1)
-  rib(f,m,wing,right,start,1,true)
-  for(const x of tracks)if(x>left&&x<right)fairing(f,m,x,true,wing)
-  weld(f)
-  const pivot=new T.Vector3(...section(wing,left,start))
-  const axis=new T.Vector3(...section(wing,right,start)).sub(pivot).normalize()
-  return (a,side)=>{
-    const angle=aileron?-side*a.system.aileron*.31:a.flaps*rad
-    f.quaternion.setFromAxisAngle(axis,angle)
-    f.position.copy(pivot).applyQuaternion(f.quaternion).negate().add(pivot)
-    if(!aileron){
-      f.position.z+=.88*angle
-      f.position.y-=.31*angle
-    }
-  }
-}
-
-// The aft half of each flap track fairing travels with its flap.
-const guides=[5.8,9.63,12.25,16.32,19.97,24.04]
-export function fairing(parent,m,x,moving,wing=wing747) {
-  const [,y,z]=section(wing,x,.738,-1)
-  const size=x<14?.98:.73
-  const profile=moving?
-    [[-.004,0],[0,.308],[.77,.309],[1.72,.26],[2.46,.177],[2.88,.083],[2.99,0]]:
-    [[-2.69,.014],[-2.23,.159],[-1.14,.292],[-.026,.312],[-.019,0]]
-  const pod=lathe(profile,16)
-  pod.scale(.85*size,1.08*size,size)
-  pod.rotateX(.061)
-  pod.translate(x,y-.173*size,z)
-  mesh(parent,pod,m.pylon)
-  if(!moving)strut(parent,m.titanium,[x,y+.128,z-.659],[x,y-.292,z+.526],.115,.076)
-}
 
 export function spoiler(wingRoot,m,left,right,wing=wing747) {
   const leaf=group(wingRoot),start=.521
@@ -185,6 +153,8 @@ export function spoiler(wingRoot,m,left,right,wing=wing747) {
   const point=(x,u,v)=>{
     const p=section(wing,x,mix(start,.722,u),1)
     p[1]+=.019-v*mix(.053,.014,u)
+    p[3]=u
+    p[4]=x-left
     return p
   }
   for(const side of [0,1]){
@@ -263,9 +233,8 @@ export function makeWing(parent,m,side,mirror) {
     for(const [x1,x2] of [[1.9,4.13],[30.77,tip]])
       panel(half,m.wing,wing,x1,x2,.738,1,s)
   }
-  hinge(half,m,wing,4.13,30.77,.738,true)
   rib(half,m,wing,tip,0,1,true)
-  for(const x of guides)fairing(half,m,x,false)
+  const controls=[trailingEdges(half,m,wing,section,bending)]
   // Underside service covers and small slat actuators.
   for(const x of [8.42,10.9,14.29,16.75,19.26,24.44,26.7,28.84]){
     const [,y,z]=section(wing,x,.147,-1)
@@ -287,8 +256,6 @@ export function makeWing(parent,m,side,mirror) {
   mesh(half,new T.SphereGeometry(1,10,6),m.titanium,lightX-.055,lightY,lightZ+.119)
     .scale.set(.114,.073,.23)
   weld(half)
-  const controls=[[4.13,8.55],[8.576,12.56],[12.589,15.34,true],[15.365,20.26],
-    [20.287,24.79],[24.815,30.77,true]].map(s=>control(half,m,...s))
   for(const [left,right] of [[5,8.12],[8.14,10.17],[10.19,12.55],[15.55,18.39],[18.42,21.36],[21.38,24.49]])
     controls.push(spoiler(half,m,left,right))
   // Hinged leading-edge panels deploy from beneath the leading edge.
@@ -304,8 +271,8 @@ export function makeWing(parent,m,side,mirror) {
   const strobe=mesh(lights,new T.SphereGeometry(.066,16,8),unlit(0xf8ffff),0,0,.227)
   const emitter=mesh(nav,new T.SphereGeometry(.047,18,10),unlit(side>0?0xc4ffdc:0xffbea4),.048,.006,-.076)
   emitter.scale.set(.76,.93,1.46)
-  glow(nav,side>0?m.green:m.red,1.39,.086,.019,-.112)
-  glow(strobe,m.flash,.94,.033,.011,0)
+  glow(nav,side>0?m.green:m.red,1.39,.086,.019,-.112,'position')
+  glow(strobe,m.flash,.94,.033,.011,0,'strobe')
   // The dyed cover and anodised rear ring remain visible without power.
   const cover=mesh(half,new T.SphereGeometry(1,24,12),
     new T.MeshPhysicalMaterial({color:side>0?0x277f5d:0x9d2321,roughness:.128,clearcoat:.92,

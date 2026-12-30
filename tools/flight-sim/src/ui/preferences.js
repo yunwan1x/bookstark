@@ -12,6 +12,18 @@ export const weatherNames={day:['多云','16:20'],sunset:['黄昏','18:10'],nigh
 function number(value){
   return typeof value==='string'&&/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(value.trim())?Number(value):value
 }
+const metLimits=[['gust',0,12],['shear',-15,15],['isaOffset',-25,25],['qnh',970,1040],['wind',-10,20],['crossShear',-12,12],['crosswind',-10,10]]
+function readConditions(value){
+  if(!value||typeof value.weather!=='string'||!Object.hasOwn(weatherNames,value.weather))return
+  const out={weather:value.weather}
+  for(const [key,min,max] of metLimits){
+    if((key==='gust'||key==='crossShear')&&value[key]===undefined)continue
+    const n=value[key]
+    if(!Number.isInteger(n)||n<min||n>max)return
+    out[key]=n
+  }
+  return out
+}
 export function restoreSettings(saved,mobile){
   const config={stand:0,lesson:'manual',id:'takeoff',weather:'day',wind:0,crosswind:0,direct:false,quality:1,view:'cockpit',assist:true,mobile,audio:true}
   if(!saved||typeof saved!=='object'||Array.isArray(saved))return config
@@ -29,7 +41,7 @@ export function restoreSettings(saved,mobile){
   if(Number.isInteger(stand)&&stands[stand])config.stand=stand
   const quality=number(saved.quality)
   if([.75,1,1.5].includes(quality))config.quality=quality
-  for(const [key,min,max] of [['wind',0,20],['crosswind',-10,10]]){
+  for(const [key,min,max] of metLimits){
     const value=number(saved[key])
     if(Number.isInteger(value)&&value>=min&&value<=max)config[key]=value
   }
@@ -52,10 +64,21 @@ export function launchFlight(config,{hangar=false,practice=false,explore=false,t
   const weather=hangar||practice?'day':config.weather
   const id=hangar||explore||quickStart?'takeoff':practice?'final':taxiStart?(scenarios[config.id].region.id==='tokyo'?'circuitJP':'circuit'):config.id
   const route=!!config.route&&id==='circuit'&&!taxiStart
-  const a=createFlight(id,{route,model:config.model,wind:practice||hangar?0:config.wind/knots,crosswind:practice||hangar?0:config.crosswind/knots,
+  const a=createFlight(id,{route,model:config.model,isaOffset:practice||hangar?0:config.isaOffset,qnh:practice||hangar?1013:config.qnh,shear:practice||hangar?0:(config.shear??0)/knots,
+    crossShear:practice||hangar?0:(config.crossShear??0)/knots,
+    gust:practice||hangar?0:(config.gust??0)/knots,
+    wind:practice||hangar?0:config.wind/knots,crosswind:practice||hangar?0:config.crosswind/knots,
     stand:config.stand,taxiStart,parked:explore||hangar,direct:!practice&&config.direct,wet:weather==='night',
     challenge:!practice&&config.lesson==='challenge',auto:!practice&&config.lesson==='auto'})
   const [hh,mm]=weatherNames[weather][1].split(':').map(Number)
+  a.conditions={weather,qnh:a.qnh,isaOffset:a.isaOffset,wind:Math.round(a.wind*knots),
+    crosswind:Math.round(a.crosswind*knots),shear:Math.round((a.windLayer?.delta??0)*knots)}
+  if(a.windLayer){
+    a.conditions.wind=Math.round(a.windLayer.head*knots)
+    a.conditions.crosswind=Math.round(a.windLayer.cross*knots)
+  }
+  if(a.windLayer?.crossDelta)a.conditions.crossShear=Math.round(a.windLayer.crossDelta*knots)
+  if(a.gust)a.conditions.gust=Math.round(a.gust*knots)
   a.terminalMinutes=hh*60+mm
   a.motion=config.motion||'normal'
   a.practice=practice
@@ -83,6 +106,8 @@ export function restoreHistory(rows){
       log[key]=Number.isFinite(n)&&n>=0?row[key]:'—'
     }
     if(typeof row.aircraft==='string')log.aircraft=row.aircraft.slice(0,64)
+    const conditions=readConditions(row.conditions)
+    if(conditions)log.conditions=conditions
     const rollout=readRollout(row.rollout)
     if(rollout)log.rollout=rollout
     const track=readTrack(row.track)
@@ -104,6 +129,7 @@ export function flightLogger(logs,save){
       aircraft=a
       record={date:new Date().toLocaleString('zh-CN'),name:a.name}
       if(a.aircraft)record.aircraft=a.aircraft
+      if(a.conditions)record.conditions={...a.conditions}
       logs.unshift(record)
       if(logs.length>30)logs.length=30
     }else if(lastTime===a.time&&(!done||record.result==='航程完成'))return

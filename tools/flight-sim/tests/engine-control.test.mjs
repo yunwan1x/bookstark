@@ -1,9 +1,10 @@
+import {fanN1} from '../src/sim/fan.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {createFlight,step} from '../src/sim/flight.js'
 import {command,setThrottle,setTarget} from '../src/sim/systems.js'
 import {annunciations} from '../src/sim/guidance.js'
-import {feet} from '../src/sim/aero.js'
+import {feet,forces} from '../src/sim/aero.js'
 import {takeoffSpeeds} from '../src/sim/runway.js'
 
 test('unlinking takes the levers back from A/T without dropping independent CMD',()=>{
@@ -65,4 +66,37 @@ test('HDG and DIR during the initial climb preserve takeoff guidance until verti
     for(let i=0;i<1800&&b.ap.vertical==='TO';i++)step(b)
     assert.deepEqual(annunciations(b).active,['SPD',roll,'ALT'])
   }
+})
+
+for(const model of ['b748','a380'])test(model+' fan coasts after cutoff and windmills only in moving air',()=>{
+  const a=createFlight('cruise',{model}),s=a.system
+  const n=fanN1(a,0)
+  step(a,{cut:0})
+  assert.ok(Math.abs(fanN1(a,0)-n)<1)
+  const first=s.fanAngle[0]
+  for(let i=0;i<900;i++)step(a)
+  assert.equal(s.fanIdle[0],0)
+  assert.ok(fanN1(a,0)>10&&fanN1(a,0)<19)
+  assert.notEqual(first,s.fanAngle[0])
+  assert.ok(a.air.engines[0]<0)
+  const b=createFlight('start',{model})
+  for(let i=0;i<300;i++)step(b)
+  assert.equal(fanN1(b,0),0)
+  assert.equal(b.system.fanAngle[0],0)
+})
+
+for(const model of ['b748','a380'])test(model+' unpowered inlet drag scales with axial flow and produces mirrored yaw',()=>{
+  const failed=i=>{
+    const a=createFlight('cruise',{model}),s=a.system
+    s.idle[i]=s.fanIdle[i]=a.spool[i]=0
+    a.pitch=0;a.yaw=0;a.vh=a.vx=0;a.vs=100
+    const low=forces(a).engines[i]
+    a.vs=200
+    a.air=forces(a)
+    assert.ok(low<0&&Math.abs(a.air.engines[i]/low-4)<1e-6)
+    step(a)
+    return a.yawRate
+  }
+  const left=failed(0),right=failed(3)
+  assert.ok(left<0&&right>0&&Math.abs(left+right)<1e-9)
 })

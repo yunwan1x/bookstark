@@ -29,7 +29,7 @@ export function airFrame(a){
   const distance=(a.route?a.route.remaining:Math.hypot(a.x,r.threshold-a.s))/nm
   const approach=a.ap.mode==='APP'||a.arrival&&!a.missed
   const local=approach&&distance<3?3:approach&&distance<6?6:distance<10?10:20
-  const auto=a.route&&distance>20?(distance>80?160:distance>40?80:40):local
+  const auto=a.hazardMap?3:a.route&&distance>20?(distance>80?160:distance>40?80:40):local
   const range=[0,3,6,10,20,40][a.system?.instruments?.range]||auto
   const k=118/(range*nm),cos=Math.cos(a.yaw),sin=Math.sin(a.yaw)
   const point=(x,s)=>[k*((x-a.x)*cos-(s-a.s)*sin),-k*((x-a.x)*sin+(s-a.s)*cos)]
@@ -70,6 +70,19 @@ export function drawAirMap(c,a,text,line){
   const {distance,range,point,drift}=airFrame(a),p=a.ap,r=a.region
   c.save()
   c.beginPath();c.arc(0,0,119,-Math.PI,0);c.lineTo(119,14);c.lineTo(-119,14);c.clip()
+  if(a.hazardMap){
+    const {cells,width}=a.hazardMap
+    const size=width*118/(range*nm)
+    for(const {x,s,height} of cells){
+      const [u,v]=point(x,s)
+      if(v>size||u*u+v*v>(119+size)**2)continue
+      const above=height-a.h
+      c.fillStyle=above>=0?'#ef3838cb':above>=-75?'#ffad36af':'#53805c99'
+      c.save();c.translate(u,v);c.rotate(-a.yaw)
+      c.fillRect(-size/2,-size/2,size+.2,size+.2)
+      c.restore()
+    }
+  }
   function path(points,color,width=2,dash=[]){
     c.setLineDash(dash);c.strokeStyle=color;c.lineWidth=width
     c.beginPath()
@@ -113,6 +126,7 @@ export function drawAirMap(c,a,text,line){
     line(-10,6,0,-9,white,1.8);line(0,-9,10,6,white,1.8);line(0,-9,0,10,white,1.8)
   }
   c.fillStyle=ink;c.fillRect(-102,1,47,19);c.fillRect(31,1,72,19)
+  if(a.hazardMap)text('TERR',-64,-13,11,a.terrainRisk?.urgent?'#ff564c':'#ffb54d')
   text(range+' NM',-99,15,12,cyan,'left')
   text('RW '+distance.toFixed(1),99,15,12,white,'right')
 }

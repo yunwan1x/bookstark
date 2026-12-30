@@ -1,5 +1,8 @@
+import {trackedJet,trafficCamera} from '../sim/departure-traffic.js'
+import {fanN1} from '../sim/fan.js'
+import {nearestTug} from '../sim/service-road.js'
 import {rainExposure} from '../sim/rain.js'
-import {floorHeight,upperRise,doorZ} from '../sim/walk.js'
+import {worldPoint,floorHeight,upperRise,doorZ} from '../sim/walk.js'
 import {noseArmFor} from '../sim/taxiways.js'
 // Synthesized engine and airflow noise. No music or outside recordings.
 import {servicePower} from '../sim/cabin.js'
@@ -8,6 +11,29 @@ import {servicePower} from '../sim/cabin.js'
 function fade(x){
   const n=Math.max(0,Math.min(1,x))
   return n*n*(3-2*n)
+}
+
+// The stand microphones move with the spotter camera. Reuse the road
+// vehicle voice for the tractor, hydraulic drive and baggage motor.
+function rampMotor(t,camera){
+  if(!t.service||t.blocked)return null
+  const job=t.service,tug=t.bay.tug
+  if(t.transfer){
+    const p=t.transfer,bus=p.stage==='bus'||p.stage==='leave'
+    if(!p.velocity)return null
+    const dx=Math.sign(t.x)*(bus?p.bus:191.3)-camera.x
+    const dz=camera.s-t.bay.s+(bus?24:6.4+p.offset),d=Math.hypot(dx,dz,camera.y-1)
+    return {pan:(dx*Math.cos(camera.yaw)+dz*Math.sin(camera.yaw))/d,
+      speed:p.velocity,pitch:(bus?58:92)+p.velocity*12,gain:1/Math.hypot(1,d/9)}
+  }
+  const moving=tug.speed>0,belt=job.stage==='transfer'
+  if(!moving&&(job.paused||job.stage==='ready'||job.stage==='done'))return null
+  const dx=Math.sign(t.x)*(moving?tug.x:192)-camera.x
+  const dz=camera.s-t.bay.s-(moving?9:6)
+  const d=Math.hypot(dx,dz,camera.y-1)
+  return {pan:(dx*Math.cos(camera.yaw)+dz*Math.sin(camera.yaw))/d,
+    speed:moving?tug.speed:belt?.7:.3,pitch:moving?72+tug.speed*14:belt?106:147,
+    gain:(moving?1:.44)/Math.hypot(1,d/8)}
 }
 
 // Crossfade along the final two metres through the L1 opening. The
@@ -25,7 +51,8 @@ export function walkMix(w){
 }
 
 export function sound() {
-  let audio,bus,wind,engine,reverse,rolling,rubber,strut
+  let vehicle
+  let jetNoise,buffet,audio,bus,wind,engine,reverse,rolling,rubber,strut
   let samplesBuffer,walker,lastStep,history,nextShoe=0,vent,apu,apuPitch,apuAir,rain
   const shoes=new Set()
   const shafts=[]
@@ -73,6 +100,8 @@ export function sound() {
       turbine.start()
       apuAir=noise(510,true)
       rain=noise(3050,true)
+      buffet=noise(240)
+      jetNoise=noise(680)
     }
     if(audio.state==='suspended')audio.resume().catch(()=>{})
   }
@@ -101,16 +130,70 @@ export function sound() {
     pulse(hard?310:carpet?145:215,hard?.43:carpet?.27:.34,hard?.23:.16,0)
     pulse(hard?2350:carpet?730:1620,hard?.118:carpet?.041:.092,.088,.018)
   }
-  function walk(a,play,w,distance){
-    const inside=w.zone==='cabin'||w.zone==='upper'||w.zone==='internal'
-    update(a,play,inside?'cabin':'walk',distance,w.z,w.x/2.71,(w.height-floorHeight)/upperRise,w)
+  // Created on first audible pass. Reuse the graph on later visits.
+  function tugMix(source,tune){
+    if(!vehicle){
+      if(!source)return
+      const motor=audio.createOscillator(),rumble=audio.createBufferSource()
+      const pan=audio.createStereoPanner?.()??audio.createGain()
+      const tone=audio.createGain(),road=audio.createGain(),filter=audio.createBiquadFilter()
+      tone.gain.value=road.gain.value=0
+      filter.frequency.value=490
+      rumble.buffer=samplesBuffer
+      rumble.loop=true
+      motor.type='triangle'
+      motor.connect(tone).connect(pan)
+      rumble.connect(filter).connect(road).connect(pan)
+      pan.connect(bus)
+      motor.start()
+      rumble.start()
+      vehicle={pan:pan.pan,hz:motor.frequency,tone:tone.gain,road:road.gain}
+    }
+    const gain=source?.gain??0,speed=source?.speed??0
+    if(source){
+      if(vehicle.pan)tune(vehicle.pan,source.pan)
+      tune(vehicle.hz,source.pitch)
+    }
+    tune(vehicle.tone,gain*(.051+.008*speed))
+    tune(vehicle.road,gain*.052*speed)
   }
-  function update(a,play,view='cockpit',distance,station=view==='cockpit'?-32:0,side=0,upper=0,w=null) {
+  function walk(a,play,w,distance,barriers){
+    const inside=w.zone==='cabin'||w.zone==='upper'||w.zone==='internal'
+    update(a,play,inside?'cabin':'walk',distance,w.z,w.x/2.71,(w.height-floorHeight)/upperRise,w,barriers)
+  }
+  // Dedicated cockpit warning channel. It must survive cabin service
+  // isolation but stop on pause, power loss or a change of listener.
+  let warning,nextWarning=0,urgent=false
+  function terrainTone(risk,changed){
+    const t=audio.currentTime
+    if(changed||!risk||urgent!==risk.urgent){
+      if(warning)warning.stop(t)
+      warning=null
+      nextWarning=0
+    }
+    urgent=!!risk?.urgent
+    if(!risk||t<nextWarning)return
+    const tone=audio.createOscillator(),level=audio.createGain()
+    tone.type='triangle'
+    tone.frequency.setValueAtTime(340,t)
+    tone.frequency.exponentialRampToValueAtTime(urgent?1230:790,t+.22)
+    level.gain.setValueAtTime(.0001,t)
+    level.gain.exponentialRampToValueAtTime(urgent?.24:.14,t+.016)
+    level.gain.exponentialRampToValueAtTime(.0001,t+.32)
+    tone.connect(level).connect(bus)
+    warning=tone
+    tone.onended=()=>{if(warning===tone)warning=null}
+    tone.start(t)
+    tone.stop(t+.33)
+    nextWarning=t+(urgent?.57:1.7)
+  }
+  function update(a,play,view='cockpit',distance,station=view==='cockpit'?-32:0,side=0,upper=0,w=null,barriers) {
     if(!audio)return
     set(bus.gain,play&&a ? .46 : 0)
     const changed=cabin!==a?.system.cabin
     const starting=changed||!playing
     playing=!!(play&&a)
+    terrainTone(playing&&view==='cockpit'&&a.system.bus?a.terrainRisk:null,changed)
     if(!playing||changed||walker!==w||w?.follow||history!==w?.previousSteps){
       for(const src of shoes)src.stop()
       shoes.clear()
@@ -177,11 +260,17 @@ export function sound() {
     if(!play)return
     // A new flight must not inherit the previous airspeed or shaft levels.
     const tune=starting?(param,value)=>param.setValueAtTime(value,audio.currentTime):set
+    const subject=w?.spotter&&trackedJet(a)
+    const camera=subject&&trafficCamera(a,window.innerWidth/window.innerHeight||1)
+    const power=subject?.spool??0
+    tune(jetNoise,camera?(.13*fade(power/.13)+.52*power+.002*subject.speed)/Math.hypot(1,camera.range/65):0)
+    const road=subject?rampMotor(subject,camera):w?.zone==='apron'&&barriers?nearestTug(barriers,worldPoint(a,w.x,w.z),w.yaw+a.yaw):null
+    if(road||vehicle)tugMix(road,tune)
     // Exterior listeners hear a distributed source roughly one wingspan wide.
     // Changing the field of view in a fixed seat does not move the listener.
     const range=Number.isFinite(distance)?Math.max(0,distance):75
     const outside=1.5/Math.hypot(1,range/65)
-    const path=w?walkMix(w):null
+    const path=subject?[0,1]:w?walkMix(w):null
     const room=path?path[0]:view==='cabin'?1:0
     const apron=path?path[1]*outside:interior?0:view==='wing'?1.2:outside
     // Rain surrounds the listener, independent of aircraft distance.
@@ -218,6 +307,7 @@ export function sound() {
       spool+=weight*a.spool[i]
       idle+=weight*a.system.fanIdle[i]
     }
+    tune(buffet,gain*a.system.spoiler*(a.air.q/(a.air.q+4000))*(interior?.32:.52))
     tune(wind,gain*(1+.16*room*lateral*lateral)*Math.min(.34,a.air.airspeed*.0014))
     tune(engine,engineGain*(.21*idle+.75*spool))
     tune(reverse,engineGain*.48*spool*a.system.reversePower)
@@ -231,8 +321,9 @@ export function sound() {
     tune(rolling,gain*(1-.34*deck)*(rumble*.39+impact*.75)*(interior?1.25:.85))
     tune(rubber,gain*(1-.46*deck)*(interior?.32:1)*(a.wet?rumble*.105+scrub*.06:scrub*.24))
     shafts.forEach(({hz,level},i)=>{
-      tune(hz,35+a.spool[i]*121+i*.76)
-      tune(level,engineGain*(i<2?1-bias:1+bias)*.017*Math.max(a.system.fanIdle[i],a.spool[i]))
+      const n1=fanN1(a,i)
+      tune(hz,Math.max(18,n1*1.56)+i*.76)
+      tune(level,engineGain*(i<2?1-bias:1+bias)*.017*Math.min(1,n1/21))
     })
   }
   return {unlock,update,walk}

@@ -124,8 +124,8 @@ test('four N1 dials reflect actual inboard reverse, transition, cutoff and wind-
   a.system.feed[1]=0
   a.spool[1]=.2
   printed(()=>gauges(a))
-  assert.ok(text.some(([t,x])=>t==='15.8'&&x===1268))
-  assert.match(describeDisplay(a,'n1-1')[2],/关车余转 · 15.8%/)
+  assert.ok(text.some(([t,x])=>t==='36.8'&&x===1268))
+  assert.match(describeDisplay(a,'n1-1')[2],/关车余转 · 36.8%/)
 })
 
 test('pedestal leaves four draggable levers but only two moving reverse latches',()=>{
@@ -313,6 +313,92 @@ test('cool center console rail and lever grip materials retain independent model
   apply(createFlight())
   assert.ok([...handles].every(m=>m.color.getHex()===0xcab89a))
   assert.equal(trim.color.getHex(),0x5c4739)
+})
+
+test('portrait header joins the captain lining without moving controls or duplicating windscreen geometry',()=>{
+  const {root}=fixture(),view={clientWidth:844,clientHeight:390}
+  const input={hide(){},register:()=>()=>{},project(){}}
+  const panel=deck.flightdeck({}, {}, {},input,root.userData.finish)
+  let scene,cover
+  const renderer={domElement:view,clearDepth(){},render(world){scene=world}}
+  const mask={getContext:()=>({depthRange(){}}),render(o){if(o.isMesh)cover=o}}
+  const station=wide('bay')
+  panel.lighting('day',station.model)
+  panel.select('pilot')
+  panel.optics(view)
+  panel.outside(mask,new T.Scene(),new T.PerspectiveCamera())
+  panel.draw(renderer,station)
+  const header=scene.getObjectByName('Captain windshield header')
+  assert.ok(header&&!header.visible)
+  const mist=scene.getObjectByName('Inner windshield condensation')
+  const plane=mist.geometry,offset=mist.position.y
+  const {mistPortrait,dewWater}=mist.material.uniforms
+  assert.equal(mistPortrait.value,0)
+  assert.ok(cover.parent.children.some(o=>o!==cover&&o.geometry===cover.geometry&&o.material.transparent))
+  const {position,uv}=cover.geometry.attributes
+  const initial=position.array.slice()
+  const version=position.version
+  view.clientWidth=390
+  view.clientHeight=844
+  const optical=panel.optics(view)
+  assert.ok(header.visible,'ready before early depth pass')
+  station.system.instruments.glassClimate={fogEdge:.8,fogCentre:.4}
+  panel.draw(renderer,station)
+  assert.ok(mist.visible)
+  assert.equal(mist.geometry,cover.geometry)
+  assert.equal(mist.position.y,0)
+  assert.equal(mist.position.z,-86)
+  assert.equal(mistPortrait.value,1)
+  assert.deepEqual(dewWater.value.toArray(),[.4,.8,0,0])
+  const ray=new T.Raycaster()
+  header.updateWorldMatrix(true,true)
+  for(let x=0;x<=1672;x+=38)for(const y of [-579,-390,-335]){
+    const direction=new T.Vector3(x-836,470.5-y,-deck.base).normalize()
+    ray.set(new T.Vector3(0,0,deck.base),direction)
+    assert.ok(ray.intersectObject(header,true).length,'uncovered roof at '+x+','+y)
+  }
+  assert.equal(position.version,version+1)
+  for(let i=0;i<position.count;i++){
+    const y=(1-uv.getY(i))*941
+    assert.equal(position.getZ(i),initial[3*i+2])
+    if(y>=365){
+      assert.equal(position.getX(i),initial[3*i])
+      assert.equal(position.getY(i),initial[3*i+1])
+    }
+    const projectX=j=>position.getX(j)/(1-position.getZ(j)/deck.base)
+    if(uv.getX(i)>0){
+      const spacing=projectX(i)-projectX(i-1)
+      const width=(uv.getX(i)-uv.getX(i-1))*1672
+      assert.ok(spacing>.5*width&&spacing<1.5*width,'stretched windshield cell at '+i)
+    }
+    if(y<1){
+      const top=470.5-position.getY(i)/(1-position.getZ(i)/deck.base)
+      assert.ok(top< -215&&top>optical.oy,'upper edge within headliner')
+    }
+  }
+  for(const f of [1,2.85,1/2.85]){
+    panel.zoom(f)
+    panel.optics(view)
+    assert.equal(position.version,version+1)
+  }
+  for(const mode of ['wide','ceiling','pilot']){
+    panel.select(mode)
+    panel.optics(view)
+    panel.draw(renderer,station)
+    assert.equal(mist.geometry,mode==='pilot'?cover.geometry:plane)
+    assert.equal(mist.position.y,mode==='pilot'?0:offset)
+    assert.deepEqual(dewWater.value.toArray(),[.4,.8,0,0])
+  }
+  view.clientWidth=844
+  view.clientHeight=390
+  panel.optics(view)
+  panel.draw(renderer,station)
+  assert.equal(mist.geometry,plane)
+  assert.equal(mistPortrait.value,0)
+  assert.equal(mist.position.y,offset)
+  assert.equal(header.visible,false)
+  assert.equal(position.version,version+2)
+  assert.deepEqual(position.array,initial)
 })
 
 test('full flight deck sightlines cover the old columns and preserve station controls',()=>{

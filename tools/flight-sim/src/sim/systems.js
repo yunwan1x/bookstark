@@ -1,3 +1,7 @@
+import {selectBrake,moveSpoiler} from './speed-brake.js'
+import {radioHeight} from './radio-height.js'
+import {advanceFan} from './fan.js'
+import {coolBrakes,brakeEfficiency} from './brake-heat.js'
 import {overheadState,apuReady,canStart} from './overhead.js'
 import {electrical,checkStarter} from './electrical.js'
 export {electrical}
@@ -6,7 +10,7 @@ import {groundActions,groundCommand,releasePilot,startSequence,beginEngineStart}
 export {leversIdle} from './runway.js'
 import {endTaxiGuide,leversIdle} from './runway.js'
 import {cabinSystems,cabinCommand,cabinCommands,cabinStep} from './cabin.js'
-import { clamp, feet, knots, jet, jetFor, hasReverser, controlMoments } from './aero.js'
+import { selectedHeight, clamp, feet, knots, jet, jetFor, hasReverser, controlMoments } from './aero.js'
 import {rad,regions} from './regions.js'
 import { unavailable, brakeTakeoff, armApproach, disconnect, goAround, wrap, headingOf } from './guidance.js'
 
@@ -15,9 +19,10 @@ export function systems(a){
   const live=!a.cold
   return {overhead:overheadState(a),instruments:panelState(a),cabin:cabinSystems(live),battery:live,gen:true,bus:live,hydPump:true,hyd:+live,landing:live&&!!a.gear,beacon:live,nav:live,
     parking:!live,apu:false,apuSpeed:0,idle:Array(4).fill(+live),start:Array(4).fill(false),fanIdle:Array(4).fill(+live),
+    fanAngle:Array(4).fill(0),windmill:Array(4).fill(0),
     rto:false,braking:false,aileron:0,elevator:0,rudder:0,
     lamps:1,feed:[true,true,true,true],tank:[fuel,fuel,fuel,fuel],fuel,
-    spoiler:0,spoilerArm:true,reverse:false,reversePower:0,autobrake:0,
+    flightBrake:0,spoiler:0,spoilerArm:true,reverse:false,reversePower:0,autobrake:0,
     yokeX:0,yokeY:0,brake:0,manualBrake:false,levers:[0,0,0,0],linked:true}
 }
 export const reverseCutoff=13
@@ -144,7 +149,7 @@ function dispatch(a,key,value){
       setThrottle(a,0)
       break
     case 'gear':
-      if(a.grounded||a.h<=3)return '近地锁定，无法收放起落架'
+      if(a.grounded||radioHeight(a)<=3)return '近地锁定，无法收放起落架'
       a.gearTarget=1-a.gearTarget
       if(!a.gearTarget&&p.mode==='APP')disconnect(a,true)
       break
@@ -168,7 +173,9 @@ function dispatch(a,key,value){
       if(a.ground.rejected||a.ground.peak>=80)s.rto=false
       break
     case 'autobrake':s.rto=false;s.autobrake=(s.autobrake+1)%4;s.manualBrake=false;break
-    case 'spoilers':s.spoilerArm=!s.spoilerArm;break
+    case 'speedBrake':return selectBrake(a,value)
+    case 'spoilers':if(s.flightBrake)return selectBrake(a,0)
+      s.spoilerArm=!s.spoilerArm;break
     case 'linked':
       s.linked=!s.linked
       if(s.linked)s.levers.fill(a.throttle)
@@ -212,7 +219,7 @@ function dispatch(a,key,value){
       if(key==='alt'||key==='vs'){
         p.path=false
         p.vertical=key.toUpperCase()
-        p.hold=p.altitude/feet-a.region.elevation
+        p.hold=selectedHeight(a)
       }
       p.fd=true
       break
@@ -313,16 +320,15 @@ export function actuators(a,input,dt){
   }
   if(roll&&s.levers.some(t=>t>.08)){s.autobrake=0;s.rto=false}
   const dump=roll&&idle&&(s.spoilerArm||s.reverse||g.rejected&&s.rto)&&speed>4
-  s.spoiler+=clamp((dump?1:0)-s.spoiler,-dt*1.8,dt*1.8)*s.hyd
+  moveSpoiler(a,dump,dt)
   const auto=roll&&idle&&s.bus?(g.rejected?(s.rto?1:0):[0,.45,.71,1][s.autobrake]):0
   s.braking=!!auto
   const brake=a.grounded&&(input.brake||s.manualBrake)?1:auto
   s.brake=s.parking?1:brake*(.18+.82*s.hyd)
+  coolBrakes(a,speed,dt)
   for(let i=0;i<2;i++){
-    const temp=g.temps[i]
-    g.temps[i]=temp-(temp-24)*dt*(a.gear>.5?.0016+.000011*speed:.00051)
     const demand=Math.max(s.brake,a.grounded&&(i?input.rightBrake:input.leftBrake)?s.hyd:0)
-    g.brake[i]=s.parking?1:demand*clamp(1-(temp-480)/620,.42,1)
+    g.brake[i]=s.parking?1:demand*brakeEfficiency(g.coreTemps[i])
   }
   a.brake=g.brake[0]+g.brake[1]>0
   a.gear+=clamp(a.gearTarget-a.gear,-dt/6,dt/6)*s.hyd
@@ -341,6 +347,7 @@ export function actuators(a,input,dt){
     if((!s.feed[i]||!s.tank[i])&&s.fanIdle[i]===0)s.idle[i]=0
     const power=on?(s.reverse&&hasReverser(a,i)&&s.reversePower>=.98?clamp((speed-reverseCutoff)*.04,.08,.75):s.levers[i]):0
     a.spool[i]=clamp(n+(power-n)*dt/(power>n?1.95:1.35),0,1)
+    advanceFan(a,i,dt)
     const used=on?Math.min(s.tank[i],dt*(.17+1.92*n**1.6)*flowScale):0
     s.tank[i]-=used
     a.mass-=used

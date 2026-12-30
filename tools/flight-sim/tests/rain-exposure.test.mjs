@@ -18,7 +18,11 @@ for(const model of ['b748','a380']){
     stepGlass(a,.5)
     assert.ok(d.rainFilm>.48&&d.rainFilm<.50)
     stepGlass(a,6)
-    assert.ok(d.rainFilm>.999&&d.mist>.9)
+    assert.ok(d.rainFilm>.999)
+    // After a dry, conditioned cruise the first few seconds of
+    // precipitation wet the outer face, not the warm cabin face.
+    assert.equal(d.mist,0)
+    assert.ok(d.glassClimate.dew<d.glassClimate.edge)
     a.h=5000
     stepGlass(a,1)
     assert.ok(d.rainFilm>.4&&d.rainFilm<.8)

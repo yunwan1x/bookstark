@@ -103,9 +103,17 @@ test('seated skeletons share meshes, preserve feet and update only visible rows'
   const upstairs=models.filter(o=>o.visible)
   assert.ok(upstairs.length>0&&upstairs.every(o=>o.position.y===upperRise))
   const color=upstairs[0].material.color.r
+  const belt=upstairs[0].getObjectByName('lap-belt')
+  const bright=belt.children.map(o=>o.material.color.clone())
   a.system.cabin.upperLight=0
   draw(a,camera,false)
   assert.ok(upstairs[0].material.color.r<color)
+  const factor=upstairs[0].material.color.r/color
+  for(const [i,part] of belt.children.entries())for(const channel of ['r','g','b'])
+    assert.ok(Math.abs(part.material.color[channel]-bright[i][channel]*factor)<1e-8)
+  a.system.cabin.upperLight=3
+  draw(a,camera,false)
+  belt.children.forEach((part,i)=>assert.ok(part.material.color.equals(bright[i])))
   camera.position.set(-1.245,1.61,-18)
   draw(a,camera,false)
   assert.deepEqual(models.filter(o=>o.visible),visible)

@@ -2,7 +2,7 @@ import {panelHardware} from './deck-equipment.js'
 import {servicePower} from '../sim/cabin.js'
 import {fmcField} from '../sim/fmc.js'
 import {surface,label,plate,keycap,line,cyan,green,amber,ivory,pad} from './deck-parts.js'
-import {feet} from '../sim/aero.js'
+import {feet,indicatedHeight} from '../sim/aero.js'
 import {headingOf,headingText} from '../sim/guidance.js'
 import {cduPage,progress} from './cdu-pages.js'
 
@@ -133,7 +133,7 @@ export function computer(root,bind,monitor=false){
   return (a,light)=>{
     const sys=a.system,cabin=sys.cabin,f=a.fmc
     const {dest,distance,speed,fuel,ete,eteLabel}=progress(a)
-    const total=fuel.toFixed(1),alt=Math.round((a.h+a.region.elevation)*feet)
+    const total=fuel.toFixed(1),alt=Math.round(indicatedHeight(a)*feet)
     const hdg=headingText(headingOf(a)),hyd=Math.round(sys.hyd*100)
     const sig=[a.model,dest.airport,sys.bus,f.flightNo,f.page,cabin.calls,cabin.remaining>0,
       cabin.external,distance,total,speed,ete,eteLabel,alt,hdg,hyd,sys.feed]
@@ -156,7 +156,7 @@ export function computer(root,bind,monitor=false){
       }
       ink(c,'HYD '+hyd+'%',16,141,7.7,sys.hyd<.7?amber:green)
       ink(c,'HDG '+hdg,77,141,7.7)
-      ink(c,'ALT '+pad(alt,5)+' FT',16,154,7.9)
+      ink(c,'ALT '+(alt<0?'-'+pad(-alt,4):pad(alt,5))+' FT',16,154,7.9)
       ink(c,'PUMPS',16,168,7.4,cyan)
       sys.feed.forEach((on,i)=>ink(c,on?'ON':'OFF',49+i*21,168,7.1,on?green:amber))
     },light)

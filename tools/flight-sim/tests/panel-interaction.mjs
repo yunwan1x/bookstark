@@ -49,6 +49,22 @@ export async function panelInteractions(p,snap,id,base){
   }
   for(const model of (process.env.PANEL_MODELS||'b748,a380').split(',')){
     results.length=0
+    if(id==='panel-baro'){
+      await p.evaluate(model=>{window.fleetReview(model);return window.setup(model==='a380'?'final':'takeoff',model==='b748')},model)
+      await open('left')
+      await press('rot:baro','wheel')
+      assert.equal((await state()).baro,1014)
+      await press('aux:std')
+      await press('rot:baro','wheel')
+      const d=await state()
+      assert.ok(d.std&&d.baro===1013&&d.preset===1015)
+      await snap(model+'-preset','seat-pfd','clean')
+      await open('left')
+      await press('aux:std')
+      assert.equal((await state()).baro,1015)
+      await snap(model+'-local','seat-pfd','clean')
+      continue
+    }
     if(id==='panel-rain'){
       await p.evaluate(model=>{window.fleetReview(model);return window.setup('final')},model)
       await open('left')

@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createFlight} from '../src/sim/flight.js'
-import {forces,feet,knots} from '../src/sim/aero.js'
+import {createFlight,step} from '../src/sim/flight.js'
+import {forces,feet,knots,indicatedHeight} from '../src/sim/aero.js'
 import {headingText} from '../src/sim/guidance.js'
 import {rad} from '../src/sim/regions.js'
-import {instruments,systemRows,engineGauge,fuelFlow,baroAltitude} from '../src/ui/instruments.js'
+import {flightPathMarker,instruments,systemRows,engineGauge,fuelFlow,baroAltitude} from '../src/ui/instruments.js'
 import {airFrame,windData} from '../src/ui/air-map.js'
 import {surfaceFrame} from '../src/ui/surface-map.js'
 import {describeDisplay} from '../src/ui/explain.js'
@@ -41,6 +41,13 @@ function recorder(){
   }
 }
 for(const model of ['a380','b748']){
+  test(model+' static and total air temperatures on powered engine display',()=>{
+    const draw=recorder(),a=createFlight('cruise',{model,isaOffset:15})
+    const {temperature:t,mach}=a.air
+    const {values}=draw(a)
+    assert.ok(values.includes('SAT '+Math.round(t-273.15)+'°C'))
+    assert.ok(values.includes('TAT '+Math.round(t*(1+.2*mach**2)-273.15)+'°C'))
+  })
   test(model+' selected versus actual values, baro, slip and manual flare cues',()=>{
     const draw=recorder(),a=createFlight('final',{model,crosswind:-4}),d=a.system.instruments
     const cue=model==='a380'?'#62f196':'#fc73f1'
@@ -51,8 +58,8 @@ for(const model of ['a380','b748']){
     d.baro+=5
     const {values,lines,fills}=draw(a)
     assert.ok(fills.some(([x,y,w,,color])=>x===-21&&y===-47&&w===10&&color==='#ffb54d'))
-    for(const value of ['161','3200','1018 hPa',String(Math.round(alt+135)),'RA '+Math.round(a.h*feet),
-      String(Math.round(a.air.ias)),String(Math.round(a.vh*feet*60))])assert.ok(values.includes(value),value)
+    for(const value of ['161','3200','1018 hPa',String(Math.round(alt+128.843)),'RA '+Math.round(a.h*feet),
+      String(Math.round(a.air.ias)),String(Math.round((indicatedHeight(a,a.h+a.vh*.01)-indicatedHeight(a))*feet*6000))])assert.ok(values.includes(value),value)
     assert.ok(lines.some(([x,y,u,v,c])=>c===cue&&x===671&&x===u&&y<v))
     assert.ok(lines.some(([x,y,u,v,c])=>c===cue&&x===651&&u===717&&Math.abs(y-714.4)<.01&&v===y))
     a.h=10
@@ -85,7 +92,7 @@ for(const model of ['a380','b748']){
     s.reversePower=0;s.feed[1]=false;s.instruments.n1Page=1
     const page=draw(a)
     assert.equal(fuelFlow(a,1),0)
-    assert.ok(page.values.includes('15.8')&&page.values.includes('OFF'))
+    assert.ok(page.values.includes('36.8')&&page.values.includes('OFF'))
     assert.ok(page.values.includes('TANK  t')&&page.values.includes('FF  kg/h')&&page.values.includes('74%'))
     assert.ok(page.words.some(w=>w.x===1268&&w.y===808&&w.value==='0'))
     assert.match(describeDisplay(a,'n1-1')[2],/关车/)
@@ -146,7 +153,57 @@ test('overspeed band responds to changing airspeed, without a stale takeoff bug'
   const fast=draw(a)
   assert.ok(fast.fills.some(f=>f.at(-1)==='#fd5043'))
   a.air.ias=300
+  assert.ok(draw(a).fills.some(f=>f.at(-1)==='#fd5043'))
+  a.flaps=0;a.gear=a.gearTarget=0
   assert.ok(!draw(a).fills.some(f=>f.at(-1)==='#fd5043'))
   a.h=13000
   assert.ok(draw(a).fills.some(f=>f.at(-1)==='#fd5043'))
+})
+
+for(const model of ['b748','a380'])test(model+' IAS trend reflects acceleration, rejected takeoff and power loss',()=>{
+  const draw=recorder(),a=createFlight('takeoff',{model})
+  const arrow=()=>draw(a).lines.find(([x,y,u])=>x===624&&u===624&&y===724)
+  assert.equal(arrow(),undefined)
+  for(let i=0;i<6000&&a.air.ias<105;i++)step(a,{throttle:1})
+  assert.ok(a.iasRate>1&&arrow()[3]<724)
+  for(let i=0;i<6000&&a.air.ias>85;i++)step(a,{throttle:0,brake:true})
+  assert.ok(a.iasRate< -1&&arrow()[3]>724)
+  a.system.gen=a.system.battery=a.system.bus=false
+  step(a)
+  assert.equal(a.iasRate,0)
+  assert.equal(arrow(),undefined)
+})
+
+for(const model of ['b748','a380'])test(model+' trajectory marker follows ground track and rolls with the horizon',()=>{
+  const a=createFlight('final',{model,crosswind:4})
+  assert.equal(flightPathMarker(a),null)
+  a.ap.fd=false
+  const m=flightPathMarker(a)
+  assert.ok(Math.abs(m.slope/rad+3)<.001&&m.x>0&&m.y>0)
+  assert.ok(Math.abs(a.air.beta)<1e-7)
+  a.bank=Math.PI/2
+  const tilted=flightPathMarker(a)
+  assert.ok(Math.abs(tilted.x-m.y)<.001&&Math.abs(tilted.y+m.x)<.001)
+  a.bank=0;a.yaw+=2*Math.PI
+  assert.ok(Math.abs(flightPathMarker(a).x-m.x)<1e-8)
+  a.grounded=true
+  assert.equal(flightPathMarker(a),null)
+})
+
+test('runway occupancy cue excludes parallel traffic, offset flight and a missed approach',()=>{
+  const a=createFlight('final'),draw=recorder()
+  const t={id:'MD58',phase:'taxi'}
+  a.taxiTraffic=[t]
+  const cue=()=>draw(a).words.some(w=>w.value==='RWY OCC')
+  assert.ok(!cue())
+  t.phase='lined'
+  assert.ok(cue())
+  a.x=370
+  assert.ok(!cue())
+  a.x=0
+  a.vh=2
+  assert.ok(!cue())
+  a.vh=-3
+  t.clear=true
+  assert.ok(!cue())
 })

@@ -220,7 +220,7 @@ export function pedestal(root,bind){
   track.bezel(0,13,152,172,4.3,2.27)
   // Keep the travel slots and their moving grips outboard of the detent legends.
   const levels=[
-    ['spoilers','SPD BRK',-117,'扰流板预位'],['flaps','FLAP',114,'襟翼 · 点击切换或拖动选档']
+    ['spoilers','SPD BRK',-117,'点击切换预位，飞行中下拉减速'],['flaps','FLAP',114,'襟翼 · 点击切换或拖动选档']
   ]
   for(const [,,x] of levels)track.bezel(x,-1,10.25,130,2.71)
   for(const x of [-81,81]){
@@ -303,7 +303,7 @@ export function pedestal(root,bind){
       arm.rotation.x=-angle
       cap.rotation.x=angle
     }
-    handles[0].position.y=s.spoiler>0?-52:s.spoilerArm?16:48
+    handles[0].position.y=s.flightBrake?16-34*s.flightBrake:s.spoiler>.4?-52:s.spoilerArm?16:48
     handles[1].position.y=49-a.flapTarget*3.4
     draw([a.model,s.bus,s.spoilerArm,s.rto,s.autobrake,s.linked,s.reverse,a.brake,a.gearTarget,Math.round(a.throttle*100),a.flapTarget].join(),c=>{
       label(c,'SPEED BRAKE',32,16,7.5);label(c,'THRUST',141,16,9);label(c,'FLAPS',249,16,8)
@@ -316,7 +316,7 @@ export function pedestal(root,bind){
       }
       if(s.bus)label(c,Math.round(a.throttle*100)+' %',141,43,10,green,'center','monospace')
       for(const [,,x] of levels)plate(c,x+w/2-5,67,10,130)
-      for(const [text,x,y] of [['OFF',53,82],['ARM',53,115],['UP',53,183],[0,227,82],[10,227,116],[20,227,150],[30,227,184]])label(c,text,x,y,x===53?6.15:6.9)
+      for(const [text,x,y] of [['OFF',53,82],['ARM',53,115],['1/2',53,149],['UP',53,183],[0,227,82],[10,227,116],[20,227,150],[30,227,184]])label(c,text,x,y,x===53?6.15:6.9)
       const active=[s.reverse,s.linked,s.autobrake||s.rto,a.brake,a.gearTarget]
       lower.forEach(([key,txt],i)=>keycap(c,i===2?s.rto?'RTO':'A/B '+(s.autobrake||'OFF'):airbus&&key==='reverse'?'REV 2·3':txt,35+i*53,237,46,28,s.bus&&active[i],9.2))
     },light)

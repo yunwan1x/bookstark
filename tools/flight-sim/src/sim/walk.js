@@ -1,3 +1,5 @@
+import {stepTurn} from './player-turn.js'
+import {stepRoad} from './service-road.js'
 import {terminalStep,terminalPush,terminalAction,useTerminal,rideStep,levels,stops,locate,resetTerminal,arriveAtStop,navigateTerminal} from './terminal.js'
 import {a380} from './models.js'
 import {upperDoors} from './a380-cabin.js'
@@ -7,7 +9,8 @@ import {ramps,boardingPlaces,boardingSurface,boardingHeight,boardingAction,board
 import {apronEnd,apronX,sideOf,stands} from './taxiways.js'
 
 export const firstHall=()=>apronEnd+75
-export const doorZ=-27.7,floorHeight=4.96,footX=-13.72,headX=-4.76,steps=28
+import {doorZ,floorHeight,footX,headX,steps,worldPoint} from './entry-frame.js'
+export {doorZ,floorHeight,footX,headX,steps,worldPoint}
 export const cockpitDoorZ=wide=>wide?-29.55:-30.23
 const cockpitStart=wide=>cockpitDoorZ(wide)-1.08
 export const aisle=1.245,clearance=.415,hallFloor=.09
@@ -35,10 +38,6 @@ export function canLeave(a){
   return !!a&&(!a.journey||a.system.parking&&!a.journey.auto)&&a.grounded&&a.gear>=.999&&Math.hypot(a.vs,a.vx)<.21&&a.throttle<.015&&
     !a.ground.tug&&!a.ground.rewind&&!a.system.reversePower&&!a.ground.guide&&!a.ground.sequence&&!a.system.start.some(Boolean)&&
     (!a.ended||a.ended==='着陆完成'||a.ended==='中断起飞已停稳')
-}
-export function worldPoint(a,x,z){
-  const c=Math.cos(a.yaw),s=Math.sin(a.yaw)
-  return {x:a.x+c*x-s*z,z:-a.s+s*x+c*z}
 }
 function relative(a,x,z){
   const c=Math.cos(a.yaw),s=Math.sin(a.yaw)
@@ -119,15 +118,19 @@ export function placeAt(a,w,place){
   if(!connected&&Object.hasOwn(stops,place))place='stairs'
   const boarding=Object.hasOwn(boardingPlaces,place)
   if(boarding&&!connected)place='stairs'
-  if(!connected||['stairs','hall','captain'].includes(place))w.jetway=false
+  if(!connected||['stairs','hall','captain','service','windsock'].includes(place))w.jetway=false
   else if(boarding)w.jetway=true
   w.jetway=!!w.jetway
   if(!w.jetway||w.boardTime===undefined)w.boardTime=0
   if(w.jetway&&a.ground.afterLanding)w.boardTime=Math.max(w.boardTime,72)
   w.arriving=!!a.ground.afterLanding
   w.toExit=place==='gate'&&w.arriving
+  const road=relative(a,hall.side*542,-243)
+  const sock=relative(a,-hall.side*68,-331)
   const positions={
     ...boardingPlaces,
+    windsock:[sock.x,sock.z,-hall.side*1.07-a.yaw,.235],
+    service:[road.x,road.z,hall.side*.81-a.yaw,-.11],
     captain:[-23.66,-41.7,2.206,.061],
     apron:[-22.5,-40,2.2,.085],stairs:[footX-1.04,doorZ,Math.PI/2,.21],
     ...inside,hall:[entry.x,entry.z,hall.side*Math.PI/2-a.yaw,-.032]
@@ -144,7 +147,7 @@ function resetFootsteps(w){
 function positionWalker(w,place,[x,z,yaw,pitch],wide){
   const high=place==='upper'||place==='flightdeck'
   resetFootsteps(w)
-  Object.assign(w,{wide,x,z,yaw,pitch,facing:yaw,zone:high?'upper':['landing','first','door'].includes(place)?'cabin':['stairs','captain'].includes(place)?'apron':place,
+  Object.assign(w,{wide,x,z,yaw,pitch,facing:yaw,zone:high?'upper':['landing','first','door'].includes(place)?'cabin':['stairs','captain','service','windsock'].includes(place)?'apron':place,
     height:high?floorHeight+upperRise:['cabin','door','landing','internal','first'].includes(place)?floorHeight:place==='hall'?hallFloor:0,blend:0,running:false,auto:null})
   if(w.jetway&&Object.hasOwn(boardingPlaces,place))w.height=boardingHeight(place,z)
   if(place==='captain')Object.assign(w,{first:false,facing:yaw+Math.PI+.14,distance:1.78})
@@ -439,8 +442,16 @@ export function walkStep(w,a,axes,dt,barriers=[]){
     for(let i=0;i<n;i++)walkStep(w,a,axes,dt/n,barriers)
     return
   }
+  if(w.turn){
+    stepRoad(barriers,a,dt)
+    const previous=w.turn.seconds
+    stepTurn(a,w.turn,dt)
+    w.showerElapsed=(w.showerElapsed??0)+(w.turn.seconds-previous)
+    return
+  }
   if(w.jetway&&w.zone!=='terminal')w.boardTime=(w.boardTime??0)+dt
   w.time+=dt
+  if(!w.onboard)stepRoad(barriers,a,dt,w.zone==='apron'?worldPoint(a,w.x,w.z):undefined)
   if(w.ride){rideStep(w);return}
   const {ahead=0,across=0,look=0,run=false}=axes
   w.yaw+=look*dt*1.64

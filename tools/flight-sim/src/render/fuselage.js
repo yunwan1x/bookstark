@@ -1,7 +1,8 @@
 import * as T from 'three'
 import { jet,clamp } from '../sim/aero.js'
 import { mesh, group } from './primitives.js'
-import { lathe,mix,patch,strut,tau,weld } from './airframe-geometry.js'
+import { lathe,mix,patch,strut,tau } from './airframe-geometry.js'
+import {weldNose} from './exterior-wipers.js'
 
 // The upper-deck crown and the lower, almost circular cabin use different
 // vertical radii. Rows give Z, beam/2, crown, keel and widest point height.
@@ -46,6 +47,83 @@ function hull(z,angle,section=station(z)) {
   return [w*Math.sin(angle)*(1-taper),y,z,z/jet.length+.5,1-(5.5-y)/9.5]
 }
 
+// Use the old backing plates' triangles for two open rings. The retainer
+// rises out of the skin, then the rubber lip turns down over the face ply.
+// Both rings follow the same curved posts as the pane. Radii and section
+// depths are visual estimates, in metres in each aircraft's local frame.
+export function windowAssembly(parent,m,side,point,wide,front,aft380=false){
+  const cols=wide?10:6,rows=wide?6:4
+  const seal=wide?.026:.047,inset=wide?.058:.083,face=wide?.016:.018
+  const corner=aft380?.1:wide?(front?.041:.074):.029
+  const length=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])
+  const width=length(point(0,.5,0),point(1,.5,0))
+  const height=length(point(.5,0,0),point(.5,1,0))
+  // The A380 rear pane narrows to less than half its sill width. Use
+  // each edge's local beam for its radius, keeping the original grid.
+  const span=aft380?[0,1].map(v=>length(point(0,v,0),point(1,v,0))):null
+  const radiusU=(r,top)=>aft380?Math.min(.212,r/span[+top]):Math.min(.084,r/width)
+  const radiusV=r=>Math.min(.13,r/height)
+  function contour(trim,d,r){
+    const rv=radiusV(r)
+    const curve=[],steps=wide?8:2
+    const add=(u,v)=>curve.push([...point(u,v,d),u,v])
+    for(let k=0;k<4;k++){
+      const right=k===1||k===2,top=k>1
+      const ru=radiusU(r,top)
+      const x=right?1-trim-ru:trim+ru,y=top?1-trim-rv:trim+rv
+      for(let i=0;i<steps;i++){
+        const a=Math.PI*(1+.5*(k+(i+.5)/steps))
+        add(x+ru*Math.cos(a),y+rv*Math.sin(a))
+      }
+      // Retain the edge samples opposite the glass grid. This avoids a
+      // long, straight chord cutting through the curved sill in profile.
+      const n=k%2?rows:cols,limit=aft380&&!(k%2)?trim+ru:trim
+      for(let i=1;i<n;i++){
+        const f=mix(limit,1-limit,top?1-i/n:i/n)
+        if(k%2)add(right?1-trim:trim,f)
+        else add(f,top?1-trim:trim)
+      }
+    }
+    return curve
+  }
+  function band(a,b,material,tag){
+    const n=a.length
+    const geometry=patch(n,1,(u,v,i)=>{
+      const [x,y,z,s,t]=(v?b:a)[i%n]
+      return [x,y,z,s+tag,t+(front&&tag?2:0)]
+    },side>0)
+    const normal=geometry.attributes.normal
+    // The welded batches keep separate UV islands. Match normals at the
+    // two coincident vertices where each rail wraps to its first corner.
+    for(const i of [0,n+1]){
+      const p=new T.Vector3().fromBufferAttribute(normal,i)
+      p.add(new T.Vector3().fromBufferAttribute(normal,i+n)).normalize()
+      normal.setXYZ(i,p.x,p.y,p.z)
+      normal.setXYZ(i+n,p.x,p.y,p.z)
+    }
+    mesh(parent,geometry,material)
+  }
+  const shoulder=contour(seal,face+.004,corner+.015)
+  // The second U interval marks the open strips. The second V
+  // interval separates front screw rows from the side window seals.
+  band(contour(0,-.0035,corner+.032),shoulder,m.frame,2)
+  band(shoulder,contour(inset+.004,face+.0015,corner),m.carbon,0)
+  const glass=mesh(parent,patch(cols,rows,(u,v,i,j)=>{
+    let s=mix(inset,1-inset,u),t=mix(inset,1-inset,v)
+    if(aft380&&(!i||i===cols)){
+      // Tuck the corner vertices beneath the seal. Keep the adjacent
+      // edge sample close to the tangent so the chord covers the reveal.
+      const top=j>rows/2,rv=radiusV(corner)
+      if(!j||j===rows){
+        s+=(i?-1:1)*.14*radiusU(corner,top)
+        t+=(top?-1:1)*.19*rv
+      }else if(j===1||j===rows-1)t=top?1-inset-.84*rv:inset+.84*rv
+    }
+    return point(s,t,face)
+  },side>0),m.glass)
+  if(front)glass.userData.frontSide=side
+}
+
 // Use actual panes over the curved crown. Side projection alone stretches the
 // front windows across the centreline and leaves a triangular gap above them.
 function windshield(parent,m,side) {
@@ -59,7 +137,7 @@ function windshield(parent,m,side) {
   ]
   function windowPoint(y,angle,offset) {
     let lo=-35.54, hi=-29.48
-    for(let k=0;k<15;k++){
+    for(let k=0;k<22;k++){
       const z=(lo+hi)*.5
       if(hull(z,angle)[1]<y)lo=z
       else hi=z
@@ -67,31 +145,31 @@ function windshield(parent,m,side) {
     const [x,,z]=hull((lo+hi)*.5,angle)
     return [x+Math.sin(angle)*offset,y+Math.cos(angle)*offset,z-offset*.66]
   }
-  // Windshield latch caps and the wiper arm pivot sit outside the gasket.
-  if(side>0)strut(parent,m.frame,windowPoint(2.945,0,.034),windowPoint(3.82,0,.041),.038)
-  const pivot=windowPoint(2.921,side*.362,.049)
-  mesh(parent,new T.SphereGeometry(.043,8,5),m.titanium,...pivot)
-  strut(parent,m.carbon,windowPoint(2.933,side*.062,.026),windowPoint(3.036,side*.447,.057),.017)
-  strut(parent,m.carbon,windowPoint(2.926,side*.362,.029),windowPoint(3.059,side*.24,.066),.019)
+  // A shallow folded cover over both centre rails. Return the ends and
+  // flanges into the loft in the old round post's 40-triangle budget.
+  if(side>0){
+    const x=[-.062,-.055,-.044,.044,.055,.062]
+    const depth=[-.004,.014,.021,.021,.014,-.004]
+    const span=[0,.026,.5,.974,1]
+    mesh(parent,patch(5,4,(u,v,i,j)=>{
+      const p=windowPoint(mix(2.947,3.836,span[j]),0,j===0||j===4?-.004:depth[i])
+      return [x[i],p[1],p[2],.5+x[i]/.124,2+span[j]]
+    },true),m.frame)
+  }
   for(let j=1;j<posts.length;j++){
     const [lo1,hi1]=posts[j-1], [lo2,hi2]=posts[j]
     const corners=[lo1,hi1,lo2,hi2].map(([h,a])=>windowPoint(h,a,0)[2])
-    const pane=(material,inset,offset)=>{
-      mesh(parent,patch(6,4,(u,v)=>{
-        const s=mix(inset,1-inset,u), t=mix(inset,1-inset,v)
-        const interp=i=>mix(mix(lo1[i],lo2[i],s),mix(hi1[i],hi2[i],s),t)
-        const y=interp(0)
-        let z=mix(mix(corners[0],corners[2],s),mix(corners[1],corners[3],s),t)
-        if(j===1)z=mix(windowPoint(y,interp(1),0)[2],z,s*s)
-        const section=station(z)
-        const a=side*Math.acos(clamp((y-section[3])/(section[1]-section[3]),0,1))
-        const x=hull(z,a,section)[0]
-        return [x+Math.sin(a)*offset,y+Math.cos(a)*offset,z-offset*.66]
-      },side>0),material)
+    function panePoint(s,t,offset){
+      const interp=i=>mix(mix(lo1[i],lo2[i],s),mix(hi1[i],hi2[i],s),t)
+      const y=interp(0)
+      let z=mix(mix(corners[0],corners[2],s),mix(corners[1],corners[3],s),t)
+      if(j===1)z=mix(windowPoint(y,interp(1),0)[2],z,s*s)
+      const section=station(z)
+      const a=side*Math.acos(clamp((y-section[3])/(section[1]-section[3]),0,1))
+      const x=hull(z,a,section)[0]
+      return [x+Math.sin(a)*offset,y+Math.cos(a)*offset,z-offset*.66]
     }
-    pane(m.frame,0,.023)
-    pane(m.carbon,.047,.033)
-    pane(m.glass,.083,.044)
+    windowAssembly(parent,m,side,panePoint,false,j===1)
   }
   for(const [z,h] of [[-34.94,.16],[-34.35,.42]]){
     const [x,y]=hull(z,Math.PI/2+h)
@@ -158,6 +236,5 @@ export function fuselage(root,m) {
     mesh(body,patch(1,1,(u,v)=>[-.034,h-.08+v*.36,z+.145*v+.326*u*(1-.61*v)]),m.white)
     mesh(body,patch(1,1,(u,v)=>[.034,h-.08+v*.36,z+.145*v+.326*u*(1-.61*v)],true),m.white)
   }
-  weld(body)
-  return body
+  return weldNose(body,m,false)
 }

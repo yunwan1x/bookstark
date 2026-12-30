@@ -1,10 +1,14 @@
 import { chromium } from 'playwright-core'
 import { strict as assert } from 'node:assert'
+import { mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM,headless:true,
   args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader','--ignore-gpu-blocklist']})
 const base=new URL('../../../artifacts/flight-sim/',import.meta.url)
 try {
+  const dir=process.env.REVIEW_DIR||fileURLToPath(base)
+  await mkdir(dir,{recursive:true})
   const page=await browser.newPage({viewport:{width:960,height:540}})
   const errors=[],external=[]
   await page.context().setOffline(true)
@@ -20,7 +24,7 @@ try {
   const snap=async name=>{
     await page.waitForFunction(()=>!['hangar','flight'].includes(document.getElementById('app').dataset.page)||!!document.getElementById('scene').dataset.camera)
     await page.waitForTimeout(320)
-    await page.screenshot({path:fileURLToPath(new URL(name+'.png',base))})
+    await page.screenshot({path:join(dir,name+'.png')})
     console.log(name,await page.locator('#readout').textContent())
   }
   const load=async()=>{

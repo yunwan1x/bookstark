@@ -22,7 +22,7 @@ try{
     window.tools=walkTools($)
   })
   const toggle=p.locator('#walkMore')
-  for(const [width,height] of [[320,568],[390,844],[844,390],[576,324],[741,410],[1440,900]]){
+  for(const [width,height] of [[320,568],[390,844],[844,390],[576,324],[741,410],[1024,768],[1280,720],[1440,900],[1920,1080]]){
     await p.setViewportSize({width,height})
     await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))
     const layout=await p.evaluate(()=>{

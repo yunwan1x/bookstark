@@ -1,3 +1,4 @@
+import {standbySupply} from '../sim/standby.js'
 import * as T from 'three'
 import {headingOf} from '../sim/guidance.js'
 import {rad} from '../sim/regions.js'
@@ -36,8 +37,13 @@ export function standby(root,wide,bind){
     let previous
     return (a,light)=>{
       const hdg=headingOf(a)
-      const stamp=i?Math.round(hdg*4):Math.round(a.pitch*700)+','+Math.round(a.bank*600)
-      surface.color.setScalar(a.system.bus?(.35+.65*light)*a.system.instruments.dimStandby:.018)
+      const source=standbySupply(a)
+      const battery=source==='BAT'
+      surface.color.setScalar(source==='OFF'?0:battery?.82:(.35+.65*light)*a.system.instruments.dimStandby)
+      if(source==='OFF')return
+      const minutes=battery?Math.ceil(a.system.instruments.standby.seconds/60):0
+      const pose=i?Math.round(hdg*4):Math.round(a.pitch*700)+','+Math.round(a.bank*600)
+      const stamp=pose+':'+minutes
       if(stamp===previous)return
       previous=stamp
       reset()
@@ -74,6 +80,10 @@ export function standby(root,wide,bind){
           line(c,0,-49,0,k%3?-45:-41,ink,2.2)
           c.restore()
         }
+      }
+      if(battery){
+        c.fillStyle='#111317';c.fillRect(-28,33,56,16)
+        label(c,'BAT '+minutes+'m',0,41,11,minutes<=5?'#ff6443':orange,'center','monospace')
       }
       c.restore()
       map.needsUpdate=true

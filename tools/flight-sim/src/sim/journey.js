@@ -1,5 +1,5 @@
 import {navigateRoute,routePhase,resumeRoute} from './route.js'
-import {clamp,feet} from './aero.js'
+import {clamp,feet,indicatedHeight} from './aero.js'
 import {disconnect,wrap,approaching,armApproach,takeoff,brakeTakeoff,unavailable} from './guidance.js'
 import {rad} from './regions.js'
 import {atStand,beginTaxi,endTaxiGuide,pilotOverride,takeoffSpeeds,leversIdle} from './runway.js'
@@ -68,7 +68,7 @@ export function taxiAfterLanding(a){
   if(a.touch)a.landing={...a.touch,rollEnd:a.s}
   Object.assign(a,{touch:null,arrival:false,descent:0,practice:false,challenge:false})
   if(g.exitArmed||a.journey)a.flapTarget=0
-  Object.assign(g,{taxi:true,afterLanding:true,rollout:false,rejected:false,peak:0,exitArmed:false})
+  Object.assign(g,{taxi:true,afterLanding:true,serviced:false,rollout:false,rejected:false,peak:0,exitArmed:false})
   Object.assign(s,{braking:false,autobrake:0,rto:false,spoilerArm:false})
   disconnect(a,true)
 }
@@ -168,7 +168,7 @@ function navigate(a,j){
   const descent=j.leg==='last'||j.leg==='final'||j.leg==='down'&&a.s<90
   const slow=j.leg==='down'&&a.s<5000
   p.hold=descent?732:1580
-  p.altitude=Math.round((p.hold+a.region.elevation)*feet/100)*100
+  p.altitude=Math.round(indicatedHeight(a,p.hold)*feet/100)*100
   p.speed=descent?(j.leg==='down'?192:j.leg==='last'?178:160):slow?204:225
   if(descent&&a.h>p.hold){
     const limit=clamp(5.1-(a.air.ias-p.speed)*.242,.35,5.7)

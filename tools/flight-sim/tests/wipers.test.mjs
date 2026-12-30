@@ -2,6 +2,12 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {build} from 'esbuild'
 import {resolve} from 'node:path'
+import {createFlight,step,stepSize} from '../src/sim/flight.js'
+import {movePanel} from '../src/sim/panel.js'
+import {command} from '../src/sim/systems.js'
+import {stepGlass} from '../src/sim/rain.js'
+import {stepCabinRain} from '../src/sim/cabin-rain.js'
+import {park} from '../src/sim/wipers.js'
 
 const bundle=await build({
   stdin:{contents:`
@@ -163,4 +169,92 @@ test('water accumulates gradually after each pass and earlier under approach air
   assert.ok(stopped[1]<5&&stopped[2]>stopped[1]&&stopped[3]>stopped[2])
   assert.ok(approach[2]>stopped[2]&&approach[3]>stopped[3])
   assert.equal(stopped[4],255)
+})
+
+for(const model of ['b748','a380'])test(model+' preserves shaft angles and sweep histories when changing speed and losing power off camera',()=>{
+  const wide=model==='a380'
+  function flight(renderEachTick){
+    const a=createFlight('takeoff',{model,wet:true}),s=a.system
+    const root=new T.Group(),draw=wipers(root,wide)
+    const material=new T.MeshBasicMaterial(),film=rainSweepFilm(material)
+    const shader={...T.ShaderLib.basic,uniforms:{}}
+    material.onBeforeCompile(shader)
+    const trail=shader.uniforms.sweepMask.value
+    const paint=()=>{draw(a);film(a,wide)}
+    const ticks=n=>{
+      for(let i=0;i<n;i++){
+        step(a,{brake:true})
+        if(renderEachTick)paint()
+      }
+      assert.equal(a.ended,'')
+    }
+    if(renderEachTick)paint()
+    ticks(9)
+    assert.equal(s.wiperDrive,null)
+    movePanel(a,'wiperL',2)
+    movePanel(a,'wiperR',3)
+    ticks(30)
+    const [left,right]=s.wiperDrive.motors
+    assert.ok(right.angle>left.angle&&left.angle>park)
+    const history=left.wiped
+    movePanel(a,'wiperL',1)
+    movePanel(a,'wiperR',-1)
+    ticks(15)
+    const stopped=structuredClone(s.wiperDrive.motors)
+    command(a,'gen')
+    command(a,'battery')
+    assert.equal(s.bus,false)
+    ticks(330)
+    assert.deepEqual(s.wiperDrive.motors,stopped)
+    if(renderEachTick)assert.ok(trail.image.data.every(n=>n===255))
+    command(a,'battery')
+    assert.equal(s.bus,true)
+    movePanel(a,'wiperL',1)
+    movePanel(a,'wiperR',-1)
+    ticks(24)
+    assert.equal(s.instruments.wiperL,0)
+    assert.ok(left.angle>park,'the return cam is still engaged')
+    assert.equal(left.wiped,history)
+    assert.equal(s.wiperDrive.time,a.time)
+    const saved=structuredClone(s.wiperDrive)
+    paint()
+    const version=trail.version
+    paint()
+    assert.equal(trail.version,version)
+    assert.deepEqual(s.wiperDrive,saved)
+    const angles=root.children.map(post=>post.children[0].rotation.z)
+    assert.deepEqual(angles,[left.angle,right.angle])
+    const pixels=trail.image.data.slice()
+    assert.ok(pixels.some(n=>n<20)&&pixels.some(n=>n===255))
+    ticks(48)
+    assert.equal(left.angle,park)
+    assert.ok(right.angle>park)
+    trail.dispose()
+    material.dispose()
+    return {angles,pixels,saved,side:s.cabin.windowWater}
+  }
+  assert.deepEqual(flight(true),flight(false))
+})
+
+for(const wet of [false,true])test((wet?'wet':'dry')+' glass restores the motor phase after saving and leaves the side windows untouched',()=>{
+  const a=createFlight('takeoff',{wet}),s=a.system
+  delete s.wiperDrive
+  movePanel(a,'wiperL',2)
+  stepGlass(a,0)
+  assert.equal(s.wiperDrive,undefined)
+  stepCabinRain(a,0)
+  if(wet)assert.ok(s.cabin.windowWater.left>0&&s.cabin.windowWater.right>0)
+  const cabin=structuredClone(s.cabin)
+  stepGlass(a,stepSize)
+  const drive=s.wiperDrive
+  assert.ok(drive.motors[0].angle>park)
+  assert.equal(drive.motors[1].angle,park)
+  assert.equal(s.instruments.rainFilm,+wet)
+  const restored=JSON.parse(JSON.stringify(drive))
+  assert.deepEqual(restored,drive)
+  stepGlass(a,.2)
+  s.wiperDrive=restored
+  stepGlass(a,.2)
+  assert.deepEqual(restored,drive)
+  assert.deepEqual(s.cabin,cabin)
 })

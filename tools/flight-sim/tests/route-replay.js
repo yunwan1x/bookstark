@@ -1,8 +1,8 @@
 // Appended to src/main.js by route-render.mjs in the local visual check.
 // Advance the original integrator one tick at a time. Draw only checkpoints.
-window.flyCheck=async(model,weather,onlineTerrain)=>{
+window.flyCheck=async(model,weather,onlineTerrain,mobile=false)=>{
   Object.assign(config,{id:'circuit',route:true,routeStart:'auto',weather,quality:1,
-    stand:model==='b748'?0:5,view:'external',audio:false,mobile:false,onlineTerrain})
+    stand:model==='b748'?0:5,view:'external',audio:false,mobile,onlineTerrain})
   fleet.model=model
   await begin()
   cancelAnimationFrame(frameID)

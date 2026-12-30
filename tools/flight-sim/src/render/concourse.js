@@ -5,6 +5,7 @@ import {elevation} from './city.js'
 import facadeUrl from '../../assets/terminal.webp'
 import {boxes,mesh,randomSequence} from './primitives.js'
 import {apronShadow,gateEquipment,pools} from './apron.js'
+import {floodBar,floodWash} from './apron-flood.js'
 import {structural,surfaceBatch,tubing} from './structures.js'
 
 import {controlTower} from './tower.js'
@@ -23,7 +24,7 @@ export function concourse(root,region,side,dusk,bulbs,materials) {
   // Clear the A380's outside wing on the turn onto the parallel taxiway.
   const towerX=side*255,towerZ=-firstHall(region)-338
   barriers.push([towerX,towerZ,29,30])
-  const solids=[],beams=[],lights=[],shade=[],glow=[]
+  const solids=[],beams=[],lights=[],shade=[],lenses=[]
   const roof=surfaceBatch(),wall=surfaceBatch(),panels=surfaceBatch()
   const shadow=apronShadow(root,region,side,dusk)
   const {sign,finish}=buildingSigns(root,dusk)
@@ -228,20 +229,7 @@ export function concourse(root,region,side,dusk,bulbs,materials) {
       obstacle(root,'mast',x,z,1.48,7.46,h+.82,h-.8)
       solids.push([x,h/2,z,.4,h,.4,soffit],[x,1.12,z,1.14,2.27,1.14,0x949b9f],
         [x,h,z,.38,.24,7.46,0x464e53],[x,h-.72,z,1.48,.13,5.73,0x65737b])
-      for(const sign of [-1,1]){
-        beams.push([[x,h-3,z],[x,h-.23,z+sign*2.73],.15,0x555f64])
-        for(let j=0;j<2;j++){
-          const sz=z+sign*(.83+1.86*j)
-          solids.push([x,h+.3,sz,.57,1.03,1.38,0x343c40])
-          const px=x+side*.35
-          beams.push([[px+side*.21,h+.8,sz],[px-side*.15,h+.03,sz],.76,dusk?0xdedcd4:0x777d7b])
-          if(dusk){
-            lights.push([px+side*.37,h+.31,sz,.13,.67,1.01,0xfff4dc])
-            bulbs.push([px+side*.44,h+.3,-sz,j?0xffe4b9:0xf2f6ff,1.25])
-          }
-        }
-      }
-      if(dusk)glow.push([x+side*26,z,104,157],[x+side*15,z,70,105])
+      floodBar(parts,lenses,x,h,z,side)
       shadow?.line([x,0,z],[x,h,z],1.13)
       shade.push([x,z,13,12],[x,z,5,5])
     }
@@ -257,9 +245,9 @@ export function concourse(root,region,side,dusk,bulbs,materials) {
   structural(mesh(root,wall.geometry(),curtainWall(wallTexture,dusk,first)))
   structural(boxes(root,new T.MeshLambertMaterial(),solids))
   tubing(root,new T.MeshLambertMaterial(),beams)
-  boxes(root,new T.MeshBasicMaterial(),lights)
+  const faces=boxes(root,new T.MeshBasicMaterial(),lights)
   pools(root,shade)
-  pools(root,glow,true)
+  floodWash(root,faces,lenses,region.length)
   gates.finish()
   shadow?.objects(solids)
   shadow?.finish()

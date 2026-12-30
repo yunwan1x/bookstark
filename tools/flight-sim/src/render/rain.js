@@ -10,10 +10,10 @@ export function rainPaths(count=154){
   const tracks=Array.from({length:count},(_,i)=>({
     offset:noise(89431*i+7),period:2.3+2.1*noise(33893*i+133)
   }))
-  let lastTime,lastPressure,lastLight,lastFilm
-  function update(time,pressure,lit=1,film=1){
-    if(time===lastTime&&pressure===lastPressure&&lit===lastLight&&film===lastFilm)return false
-    lastTime=time;lastPressure=pressure;lastLight=lit;lastFilm=film
+  let lastTime,lastPressure,lastLight,lastFilm,lastDrift
+  function update(time,pressure,lit=1,film=1,lateral=0){
+    if(time===lastTime&&pressure===lastPressure&&lit===lastLight&&film===lastFilm&&lateral===lastDrift)return false
+    lastTime=time;lastPressure=pressure;lastLight=lit;lastFilm=film;lastDrift=lateral
     // The oncoming flow carries beads up and out on the sloping glass.
     const wind=pressure/(pressure+2200)
     const dy=wind*255-58
@@ -29,7 +29,7 @@ export function rainPaths(count=154){
       const size=noise(seed^6151),drag=noise(seed^7919)
       const slide=age*(.28+.72*age)*(.41+.68*size)
       const drift=.69+.42*drag
-      const dx=x*.083*wind*drift
+      const dx=(x*.083*wind+lateral)*drift
       beads[4*i]=x+dx*slide+Math.sin(age*9+offset*8)*1.7
       beads[4*i+1]=y+dy*slide*drift
       beads[4*i+2]=1.28+2.44*size**1.25

@@ -3,7 +3,7 @@
 import {jet} from './aero.js'
 import {a380} from './models.js'
 import {sideOf,noseArmFor} from './taxiways.js'
-const names={terminal:'航站楼',jetway:'廊桥',hangar:'机库',tower:'塔台',aircraft:'停放飞机',
+const names={terminal:'航站楼',jetway:'廊桥',hangar:'机库',tower:'塔台',traffic:'滑行客机',aircraft:'停放飞机',
   vehicle:'地勤车辆',building:'建筑',mast:'灯杆',edge:'机场边界'}
 function section(part,bottom,top,points){
   const axes=[]

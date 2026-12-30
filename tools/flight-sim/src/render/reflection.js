@@ -1,54 +1,45 @@
+import {wetConcrete} from './shower.js'
+import {wetRunway} from './wet-runway.js'
 import * as T from 'three'
 
 // Reflect the camera about y=0. Reversing the up axis restores the winding of
 // faces in the reflected view. The floor samples the flipped result in screen space.
 export function floorReflection(floor,software,wet=false) {
   const width=software?608:1024
-  const buffer=new T.WebGLRenderTarget(width,Math.round(width*9/16),{
-    generateMipmaps:true,minFilter:T.LinearMipMapLinearFilter
+  const height=Math.round(width*9/16)
+  const apron=wet&&floor.userData.apronMaterial
+  const buffer=new T.WebGLRenderTarget(width,height,{
+    generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter,
+    depthTexture:wet?new T.DepthTexture(width,height):null
   })
   const reflected=new T.PerspectiveCamera(),size=new T.Vector2(),aim=new T.Vector3()
-  const material=floor.material,active={value:1},clearColor=new T.Color()
-  const aircraft={value:new T.Vector4()},beam={value:new T.Vector3()}
-  material.onBeforeCompile=shader=>{
-    if(wet){
-      shader.uniforms.approachAircraft=aircraft
-      shader.uniforms.approachLamp=beam
-      shader.vertexShader='varying vec2 field;\n'+shader.vertexShader.replace('#include <begin_vertex>',
-        '#include <begin_vertex>\nfield=(modelMatrix*vec4(position,1.)).xz;')
-      shader.fragmentShader='varying vec2 field;uniform vec4 approachAircraft;uniform vec3 approachLamp;\n'+shader.fragmentShader
-    }
-    shader.uniforms.floorReflection={value:buffer.texture}
+  const material=floor.material,active={value:0},clearColor=new T.Color()
+  const image={value:null},depth={value:null}
+  const rainTime={value:0},clip={value:new T.Vector2()}
+  const lastEye=new T.Vector3(),lastPose=new T.Quaternion(),lastProjection=new T.Matrix4()
+  let lastService=-Infinity
+  // An inactive shader branch alone cannot prevent a WebGL feedback loop
+  // if a receiver is accidentally included in the reflected camera's layer.
+  function bind(visible){
+    active.value=+visible
+    image.value=visible?buffer.texture:null
+    depth.value=visible?buffer.depthTexture:null
+  }
+  if(apron)wetConcrete(apron,{
+    apronMirror:image,apronDepth:depth,apronClip:clip,
+    reflectApron:active,apronScreen:{value:size},rainTime
+  })
+  const runway=wet&&wetRunway(floor,{
+    floorReflection:image,runwayDepth:depth,runwayClip:clip,
+    activeReflection:active,screenSize:{value:size}
+  })
+  if(!wet)material.onBeforeCompile=shader=>{
+    shader.uniforms.floorReflection=image
     shader.uniforms.activeReflection=active
     shader.uniforms.screenSize={value:size}
     shader.fragmentShader='uniform sampler2D floorReflection; uniform float activeReflection; uniform vec2 screenSize;\n'+shader.fragmentShader.replace(
       '#include <opaque_fragment>',
-      wet?`if(activeReflection>.5){
-         vec2 xy=gl_FragCoord.xy/screenSize;
-         float grit=texture2D(map,vMapUv).r;
-         float coarse=texture2D(map,vMapUv*.25).r;
-         vec2 shift=vec2(grit-.14,coarse-.13)*vec2(.08,.24);
-         vec4 reflection=texture2D(floorReflection,vec2(xy.x,1.-xy.y)+shift,1.15);
-         float strength=clamp(.44-.85*grit,.1,.45);
-         outgoingLight=mix(outgoingLight,reflection.rgb,strength*reflection.a);
-       }
-       // At positive pitch both beams move down the runway and fade out.
-       if(approachAircraft.w>.001){
-         vec2 delta=field-approachAircraft.xy;
-         vec2 heading=vec2(sin(approachAircraft.z),-cos(approachAircraft.z));
-         float ahead=dot(heading,delta)-approachLamp.z;
-         float side=abs(dot(vec2(-heading.y,heading.x),delta));
-         float radius=1.8+max(ahead,0.)*.129;
-         float lateral=(side-4.85)/radius;
-         float height=approachLamp.x-ahead*(.098-approachLamp.y);
-         float vertical=height/(.3+.103*max(0.,ahead));
-         float focus=exp(-lateral*lateral-vertical*vertical);
-         float fade=smoothstep(2.,22.,ahead)*(1.-smoothstep(91.,203.,ahead));
-         float grain=texture2D(map,vMapUv).r;
-         outgoingLight+=vec3(1.,.896,.717)*(.089+.67*grain)*approachAircraft.w*focus*fade;
-       }
-       #include <opaque_fragment>`
-      :`vec2 coord=gl_FragCoord.xy/screenSize;
+      `vec2 coord=gl_FragCoord.xy/screenSize;
        float enamel=texture2D(map,vMapUv).r;
        vec2 shift=vec2(normal.x,normal.y)*.001+(enamel-.29)*vec2(.026,.061);
        vec3 reflection=texture2D(floorReflection,vec2(coord.x,1.-coord.y)+shift,2.13).rgb;
@@ -71,38 +62,108 @@ export function floorReflection(floor,software,wet=false) {
        outgoingLight+=vec3(.065,.078,.098)*(.23+.77*pool)*pow(.5+.5*cos((m.y-9.)*.3491),6.)*smoothstep(.068,.261,enamel);
        #include <opaque_fragment>`)
   }
-  return {
-    draw(device,scene,camera,visible=true,a){
-      if(wet&&a){
-        const lit=a.system.bus&&a.system.landing
-        aircraft.value.set(a.x,-a.s,a.yaw,lit?1-T.MathUtils.smoothstep(a.h,6,29):0)
-        beam.value.set(4.57+a.h,a.pitch,a.model==='a380'?10.75:6.66)
-      }
-      active.value=+visible
-      if(!visible)return
+  // The colour pass starts after Three has rendered the shadow maps for
+  // this camera. Capture at the first visible wet receiver and share those
+  // maps. This also skips the entire reflection when the runway is culled.
+  let pendingCamera,pendingAircraft,pendingTime
+  const receivers=wet?new Set([material,apron,...(floor.userData.runwayPaint??[]).map(p=>p.material)]):[]
+  const hooks=[]
+  for(const receiver of receivers){
+    if(!receiver)continue
+    const previous=receiver.onBeforeRender
+    function reflect(device,scene,camera,...args){
+      previous.call(this,device,scene,camera,...args)
+      if(camera===pendingCamera)mirror.draw(device,scene,camera,true,pendingAircraft,pendingTime,false,true)
+    }
+    receiver.onBeforeRender=reflect
+    hooks.push(()=>{if(receiver.onBeforeRender===reflect)receiver.onBeforeRender=previous})
+  }
+  function cancel(){
+    pendingCamera=pendingAircraft=null
+  }
+  const mirror={
+    prepare(camera,a,time){
+      lastService=-Infinity
+      bind(false)
+      pendingCamera=camera
+      pendingAircraft=a
+      pendingTime=time
+    },
+    draw(device,scene,camera,visible=true,a,time=0,service=false,shared=false){
+      // Consume the request before the nested render, even if it throws.
+      cancel()
+      rainTime.value=time
+      if(runway&&a)runway(a)
+      if(!service||!visible)lastService=-Infinity
+      if(!visible){bind(false);return}
+      const oldWidth=size.x,oldHeight=size.y
       device.getDrawingBufferSize(size)
+      // The tracking camera translates with the tug, bus or stairs. Their
+      // reflections stay in the same pixels. Limit reuse to short movements
+      // so parallax of the stationary aircraft cannot build up behind them.
+      if(service&&time>=lastService&&time-lastService<1/12&&oldWidth===size.x&&oldHeight===size.y&&
+        lastProjection.equals(camera.projectionMatrix)&&lastPose.angleTo(camera.quaternion)<1e-6){
+        const travel=lastEye.distanceToSquared(camera.position)
+        if(!travel||time>lastService&&time-lastService<1/20&&
+          lastEye.y===camera.position.y&&travel<.075*.075)return
+      }
+      lastService=-Infinity
+      bind(false)
+      if(wet){
+        // Use square texels in both orientations within the original budget.
+        const scale=Math.min(1,width/Math.max(size.x,size.y),Math.sqrt(width*height/(size.x*size.y)))
+        buffer.setSize(Math.max(1,Math.floor(size.x*scale)),Math.max(1,Math.floor(size.y*scale)))
+      }
       reflected.copy(camera,false)
+      if(service){
+        reflected.far=Math.min(camera.far,105)
+        reflected.updateProjectionMatrix()
+      }
       reflected.position.y*=-1
       camera.getWorldDirection(aim)
       aim.y*=-1
       reflected.up.set(0,1,0).applyQuaternion(camera.quaternion).multiply(new T.Vector3(-1,1,-1))
       reflected.lookAt(aim.add(reflected.position))
-      const alpha=device.getClearAlpha()
+      clip.value.set(reflected.near,reflected.far)
+      const alpha=device.getClearAlpha(),target=device.getRenderTarget()
+      const face=device.getActiveCubeFace?.(),mip=device.getActiveMipmapLevel?.()
+      const wasVisible=floor.visible
+      const shadow=device.shadowMap
+      // Do not run a second airport shadow pass just for the wet concrete.
+      // A fresh scene still needs its first PCF depth maps to be allocated.
+      const reuse=(shared||service)&&shadow?.enabled&&!scene.children.some(o=>o.isLight&&o.castShadow&&!o.shadow?.map)
+      const auto=shadow?.autoUpdate,needs=shadow?.needsUpdate
       device.getClearColor(clearColor)
-      if(wet){
-        reflected.layers.set(1)
-        device.setClearColor(0,0)
-      }
-      floor.visible=false
       try{
+        if(wet){
+          reflected.layers.set(1)
+          device.setClearColor(0,0)
+        }
+        if(reuse)shadow.autoUpdate=shadow.needsUpdate=false
+        floor.visible=false
         device.setRenderTarget(buffer)
         device.render(scene,reflected)
+        if(service){
+          lastEye.copy(camera.position)
+          lastPose.copy(camera.quaternion)
+          lastProjection.copy(camera.projectionMatrix)
+          lastService=time
+        }
+        bind(true)
       } finally{
-        device.setRenderTarget(null)
+        floor.visible=wasVisible
+        if(reuse){shadow.autoUpdate=auto;shadow.needsUpdate=needs}
+        device.setRenderTarget(target,face,mip)
         device.setClearColor(clearColor,alpha)
-        floor.visible=true
       }
     },
-    dispose(){buffer.dispose()}
+    dispose(){
+      cancel()
+      lastService=-Infinity
+      for(const undo of hooks)undo()
+      bind(false)
+      buffer.dispose()
+    }
   }
+  return mirror
 }
