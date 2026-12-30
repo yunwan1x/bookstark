@@ -8,7 +8,7 @@ export function credits(){
     '　'+link('https://sketchfab.com/Itz_Henry','Itz_Henry')+'　'+cc+'</p>'+
     '<p>原始模型来自 '+link('https://huggingface.co/datasets/allenai/objaverse','AllenAI Objaverse')+
     ' 保存的 Sketchfab 文件。课程按车型比例重整几何，改编车漆、灯组、座舱、镜面、车轮和仪表，制作动画并精简网页网格。品牌仅用于标识车型。</p>'+
-    '<p>车库由课程脚本搭建，混凝土、墙面和地面基础纹理由本项目用 ImageGen 生成。虚构教练配音和车库底噪由 Sound 生成，经编排、剪辑和混音。场景使用 Blender Cycles 和 Three.js。</p>'+
+    '<p>车库和街道由课程脚本搭建，地面、门窗、建筑、天空和植被的基础纹理由本项目用 ImageGen 生成。虚构教练配音和场景环境声由 Sound 生成，经编排、剪辑和混音。场景使用 Blender Cycles 和 Three.js。</p>'+
     '<details><summary>Three.js 开源许可</summary><pre>'+__THREE_LICENSE__+'</pre></details>'
 }
 export function guidance(){

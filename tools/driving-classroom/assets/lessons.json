@@ -5,21 +5,52 @@
     "Wall.jpg": "4144bdf804fb9c18988d469b17b8a16868111a72d87543feb532f4ff22d34396",
     "bay-adjusted.mp3": "20a49c8a323e36807b5684ae8dfdf96dab74a463613d5ae464e9d49841a2b4e9",
     "bay.mp3": "c69e1fe67a4b6144ffe92bd25ecc30ea6122446008114aeff0445aed1402df91",
+    "blind.mp3": "65c5d8651072666e0b4c95ff8ebba736868d3b0b4f5fc043dcbbefe2fd402ee6",
+    "boot.png": "b6d4bd49c0fea079683834afaf05f3154254d959c6783cec959dd46ed70ba2d7",
+    "city-blocks.webp": "38730608be26286475a7c13a7db7ee6a228831dc23728c3344239f2874457fe5",
+    "city-kit.webp": "f18e3968a8fea5d573c2c0d6f64b44219257278664033be9fc99d34f22dd2ace",
+    "city-repair.webp": "0c5b0c6cc0cc15bfe284a1aaba8a25e77030cbb3422dbac820f19948fa161aee",
+    "city-shop.webp": "99a2ce410aecd0bc3935373d86d84dfcc00e24b362f0ed98979b0b79e60c266c",
+    "city-towers.webp": "cc683fca2ad01335c5a55bcdbdba933fd4acc33db4fa5294c933ac4652efe6c2",
     "door.png": "5e99cf57f3e10df6e5bd2d06cdc91c7fd620282aa6a88641dc0748e17a677c41",
+    "encounter.mp3": "d41a7d7892de6e3ea954d9fd8e9c86130ec56e59e6bcc08d6606765b54e88984",
+    "exit.mp3": "79e43113653e4a2055d647f697feecb6684ef93bdd3b8ffb6761d8982251e0c6",
     "garage.glb": "ed95d690002c7b1e158661184ade0d8972e0a296ab395f95be59b5b2f275f4d9",
     "ground.jpg": "0e391489517916c3df10f7287c3b446143b1aac2939db651e11e822a4c8c99cb",
     "hatch.png": "01b639dd5714088b7ca724c3d26f63f247f654de69063d77261fb2a82cc4beae",
-    "posts.mp3": "e71d6cd8e3ee68321f48b8a4b943d85dc2db3ded6575ce5164d7f4042f3f356c",
+    "highway-cut.avif": "bc9e5fdc51a8dc1b6151f044295fec0a78b74366c5b618c56b5eaedeb6aa416f",
+    "highway-forest.avif": "195bdb2a4a4380fa15827bdb9ae1ce9ebef449fcb1f6450bdf9893c3bec3397d",
+    "highway-hillside.avif": "089f6aa2e66758e8c25cf9e516ddbefe3343aec9e98f9f867b98354099a5079f",
+    "highway-lane.avif": "6177ee77be6ff0cd355e3218af273f18d9f610390b5c461a1800df4279a35cab",
+    "highway-paddy.avif": "9367ef200d86d162f17883010d5acc60b00cbdf5f0f8a6592d876b885ec3603b",
+    "highway-ridge.avif": "324fb37d4747bbb6e0622a76a91097a8df14a4c6cb22af07fc2a41a215e598dd",
+    "highway-sky.webp": "2090f8c09955c7a0da3c645b9d1b3ac0243dd183b3cb9aef06031ff56c3d8a20",
+    "highway-sprays.avif": "dfd08168803dd03be2ab2f97bc22b9e9c26058b63f18d4a9119482de1fdd4ed9",
+    "highway-thicket.avif": "e090248fd37a0d8c3ac64ff9bd9b9432841f7e8181eb3608d33d9d1f896ced9f",
+    "merge.mp3": "6d72e61ae4a6095de5c5d7af04bf20b484b367de143d582057d337ffeacc5528",
+    "overhang.mp3": "a4c28443a093dfd3ebe93dc2aeeb265e0ae0aae732388669e34bd8ee8938e47b",
+    "parallel.mp3": "9cda61a3d4cb39fc1ee784874286624beaf8b9d3cf12cacf87b25505111a39c3",
+    "parking-alley.avif": "9ee12ee0971ef6b56aff11214a8868579d28b16f7674e724d33afe49f93b5849",
+    "parking-estates.avif": "fa7c39b2f23f9d7344ab763a470801d2c44335e9889948c01ac19ec15b4fc819",
+    "parking-groundcover.avif": "54bed82c62c49e3f85ce9d2c61ca8ad2815c93e5b95b37bd303c31ce448652c0",
+    "parking-paving.avif": "12d03c2048e0ad79c8ad9a207a6670c4efaeef262e72c0286e56203e3d48b70c",
+    "parking-resin.avif": "63d2d579b776bbde24fb4e1be82486419dcac842e711dd3a421efac50fe3af3f",
+    "posts-hd.webm": "700fe8c6b77383aceb6d47210bf220e49fc90a667f8bbfc9e36056679264d8c7",
+    "posts.mp3": "d93b437c1d591f08bb625f590c74d57347452df058fe2ed60a60aceb8aab831c",
     "probe.jpg": "fb84cf5a01e742c34db461e5459c73201402a74bdf1270e74751784fbfdf9d81",
-    "trial-hd.webm": "12fa5fd84e3b21f2c84e4863a549cb371e0f9f5dfb54a3dea83f72d50c5c3b0f",
-    "vehicles.glb": "31d3d7724e7a1d1c35f62069e939b3df66033b5262580e50997f045d7ac31407"
+    "ramp.mp3": "07bddf016fa191ff765cb028a27a2dd352d8e675e3ba130ab97ff55e17900c54",
+    "sync-v2.webm": "b339aa2a4ed4a5a3cd81d4589f1c57b3343892ffedac8ad32576c75df0b0739f",
+    "turn.mp3": "bacbded4b90c67ddc7bb4c0d178142ad9b4757044c398e6eaec27aa30982d2ad",
+    "upper.png": "09238d235f19bb4366a411c006d86220f5ade6b2855db504411b2d29cc2f9873",
+    "uturn.mp3": "3831932db8bfd22fdb7344198d512b26c89e1d9810cf3893e74553789dd235d6",
+    "vehicles.glb": "3df139de3da6ac1b932e45e0ca03ae74d0f5c740fb63714f9f5f0a084ae04b18"
   },
   "clip": {
     "inputs": {
       "shot": "9555f396fe8477b94bb98eb6960489a439d21711a6b244d2486ee7f0154d3b5e",
       "poses": "747563e358a90968fbec60394567f34766eac5b6f1bd11b54cef5431366b3e4c"
     },
-    "sha256": "12fa5fd84e3b21f2c84e4863a549cb371e0f9f5dfb54a3dea83f72d50c5c3b0f",
+    "sha256": "b339aa2a4ed4a5a3cd81d4589f1c57b3343892ffedac8ad32576c75df0b0739f",
     "assembly": {
       "course": "bay",
       "sources": {
@@ -27,12 +58,28 @@
           "shot": "9555f396fe8477b94bb98eb6960489a439d21711a6b244d2486ee7f0154d3b5e",
           "poses": "747563e358a90968fbec60394567f34766eac5b6f1bd11b54cef5431366b3e4c"
         },
+        "bay-chassis-l": {
+          "shot": "79e36de7c65459d5139caf9a0c8d5f0ce2ce9557011e1fdc661a008f47b4b04c",
+          "poses": "b518fc0def7d9e14ad8f2a50c1d800942db28356f1168e79f272dec1c6ffb870"
+        },
         "bay-cabin-f": {
           "shot": "f513cd13a0b85b2d0ea50bfcf30b519b61b2578db27da4c14b865c424b2a8937",
           "poses": "b518fc0def7d9e14ad8f2a50c1d800942db28356f1168e79f272dec1c6ffb870"
         }
       },
       "ranges": [
+        {
+          "src": "bay-chassis-l",
+          "shot": "intro",
+          "start": 0,
+          "end": 107
+        },
+        {
+          "src": "bay-chassis-l",
+          "shot": "driver",
+          "start": 108,
+          "end": 158
+        },
         {
           "src": "bay",
           "shot": "right",
@@ -62,15 +109,65 @@
           "shot": "front",
           "start": 555,
           "end": 602
+        },
+        {
+          "src": "bay-chassis-l",
+          "shot": "top",
+          "start": 603,
+          "end": 716
+        },
+        {
+          "src": "bay-chassis-l",
+          "shot": "wheel",
+          "start": 717,
+          "end": 809
+        },
+        {
+          "src": "bay-chassis-l",
+          "shot": "tire",
+          "start": 810,
+          "end": 851
+        },
+        {
+          "src": "bay-chassis-l",
+          "shot": "driver",
+          "start": 852,
+          "end": 897
+        },
+        {
+          "src": "bay-chassis-l",
+          "shot": "backup",
+          "start": 898,
+          "end": 959
+        },
+        {
+          "src": "bay-chassis-l",
+          "shot": "top",
+          "start": 960,
+          "end": 1032
+        },
+        {
+          "src": "bay-chassis-l",
+          "shot": "end",
+          "start": 1033,
+          "end": 1140
         }
       ]
     },
-    "file": "trial-hd.webm",
-    "first": 159,
-    "last": 602,
+    "file": "sync-v2.webm",
+    "first": 0,
+    "last": 1140,
     "width": 1920,
     "height": 1080,
     "cuts": [
+      [
+        0,
+        "intro"
+      ],
+      [
+        108,
+        "driver"
+      ],
       [
         159,
         "right"
@@ -86,25 +183,64 @@
       [
         435,
         "front"
+      ],
+      [
+        603,
+        "top"
+      ],
+      [
+        717,
+        "wheel"
+      ],
+      [
+        810,
+        "tire"
+      ],
+      [
+        852,
+        "driver"
+      ],
+      [
+        898,
+        "backup"
+      ],
+      [
+        960,
+        "top"
+      ],
+      [
+        1033,
+        "end"
       ]
     ],
-    "flip": [],
-    "frames": 444,
+    "flip": [
+      [
+        898,
+        959
+      ]
+    ],
+    "frames": 1141,
     "fps": 30,
     "edits": [
       {
-        "file": "turn-clearance.webm",
-        "digest": "598f5755e2df6d1f743230cef31011d462b068a474f26a72d17625796b6b2989",
-        "first": 159,
-        "last": 554
+        "file": "prologue.webm",
+        "digest": "4d7447e3a124c30cef904351196c823a0e9fafed416ef643cc7e895c1465ba26",
+        "first": 0,
+        "last": 107
       },
       {
-        "file": "front-end.webm",
-        "digest": "61951ee304f82fa7c499cb64586397b656d25b819d23a6e8b7505dc7e2e4def0",
-        "first": 555,
-        "last": 602
+        "file": "stage-4.webm",
+        "digest": "a00d9cef1d6e8899c206dd66fa3c2d6c80e9a9589b248c30c2e698cec9e4d5e5",
+        "first": 108,
+        "last": 1140
       }
     ],
+    "audio": {
+      "codec": "opus",
+      "samples": 1825600,
+      "original": "c69e1fe67a4b6144ffe92bd25ecc30ea6122446008114aeff0445aed1402df91"
+    },
+    "originalVideo": "5ec89b06ad35b0c1d4179e3abf3ff794cc09918afb472ef6d08e1a9d8a0391de",
     "mirrorFrames": {
       "159": null,
       "160": null,
@@ -611,6 +747,62 @@
         0.4950587,
         0.6362482
       ]
+    }
+  },
+  "reels": {
+    "posts": {
+      "file": "posts-hd.webm",
+      "id": "posts",
+      "first": 0,
+      "last": 900,
+      "frames": 901,
+      "width": 1920,
+      "height": 1080,
+      "fps": 30,
+      "render": "a972e0bf42b83a07af160b2f427f263804beb7882f68790f201ca3d9fed32214",
+      "poses": "683f181e5077daaa11bca5a539781b7a3a8427e361f55265091cccc177a6ed13",
+      "cuts": [
+        [
+          0,
+          "intro"
+        ],
+        [
+          106,
+          "driver"
+        ],
+        [
+          155,
+          "right"
+        ],
+        [
+          266,
+          "wheel"
+        ],
+        [
+          483,
+          "top"
+        ],
+        [
+          570,
+          "front"
+        ],
+        [
+          677,
+          "backup"
+        ],
+        [
+          773,
+          "end"
+        ]
+      ],
+      "codec": "av1",
+      "sha256": "700fe8c6b77383aceb6d47210bf220e49fc90a667f8bbfc9e36056679264d8c7",
+      "audio": {
+        "codec": "opus",
+        "samples": 1441600,
+        "original": "d93b437c1d591f08bb625f590c74d57347452df058fe2ed60a60aceb8aab831c"
+      },
+      "originalVideo": "410f76439d920768426dc0a11b42b2eddb69fc756ba7b0a09458fc5f7ec3488e"
     }
   }
 }

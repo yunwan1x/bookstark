@@ -56,5 +56,9 @@ for i in indices:
         fail.append((i,k,'ceiling'))
 unpacked=[d.name for d in [*bpy.data.images,*bpy.data.sounds] if d.filepath and not d.packed_file]
 if unpacked:fail.append(('unpacked',unpacked))
+coach=scene.sequence_editor.strips.get('Coach') if scene.sequence_editor else None
+expected=directory.parent/'voice-v7'/(source['course']+'.mp3')
+if not coach or coach.frame_start!=1 or not coach.sound.packed_file or coach.sound.packed_file.data!=expected.read_bytes():
+    fail.append(('narration',str(expected)))
 print('AUDIT',json.dumps(dict(indices=indices,tracks=len(rows[0]['transforms']),maximum=maximum,errors=len(fail),first=fail[:6]),ensure_ascii=False),flush=True)
 if fail:raise ValueError('Saved source does not match frame data')

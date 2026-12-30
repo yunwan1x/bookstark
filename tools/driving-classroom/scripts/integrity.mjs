@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto'
 import path from 'node:path'
 import fs from 'node:fs'
-import {production} from './dirs.mjs'
+import {production,soundFile} from './dirs.mjs'
 function digest(file){
   return createHash('sha256').update(fs.readFileSync(file)).digest('hex')
 }
@@ -26,6 +26,7 @@ export function mediaFor(id,selected=process.env.CLASSROOM_PREVIEW){
   const clip=JSON.parse(fs.readFileSync(manifest,'utf8'))
   if(selected&&(clip.file!==selected+'.webm'||!clip.inputs))throw Error('Unverified selected clip')
   if(!clip.inputs){console.warn('Leaving out an older, unverified film for '+id);return null}
+  if(clip.audio&&clip.audio.original!==digest(soundFile(id+'.mp3')))throw Error('Narration changed after muxing '+id)
   verifyTakes(clip.assembly,id)
   const inputs=fingerprint(id)
   for(const key of ['shot','poses']){

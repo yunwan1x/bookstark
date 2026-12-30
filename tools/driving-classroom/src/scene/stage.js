@@ -1,5 +1,6 @@
 import {finishCockpit} from './trim.js'
 import {plates} from './plates.js'
+import {indicators} from './indicators.js'
 import {createRig} from './rig.js'
 import * as T from 'three'
 import {cars,rad} from '../model/vehicle.js'
@@ -23,6 +24,9 @@ export function wheelSet(base,c,find,hero=false){
     root.position.set(x,c.radius,z)
     const axle=group(root,'Axle')
     if(x<0)axle.rotation.y=Math.PI
+    // The detailed tyre was authored for the sedan. Preserve the wheel
+    // centre of the other car and its measured rolling circumference.
+    if(c.id==='golf')axle.scale.set(c.tire/cars.b17.tire,c.radius/cars.b17.radius,c.radius/cars.b17.radius)
     const tread=((!hero&&find('StaticWheel'))||find('Tread')).clone()
     tread.name=hero?'Spin'+j:'ParkedTire'
     axle.add(tread)
@@ -48,7 +52,17 @@ function parked(world,spec,find){
   })
   vehicle.add(body)
   plates(vehicle,spec.id,car)
-  wheelSet(vehicle,c,find)
+  const wheels=wheelSet(vehicle,c,find,!!spec.moving)
+  if(spec.moving){
+    base.userData.drive=state=>{
+      base.position.set(state.x,state.y||0,state.z)
+      base.rotation.set(state.pitch||0,-state.yaw,0,'YXZ')
+      for(let j=0;j<4;j++){
+        wheels[j].root.rotation.y=-(state.front?.[j]||0)
+        wheels[j].tread.rotation.x=(state.roll?.[j]??-state.travel/c.radius)*(j%2?1:-1)
+      }
+    }
+  }
   return base
 }
 const colors=[0x454449,0xf2eee6,0x4e6875,0xc5b29e,0xf9f8f2,0x742c23,0x4e5865,0xb6bdc3]
@@ -87,12 +101,13 @@ export function buildStage(library,building,course,options={}){
       hero.add(arm)
     }
   }
-  const wheels=wheelSet(hero,course.car,find,true)
+  const wheels=wheelSet(hero,course.externalCar?cars.b17:course.car,find,true)
   const park=group(root,'Stationary'),far=group(root,'Surroundings')
+  const traffic=course.objects.some(o=>o.moving&&o.car)?group(root,'Traffic'):null
   const localObjects=new Map()
-  for(const o of course.objects)if(o.car)localObjects.set(o.id,parked(park,o,find))
-  for(const o of background(course))parked(far,{...o,closeRear:o.id==='rear2'},find)
-  const garage=building.getObjectByName('Garage').clone()
+  for(const o of course.objects)if(o.car)localObjects.set(o.id,parked(o.moving?traffic:park,o,find))
+  for(const o of course.surroundings?.(course.frames[0])??background(course))parked(far,{...o,closeRear:o.id==='rear2'},find)
+  const garage=course.outdoor?group(null,'Street'):building.getObjectByName('Garage').clone()
   for(const o of course.objects)if(o.kind==='pier'){
     const column=building.getObjectByName('SparePier').clone()
     column.name='Post_'+o.id
@@ -102,24 +117,42 @@ export function buildStage(library,building,course,options={}){
     localObjects.set(o.id,column)
   }
   root.add(garage)
-  const ceiling=garage.getObjectByName('Ceiling')
+  const ceiling=course.outdoor?group(garage,'Canopies'):garage.getObjectByName('Ceiling')
   const animated=[hero,...wheels.flatMap(w=>[w.root,w.tread])]
   const rig=createRig(hero,find,animated)
   const lights={}
   hero.getObjectByName('Lamps').traverse(o=>{
     if(o.isMesh){o.material=o.material.clone();lights[o.material.name]=o.material}
   })
+  const blink=course.signals&&indicators(hero)
+  const original=hero.children.slice()
+  const alt=course.externalCar
+  const alternate=alt&&parked(hero,{x:0,z:0,yaw:0,moving:true,closeRear:true,...alt},find)
+  const translation=alt&&(cars[alt.car].wb+cars[alt.car].front-cars[alt.car].rear)*.5
+  let useOther=false
   function setFrame(f){
+    if(alternate){
+      const active=f.model===alt.car
+      // Only the comparison cameras can display the alternate exterior.
+      // Keep the calibrated driver's eye and mirrors on the main car.
+      if(active!==useOther)for(const child of original)child.visible=!active
+      useOther=alternate.visible=active
+      if(active)alternate.userData.drive({...f,x:0,z:-translation,yaw:0})
+    }
     rig.apply(f)
-    hero.position.set(f.x,f.y||0,f.z);hero.rotation.y=-f.yaw
+    if(blink)blink(f)
+    hero.position.set(f.x,f.y||0,f.z);hero.rotation.set(f.pitch||0,-f.yaw,0,'YXZ')
     for(let j=0;j<4;j++){
       wheels[j].root.rotation.y=-(f.front[j]||0)
       wheels[j].tread.rotation.x=f.roll[j]*(j%2?1:-1)
     }
-    lights.Reverse.emissiveIntensity=f.gear==='R'?2:0
-    lights.Brake.emissiveIntensity=.09+4*f.brake
+    lights.Brake.emissiveIntensity=.09+4*T.MathUtils.smoothstep(f.brake,.025,.146)
     hero.updateMatrixWorld()
+    if(traffic){
+      for(const obj of f.traffic)localObjects.get(obj.id).userData.drive(obj)
+      traffic.updateMatrixWorld()
+    }
   }
   setFrame(course.frames[0])
-  return {course,root,rig,hero,park,far,wheels,ceiling,garage,mounts,animated,localObjects,setFrame}
+  return {course,root,rig,hero,alternate,park,traffic,far,wheels,ceiling,garage,mounts,animated,localObjects,setFrame}
 }

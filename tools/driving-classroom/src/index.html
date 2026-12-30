@@ -20,6 +20,7 @@
      <canvas id="world" aria-label="三维演示"></canvas>
      <canvas id="plan" aria-label="车辆运动示意" hidden></canvas>
      <video id="movie" playsinline muted preload="metadata" hidden></video>
+     <canvas id="still" aria-hidden="true" hidden></canvas>
      <svg id="ink" aria-hidden="true"></svg>
      <div id="catch" aria-label="选择画面中的目标"></div>
      <div id="badge"><span id="mode">实时三维</span><span id="angle"></span></div>
@@ -61,6 +62,11 @@
    <div id="chapters" aria-label="教学节点"></div>
   </section>
   <aside>
+   <div id="slowNotice" role="status" hidden><span></span>
+    <button id="slowFilm" class="alt" hidden>切回高清</button>
+    <button id="slowPlan" class="alt" hidden>图解听讲</button>
+    <button id="slowLive" class="alt" hidden>回到三维</button>
+   </div>
    <div id="recovery" role="status" hidden><span></span><button id="retry" class="alt">重试</button></div>
    <nav id="panels"><button data-tab="lesson">跟课</button><button data-tab="views">机位</button><button data-tab="analysis">解析</button><button data-tab="compare">对照</button></nav>
    <div id="side"></div>

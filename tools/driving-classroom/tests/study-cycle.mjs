@@ -85,11 +85,24 @@ await inspect(ROUND,PAGE_PATH,async(p,shot,dir)=>{
   await event('turn')
   await tab('views');await view('wheel')
   await p.selectOption('#speed','0.25×')
+  // Use actual button dispatches. On software rendering the two animation
+  // frames after a click can take longer than the intentional 820 ms wait.
+  await p.evaluate(()=>{
+    const times=[]
+    document.querySelector('#play').addEventListener('click',()=>{
+      if(times.length<2)times.push(performance.now())
+      document.querySelector('#play').dataset.probe=times.join(',')
+    },{capture:true})
+  })
   await click('#play')
   await p.waitForTimeout(820)
   await click('#play')
   const slow=await snap('slow')
-  assert.ok(slow.i>b.eventIndex.turn&&slow.i<b.eventIndex.turn+30)
+  const [since,until]=(await p.getAttribute('#play','data-probe')).split(',').map(Number)
+  const expected=(until-since)*30*.25/1000
+  console.log('quarter-speed playback',slow.i-b.eventIndex.turn,'frames over',Math.round(until-since),'ms')
+  assert.ok(slow.i>b.eventIndex.turn&&slow.i<=b.eventIndex.turn+Math.ceil(expected)+1)
+  if(process.env.CLASSROOM_WIN11)assert.ok(Math.abs(slow.i-b.eventIndex.turn-expected)<=2)
   await click('#prev');await click('#next');assert.equal(await frame(),slow.i)
   await p.selectOption('#speed','1×')
   if(mobile){

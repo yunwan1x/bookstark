@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {group,box,ring,rod,tube,oval,panel,mesh,material,bright,disk,PI,H,fold} from './kit.mjs'
+import {driveLetter} from '../../src/scene/drive-letter.js'
 import {glyphs} from '../../src/scene/plates.js'
 import {steeringPad} from './steering.mjs'
 import {tilt,hub} from '../../src/model/optics.js'
@@ -143,8 +144,7 @@ export function cockpit(parent,low){
   const leg=group(parent,'GearLeg')
   box(leg,ivory,[.0016,.009,.001],[.002,-.003,0],0,[0,0,.61]);fold(leg)
   const drive=group(parent,'GearDrive')
-  for(const [u,v,x,y] of [[.008,.0016,0,.006],[.008,.0016,0,-.006],[.0016,.013,-.004,0],[.0016,.009,.004,0]])
-    box(drive,ivory,[u,v,.001],[x,y,0])
+  mesh(drive,driveLetter(),ivory)
   fold(drive)
   const idle=group(parent,'GearNeutral')
   for(const a of [-1,1])box(idle,ivory,[.0016,.013,.001],[.004*a,0,0])

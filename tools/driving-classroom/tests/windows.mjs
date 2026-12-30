@@ -130,6 +130,11 @@ if(Test-Path -LiteralPath $base){throw 'Temporary Edge profile still busy'}`)
     browser=await chromium.connectOverCDP('ws://127.0.0.1:'+local+route,{timeout:15000})
     protocol=await browser.newBrowserCDPSession()
     browser.classroomMemory=async()=>rss.at(-1)?.rssMiB||0
+    // A newly started Edge GPU process can reject a WebGL2 context
+    // on an empty page. Allow an optional warm-up of the temporary
+    // browser, always record the probe before opening the lesson.
+    const settle=Math.min(10000,Math.max(0,Number(process.env.EDGE_SETTLE_MS)||0))
+    if(settle)await delay(settle)
     const {gpu}=await protocol.send('SystemInfo.getInfo')
     const check=await browser.contexts()[0].newPage()
     const probe=await check.evaluate(()=>{
@@ -141,7 +146,7 @@ if(Test-Path -LiteralPath $base){throw 'Temporary Edge profile still busy'}`)
     })
     await check.close()
     console.log('Independent blank page WebGL 2',probe)
-    writeFileSync(dir+'/graphics.json',JSON.stringify({renderer:gpu.auxAttributes.glRenderer,status:gpu.featureStatus,probe},null,2))
+    writeFileSync(dir+'/graphics.json',JSON.stringify({renderer:gpu.auxAttributes.glRenderer,status:gpu.featureStatus,settle,probe},null,2))
     console.log('Windows GPU',gpu.auxAttributes.glRenderer,gpu.featureStatus.webgl)
     return {browser,url:encodeURI('file:///'+folder+'/lesson.html'),close}
   }catch(error){await close();throw error}

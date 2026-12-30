@@ -1,6 +1,6 @@
 import {Vector3 as V} from 'three'
 import {rad} from '../model/vehicle.js'
-import {aperture,lensPoint,reflectedGoal,occluded} from '../model/optics.js'
+import {aperture,lensPoint,reflectedGoal,goalRay} from '../model/optics.js'
 import {viewOf} from './cameras.js'
 
 // Work in the vehicle frame so a video plate, a live mirror and the
@@ -36,7 +36,6 @@ export function lensProjection(id,opt,g,w=16,h=9){
 }
 
 export function lensPick(course,f,g,m,expected){
-  const point=typeof course.goal.point==='function'?course.goal.point(f):course.goal.point
   const hit=reflectedGoal(course,f,g)
   const mark=hit?m.project(hit.p):null
   // For rendered shots the sealed frame record is an independent gate.
@@ -50,8 +49,7 @@ export function lensPick(course,f,g,m,expected){
     const q=m.cast(x,y)
     if(!q)return false
     const {p,ray}=q
-    const d=(point[1]-(f.y||0)-p.y)/ray.y
-    return d>0&&Number.isFinite(d)&&!occluded(f,course.car,p,p.clone().addScaledVector(ray,d),course.obstacles(f),course.goal.object)
+    return goalRay(course,f,p,ray)
   }
   return {mark,canPick}
 }

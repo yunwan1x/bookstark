@@ -36,12 +36,16 @@ export function operate(p,{touch=false}={}){
   const ready=async()=>{
     await p.locator('#loading').waitFor({state:'hidden',timeout:30000})
     await wait()
-    if(process.env.CLASSROOM_WIN11&&!process.env.ACCEPT_PLAN&&await p.isVisible('#plan')){
+    // A full native film can hide the diagram while the uninitialised
+    // renderer still prevents switching to a real camera.
+    const missingScene=async()=>await p.isVisible('#plan')||
+      await p.isVisible('#recovery')&&/三维|示意图/.test(await p.innerText('#recovery'))
+    if(process.env.CLASSROOM_WIN11&&!process.env.ACCEPT_PLAN&&await missingScene()){
       console.log('Windows initial fallback:',await p.innerText('#recovery'))
       await click('#retry')
       await p.locator('#loading').waitFor({state:'hidden',timeout:20000})
       await wait(5)
-      if(await p.isVisible('#plan'))throw Error('Three.js unavailable after real recovery button')
+      if(await missingScene())throw Error('Three.js unavailable after real recovery button')
     }
   }
   return {wait,click,tab,view,action,event,frame,seek,ready}

@@ -5,8 +5,8 @@ export const tool=path.resolve(fileURLToPath(new URL('../',import.meta.url)))
 export const home=path.resolve(tool,'../../artifacts/driving-classroom')
 export const production=path.join(home,'production')
 // Keep assembled shots and the original voice take immutable.
-export const soundFile=file=>path.join(production,'voice-v6',file)
-export const vehiclePack='mobile-chassis-l'
+export const soundFile=file=>path.join(production,'voice-v7',file)
+export const vehiclePack='mobile-fittings-b'
 export const sources=path.join(home,'sources')
 export const reviews=path.join(home,'reviews')
 export const out=path.join(tool,'dist')

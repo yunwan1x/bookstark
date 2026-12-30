@@ -29,6 +29,7 @@ export async function inspect(round,raw,run,{width=1440,height=900,setup,flags=[
   if(remote)raw=remote.url
   if(raw.startsWith('file:'))await page.context().setOffline(true)
   page.setDefaultTimeout(16000)
+  if(!remote)page.setDefaultNavigationTimeout(45000)
   const errors=[]
   page.on('console',e=>{
     if(e.type()==='error'&&/THREE\.WebGLProgram: Shader Error|Fragment shader is not compiled|Vertex shader is not compiled/.test(e.text()))

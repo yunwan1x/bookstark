@@ -37,8 +37,11 @@ scene.frame_set(1)
 for event in record.get('events',[]):
     scene.timeline_markers.new(event['name'],frame=round(event['t']*scene.render.fps)+1)
 seq=scene.sequence_editor_create()
-audio=directory.parent/(args.course+'.mp3')
-if audio.exists():seq.strips.new_sound('Coach',str(audio),1,1)
+# A camera take such as bay-chassis-l uses the same coach and timing
+# as its lesson. Never substitute an earlier, similarly named preview.
+audio=directory.parent/'voice-v7'/(record['course']+'.mp3')
+if not audio.exists():raise FileNotFoundError(audio)
+seq.strips.new_sound('Coach',str(audio),1,1)
 scene.render.use_sequencer=False
 scene.render.resolution_percentage=100
 bpy.ops.file.pack_all()

@@ -39,12 +39,18 @@ await inspect(process.env.ROUND||'16/restore',process.env.PAGE_PATH||'dist/',asy
   await shot('restored')
   await click('#play')
   await p.waitForFunction(()=>+document.querySelector('#scrub').value>=193)
-  await click('#play')
   const data=await p.evaluate(()=>{
-    const v=window.lesson?.audio.tag
-    return v?{time:v.currentTime,span:v.duration,ready:v.readyState,video:document.querySelector('#movie').currentTime}:null
+    const film=document.querySelector('#movie'),separate=window.lesson.audio.tag
+    const bundled=window.lesson.s.filmVoice
+    const v=bundled?film:separate
+    const time=v.currentTime+(bundled?window.lesson.film.clip.first/30:0)
+    return {time,span:v.duration,ready:v.readyState,video:film.currentTime,
+      playing:!v.paused&&!v.muted,decoded:v.webkitAudioDecodedByteCount,bundled,
+      overlap:![film,separate].some(e=>e.paused||e.muted)}
   })
-  assert.ok(data&&data.time>6&&data.ready>=2)
+  await click('#play')
+  assert.ok(data.time>6&&data.ready>=2&&data.playing&&!data.overlap)
+  if(data.decoded!=null)assert.ok(data.decoded>0)
   await action('find')
   await action('hint')
   const find=await frame()

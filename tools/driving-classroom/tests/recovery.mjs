@@ -10,7 +10,7 @@ for(const kind of (process.env.CASES||'missing,disabled,maps,sound,lost').split(
   const offline=kind==='disabled'
   let fail=true
   const failed=[]
-  const filter={missing:'garage.glb',maps:'Floor.jpg',sound:'bay.mp3',movie:'.webm'}[kind]
+  const filter={missing:'garage.glb',maps:'Floor.jpg',upper:'upper.png',sound:'bay.mp3',movie:'.webm'}[kind]
   const setup=async p=>{
     p.setDefaultTimeout(35000)
     await p.addInitScript(()=>{
