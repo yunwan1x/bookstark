@@ -9,13 +9,13 @@ await mkdir(dir,{recursive:true})
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM,
   args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader','--ignore-gpu-blocklist']})
 try{
-  const page=await browser.newPage()
+  const page=await browser.newPage({recordVideo:process.env.REVIEW_VIDEO==='1'?{dir,size:{width:1366,height:844}}:undefined})
   await page.context().setOffline(true)
   const errors=[]
   page.on('request',r=>{if(/^https?:/.test(r.url()))errors.push(r.url())})
   page.on('pageerror',e=>errors.push(e.message))
   page.on('console',m=>{if(m.type()==='error'||/GL_INVALID|GL_OUT_OF_MEMORY|FRAMEBUFFER_INCOMPLETE/.test(m.text()))errors.push(m.text())})
-  page.setDefaultTimeout(150000)
+  page.setDefaultTimeout(Number(process.env.FLIGHT_TIMEOUT||150000))
   await page.goto(new URL('index.html',base).href)
   const click=async selector=>{
     const el=page.locator(selector)
@@ -60,4 +60,5 @@ try{
     assert.deepEqual(errors,[])
     console.log('Offline 747 gate, follow camera, pause/resume, shortcuts, reboard, E, exit and zero external requests passed')
   }
+  await page.close()
 }finally{await browser.close()}

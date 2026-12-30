@@ -281,6 +281,7 @@ A380-800 机模参考 [Airbus A380 机场规划手册](https://www.airbus.com/si
 
 ## 交互驾驶舱
 
+- 调节显示器亮度时，先用鼠标指向调光旋钮或用 Tab 聚焦。滚轮、按住拖动可以连续调节，Enter 增亮一档，Shift + Enter 调暗一档。进入「只读」后仍可查数值，退出后恢复调节。换机位或转屏时，先前按住的手柄会松开。
 - 鼠标移到开关、手柄、飞管按键或仪表读数，查看中文名称、作用和当前状态。键盘 Tab 可以聚焦可操作按钮。底栏「说明」开启只读模式，在驾驶舱模型上点按、拖动或滚轮都不会改变设备设置。再按「只读」恢复操作。飞行时间和飞行快捷键仍然有效。屏幕上的速度、高度、发动机和系统行有单独说明。点屏幕放大，再点返回。
 - 方向和俯仰操纵分别用 747 的驾驶盘或 A380 的侧杆。点上面的红色按钮可断开自动驾驶。在「机长侧」或「副驾侧」点配平面板 MODE 切换手动，再滚动 TRIM 调整俯仰配平。两侧共用配平设置。
 - 「机长侧」和「副驾侧」有独立雨刷、阅读灯、地图灯、肩部加热、脚部加热和通风。拖动或用滚轮调整旋钮。两侧 BARO 共用气压设置，STD 还原到 1013 hPa。MODE 切换地图、罗盘和着陆引导，RANGE 改变量程。按住左、右脚蹬可分别制动，上推可控制方向舵。A380 的桌板只在停稳时可以拉出。
@@ -355,6 +356,13 @@ A380-800 机模参考 [Airbus A380 机场规划手册](https://www.airbus.com/si
 - 每次完成场景和仪表绘制后记录一个时间点。JSON 的 `fps` 表示提交帧率，`gpuFps` 用首尾两次 GPU 完成信号估算吞吐量，`bins` 为逐秒帧数，P95 和 P99 为帧间隔的百分位数，单位为毫秒。浏览器测试不测量显示器呈现延迟。30 FPS 的每帧时间预算约 33.3 毫秒。
 
 ### 回归检查
+
+检查雨夜着陆与滑出时，先构建，在 `tools/flight-sim` 下用不同的 `REVIEW_DIR` 保存各次结果。下列脚本需要设置 `CHROMIUM`。录屏使用 `REVIEW_VIDEO=1`。调用 `tests/review.mjs` 复查玩家画面时加 `REVIEW_PLAYER_UI=1`，保留工具栏和引导卡，并检查截图时界面处于显示状态。
+
+- `node tests/arrival-browser.mjs` 通过离线成品的飞行计划进入羽田 34L，选辅助着陆，接地后点自动脱离，再核对联络道和跑道平行滑行段的航向。加 `MODEL=a380 PHONE=1 SIDE=1` 换用触屏和侧拍。另用 `WEATHER=day` 复核干跑道，或用 `CHECK_RESTART=1` 在滑行后退出换机，检查加载结束时的首份引导信息。
+- `node tests/deck-tips-browser.mjs` 检查调光效果、提示位置、键盘焦点和只读状态。`node tests/touch-deck-browser.mjs` 验证握持、取消和多次转屏。`node tests/hud-layout.mjs` 只量排版和命中，需结合上述实拍。
+- `REVIEW_WIDTH=960 ROLL_TIMING=5 node tests/review.mjs roll-ui roll-ui-380-phone` 按相同模拟时刻采集双机型对照。两版完成后运行 `node tests/arrival-compare.mjs 旧版目录 新版目录`，检查飞行状态和带像素读回的耗时、绘制调用与资源数。此回放按需推进时钟，不能用来评价操作延迟。
+- `REVIEW_WIDTH=960 GUIDE_CHECK=beam node tests/review.mjs paint-view paint-view-380` 保留玩家跟随和前视画面，另在同一时刻量取六个铺装和两个草地测点的开关灯亮度差。A380 竖屏的两个草地测点在屏外，保留 390 × 844 俯视测量后，另将测量窗口加宽到 640 × 844。运行 `node tests/wet-beacon-browser.mjs` 验证机腹灯在不同观察方向的材质响应。
 
 构建后执行 `node tests/cabin-walk-browser.mjs` 验证两款飞机在空中离座、转身、穿门、下楼、切换人称、往返世界视角和回座。执行 `node tests/perspective-browser.mjs` 验证机库、航站楼、廊桥、机坪、内梯、跨场爬升和移动端布局。两个脚本默认读取离线成品，支持 `CHROMIUM`、`SIM_CDP`、`SIM_URL` 和 `REVIEW_DIR`。
 

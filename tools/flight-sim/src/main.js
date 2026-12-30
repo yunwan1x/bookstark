@@ -29,7 +29,7 @@ import {leaveInFlight,returnToFlight,cabinFlightStep,cabinReadout} from './sim/f
 import { deckInput } from './ui/deck-input.js'
 import { flightdeck } from './render/flightdeck.js'
 import { command,cockpitText } from './sim/systems.js'
-import {journeyHUD,departureHUD,departureCue,climbCue} from './ui/departure.js'
+import {journeyHUD,departureHUD,departureCue,climbCue,guidanceOnRight} from './ui/departure.js'
 import { cues, landingHUD, landingReport } from './ui/landing.js'
 import { renderer } from './render/view.js'
 import { clock, scenarios, step as advanceFlight, parkedResult, continueTaxi, secureAircraft } from './sim/flight.js'
@@ -109,8 +109,15 @@ $('routeLink').onclick=()=>{
 }
 for(const [key,p] of Object.entries(scenarios))$('stage').add(new Option(p.name,key))
 
+// In the touch cockpit, reserve space above the windscreen for transient
+// feedback. The flight cue (including warnings) remains visible alongside it.
+function placeNotice(){
+  const host=app.classList.contains('touchDeck')&&!walk&&!paused&&!analysis?$('advice'):app
+  if($('notice').parentElement!==host)host.append($('notice'))
+}
 function message(text) {
   clearTimeout(noticeTimer)
+  placeNotice()
   $('notice').textContent=text
   $('notice').hidden=false
   noticeTimer=setTimeout(()=>$('notice').hidden=true,4000)
@@ -305,7 +312,7 @@ function show(next) {
   guide.close()
   walk=null
   $('servicePanel').hidden=$('paCaption').hidden=true
-  app.classList.remove('walking','onboard')
+  app.classList.remove('walking','onboard','touchDeck')
   $('walkPanel').hidden=true
   page=app.dataset.page=next
   showroom.show(page==='hangar')
@@ -344,6 +351,7 @@ function focusDisplay(screen){
 }
 function chooseSeat(id){
   seat=app.dataset.seat=id
+  $('flight').classList.toggle('guidanceRight',guidanceOnRight(view,id,a.region))
   if(['pilot','wide'].includes(id))previousSeat=id
   const guest=id==='passenger'
   if(guest||view!=='cockpit'||page!=='flight')inspectDeck(false)
@@ -358,6 +366,10 @@ function chooseSeat(id){
   }
   $('camera').textContent=guest?'客舱观察':names[view]
   const close=!['pilot','wide'].includes(id)
+  const touchDeck=config.mobile&&view==='cockpit'&&page==='flight'&&!close
+  if(close||touchDeck!==app.classList.contains('touchDeck'))input.releaseButtons()
+  app.classList.toggle('touchDeck',touchDeck)
+  placeNotice()
   app.classList.toggle('focused',close)
   document.querySelectorAll('button[data-seat]').forEach(btn=>btn.classList.toggle('current',id===btn.dataset.seat))
 }
@@ -384,7 +396,7 @@ function setView(next) {
   $('seats').hidden=view!=='cockpit'||page==='hangar'
   chooseSeat(page==='hangar'?'wide':'pilot')
   document.querySelectorAll('[data-camera]').forEach(btn=>btn.classList.toggle('current',btn.dataset.camera===view))
-  render.resetOrbit(page==='hangar',next,analysis)
+  render.resetOrbit(page==='hangar',next,analysis,a.region)
   if(view==='cockpit')display(a)
   if(page==='hangar'&&!busy)redrawHangar()
 }
@@ -475,7 +487,7 @@ async function begin({hangar=false,practice=false,explore=false,boarding=false,t
     setPaused(false)
     ratio=1
     $('readout').replaceChildren()
-    $('advice').hidden=true
+    $('cueLine').hidden=true
     $('speed').textContent='1×'
     $('aero').classList.remove('current')
     $('details').hidden=$('overlay').hidden=true
@@ -490,6 +502,10 @@ async function begin({hangar=false,practice=false,explore=false,boarding=false,t
         if(reason)message(reason)
       }
     }else if(explore||a.full&&!taxiStart)await enterWalk(terminal?'curb':boarding?'gate':a.full?'stairs':'apron')
+    // A new flight can start on the same page just after taxi-in. Publish
+    // its own guidance before dropping the loading screen, even while
+    // the first 3D frame is still waiting for a graphics submission.
+    if(!hangar&&!walk)flightGuidance()
     lastTime=performance.now()
     lastUI=0
     frameID=requestAnimationFrame(tick)
@@ -771,21 +787,24 @@ function hud(){
   const round=Math.round
   const fields=[['油门',round(a.throttle*100)+'%'],['IAS',round(a.air.ias)+' kt'],['ALT',round((a.h+a.region.elevation)*feet)+' ft'],['HDG',heading(a)+'°'],['俯仰',round(a.pitch*180/Math.PI)+'°']]
   $('readout').innerHTML=fields.map(([k,v])=>'<span>'+k+' <b>'+v+'</b></span>').join('')
-  $('gear').textContent='轮 '+(a.gear!==a.gearTarget?'⋯':a.gearTarget?'↓':'↑')
-  $('flaps').textContent='襟翼 '+round(a.flaps)+'°'
-  const focused=app.classList.contains('focused')
-  landingHUD(a,analysis,focused)
-  departureHUD(a,analysis||focused||paused)
-  journeyHUD(a,analysis||focused||paused)
-  $('trimBar').hidden=!a.direct||a.ap.cmd||analysis||focused||paused
-  $('trimAngle').textContent='配平 '+(a.trim*180/Math.PI).toFixed(1)+'°'
-  $('advice').textContent=focused?'':cockpitText(a,advice())
-  $('advice').hidden=!$('advice').textContent||analysis||paused
+  flightGuidance()
   if(analysis)stats(a)
   deckKeys.update()
   const passenger=seat==='passenger'&&view==='cockpit'
   const seatView=passenger?cabinView(a.model,deck.guest):null
   audio.update(a,page==='flight'&&!paused&&config.audio,passenger?'cabin':view,render?.listenerDistance(),seatView?.z??-32,seatView?.side,seatView?.upper)
+}
+function flightGuidance(){
+  const focused=app.classList.contains('focused')
+  $('gear').textContent='轮 '+(a.gear!==a.gearTarget?'⋯':a.gearTarget?'↓':'↑')
+  $('flaps').textContent='襟翼 '+Math.round(a.flaps)+'°'
+  landingHUD(a,analysis,focused)
+  departureHUD(a,analysis||focused||paused)
+  journeyHUD(a,analysis||focused||paused)
+  $('trimBar').hidden=!a.direct||a.ap.cmd||analysis||focused||paused
+  $('trimAngle').textContent='配平 '+(a.trim*180/Math.PI).toFixed(1)+'°'
+  $('cueLine').textContent=focused?'':cockpitText(a,advice())
+  $('cueLine').hidden=!$('cueLine').textContent||analysis||paused
 }
 function restoreRate(){
   if(a.route&&ratio>rateLimit(a)){
@@ -904,7 +923,7 @@ function pause(value,keys=false){
 }
 function operate(key,value){
   if(page!=='flight'||busy||paused||walk||a.ended)return
-  const msg=command(a,key,value)
+  const msg=command(a,key,key==='control'&&config.mobile?'touch':value)
   restoreRate()
   if(msg)message(msg)
   hud()

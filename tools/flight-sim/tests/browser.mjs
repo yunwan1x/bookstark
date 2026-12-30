@@ -9,12 +9,17 @@ const base=new URL('../../../artifacts/flight-sim/',import.meta.url)
 try {
   const dir=process.env.REVIEW_DIR||fileURLToPath(base)
   await mkdir(dir,{recursive:true})
-  const page=await browser.newPage({viewport:{width:960,height:540}})
+  const viewport={width:960,height:540}
+  const page=await browser.newPage({viewport,recordVideo:process.env.REVIEW_VIDEO==='1'?{dir,size:viewport}:undefined})
   const errors=[],external=[]
   await page.context().setOffline(true)
   page.on('request',r=>{if(/^https?:/.test(r.url()))external.push(r.url())})
   page.on('pageerror',e=>{errors.push(e.message);console.log(e.message)})
-  page.on('console',msg=>{if(msg.type()==='error'){errors.push(msg.text());console.log(msg.text())}})
+  page.on('console',msg=>{
+    if(msg.type()==='error'||/GL_INVALID|GL_OUT_OF_MEMORY|FRAMEBUFFER_INCOMPLETE|CONTEXT_LOST/.test(msg.text())){
+      errors.push(msg.text());console.log(msg.text())
+    }
+  })
   page.setDefaultTimeout(Number(process.env.FLIGHT_TIMEOUT||75000))
   const click=async s=>{
     const element=page.locator(s)

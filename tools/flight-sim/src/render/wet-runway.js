@@ -2,7 +2,7 @@ import * as T from 'three'
 import {trucksFor} from '../sim/runway.js'
 import {a380} from '../sim/models.js'
 import {sprayHz,sprayTicks} from '../sim/wet-trail.js'
-import {runwayBed} from './runway-surface.js'
+import {runwayBed,pavementBeam} from './runway-surface.js'
 
 // A short chord through each main bogie's latest loaded spray samples. The
 // four paths can start and stop independently in a bank or a bounce. Keep
@@ -83,7 +83,10 @@ const surface=`${runwayBed}
     // recesses where repeated wheel passes wear through the pigment.
     float loss=(1.-smoothstep(.034,.103,grit))*(.21+.44*rubber);
     vec3 paint=diffuse*(.645+.205*smoothstep(.018,.19,grit));
-    diffuseColor.rgb=mix(paint,diffuseColor.rgb,loss);
+    #ifdef USE_COLOR
+      paint*=vColor.rgb;
+    #endif
+    diffuseColor.rgb=mix(paint,sampledDiffuseColor.rgb,loss);
     roughnessFactor=min(.66,roughnessFactor+.052*(1.-water));
   #endif
   diffuseColor.rgb*=(1.-.53*rubber)*(1.-.19*water)*(1.-.34*joint-.24*groove);
@@ -111,20 +114,13 @@ const light=`
     // Clear alpha is zero. Filtered colour already includes its coverage.
     outgoingLight+=(reflected.rgb-outgoingLight*reflected.a)*sheen*approachLamp.w;
   }
-  if(approachAircraft.w>.001){
-    vec2 delta=field-approachAircraft.xy;
-    vec2 heading=vec2(sin(approachAircraft.z),-cos(approachAircraft.z));
-    float ahead=dot(heading,delta)-approachLamp.z;
-    float side=abs(dot(vec2(-heading.y,heading.x),delta));
-    float radius=1.8+max(ahead,0.)*.129;
-    float lateral=(side-4.85)/radius;
-    float height=approachLamp.x-ahead*(.098-approachLamp.y);
-    float vertical=height/(.3+.103*max(0.,ahead));
-    float focus=exp(-lateral*lateral-vertical*vertical);
-    float fade=smoothstep(2.,22.,ahead)*(1.-smoothstep(91.,203.,ahead));
-    float beam=(.089+.67*grit)*(.86+.36*water)*(1.-.30*joint-.36*rubber-.19*groove);
-    outgoingLight+=vec3(1.,.896,.717)*beam*approachAircraft.w*focus*fade;
-  }
+  float response=(.089+.67*grit)*(.86+.36*water)*(1.-.30*joint-.36*rubber-.19*groove);
+  vec3 beam=landingBeam(field,response,0.);
+  #ifdef RUNWAY_PAINT
+    beam*=mix(vec3(1.),paint*1.8,(1.-loss)*(.93-.39*water));
+  #endif
+  outgoingLight+=beam;
+  outgoingLight+=wetBeacon(field,water,roughnessFactor,response)*(1.-.67*joint-.32*groove);
   #include <opaque_fragment>
 `
 
@@ -154,9 +150,9 @@ export function wetMarking(strip,object,glyph){
 }
 
 export function wetRunway(floor,reflection){
-  const aircraft={value:new T.Vector4()},lamp={value:new T.Vector4()}
+  const {approachAircraft:aircraft,approachLamp:lamp}=reflection
   const paths=wheelPaths(),offset={value:0}
-  const state={...reflection,approachAircraft:aircraft,approachLamp:lamp,twinOffset:offset,
+  const state={...reflection,twinOffset:offset,
     wheelAxis:{value:paths.axes},wheelSpan:{value:paths.spans},rubberEnds:{value:floor.userData.rubberEnds}}
   function coat(material,paint,glyph){
     material.customProgramCacheKey=()=>glyph?'wet-number':paint?'wet-paint':'wet-runway'
@@ -178,7 +174,8 @@ export function wetRunway(floor,reflection){
         uniform highp sampler2D runwayDepth;
         uniform float activeReflection,twinOffset;
         uniform vec2 screenSize,runwayClip;
-        uniform vec4 approachAircraft,approachLamp,rubberEnds,wheelAxis[4],wheelSpan[4];
+        ${pavementBeam}
+        uniform vec4 rubberEnds,wheelAxis[4],wheelSpan[4];
       `+shader.fragmentShader
         .replace('#include <roughnessmap_fragment>',surface)
         .replace('#include <opaque_fragment>',light)

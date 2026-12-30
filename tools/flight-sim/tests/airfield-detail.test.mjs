@@ -72,6 +72,19 @@ function instances(obj){
   })
 }
 
+test('without an apron map the dry taxiway and contrast remain vertex coloured',t=>{
+  canvasStub(t)
+  const root=new T.Group()
+  const floor=scene.taxiway(root,regions.tokyo,1,null,[],false)
+  for(const m of [floor,...['Taxiway markings','Taxiway contrast'].map(key=>root.getObjectByName(key).material)]){
+    assert.ok(!m.map&&m.vertexColors)
+    const shader={...T.ShaderLib[m.isMeshStandardMaterial?'standard':'lambert'],uniforms:{}}
+    const original=shader.fragmentShader
+    m.onBeforeCompile(shader)
+    assert.equal(shader.fragmentShader,original)
+  }
+})
+
 test('exit signs have supported backplates, unobstructed fronts and matching blue lights',t=>{
   canvasStub(t)
   for(const r of Object.values(regions)){

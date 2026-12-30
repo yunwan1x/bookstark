@@ -66,6 +66,31 @@ for(const wide of [false,true])test((wide?'A380':'747')+' paired emitters retain
   assert.equal(beams[0].material.uniforms.nearEye.value,9)
 })
 
+for(const wide of [false,true])test((wide?'A380':'747')+' first side frame follows the current aircraft, even with a frozen light rack',()=>{
+  const {frame,camera,beams,lamps,draw}=install(wide)
+  const rack=lamps[0].parent
+  rack.position.set(.024,.1,-.16)
+  rack.updateMatrix()
+  rack.matrixAutoUpdate=false
+  frame.position.z=-460.3544819
+  frame.updateMatrixWorld(true)
+  camera.position.set(127,2.3,-384)
+  frame.position.set(1.34,5.31,-562.413652)
+  frame.rotation.set(.035,-.095,.024,'YXZ')
+  const xform=new T.Matrix4().compose(frame.position,frame.quaternion,frame.scale)
+  for(let pass=0;pass<2;pass++){
+    draw(wet)
+    for(const [i,beam] of beams.entries()){
+      const lampsNow=lamps.slice(i*2,i*2+2).map(l=>l.position.clone().applyMatrix4(rack.matrix).applyMatrix4(xform))
+      const center=lampsNow[0].clone().lerp(lampsNow[1],.5)
+      assert.ok(beam.visible)
+      near(beam.position.distanceTo(center),0)
+      assert.equal(rack.matrixAutoUpdate,false)
+    }
+    frame.updateMatrixWorld(true)
+  }
+})
+
 test('a shower matches the 5% visibility range, clears in dry air and follows each circuit without leaving a stale beam',()=>{
   const {draw,lamps,beams,camera}=install(false)
   const [port,starboard]=beams

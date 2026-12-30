@@ -99,6 +99,7 @@ function dispatch(a,key,value){
       a.direct=!a.direct
       a.pitchTarget=a.pitch
       if(a.direct)a.trim=a.grounded?Math.PI/30:a.air.alpha
+      if(value==='touch')return a.direct?'手动配平 ± · 反向压杆回正':'姿态辅助 · 松杆保持俯仰并回平'
       return a.direct?'手动配平 · [ 和 ] 调整，左右压杆后需反向回正':'姿态辅助 · 松杆保持目标俯仰，自动平翼'
     case 'lineup':
       if(!a.grounded||Math.abs(a.x)>12||Math.cos(a.yaw)<.985||Math.hypot(a.vs,a.vx)>2)return '在跑道中线停稳后再选择起飞'

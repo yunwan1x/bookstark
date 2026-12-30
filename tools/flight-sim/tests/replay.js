@@ -81,7 +81,9 @@ window.review=async (camera,action)=>{
     }
   }
   if(station){chooseSeat(station);config.assist=true}
-  const wantClean=!analysis&&(!station||action==='clean')
+  // Optical tests can request a clean canvas. During player acceptance,
+  // keep the real cards and controls even when reusing those same views.
+  const wantClean=!window.reviewPlayerUI&&!analysis&&(!station||action==='clean')
   if(page==='flight' && app.classList.contains('clean')!==wantClean)onAction('KeyH')
   if(page==='flight')hud()
   if(view==='cockpit')display(a)
@@ -653,8 +655,9 @@ window.fanView=opts=>{
 
 // Observe the same sequence in the flight deck, chase and wing cameras.
 // Switches are ordinary panel commands. The simulator drives all strobes.
-window.lightSequence=({ticks=0,power,landing})=>{
+window.lightSequence=({ticks=0,power,landing,beacon})=>{
   const s=a.system
+  if(beacon!==undefined&&!!s.beacon!==beacon)command(a,'beacon')
   if(landing!==undefined&&!!s.landing!==landing)command(a,'landing')
   if(power!==undefined&&!!s.bus!==power){
     for(const intent of power?['battery','gen']:['gen','battery'])command(a,intent)
@@ -716,7 +719,46 @@ window.captureDevice=()=>{
       window.simulate(0)
       drain()
       const ms=Math.round(10*(performance.now()-start))/10
-      return {t:a.time,ms,log,calls:Object.values(log).reduce((sum,v)=>sum+v,0),error:gl.getError()}
+      return {t:a.time,ms,log,calls:Object.values(log).reduce((sum,v)=>sum+v,0),error:gl.getError(),
+        buffer:[gl.drawingBufferWidth,gl.drawingBufferHeight],lost:gl.isContextLost(),
+        ...device.info.memory,programs:device.info.programs.length}
     }finally{methods.forEach((key,i)=>gl[key]=original[i])}
   }
+}
+
+// Paired fixed-step captures. Keep the HUD and stock cameras, advance the
+// real landing controller and tyres, and never move the aircraft by hand.
+window.runwayQueue=()=>{
+  if(view!=='side')setView('side')
+  for(let i=0;i<120*60&&!a.ended;i++){
+    step(a,{brake:true},world.surface)
+    const ac=a.taxiTraffic?.find(t=>t.id==='OC21')
+    // VHHH 07R, line of sight of the right-hand runway camera. Wait
+    // for the *first aircraft's fuselage*, not an arbitrary time cue.
+    if(ac&&ac.s+23<a.s+149){
+      window.simulate(0)
+      return {t:a.time,x:a.x,s:a.s,traffic:[ac.id,ac.x,ac.s],airport:a.region.id,model:a.model,view}
+    }
+  }
+  throw Error(a.ended||'Taxi traffic did not reach the near end of B')
+}
+window.arrivalFrame=(mode,goal)=>{
+  function reached(){
+    if(goal==='belly')return a.ground.afterLanding&&a.x>=3&&a.time%1.24>1.01
+    if(goal==='beam')return a.ground.afterLanding&&a.yaw>=.55
+    if(goal==='exit')return a.ground.afterLanding&&a.yaw>1.1
+    if(goal==='link')return a.ground.afterLanding&&a.yaw>1.69
+    if(goal==='parallel')return a.ground.afterLanding&&a.yaw>3
+    if(goal==='short')return a.h<95
+    return a.touch&&Math.round((a.time-a.touch.time)*120)>=goal
+  }
+  for(let i=0;i<120*200&&!a.ended&&!reached();i++)step(a,{},world.surface)
+  if(a.ended||!reached())throw Error(a.ended||'Arrival phase timed out: '+goal)
+  if(mode!==view)setView(mode)
+  window.simulate(0)
+  const g=a.ground
+  return {model:a.model,livery:a.livery.id,t:a.time,h:a.h,s:a.s,x:a.x,yaw:a.yaw,bank:a.bank,pitch:a.pitch,
+    speed:Math.hypot(a.vx,a.vs),touch:a.touch??a.landing,grounded:a.grounded,rebounds:g.rebounds,
+    loads:g.loads,lastSpray:g.trail?.last,exit:g.exit,armed:g.exitArmed,guide:!!g.guide,
+    gear:a.gear,lights:!!(a.system.bus&&a.system.landing),wet:a.wet,view}
 }

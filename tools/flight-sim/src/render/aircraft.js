@@ -1,4 +1,5 @@
 import {fanN1} from '../sim/fan.js'
+import {beaconPulse} from '../sim/beacon.js'
 import * as T from 'three'
 import { glow, weld } from './airframe-geometry.js'
 import { group, mesh, unlit } from './primitives.js'
@@ -121,7 +122,7 @@ export function airframe(lighting) {
     arrow.setLength(6+15*Math.sqrt(Math.abs(n)/1e6),2.8,1.2)
   }
   const sight=new T.Vector3(),direction=new T.Vector3(),inverse=new T.Quaternion()
-  return {root,door,hold,hull,bodyPaint:m.body,outerEngine:engines[3].assembly,ready:m.ready,repaint:m.repaint,view(camera){
+  return {root,door,hold,hull,bellyLight:lower,bodyPaint:m.body,outerEngine:engines[3].assembly,ready:m.ready,repaint:m.repaint,view(camera){
     root.worldToLocal(sight.copy(camera.position)).normalize()
     for(const update of wings)update.view(sight)
     aftLight.visible=aftPowered&&sight.z>.32
@@ -145,8 +146,8 @@ export function airframe(lighting) {
       assembly.position.y=y+tip[i<2?0:1]*bend(x)
       expose(a.system.fanAngle[i],fanN1(a,i))
     })
-    beacon.visible=a.system.bus&&a.system.beacon&&a.time%1.24<.24
-    lower.visible=a.system.bus&&a.system.beacon&&a.time%1.24>1.01
+    beacon.visible=beaconPulse(a)
+    lower.visible=beaconPulse(a,true)
     arrows.visible=vectors
     if(vectors) {
       weight.setDirection(direction.set(0,-1,0).applyQuaternion(inverse.copy(root.quaternion).invert()))

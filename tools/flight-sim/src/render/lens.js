@@ -11,7 +11,7 @@ export function photographicLens(device,targets) {
   const uniforms={
     frame:targets.frame,depthMap:targets.depthMap,
     pixel:targets.pixel,range:{value:new T.Vector2()},
-    focus:{value:222},velocity:{value:0},closeUp:{value:0},apron:{value:0}
+    focus:{value:222},travel:{value:0},strength:{value:1},closeUp:{value:0},apron:{value:0}
   }
   const mat=new T.ShaderMaterial({
     depthTest:false,depthWrite:false,uniforms,
@@ -19,7 +19,7 @@ export function photographicLens(device,targets) {
       void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}`,
     fragmentShader:`uniform sampler2D frame,depthMap;
       uniform vec2 pixel,range;
-      uniform float focus,velocity,closeUp,apron;
+      uniform float focus,travel,closeUp,apron,strength;
       varying vec2 vUv;
       void main(){
         float depth=texture2D(depthMap,vUv).x;
@@ -29,8 +29,8 @@ export function photographicLens(device,targets) {
         float outOfFocus=mix(smoothstep(.17,.52,error),smoothstep(.22,.82,error),closeUp);
         float ground=1.-smoothstep(.53,.92,vUv.y);
         vec2 scale=pixel*(1./(810.*pixel.y));
-        float blur=outOfFocus*mix(mix(1.87,2.38,closeUp),.87,apron);
-        float smear=velocity*ground*(.21+.79*outOfFocus)*min(2.,focus/distanceZ);
+        float blur=strength*outOfFocus*mix(mix(1.87,2.38,closeUp),.87,apron);
+        float smear=strength*travel*ground*(.21+.79*outOfFocus)*min(2.,focus/distanceZ);
         // Keep the interior of the airframe in the plane of sharp focus.
         smear*=smoothstep(.137,.22,error);
         vec3 col=texture2D(frame,vUv).rgb;
@@ -47,24 +47,25 @@ export function photographicLens(device,targets) {
           col=sum/13.;
         }
         float edge=dot(vUv-.5,vUv-.5);
-        col*=1.-.34*edge*edge;
+        col*=1.-strength*.34*edge*edge;
         gl_FragColor=vec4(col,1.);
         if(sky<.5){
           #include <tonemapping_fragment>
         }
         #include <colorspace_fragment>
         float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
-        gl_FragColor.rgb+=(noise-.5)*.011;
+        gl_FragColor.rgb+=(noise-.5)*.011*strength;
       }`
   })
   const quad=new T.Mesh(new T.PlaneGeometry(2,2),mat)
   quad.frustumCulled=false
   pass.add(quad)
   return {
-    draw(scene,eye,focus,velocity,closeUp,apron=false) {
+    draw(scene,eye,focus,travel,closeUp,apron=false,strength=1) {
       uniforms.range.value.set(eye.near,eye.far)
       uniforms.focus.value=focus
-      uniforms.velocity.value=Math.min(22,velocity*.15)
+      uniforms.travel.value=travel
+      uniforms.strength.value=strength
       uniforms.closeUp.value=+closeUp
       uniforms.apron.value=+apron
       targets.draw(scene,eye,pass)

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {lightPosition} from './light-position.js'
 import {landingCones} from './light-cones.js'
 
 // Relative emission and the outer scattering radius in metres. These
@@ -84,7 +85,7 @@ function scatteredLight(count,field,wind,day){
         let head=lamp
         while(head&&head.visible&&head!==aircraft)head=head.parent
         if(head!==aircraft)continue
-        lamp.getWorldPosition(point)
+        lightPosition(lamp,point)
         const distance=point.distanceTo(camera.position)
         if(distance>1800||air.density*distance>3.9)continue
         const [extent,intensity]=emitters[lamp.userData.airLight]

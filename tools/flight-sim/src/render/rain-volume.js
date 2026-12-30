@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {cloudPass} from './cloud-pass.js'
+import {silhouette} from './exterior-camera.js'
 import {bottom,top,rainExtinction,densityShader,rainBank,cloudVisibility} from './rain-column.js'
 export {rainBank,rainIllumination,cloudVisibility} from './rain-column.js'
 
@@ -18,14 +19,9 @@ export function cloudChase(range,fov,zoom,density){
   return {distance,fov:Math.min(106,angle)}
 }
 
-// Silhouette stations from the two wing, fin and stabilizer lofts. A
-// close camera magnifies the nearer wing and tail more than the reference
+// A close camera magnifies the nearer wing and tail more than the reference
 // plane. Reserve clearance in screen space for those points, accounting
 // for pitch, bank and the current orbit. Keep deliberate close-ups intact.
-const tips=[
-  [[0,0,-38.2],[0,2.1,38.2],[0,13.9,36.2],[14,3.2,36],[34.3,5,16.6]],
-  [[0,0,-36.4],[0,3.2,36.4],[0,18.6,34.1],[15.2,4.8,35.8],[39.9,6,17.9]]
-]
 const localPoint=new T.Vector3(),back=new T.Quaternion()
 export function fitCloudChase(camera,root,wide,zoom,amount){
   const gain=smooth(amount,0,.12)*smooth(zoom,.7,1)
@@ -39,7 +35,7 @@ export function fitCloudChase(camera,root,wide,zoom,amount){
   const horizontal=.925*aspect*cone,limit=9*(1-smooth(aspect,.5,1.18))
   back.copy(camera.quaternion).invert()
   let pull=0,angle=tan,left=-Infinity,right=Infinity
-  for(const [x,y,z] of tips[+wide]){
+  for(const [x,y,z] of silhouette[+wide]){
     for(let side=x?-1:1;side<=1;side+=2){
       const p=localPoint.set(x*side,y,z).applyQuaternion(root.quaternion)
         .add(root.position).sub(camera.position).applyQuaternion(back)

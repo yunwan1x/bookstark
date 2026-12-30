@@ -50,6 +50,8 @@ export function tipFor(a,code){
 
 function buttonHelp(a,button){
   const d=button.dataset,id=button.id
+  if(id==='inspectDeck'&&button.getAttribute('aria-pressed')==='true')
+    return ['驾驶舱只读说明','点击驾驶舱部件只查看说明。再次按「只读」恢复操作。','已开启']
   if(d.seat)return [button.textContent,views[d.seat]]
   if(button.id==='swapWindow')return [button.textContent,'切换至同一排另一侧的靠窗座位，并回正视线。']
   if(+d.zone>=5)return [button.textContent,'主舱靠窗座位。拖动环顾，展开面板可切换座位。']
@@ -62,10 +64,78 @@ function buttonHelp(a,button){
   return tipFor(a,d.control||d.cabin||d.ground||id)||shortcuts[id]
 }
 
-export function deckTips(tip,app,get,locate){
+// Projected controls move with the eye, so a fixed tooltip corner can
+// cover the PFD in one view and the landing guidance in another. Try the
+// nearest clear space bounded by the actual controls and HUD panels.
+export function tipPosition(target,w,h,width,height,obstacles){
+  const pad=8,limitX=Math.max(pad,width-w-pad),limitY=Math.max(pad,height-h-pad)
+  const x=(target.left+target.right-w)/2,y=(target.top+target.bottom-h)/2
+  const xs=new Set([pad,limitX,clamp(x,pad,limitX)])
+  const ys=new Set([pad,limitY,clamp(y,pad,limitY)])
+  const blocks=[{rect:target,priority:12},...obstacles]
+  for(const {rect:r} of blocks){
+    xs.add(clamp(r.left-w-pad,pad,limitX)).add(clamp(r.right+pad,pad,limitX))
+    ys.add(clamp(r.top-h-pad,pad,limitY)).add(clamp(r.bottom+pad,pad,limitY))
+  }
+  let best=Infinity,position
+  for(const left of xs)for(const top of ys){
+    let cost=Math.abs(left-x)/width+Math.abs(top-y)/height
+    for(const {rect:r,priority} of blocks){
+      const dx=Math.min(left+w,r.right)-Math.max(left,r.left)
+      const dy=Math.min(top+h,r.bottom)-Math.max(top,r.top)
+      if(dx>0&&dy>0)cost+=priority*(1+dx*dy/(w*h))
+      if(cost>=best)break
+    }
+    if(cost<best){best=cost;position={left,top}}
+  }
+  return position
+}
+
+// Follow the same crop, pan and zoom as the cockpit camera. In portrait
+// the ceiling occupies much of the upper view and the runway is lower.
+export function forwardPane(view,width,height){
+  if(!view?.enabled)return null
+  const x=u=>clamp((u*view.fullWidth-view.offsetX)*width/view.width,0,width)
+  const y=v=>clamp((v*view.fullHeight-view.offsetY)*height/view.height,0,height)
+  const left=x(.35),right=x(.65),top=y(.16),bottom=y(.47)
+  return right>left&&bottom>top?{left,right,top,bottom}:null
+}
+
+function obstacles(app,pane){
+  const blocks=[]
+  for(const el of app.querySelectorAll('#deckHits [data-control^="screen:"]:not([hidden]),#flight>.bar,#touch>div,#landingCoach,#departurePanel,#routeHud,#modeLine,#notice,#advice,#paCaption,#servicePanel')){
+    const rect=el.getBoundingClientRect()
+    if(!rect.width||!rect.height)continue
+    const code=el.dataset.control
+    const priority=code==='screen:pfd'||code==='screen:nd'?16:
+      code||el.id==='landingCoach'||el.id==='departurePanel'||el.id==='notice'?8:3
+    blocks.push({rect,priority})
+  }
+  if(pane)blocks.push({priority:12,rect:pane})
+  return blocks
+}
+
+export function controlHint([name,detail,value],code,source,mode){
+  const knob=code?.startsWith('dial:')||code?.startsWith('rot:')
+  if(code==='dial:brightness'&&(mode||source==='keyboard'))detail='调节驾驶舱显示器和面板亮度。'
+  if(mode){
+    detail=detail.replace(' 点击切换近景。','')
+    if(value==='放大')value=''
+    if(mode==='机库预览')return [name,code?.startsWith('info:')?detail:detail+' 开始飞行后可操作。',mode]
+    return [name,detail+' 按「只读」恢复操作。',value?mode+' · '+value:mode]
+  }
+  if(knob&&source==='keyboard'){
+    detail+=' Enter 向右转一档，Shift + Enter 向左转一档。'
+  }else if(source==='touch'&&code==='dial:brightness'){
+    detail='上下拖动或点按旋钮左右两侧，调节显示器和面板亮度。'
+  }
+  return [name,detail,value]
+}
+
+export function deckTips(tip,app,get,locate,windshield){
   const heading=document.createElement('strong'),badge=document.createElement('span'),desc=document.createElement('div')
   tip.append(heading,badge,desc)
-  let current=null,signature='',timer
+  let current=null,dismissed=null,signature='',timer
   function clear(){
     clearTimeout(timer)
     current?.button?.removeAttribute('aria-describedby')
@@ -75,17 +145,9 @@ export function deckTips(tip,app,get,locate){
   function draw(){
     const a=get()
     if(!a||!current||app.classList.contains('clean'))return clear()
-    const {button,item,keyboard}=current
-    let {x,y}=current
-    if(button){
-      // The loading overlay can re-trigger pointerover on the cabin tab.
-      if(button.dataset.seat==='passenger'&&app.dataset.seat==='passenger'&&!keyboard)return clear()
-      if(!button.getClientRects().length)return clear()
-      if(keyboard){
-        const r=button.getBoundingClientRect()
-        x=r.x+r.width*.5;y=r.bottom
-      }
-    }
+    const {button,item,source,x,y}=current
+    const keyboard=source==='keyboard'
+    if(button&&!button.getClientRects().length)return clear()
     let info
     if(button){
       const detail=button.dataset.control?.startsWith('screen:')&&!keyboard&&locate(x,y)
@@ -99,44 +161,43 @@ export function deckTips(tip,app,get,locate){
       info=describeDisplay(a,item.code.slice(5))
     }else info=tipFor(a,item.code)
     if(!info)return clear()
-    const readonly=app.dataset.page==='hangar'
-    const status=readonly?'机库预览':info[2]||''
-    const detail=readonly&&item&&!item.code.startsWith('info:')?info[1]+' 开始飞行后可操作。':info[1]
-    const key=info[0]+status+detail
+    const mode=app.dataset.page==='hangar'?'机库预览':button?.closest('#deckHits.inspecting')?'只读':''
+    const [name,detail,status='']=controlHint(info,button?.dataset.control||item?.code,source,mode)
+    const key=name+status+detail
     if(signature!==key){
       signature=key
-      heading.textContent=info[0];badge.textContent=status;badge.hidden=!status;desc.textContent=detail
+      heading.textContent=name;badge.textContent=status;badge.hidden=!status;desc.textContent=detail
+      tip.classList.toggle('readonly',!!mode)
     }
     tip.hidden=false
     const w=tip.offsetWidth,h=tip.offsetHeight
-    let left=x+w+22<=innerWidth?x+16:x-w-16
-    let top=y+h+34<innerHeight?y+18:y-h-18
-    const panel=button?.closest('#servicePanel')
-    if(panel){
-      const r=panel.getBoundingClientRect()
-      if(r.right+w+18<innerWidth){left=r.right+10;top=y-h/2}
-      else if(r.top>h+16){top=r.top-h-10;left=r.left}
-    }
-    tip.style.left=clamp(left,8,innerWidth-w-8)+'px'
-    tip.style.top=clamp(top,8,innerHeight-h-8)+'px'
+    const target=button?.getBoundingClientRect()||item
+    const {left,top}=tipPosition(target,w,h,innerWidth,innerHeight,obstacles(app,windshield()))
+    tip.style.left=left+'px'
+    tip.style.top=top+'px'
   }
   function pointAt(e){
     if(!get()||e.buttons&&e.target.id==='scene')return clear()
     const button=e.target.closest?.('#flight button')
+    if(dismissed&&button===dismissed)return
+    dismissed=null
     const item=!button&&e.target.id==='scene'?locate(e.clientX,e.clientY):null
     if(!button&&!item)return clear()
     if(current?.button!==button||current?.item!==item)clear()
-    current={x:e.clientX,y:e.clientY,button,item}
+    current={x:e.clientX,y:e.clientY,button,item,source:e.pointerType||'mouse'}
     if(button)button.setAttribute('aria-describedby',tip.id)
     draw()
   }
   document.addEventListener('pointerdown',e=>{
-    if(e.pointerType!=='touch')return
+    if(e.pointerType!=='touch'){
+      if(e.target.closest('#deckHits button')&&!e.target.closest('.inspecting'))pointAt(e)
+      return
+    }
     if(e.target.id==='scene'){
       const item=locate(e.clientX,e.clientY)
       clear()
       if(item){
-        current={item,x:e.clientX,y:e.clientY}
+        current={item,x:e.clientX,y:e.clientY,source:'touch'}
         draw()
         timer=setTimeout(clear,3600)
       }
@@ -144,25 +205,53 @@ export function deckTips(tip,app,get,locate){
       pointAt(e)
       clearTimeout(timer)
       timer=setTimeout(clear,3000)
-    }
+    }else if(!e.target.closest('#deckHits button'))clear()
   })
+  // The loading overlay disappearing or a new camera projection can fire
+  // pointerover underneath a stationary cursor. Only intentional input
+  // should open help. A wheel over the resting cursor is intentional too.
   document.addEventListener('pointermove',e=>{if(e.pointerType!=='touch')pointAt(e)})
-  document.addEventListener('pointerover',e=>{if(e.pointerType!=='touch')pointAt(e)})
-  document.addEventListener('pointerout',e=>{if(!e.relatedTarget&&e.pointerType!=='touch')clear()})
-  document.addEventListener('focusin',e=>{
-    if(!e.target.matches('#flight button:focus-visible'))return
+  document.addEventListener('wheel',e=>{
+    if(!e.ctrlKey&&!e.metaKey&&e.target.closest?.('#deckHits button'))pointAt(e)
+  },{passive:true})
+  // Once a HUD action is selected, its changed label is the feedback.
+  // Keep operational readings on the deck and cabin controls available.
+  document.addEventListener('click',e=>{
+    const button=e.target.closest?.('#flight button')
+    if(!e.detail||!button||button.closest('#deckHits,#servicePanel'))return
     clear()
-    current={button:e.target,keyboard:true}
+    dismissed=button
+  })
+  document.addEventListener('pointerout',e=>{
+    if(dismissed?.contains(e.target)&&!dismissed.contains(e.relatedTarget))dismissed=null
+    if(e.pointerType!=='touch'&&current?.source!=='keyboard'&&
+      (!e.relatedTarget||e.target===current?.button||e.target.id==='scene'))clear()
+  })
+  // A held inspection or slow drag must keep showing the live reading.
+  // Give touch users the full reading interval after releasing the control.
+  document.addEventListener('pointerup',e=>{
+    if(e.pointerType==='touch'&&current?.pointerId===e.pointerId)timer=setTimeout(clear,3200)
+  })
+  document.addEventListener('pointercancel',clear)
+  function keyboardAt(e){
+    if(!e.target.matches?.('#flight button:focus-visible'))return
+    dismissed=null
+    clear()
+    current={button:e.target,source:'keyboard'}
     e.target.setAttribute('aria-describedby',tip.id)
     draw()
+  }
+  document.addEventListener('focusin',keyboardAt)
+  document.addEventListener('keydown',e=>{
+    if((e.key==='Enter'||e.key===' ')&&current?.source!=='keyboard')keyboardAt(e)
   })
-  document.addEventListener('focusout',()=>{if(current?.keyboard)clear()})
+  document.addEventListener('focusout',()=>{if(current?.source==='keyboard')clear()})
   window.addEventListener('blur',clear)
   window.addEventListener('resize',clear)
   return {clear,draw,inspect(e){
     clear()
-    current={button:e.currentTarget,keyboard:true}
+    current={button:e.currentTarget,x:e.clientX,y:e.clientY,source:e.pointerType,pointerId:e.pointerId}
+    e.currentTarget.setAttribute('aria-describedby',tip.id)
     draw()
-    timer=setTimeout(clear,3200)
   }}
 }

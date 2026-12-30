@@ -35,6 +35,24 @@ function fixture(){
   return {scene,root,wing,light,beacon,halos,layer,camera,field,wind}
 }
 
+test('a fast yaw change keeps the glow at the physical bulb before the exterior draw',()=>{
+  const {scene,root,wing,light,halos,layer,camera}=fixture()
+  const socket=new T.Group()
+  wing.add(socket)
+  socket.position.set(.11,.18,-.25)
+  socket.add(light)
+  scene.updateMatrixWorld(true)
+  socket.matrixAutoUpdate=light.matrixAutoUpdate=false
+  root.position.set(4.18,5.7,-103)
+  root.rotation.set(.07,.81,-.28,'YXZ')
+  wing.position.y=2.03
+  layer.update(camera,.1,.8)
+  const expected=light.position.clone().add(socket.position).add(wing.position).applyQuaternion(root.quaternion)
+  const actual=new T.Vector3().fromBufferAttribute(halos.geometry.attributes.lamp,0)
+  assert.ok(actual.distanceTo(expected)<1e-5,actual.distanceTo(expected)+' m')
+  assert.equal(halos.geometry.instanceCount,2)
+})
+
 test('cloud scatter follows flex, masks and original lamp state without taking ownership of shared resources',()=>{
   const {scene,root,wing,light,beacon,halos,layer,camera,field,wind}=fixture()
   const update=(contact=1,rain=1)=>layer.update(camera,contact,rain)

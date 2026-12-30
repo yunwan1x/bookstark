@@ -8,6 +8,14 @@ import {takeoffSpeeds,departureWarning,atStand} from '../sim/runway.js'
 import {unavailable} from '../sim/guidance.js'
 
 const $=id=>document.getElementById(id)
+
+// The dual-seat camera looks past the captain on the left. On the
+// runway-side camera the tail occupies the opposite side from the nose.
+// Change the layout once when selecting a view, never while dragging.
+export function guidanceOnRight(view,seat,region){
+  return view==='cockpit'&&seat==='wide'||view==='side'&&sideOf(region)>0
+}
+
 export function departureCue(a,mobile){
   const s=a.system,g=a.ground
   if(!a.grounded||a.touch)return ''
@@ -88,18 +96,21 @@ export function departureHUD(a,hidden){
   const remaining=Math.max(0,Math.round(a.region.length-nosePosition(a)[1]))
   $('groundPhase').textContent=stage
   $('groundSpeed').textContent='GS '+Math.round(speed)+' kt'
-  $('groundData').textContent=g.tug?'TOW   '+Math.round(g.tug.travel)+' / '+Math.round(g.tug.total)+' m':g.guide?'剩余 '+Math.round(g.remaining)+' m  '+(g.afterLanding?'A'+(g.exit+1)+' → P'+(g.stand+1):'A1 → '+a.region.runway):g.rejected?'余 '+remaining+' m'+(stop===null?'':' · 估停 '+Math.round(stop)+' m'):starting?
-    'APU '+Math.round(s.apuSpeed*100)+'%   HYD '+Math.round(s.hyd*100)+'%':
-    g.taxi?(a.launch?.taxiStart&&!g.afterLanding?'P'+(g.stand+1)+'   ':'')+'HDG '+heading(a)+'°   '+a.region.runway:
-    'V1 '+v1+'   VR '+vr+'   V2 '+v2
-  const alert=groundNotice(a),info=!g.tug&&!g.guide&&!starting&&standInfo(a)
-  const display=$('groundAlert')
+  const info=!g.tug&&!g.guide&&!starting&&standInfo(a)
+  const reading=info||(g.tug?'TOW   '+Math.round(g.tug.travel)+' / '+Math.round(g.tug.total)+' m':
+    g.guide?'剩余 '+Math.round(g.remaining)+' m  '+(g.afterLanding?'A'+(g.exit+1)+' → P'+(g.stand+1):'A1 → '+a.region.runway):
+    g.rejected?'余 '+remaining+' m'+(stop===null?'':' · 估停 '+Math.round(stop)+' m'):
+    starting?'APU '+Math.round(s.apuSpeed*100)+'%   HYD '+Math.round(s.hyd*100)+'%':
+    g.taxi?(a.launch?.taxiStart&&!g.afterLanding?'P'+(g.stand+1)+'   ':'')+'HDG '+heading(a)+'°   '+a.region.runway:'')
+  const data=$('groundData')
+  data.className=reading?'':'referenceSpeeds'
+  data.textContent=reading||'V1\u202f'+v1+'   VR\u202f'+vr+'   V2\u202f'+v2
+  const alert=groundNotice(a),display=$('groundAlert')
   if(display){
     display.hidden=!alert
     display.textContent=alert
     display.className=g.strike?'impact':''
   }
-  if(info)$('groundData').textContent=info
   const rewind=$('rewind')
   if(rewind){
     rewind.hidden=!g.rewind&&(!g.trackBack?.length||!s.parking||g.tug||g.sequence||g.guide||a.journey?.auto||s.reversePower||speed>.1)

@@ -1,9 +1,11 @@
 import {recordSpray,sprayTicks,sprayHz} from '../src/sim/wet-trail.js'
+import {beaconPulse} from '../src/sim/beacon.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {build} from 'esbuild'
 import {resolve} from 'node:path'
 import {axlesFor,trucksFor,wheelRadius} from '../src/sim/runway.js'
+import {a380} from '../src/sim/models.js'
 
 const result=await build({
   stdin:{contents:`
@@ -101,6 +103,58 @@ test('wet spray follows truck history through a turn, bounce, recontact and stop
   assert.equal(u.wind.value.x,4)
   a.time+=sprayTicks/sprayHz
   recordSpray(a,0)
+  draw(a)
+  assert.equal(mist.visible,false)
+})
+
+for(const model of ['b748','a380'])test(model+' both shoulders of each rear axle share a particle system with the wet mirror',()=>{
+  const scene=new T.Scene(),a={model,time:1.15,x:0,s:475,yaw:.12,pitch:.05,h:0,gear:1,crosswind:-1,wind:2,
+    grounded:true,system:{bus:true,beacon:true},ground:{loads:[0,.18,0,.2]}}
+  const draw=wheelSpray(scene,a)
+  recordSpray(a,73)
+  draw(a)
+  const mist=scene.getObjectByName('Main gear spray'),u=mist.material.uniforms
+  assert.deepEqual(scene.children.map(o=>o.type),['Points'])
+  assert.equal(scene.children.filter(o=>o.isPoints).length,1)
+  assert.ok(mist.layers.isEnabled(0)&&mist.layers.isEnabled(1))
+  const {position,seed}=mist.geometry.attributes
+  assert.equal(position.count,4960)
+  const track=model==='a380'?a380.mainHalfTrack:.595,width=model==='a380'?a380.mainHalfWidth:.2667
+  const paths=new Map()
+  for(let i=0;i<position.count;i++){
+    const truck=seed.getX(i)
+    const [x,z]=trucksFor(a)[truck],delta=position.getX(i)-x
+    const rear=z+axlesFor(a,x).at(-1)
+    assert.ok(Math.abs(position.getZ(i)-rear)<1e-5)
+    assert.ok(Math.abs(Math.abs(Math.abs(delta)-track)-width)<1e-5)
+    assert.ok(seed.getZ(i)*(delta-Math.sign(delta)*track)>0)
+    const key=truck+'/'+position.getX(i)
+    paths.set(key,(paths.get(key)||0)+1)
+  }
+  assert.equal(paths.size,16)
+  assert.ok([...paths.values()].every(n=>n===310))
+  for(const h of [844,320,540]){
+    mist.onBeforeRender({getCurrentViewport:v=>v.set(0,0,390,h)})
+    assert.equal(u.viewportHeight.value,h)
+  }
+  assert.equal(u.flash.value,1)
+  for(const [time,top,bottom] of [[.1,true,false],[.75,false,false],[1.17,false,true],[1.31,true,false]]){
+    a.time=time
+    assert.equal(beaconPulse(a),top)
+    assert.equal(beaconPulse(a,true),bottom)
+  }
+  a.time=1.15
+  a.system.beacon=false
+  draw(a)
+  assert.equal(u.flash.value,0)
+  a.system.beacon=true
+  draw(a)
+  const phase=u.phase.value
+  a.system.bus=false
+  draw(a)
+  assert.equal(u.flash.value,0)
+  assert.equal(u.phase.value,phase)
+  a.time=0
   draw(a)
   assert.equal(mist.visible,false)
 })
