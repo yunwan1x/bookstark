@@ -297,14 +297,16 @@ function model(origin,source){
       }
       continue
     }
-    const photo=id==='slab'?'stone':id
-    const name=id==='leaf'?'blockLeaf':id==='trim'?'trim':rect[photo]?'blockPhoto':'solid'
+    // In a furnished shop the glass is already folded around the door.
+    // Its interior uses the same merchandise atlas, with its own depth.
+    const photo=id==='slab'?'stone':id==='retail'?'shop':id
+    const name=id==='leaf'?'blockLeaf':id==='trim'||id==='entryGlass'?id:rect[photo]?'blockPhoto':'solid'
     const out=partFor(b,name),base=out.p.length/3
     for(let j=0;j<p.length;j+=3){
       const x=p[j]-origin.x,y=p[j+1]-origin.y,z=p[j+2]-origin.z
       out.p.push(cs*x+sn*z,y,cs*z-sn*x)
       // Darken the bases of walls and the edges of planting pockets.
-      const f=id==='leaf'?1:.69+.31*Math.min(1,Math.max(0,y)*1.12)
+      const f=id==='leaf'||id==='entryGlass'?1:.69+.31*Math.min(1,Math.max(0,y)*1.12)
       out.c.push(c[j]*f,c[j+1]*f,c[j+2]*f)
     }
     for(let j=0;j<idx.length;j++)out.idx.push(base+idx[j])

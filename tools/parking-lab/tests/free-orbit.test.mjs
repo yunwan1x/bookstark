@@ -17,6 +17,7 @@ const T=await import('three')
 const {roadOrbit}=await import('../src/mirrors/optics.js')
 const {StreetBatch}=await import('../src/scenes/free/finishes.js')
 const {streetBlocks}=await import('../src/scenes/free/blocks.js')
+const {entrance}=await import('../src/scenes/free/entrance.js')
 hooks.deregister()
 const car=driverCars.find(c=>c.id==='sealdmi')
 const layout=freeLayout(car,false,[],{getItem:()=>'{"seed":7}'})
@@ -85,6 +86,96 @@ test('the street frontage stops a side orbit beyond the kerb even without a buil
   assert.ok(roadOrbit(p,angle,car).eye.x>face.x)
   const v=view(p,angle)
   assert.ok(v.eye.x<face.x-.2&&v.eye.x>p.x+3.5)
+})
+
+test('门廊前的空地能从侧面看清车轮和前方路面',()=>{
+  const road=net.get('ramp')
+  for(const side of [-1,1])for(const offset of [.68,1.79]){
+    const p=place('ramp',79-side*8,side*offset)
+    if(side<0)p.yaw+=Math.PI
+    for(const angle of [-1.55,Math.PI/2]){
+      const v=view(p,angle)
+      const why=[side,offset,angle].join(' ')
+      // Even at an oblique kerb the post is still beyond the sight
+      // line. Keep at least one car length between the lens and pivot.
+      assert.ok(Math.abs(v.eye.z-p.z)>=car.l,why)
+      assert.ok(v.fov<=93,why)
+      assert.ok(road.portico.length/2<Math.abs(v.eye.x-road.portico.x),why)
+    }
+  }
+})
+
+test('进出小区时车外镜头沿门廊通行，标牌、屋面和立柱不会挡住整车',()=>{
+  const world=freeLayout(car,false,[],{getItem:()=>'{"seed":7}'})
+  const gate=new T.Group(),mat=new T.MeshBasicMaterial({side:T.DoubleSide})
+  const update=entrance(gate,new Proxy({},{get:()=>mat}))
+  const road=world.net.get('ramp')
+  const ray=new T.Raycaster(),target=new T.Vector3()
+  const actual=world.session
+  const pose=(side,s)=>{
+    const p=road.pose(s,side*1.79)
+    if(side<0)p.yaw+=Math.PI
+    world.contacts(p)
+    actual.info=world.net.nearest(p.x,p.z,p.y)
+    return p
+  }
+  const sight=(p,a,c,aspect)=>{
+    const v=roadOrbit(p,a,c,actual.traffic.obstacles,actual.info,aspect,false,world)
+    return camera(v,c,aspect)
+  }
+  try{
+    const state=createState(world,car)
+    for(const side of [-1,1]){
+      state.pose=pose(side,79)
+      for(const g of actual.gates)g.angle=+(g.side===side)
+      world.advance(state,0)
+      update(actual,state.pose)
+      gate.updateMatrixWorld(true)
+      for(const a of [-1,1]){
+        let prior
+        for(let i=0;i<=260;i++){
+          const p=pose(side,79+side*(i*.1-13)),cam=sight(p,a,car,16/9)
+          const why=[side,a,i].join(' ')
+          if(prior){
+            assert.ok(cam.position.distanceTo(prior.position)<.42,why)
+            assert.ok(cam.quaternion.angleTo(prior.quaternion)<.11,why)
+            assert.ok(Math.abs(cam.fov-prior.fov)<4.5,why)
+          }
+          prior=cam
+          if(i%5)continue
+          // Test the real entrance, including the sign below the beams.
+          target.set(p.x,p.y+car.h*.51,p.z)
+          ray.ray.origin.copy(cam.position)
+          ray.ray.direction.copy(target).sub(cam.position).normalize()
+          ray.far=target.distanceTo(cam.position)-.02
+          assert.equal(ray.intersectObject(gate,true).length,0,why)
+        }
+      }
+      for(const c of driverCars)for(const aspect of [.67,16/9]){
+        for(const s of [76,79,82]){
+          const p=pose(side,s)
+          let prior
+          for(let turn=0;turn<=360;turn++){
+            const cam=sight(p,turn*Math.PI/180,c,aspect)
+            const why=[c.id,side,aspect,s,turn].join(' ')
+            assert.ok(cam.position.y<3.15,why)
+            if(prior){
+              assert.ok(cam.position.distanceTo(prior.position)<.75,why)
+              assert.ok(cam.quaternion.angleTo(prior.quaternion)<.19,why)
+            }
+            prior=cam
+            for(const x of [-c.l/2,c.l/2])for(const z of [-c.w/2,c.w/2])for(const y of [0,c.h]){
+              const q=target.set(p.x+x,p.y+y,p.z+z).project(cam)
+              assert.ok(Math.abs(q.x)<1&&Math.abs(q.y)<1&&Math.abs(q.z)<1,why)
+            }
+          }
+        }
+      }
+    }
+  }finally{
+    gate.traverse(o=>o.geometry?.dispose())
+    mat.dispose()
+  }
 })
 
 test('a complete orbit fits all body corners at walls, ramps, stations, tunnels and crossings',()=>{

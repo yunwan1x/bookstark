@@ -4,6 +4,7 @@ import {cabinExposure} from '../scenes/free/valley.js'
 import {floorY} from '../scenes/free/network.js'
 import {journeyCoat,illuminateCoat,exteriorWindow} from './vehicle-illumination.js'
 import {worldLight} from './world-light.js'
+import {receiveStreetSun} from './street-sun.js'
 import {sidePanes,windscreen} from '../scenes/highway/highway-glass.js'
 import {paintProbe,reflectionCamera} from '../scenes/highway/highway-radiance.js'
 import {drivingCamera} from '../scenes/highway/highway-camera.js'
@@ -116,7 +117,11 @@ function attachCoat(root,uniforms,probe,close=false){
       .replace('probe(r,.04)*(.035+.54*fresnel)',capture('r','.04')+'*(.077+1.01*fresnel)')
       .replace('probe(r,.09)*(.12+.42*fresnel)',capture('r','.09')+'*(.14+.89*fresnel)')
       .replace('vec3 c=diff+metalSpec+coatEnv+coatSun;',`
-        vec3 c=diff*mix(.33,.78,sunlight)+metalSpec*sunlight+coatEnv+coatSun*sunlight;`)
+        float key=sunlight;
+        #ifdef STREET_SUN
+          if(key>.001)key*=streetSunAt(p,.14);
+        #endif
+        vec3 c=diff*mix(.33,.78,key)+metalSpec*key+coatEnv+coatSun*key;`)
       .replace('(.78+.08*cos(p.x*1.25664)+.014*flake)','(.38+.07*cos(p.x*1.25664)+.011*flake)')
       .replace('vec3 opposite=probe(-viewW,.09);',
         'vec3 opposite=reflectedLot(p,-viewW,.09,probe(-viewW,.09));')
@@ -212,6 +217,9 @@ export function parkingLight(renderer,scene,layout,car,traffic,player,sideCar,ca
   attachCoat(player,{...moving,...lighting?.body})
   attachCoat(sideCar,{...moving,...lighting?.body,lotDepth,previousDepth},null,true)
   attachCoat(cabin,moving,probe)
+  if(lighting?.streetSun){
+    for(const root of [player,sideCar,cabin])receiveStreetSun(root,lighting.streetSun)
+  }
   let index=0,lastX,lastZ,travel=0,pending=0
   let capturedWeather,capturedDay,capturedDusk
   const origin=new T.Vector3()

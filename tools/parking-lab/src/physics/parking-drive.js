@@ -1,3 +1,5 @@
+import {passengerRide,spring,suspensionFor} from './suspension.js'
+
 // Training estimates, not measured pedal maps. Speed in km/h, acceleration
 // in m/s², torque rise in seconds, steering wheel speed in degrees/s.
 const profiles={
@@ -47,22 +49,14 @@ export function turningCreep(straight,wb,k){
   return 2*straight/(1+Math.hypot(1,wb*k))
 }
 
-// Implicit midpoint for a damped spring. Keep rates in the driving state
-// so resetting a lesson cannot inherit a previous car's suspension motion.
-function spring(s,angle,rate,target,w,damping,dt){
-  const x=s[angle]||0,v=s[rate]||0,q=w*dt/2
-  const mid=(v+w*q*(target-x))/(1+2*damping*q+q*q)
-  const next=x+dt*mid,speed=2*mid-v
-  const settled=Math.abs(next-target)<.00002&&Math.abs(speed)<.0002
-  s[angle]=settled?target:next
-  s[rate]=settled?0:speed
-}
-
 export function settleRide(s,previous,k,dt,car,gradeLoad=0,bankLoad=0){
   // Signed longitudinal acceleration reverses pitch in R. Centripetal
   // load depends on speed squared, so roll still follows the curve.
-  const accel=Math.max(-4,Math.min(4,(s.v-previous)/dt+gradeLoad))
+  const demand=(s.v-previous)/dt+gradeLoad
   const lateral=s.v*s.v*k+bankLoad
+  const model=suspensionFor(car)
+  if(model)return passengerRide(s,car,model,demand,lateral,dt)
+  const accel=Math.max(-4,Math.min(4,demand))
   if(car.heavy){
     const load=s.payloadFraction||0,truck=car.heavy==='stake'
     const freq=(truck?8.2:7.5)-load*1.2
@@ -81,6 +75,7 @@ export function parkingBodyPose(s,cfg){
      (cfg.view!==0&&cfg.view!==2))return s.pose
   const {y=0,gradeAngle=0,bankAngle=0}=s.pose
   const body={...s.pose,y,gradeAngle:gradeAngle+(s.pitchMotion||0),bankAngle:bankAngle+(s.rollMotion||0)}
+  if(s.support)body.support=s.support
   const ride=s.roadRide
   if(ride){
     body.roadRide=ride

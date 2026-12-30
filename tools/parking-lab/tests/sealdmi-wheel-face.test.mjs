@@ -8,7 +8,7 @@ const hook=registerHooks({resolve(s,c,next){
   if(s==='three'||c.parentURL===vendor)r.format='module'
   return r
 }})
-const {roadWheel,wheelSpec}=await import('../src/vehicles/alloys.js')
+const {roadWheel,wheelSpec,machinedArea}=await import('../src/vehicles/alloys.js')
 hook.deregister()
 
 // Sample the actual front-projected machined faces, not the construction
@@ -34,6 +34,20 @@ test('2023 DM-i 五组轮辐：内段保留石墨色侧壁及开孔，车削亮�
       return d.every(v=>v>=0)||d.every(v=>v<=0)
     })
   }
+  // Sample a lattice independent of the spoke angles. The small wheel
+  // must integrate these metal faces only, never the rotor or caliper.
+  const mask=machinedArea(g,spec.r*spec.lip)
+  assert.equal(machinedArea(g,spec.r*spec.lip),mask)
+  assert.equal(mask.generateMipmaps,true)
+  const {width,height,data}=mask.image
+  let count=0
+  for(let j=1;j<height;j+=7)for(let i=2;i<width;i+=7){
+    const y=2*(i+.5)/width-1,z=2*(j+.5)/height-1
+    const metal=landed(y,z)
+    assert.equal(data[j*width+i],metal?255:0)
+    if(metal)count++
+  }
+  assert.ok(count>50)
   for(const [fraction,lo,hi] of [[.4,9,12],[.45,6,9],[.9,1.75,3.5]]){
     for(let i=0;i<5;i++)for(const sign of [-1,1]){
       const hits=[]

@@ -1,4 +1,5 @@
 import {districts} from './districts.js'
+import {portico} from './access.js'
 // All distances in metres. The car points along (sin(yaw),-cos(yaw)).
 // Station belongs to a road, not to the car. Never snap to a reference line.
 const clamp=(v,l,h)=>Math.min(h,Math.max(l,v)),key=(i,j)=>i*131072+j,size=32
@@ -146,7 +147,7 @@ export function makeNetwork(addExpress){
   const ramp=[[23,0,floorY]]
   for(let x=30;x<=90;x++)ramp.push([x,0,floorY*(1-smooth((x-30)/60))])
   ramp.push([130,0,0])
-  street('ramp','portal','gate','小区坡道',7.4,10,ramp,{kind:'ramp',noTraffic:true})
+  street('ramp','portal','gate','小区坡道',7.4,10,ramp,{kind:'ramp',noTraffic:true,portico})
   const drift=(a,b,f)=>Array.from({length:Math.ceil((b-a)/4)+1},(_,i)=>{
     const t=i/Math.ceil((b-a)/4)
     return f(a+(b-a)*t,smooth(t))

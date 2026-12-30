@@ -371,7 +371,43 @@ export function roadWheel({r,lip,style,wheelFace},width){
   return g
 }
 
+// Integrate the machined lands of the actual casting over a wheel pixel.
+// The single-channel map contains area only, never a baked colour or a
+// lighting direction. The recessed webs, rotor and fixed caliper remain 3D.
+const machining=new WeakMap()
+export function machinedArea(wheel,radius){
+  if(machining.has(wheel))return machining.get(wheel)
+  const size=256,scale=size*.5/radius,data=new Uint8Array(size*size)
+  const {position:p,surface:k}=wheel.attributes,ix=wheel.index.array
+  const x=i=>size*.5+p.getY(i)*scale-.5,y=i=>size*.5+p.getZ(i)*scale-.5
+  for(let n=0;n<ix.length;n+=3){
+    const i=ix[n],j=ix[n+1],l=ix[n+2]
+    if(k.getX(i)!==spoke||k.getX(j)!==spoke||k.getX(l)!==spoke)continue
+    const ax=x(i),ay=y(i),bx=x(j),by=y(j),cx=x(l),cy=y(l)
+    const area=(bx-ax)*(cy-ay)-(by-ay)*(cx-ax)
+    if(Math.abs(area)<1e-7)continue
+    const xmax=Math.min(size-1,Math.max(ax,bx,cx)),ymax=Math.min(size-1,Math.max(ay,by,cy))
+    const xmin=Math.max(0,Math.ceil(Math.min(ax,bx,cx)))
+    for(let v=Math.max(0,Math.ceil(Math.min(ay,by,cy)));v<=ymax;v++)for(let u=xmin;u<=xmax;u++){
+      const b=((u-ax)*(cy-ay)-(v-ay)*(cx-ax))/area
+      const c=((bx-ax)*(v-ay)-(by-ay)*(u-ax))/area
+      if(b>=0&&c>=0&&b+c<=1)data[v*size+u]=255
+    }
+  }
+  const map=new T.DataTexture(data,size,size,T.RedFormat)
+  map.generateMipmaps=true
+  map.minFilter=T.LinearMipmapLinearFilter
+  map.magFilter=T.LinearFilter
+  map.anisotropy=4
+  map.needsUpdate=true
+  machining.set(wheel,map)
+  return map
+}
+
 export const wheelFinish=`
+#ifdef WHEEL_LANDS
+uniform sampler2D lands;
+#endif
 uniform vec4 alloyCentre,tyreSize;
 uniform float style;
 uniform sampler2D alloy;
@@ -569,5 +605,23 @@ void wheelSurface(float k,vec3 v,float upright,inout vec3 base,inout float gloss
     }
     gloss=.12;rough=.18;
   }
+  #ifdef WHEEL_LANDS
+  if(k>18.5&&k<21.5){
+    // Intersect the view with the front of the web in spinning axle
+    // coordinates. Filter across adjacent graphite only when a pixel
+    // exceeds the width of a cut. Leave oblique and close views alone.
+    vec3 ray=normalize(eyeLocal);
+    float face=.225*mix(.426,.455,smoothstep(.15,.48,a/r));
+    vec2 st=.5+.5*(v.yz+(face-v.x)*ray.yz/max(.20,ray.x))/(tyreSize.z*r);
+    float width=max(length(dFdx(st)),length(dFdy(st)));
+    float far=smoothstep(.005,.027,width)*smoothstep(.18,.43,ray.x);
+    far*=smoothstep(.056,.084,v.x)*smoothstep(.137,.236,a/r);
+    float amount=texture2D(lands,st).r;
+    vec3 metal=mix(vec3(.01,.013,.017),vec3(.621,.637,.653),amount);
+    base=mix(base,metal,far);
+    gloss=mix(gloss,.124+.506*amount,far);
+    rough=mix(rough,.14,far);
+  }
+  #endif
   L*=.71+.25*smoothstep(.035,.32,a);
 }`

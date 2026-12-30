@@ -4,6 +4,7 @@ import {buildGarage} from '../garage/garage.js'
 import {elevator} from '../../walk/lift.js'
 import {skyVault} from '../../rendering/sky-vault.js'
 import {worldLight} from '../../rendering/world-light.js'
+import {trackStreetSun} from '../../rendering/street-sun.js'
 import {streetMaterials,buildSlice,buildNodes} from './street-model.js'
 import {buildTraffic} from './traffic-view.js'
 import {buildExpress} from './express-world.js'
@@ -48,7 +49,8 @@ export function streetStream(root,net,materials){
       if(closeOnly.has(mesh.name))mesh.visible=near
       if(mesh.name==='finish'||mesh.name==='pavers'||mesh.name==='lamps')mesh.visible=detail
       if(mesh.name==='finish')mesh.material=near?materials.finish:materials.solid
-      if(['finish','solid','blockPhoto','pavers'].includes(mesh.name)||c.r.lot&&mesh.name==='turf')mesh.receiveShadow=near
+      if(['finish','solid','blockPhoto','pavers'].includes(mesh.name)||
+        !c.highway&&mesh.name==='turf')mesh.receiveShadow=near
       if(['finish','solid','blockPhoto','blockLeaf'].includes(mesh.name))mesh.castShadow=near
       // Only these meshes change between the main view and compact
       // cameras. Rebuild the mask when the slice changes detail level.
@@ -181,6 +183,7 @@ export function buildJourney(scene,layout,textures,hdr){
   sun.shadow.camera.updateProjectionMatrix()
   sun.shadow.bias=-.00055;sun.shadow.normalBias=.027
   const dir=worldLight.sunDirW.value
+  const trackSun=trackStreetSun(sun,dir)
   const fog=new T.FogExp2(0xc4d5e2,.0078)
   const vault=skyVault(textures.sky,Math.atan2(dir.x,-dir.z),fog.color)
   const skyMat=vault.sky.material,skyColor=new T.Color()
@@ -255,16 +258,14 @@ export function buildJourney(scene,layout,textures,hdr){
     materials.water.color.setScalar(.083+.917*d)
     vault.skyDrift.value.x=state.time*.0004
     deck.visible=x<89&&x> -80&&Math.abs(z)<35
-    sun.position.copy(dir).multiplyScalar(61)
-    sun.target.position.set(Math.round(x/4)*4,y,Math.round(z/4)*4)
-    sun.position.add(sun.target.position)
+    trackSun(x,y,z)
     sun.intensity=(1.05*underground+2.54*d*open*(1-.86*cloud))*(1-tunnel)+.17*tunnel
     sun.color.setRGB(1,.94-.31*t,.84-.39*t)
     hemi.intensity=(underground*2.4+open*(.26+(1.20+.68*cloud)*d))*(1-tunnel)+1.54*tunnel
     hemi.color.setRGB(.57+.28*d,.73+.2*d,1)
     // Preserve lit windows and traffic signals as the street darkens.
     const light=underground+open*d
-    for(const m of [materials.pavers,materials.court,materials.repair,materials.grate,materials.finish,materials.solid,materials.pave,materials.blockLeaf,materials.blockPhoto,materials.paint,materials.yardDoor,materials.streetInk,materials.road]){
+    for(const m of [materials.pavers,materials.court,materials.repair,materials.grate,materials.finish,materials.solid,materials.pave,materials.turf,materials.blockLeaf,materials.blockPhoto,materials.paint,materials.yardDoor,materials.streetInk,materials.road]){
       m.color.setRGB(.105+.895*light,.14+.86*light,.21+.79*light)
     }
     // The night sky and exponential fog obscure the far street beyond

@@ -2,6 +2,7 @@ import {cell,rand} from '../city/geom.js'
 import {shopBay,shopDetails} from '../city/building-plan.js'
 import {condenser} from '../city/building-facade.js'
 import {shopFixtures} from './frontage-plan.js'
+import {shopInterior} from './shop-interior.js'
 
 const sides=[-1,1]
 function plant(b,f,u,y,d,w,h,kind){
@@ -228,4 +229,4 @@ function shop(b,f,site,props){
   }
 }
 
-export const housingDetails={hedge,windows,shop}
+export const housingDetails={hedge,windows,shop,interior:shopInterior}

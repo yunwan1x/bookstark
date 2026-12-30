@@ -21,11 +21,13 @@ vec3 opticsTile(vec2 st,float row){
   return texture2D(lampMap,vec2(uv.x,(3.-row+uv.y)*.25)).rgb;
 }
 vec3 tailOptics(vec3 pos,vec3 eye,float braking){
-  // The inactive DM-i lens is a silver diffuser. Its red light comes
-  // from the LEDs behind the guide only while the brakes are applied.
+  // The DM-i silver divider runs between the upper and lower emitters.
+  // Keep it reflective even while the optical cells around it are lit.
   if(lampFamily==8.){
-    float ripple=pow(.5+.5*cos(1264.*pos.x),4.);
-    return mix(vec3(.686,.724,.762)*(.98+.054*ripple),vec3(2.81,.022,.007),braking);
+    float phase=1264.*pos.x;
+    float ripple=pow(.5+.5*cos(phase),4.);
+    ripple=mix(ripple,35./128.,smoothstep(1.,3.14,fwidth(phase)));
+    return vec3(.686,.724,.762)*(.98+.054*ripple);
   }
   float x=abs(pos.x),along=x+.98*(.5-pos.z);
   float lateral=sign(pos.x)*eye.x;

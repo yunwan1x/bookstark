@@ -16,6 +16,7 @@ import {retainingWall,rampEquipment,speedHumps,rampConcrete} from './ramp.js'
 import {entrance,entranceMaterials} from './entrance.js'
 import * as T from 'three'
 import {StreetBatch as Batch,streetFinishes} from './finishes.js'
+import {limitStreetRanges} from './street-range.js'
 import {label,offset,sheet,tex,kerbDistances} from '../city/geom.js'
 import {asphalt} from '../city/asphalt.js'
 import {blockMaterials,streetBlocks,courtyard,entranceGarden} from './blocks.js'
@@ -79,7 +80,10 @@ function verge(b,high,...corners){
   b.quad('turf',...corners,high?0x88906c:0x98a37d,corners.flatMap(p=>[p[0]/9,p[2]/9]))
 }
 function dash(b,r,s,t,x,w,c,period=0,len=0){
-  if(!period)return strip(b,r,'paint',s,t,x-w/2,x+w/2,x-w/2,x+w/2,.012,c)
+  if(!period){
+    const side=(d,k)=>at(r,d,x+k*w/2,.012)
+    return b.stripe(side(s,-1),side(s,1),side(t,1),side(t,-1),c)
+  }
   for(let k=Math.floor(s/period)*period;k<t;k+=period){
     const lo=Math.max(k,s),hi=Math.min(k+len,t)
     if(hi>lo)dash(b,r,lo,hi,x,w,c)
@@ -299,6 +303,8 @@ export function buildNodes(parent,net,materials){
   for(const _ of fittings.bake()){}
   fittings.root.getObjectByName('pave').castShadow=true
   for(const _ of b.bake()){}
+  limitStreetRanges(fittings.root)
+  limitStreetRanges(b.root)
   fittings.freeze()
   b.freeze()
   parent.add(b.root)
@@ -386,6 +392,7 @@ export function buildSlice(materials,r,chunk){
     }
   }
   for(const _ of b.bake()){}
+  limitStreetRanges(b.root)
   // Only the vertical walls of the cut need to cast. Other streets use
   // this material for pavement at ground level.
   if(r.id==='ramp'&&a<67){

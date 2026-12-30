@@ -14,6 +14,8 @@ const hook=registerHooks({resolve(name,ctx,next){
 const T=await import('three')
 const {parkingLight}=await import('../src/rendering/parking-light.js')
 const {worldLight}=await import('../src/rendering/world-light.js')
+const {trackStreetSun,receiveStreetSun,streetSunReceiver}=await import('../src/rendering/street-sun.js')
+const {trimMaterial}=await import('../src/cockpit/cabin-detail.js')
 const {makeCar}=await import('../src/vehicles/cars.js')
 const {streetLampLight}=await import('../src/scenes/free/traffic-view.js')
 hook.deregister()
@@ -23,11 +25,12 @@ const street={road:{id:'school'},s:50}
 const kerb={x:3112,y:8,z:-4078,yaw:0}
 const basement={x:5,y:floorY,z:1,yaw:0}
 
-function rig(t){
+function rig(t,sun){
   const scene=new T.Scene(),traffic=new T.Group(),roof=new T.Group(),garage=new T.Group()
   const car=driverCars[0],player=makeCar(),side=makeCar(),bay=makeCar(),fleet=new T.Group()
   traffic.add(bay,player,side)
   garage.add(roof)
+  if(sun)garage.userData.freeSun=sun
   garage.visible=false
   scene.add(garage,traffic,fleet)
   fleet.userData.streetLampLight=streetLampLight([{furniture:[
@@ -47,6 +50,82 @@ function rig(t){
   const paint=player.children[0].material,mirror=side.children[0].material
   return {q,queries,draws,light,paint,mirror,garage,u:paint.uniforms,fixed:bay.children[0].material.uniforms}
 }
+
+function streetSun(){
+  const sun=new T.DirectionalLight()
+  sun.castShadow=true
+  sun.shadow.mapSize.set(1024,1024)
+  const c=sun.shadow.camera
+  Object.assign(c,{left:-32,right:32,top:28,bottom:-28,near:2,far:128})
+  c.updateProjectionMatrix()
+  return sun
+}
+
+test('对齐正交太阳深度图后，同一建筑角点在连续路段和坡道上只移动整数纹素',()=>{
+  const sun=streetSun(),dir=worldLight.sunDirW.value.clone(),follow=trackStreetSun(sun,dir)
+  const point=new T.Vector3(-163,3,-931)
+  let previous
+  for(let i=-200;i<=200;i++){
+    const x=point.x+i*.037,z=point.z-i*.109
+    follow(x,Math.sin(i*.03)*1.4,z)
+    sun.updateMatrixWorld()
+    sun.target.updateMatrixWorld()
+    sun.shadow.updateMatrices(sun)
+    const shifted=point.clone().applyMatrix4(sun.shadow.matrix)
+    assert.ok(Math.abs(x-sun.target.position.x)<2.05&&Math.abs(z-sun.target.position.z)<2.05)
+    const ray=sun.position.clone().sub(sun.target.position)
+    close(ray.length(),61)
+    close(ray.normalize().distanceTo(dir),0)
+    if(previous)for(const k of ['x','y']){
+      const dt=(shifted[k]-previous[k])*sun.shadow.mapSize[k]
+      close(dt,Math.round(dt))
+    }
+    previous=shifted
+  }
+})
+
+test('主车、镜中车和座舱共用当前太阳深度附件，恢复上下文不留旧纹理，地库常驻车辆独立',t=>{
+  const sun=streetSun()
+  const {u,paint,mirror,fixed}=rig(t,sun)
+  assert.equal(paint.defines.STREET_SUN,1)
+  assert.equal(u.streetProjection.value,sun.shadow.matrix)
+  assert.equal(u.streetDepth,mirror.uniforms.streetDepth)
+  assert.equal(fixed.streetDepth,undefined)
+  assert.equal(u.streetDepthScale.value,0)
+  assert.equal(u.streetDepth.value,null)
+  const depth=()=>{
+    const d=new T.DepthTexture(1024,1024)
+    d.compareFunction=T.LessEqualCompare
+    t.after(()=>d.dispose())
+    return d
+  }
+  const first=depth(),second=depth()
+  sun.shadow.map={depthTexture:first}
+  close(u.streetDepthScale.value,1/126)
+  assert.equal(u.streetDepth.value,first)
+  sun.shadow.map={depthTexture:second}
+  assert.equal(mirror.uniforms.streetDepth.value,second)
+  for(const m of [paint,mirror]){
+    assert.match(m.fragmentShader,/passive&&coatLight.x>\.001/)
+    assert.match(m.fragmentShader,/sunGlint\*sunlight\*solarVisibility/)
+  }
+  for(const extended of [false,true]){
+    const material=trimMaterial(driverCars[0],extended?{interior:{}}:null,extended)
+    const o=new T.Mesh(undefined,material)
+    const receiver=streetSunReceiver(sun)
+    receiveStreetSun(o,receiver)
+    receiveStreetSun(o,receiver)
+    assert.equal(material.uniforms.streetDepth.value,second)
+    assert.equal(material.fragmentShader.match(/float streetSunAt\(/g).length,1)
+    assert.match(material.fragmentShader,/streetSunAt\(streetPoint,1\.38\)/)
+    assert.match(material.vertexShader,/streetPoint=\(modelMatrix/)
+    o.geometry.dispose()
+    material.dispose()
+  }
+  sun.castShadow=false
+  assert.equal(u.streetDepthScale.value,0)
+  sun.shadow.map=null
+})
 
 test('漆面和车轮按环境光、日照分开受光，灯具和号牌保留原材质',t=>{
   const {paint,mirror,light,q,u,fixed}=rig(t)

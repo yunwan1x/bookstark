@@ -62,6 +62,44 @@ export function fitOrbit(view,p,car,aspect){
   return view
 }
 
+// A mast can be cleared by lifting the eye. A covered drive instead has
+// to admit both the camera and the entire sight line below its signage.
+// Lower the eye early enough to see the far end of the car. Only limit
+// sideways travel when the camera arm itself approaches the entrance.
+function underPortico(view,p,car,cover){
+  const {eye,aim,up}=view
+  const s=Math.sin(cover.yaw),c=Math.cos(cover.yaw)
+  const along=q=>(q.x-cover.x)*s-(q.z-cover.z)*c
+  const m=along(p),end=along(eye),tangent=end-m
+  // Distance from the midpoint minus half the arm's projected length.
+  // Round its ends so passing through a square side view doesn't flip
+  // abruptly between a limit at the camera and one at the car.
+  const distance=(Math.abs(m+end)-Math.hypot(tangent,1.6)-cover.length)/2
+  const radius=Math.hypot(car.l,car.w)/2
+  const gap=Math.min(distance,Math.abs(m)-radius-cover.length/2)
+  const lower=smooth((9-gap)/8)
+  if(!lower)return 0
+  const weight=smooth((6.5-distance)/8.5)
+  if(!weight)return lower
+  const side=(p.x-cover.x)*c+(p.z-cover.z)*s
+  const arm=(eye.x-p.x)*c+(eye.z-p.z)*s
+  // Remain inside the raised boom on the outside. On the opposite
+  // bearing approach the median along the occupied lane: a sight line
+  // across both lanes can run directly through a plate reader.
+  const inward=-Math.sign(arm)*side
+  const lane=smooth(inward/1.22)
+  const room=Math.max(.24,(cover.halfWidth-.41)*(1-lane)+inward)
+  const pull=weight*(1-room/Math.hypot(room,arm))
+  // Shortening the transverse arm magnifies small changes in bearing.
+  const ease=.23*smooth(1-Math.abs(tangent)/3.5)
+  eye.x-=(arm*c+tangent*s*ease)*pull
+  eye.z-=(arm*s-tangent*c*ease)*pull
+  const tuck=smooth(pull*1.7)
+  eye.y+=.48*tuck
+  aim.lerp(new Vector3(p.x,p.y,p.z).addScaledVector(up,car.h*.55),tuck)
+  return lower
+}
+
 // Keep the camera on the requested side of the vehicle. Flipping past a
 // post as it crosses the centre line would reverse the apparent motion.
 // A feathered tube around the arm anticipates contact before the lens or
@@ -99,6 +137,8 @@ export function clearOrbit(view,p,car,layout,info,bore){
       aim.lerp(centre.clone().addScaledVector(up,car.h*.55),smooth(slide*2))
     }
   }
+  const cover=underTrees&&road?.portico
+  const sheltered=cover&&underPortico(view,p,car,cover)
   const x=eye.x-p.x,z=eye.z-p.z,span=Math.hypot(x,z)
   if(span<.01)return view
   const dx=x/span,dz=z/span
@@ -161,7 +201,7 @@ export function clearOrbit(view,p,car,layout,info,bore){
   // These are intentionally absent from the driver's collision set.
   for(const o of roadside)if(o.walkOnly)avoid(o)
   for(const o of streetFaces(road))avoid(o)
-  if(!shorten&&!lift)return view
+  if(!shorten&&!lift&&!sheltered)return view
 
   const ratio=Math.max(.04,1-shorten/span)
   const raised=Math.max(lift,(1-ratio)*(car.l*.67+1.9))
@@ -169,6 +209,10 @@ export function clearOrbit(view,p,car,layout,info,bore){
   const high=Math.min(base+raised,limit,12-(12-4.85)*bore)
   const height=high-Math.max(0,high-3.08)*canopy
   eye.lerp(centre,1-ratio).addScaledVector(up,height-ratio*base)
+  if(sheltered){
+    const ceiling=cover.signY-cover.signHeight/2-.19
+    eye.y-=sheltered*Math.max(0,eye.y-ceiling)
+  }
   const mix=smooth(Math.max(1-ratio,lift/span)*2.6)
   aim.lerp(centre.addScaledVector(up,target),mix)
   return view

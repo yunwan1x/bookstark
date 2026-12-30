@@ -4,7 +4,7 @@ import {photo,surfaceMap,relief} from '../highway/highway-texture.js'
 
 // A single opaque draw per cell, including the moving barrier. The scalar
 // stays on the face rather than overloading the colour or the road UVs.
-export const coats=new Map(['metal','teak','stone','enamel','rubber','foil','plastic','cloth'].map((k,i)=>[k,i]))
+export const coats=new Map(['metal','teak','stone','enamel','rubber','foil','plastic','cloth','solidStone'].map((k,i)=>[k,i]))
 // A baked slice and its meshes have identity local transforms. Three's
 // scene update forces all descendants even with matrixAutoUpdate off.
 // Walk the slice on first attachment and when its ancestor actually moves.
@@ -28,14 +28,41 @@ export class StreetBatch extends Batch{
     part.level??=[]
     part.level.push(k,k,k,k)
   }
+  stripe(a,b,c,d,tint){
+    super.quad('paint',a,b,c,d,tint)
+    const part=this.parts.get('paint')
+    ;(part.stripes??=[]).push(part.p.length/3-4)
+  }
   *bake(){
     const road=this.parts.get('road')
+    const paint=this.parts.get('paint')
+    const forecourt=this.parts.get('pavers')?.forecourt
     if(road&&!road.level)road.level=new Float32Array(road.p.length/3)
     const facades=this.parts.get('blockPhoto')
     if(facades&&!facades.level)facades.level=new Float32Array(facades.p.length/3)
     yield* super.bake()
     for(const mesh of this.root.children){
       if(!mesh.isMesh)continue
+      if(mesh.name==='pavers'){
+        const tags=new Uint8Array(mesh.geometry.attributes.position.count)
+        for(const i of forecourt??[])tags.fill(1,i,i+4)
+        mesh.geometry.setAttribute('apron',new T.BufferAttribute(tags,1))
+      }
+      if(mesh.name==='paint'&&paint){
+        // The CPU mesh keeps its exact width for measurement and picking.
+        // Store a cross section at both ends, shared by neighbouring
+        // strips on a bend. Other paint, including arrows, stays at zero.
+        const axes=new Int16Array(paint.uv.length)
+        const axis=(a,b)=>{
+          for(let k=0;k<2;k++){
+            const width=paint.p[3*b+2*k]-paint.p[3*a+2*k]
+            axes[2*a+k]=axes[2*b+k]=Math.round(width*32767)
+          }
+        }
+        for(const i of paint.stripes??[]){axis(i,i+1);axis(i+3,i+2)}
+        mesh.geometry.setAttribute('stripeAcross',new T.BufferAttribute(axes,2,true))
+        if(paint.stripes)mesh.geometry.boundingSphere.radius+=.55
+      }
       if(mesh.name==='finish')mesh.castShadow=mesh.receiveShadow=true
       if(['entryPrint','blockPhoto','yardDoor','streetInk','pavers','court','repair','grate'].includes(mesh.name))mesh.receiveShadow=true
     }
@@ -59,7 +86,19 @@ export function physicalTrim(images){
     const common='varying vec3 piecePoint; flat varying vec3 pieceNormal; flat varying float finishId;\n'
     s.vertexShader=common+'attribute float level;\n'+s.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
-      piecePoint=position;pieceNormal=normal;finishId=level;
+      bool closedFace=level==${coats.get('solidStone')}.;
+      piecePoint=position;pieceNormal=normal;finishId=closedFace?${coats.get('stone')}.:level;
+    `).replace('#include <project_vertex>',`
+      #include <project_vertex>
+      // The shared street material also draws two-sided sheets. Only a
+      // closed stone shell with a flat normal per face can reject its
+      // back faces here, before shading the relief and the joints.
+      if(closedFace){
+        vec3 toEye=isOrthographic?vec3(0.,0.,1.):-mvPosition.xyz;
+        // Move only depth across the far plane. At grazing incidence
+        // even a rounding difference cannot stretch an edge sideways.
+        if(dot(normalMatrix*normal,toEye)<-.001)gl_Position.z=abs(gl_Position.w)+1.;
+      }
     `)
     s.fragmentShader=common+'uniform sampler2D zinc,zincData,grain,concrete,stoneData;\n'+s.fragmentShader
       .replace('void main() {',relief+'void main() {')

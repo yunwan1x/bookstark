@@ -79,10 +79,13 @@ test('only stock active driving bodies share all four attributes; indices and bo
   assert.notEqual(f,s)
   assert.notEqual(f.index,s.index)
   for(const key of ['position','normal','surface','uv'])assert.equal(f.attributes[key],s.attributes[key])
-  // Closing the bumper seam added 20 vertices shared between bodies
-  // and 148 triangles to each of the independent 32-bit index streams.
-  assert.equal(bytes(f)-f.index.array.byteLength,4088448+20*32)
-  assert.equal(bytes(f)+s.index.array.byteLength,6461328+20*32+2*148*3*4)
+  // The inner wheel wells and revised lower arms save 368 vertices.
+  // Both complete streams and all raw attributes survive the round trip.
+  assert.equal(f.attributes.position.count,127216)
+  assert.equal(f.index.count,302136)
+  assert.equal(s.index.count,291972)
+  assert.equal(bytes(f)-f.index.array.byteLength,4070912)
+  assert.equal(bytes(f)+s.index.array.byteLength,6447344)
   f.computeBoundingBox();s.computeBoundingBox()
   assert.equal(f.boundingBox.max.x,1.0805000066757202)
   assert.equal(s.boundingBox.max.x,.9576403498649597)

@@ -200,7 +200,7 @@ export function dmiAirCurtain({l,h,sideAt,point,strip}){
   strip(PAINT,lip(.0011,.0053),lip(.0053,.001))
 }
 
-export function dmiRocker({front,back,arch,at,strip}){
+export function dmiRocker({front,back,arch,at,strip,joint=strip}){
   // Narrow satin lip in the front two-thirds. A broad satin-silver
   // return picks up in front of the rear wheel, not a uniform chrome bar.
   let prior
@@ -214,7 +214,8 @@ export function dmiRocker({front,back,arch,at,strip}){
     if(prior)for(let j=1;j<row.length;j++){
       const bright=high>.0001?METAL:PAINT
       const part=[BLACK,DARK,METAL,bright,bright,DARK][j-1]
-      strip(part,prior.slice(j-1,j+1),row.slice(j-1,j+1))
+      const draw=j===2||j===3||j===6?joint:strip
+      draw(part,prior.slice(j-1,j+1),row.slice(j-1,j+1),true)
     }
     prior=row
   }

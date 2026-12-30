@@ -1,5 +1,27 @@
 import {BufferAttribute} from 'three'
 
+// Both stock packets have a flat inner wall running through the swept
+// volume of the steered tyre. Identify that wall in packet coordinates,
+// independently of mirror cutouts. Leave its outboard paint seam intact.
+export function fitFrontLiners(body,car){
+  const su=car.id==='su7'
+  if(!su&&car.id!=='golf')return
+  const {position:p,surface:k}=body.attributes
+  const centre=car.l/2-car.rear-car.wb
+  const wall=car.w*(su?.3255:.313),lining=su?7:15
+  // The extremal inboard corners at maximum steering are 515 and
+  // 477 mm off the centreline. Leave room for roll and sidewall flex.
+  const inset=car.w*(su?.254:.258)
+  for(let i=0;i<p.count;i++){
+    // The SU7 floor shares this edge but has a separate material.
+    if(k.getX(i)!==lining&&!(su&&k.getX(i)===6))continue
+    const x=p.getX(i),y=p.getY(i),dz=p.getZ(i)-centre
+    if(Math.abs(Math.abs(x)-wall)>.003||Math.abs(dz)>.47||y>.82)continue
+    p.setX(i,Math.sign(x)*inset)
+    if(su)p.setY(i,y+.077*Math.max(0,1-(dz/.37)**2)*Math.max(0,(y-.43)/.31))
+  }
+}
+
 // The B17 packet includes a rear wheel tub but leaves the front pair open.
 // Extend this freshly unpacked shell once, before it enters the body cache.
 // Keep the original packet, paint normals and wheel pivots untouched.

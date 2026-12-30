@@ -7,7 +7,7 @@ import {cell,offset,rand} from '../city/geom.js'
 import {pose} from '../city/route.js'
 import {housingDetails} from './housing.js'
 import {address} from '../city/neighbourhood.js'
-import {shadeTree,groundCover} from './planting.js'
+import {shadeTree,groundCover,lowPlanter} from './planting.js'
 import {willow} from '../city/greenery.js'
 import {villageHouse} from '../city/waterside.js'
 import {curtainUV} from '../city/skyline.js'
@@ -45,19 +45,19 @@ export function gardenPlan(r,seed,width){
   const open=park||rand(seed,31)<.36
   return {park,open,span:Math.min(17.83,width),verge:open?3.3:1.32}
 }
-function garden(b,p,seed,r={},width=17.83){
+function garden(b,p,seed,r={},width=17.83,apron=.13){
   const box=(x,y,d,w,h,l,c,mat='stone')=>{
     const [X,Y,Z]=offset(p,x,y,d)
     b.cuboid({x:X,y:Y,z:Z,yaw:p.yaw},w,h,l,c,mat)
   }
   const {park,open,span,verge}=gardenPlan(r,seed,width)
   const low=park?.14:.34+rand(seed,6)*.21
-  const top=(d,x)=>offset(p,x,.13,d)
+  const top=(d,x)=>offset(p,x,apron,d)
   const half=span*.5
   b.quad('stone',top(-half,-.2),top(half,-.2),top(half,verge),top(-half,verge),0xb8b4a6)
   box(verge,.05,0,.31,low+.16,span,park?0x938e7c:0xabaa9d)
   box(verge,.151+low/2,0,.399,.079,span,0x737467)
-  contact(b,p,1.42,half,.144,.28)
+  contact(b,p,1.42,half,apron+.014,.28)
   const count=7+Math.floor(rand(seed,9)*4)
   const soil=(d,x)=>offset(p,x,.065,d)
   b.quad('blockPhoto',soil(-half,verge),soil(half,verge),soil(half,verge+8),soil(-half,verge+8),
@@ -254,7 +254,8 @@ export function skyline(b,r,s,side,seed){
   tower(b,p,seed,business,levels)
 }
 
-const towerWidth=seed=>17+10*rand(seed),towerDepth=seed=>13+6*rand(seed,4)
+export const towerWidth=seed=>17+10*rand(seed)
+const towerDepth=seed=>13+6*rand(seed,4)
 export function tower(b,p,seed,business,levels){
   const w=towerWidth(seed),d=towerDepth(seed)
   const rise=business?3.8:3.1,h=levels*rise,kind=Math.floor(rand(seed,19)*4)
@@ -664,6 +665,64 @@ export function aboveRamp(b){
     skyline(b,{id:'village',pose:()=>p},0,1,seed)
   }
 }
+// Behind the gate planting, a walk follows the edge of a raised lawn.
+// Section vertices are shared by the paving, kerb and grass. Anchor the
+// shrubs at those same sections, independently of the ramp elevation.
+function rearLawn(b,side){
+  const sections=[],shade=[]
+  for(let i=0;i<=19;i++){
+    const x=42+4*i,seed=side*51+i
+    const z=24.5+Math.sin(i*.54+side)*1.35
+    const rise=.10+Math.min(1,i/3,(19-i)/4)*(.72+.42*Math.cos(i*.88+side))
+    const at=(d,y)=>[x,y,side*(z+d)]
+    sections.push([at(-2.1,-.024),at(-1.87,.064),at(.15,.064),at(.15,.16),
+      at(.37,.16),at(3.3,rise),at(6.5,rise*.86),at(10,-.024)])
+    shade.push(1)
+    if(!i||i===19){
+      const edge=sections[i]
+      for(let j=1;j<7;j++){
+        const [a,c]=[edge[j],edge[j+1]]
+        if(j!==2)b.quad('stone',a,c,[x,-.024,c[2]],[x,-.024,a[2]],0x898773)
+      }
+      continue
+    }
+    const p={x,y:rise-.071,z:side*(z+3.3),yaw:side*pi/2}
+    if(i%3===1&&i<14){
+      shadeTree(b,p,6.3+3.2*rand(seed,14),false,!!(i%2),true)
+      shade[i]=.44
+    }
+    // Leave alternating views through the stems into the courtyard.
+    if(rand(seed,4)<.73){
+      for(let j=-1;j<=1;j++){
+        const h=.96+rand(seed,j+21)*1.55
+        const depth=.4+.31*rand(seed,j+7)
+        const y=rise+(.16-rise)*depth/(3.3-.37)-.17
+        grass(b,{...p,y},j*.97,-depth,h,j===0?14:6)
+      }
+    }
+  }
+  for(let i=1;i<sections.length;i++){
+    const a=sections[i-1],c=sections[i]
+    for(let j=0;j<7;j++){
+      const q=[a[j],a[j+1],c[j+1],c[j]]
+      if(j===1)b.quad('pavers',...q,0xc9bca5,[0,i-1,.5,i-1,.5,i,0,i])
+      else if(j===2||j===3)b.quad('stone',...q,j===2?0x76776b:0xb1ad98)
+      else{
+        b.quad('turf',...q,j<5?0x76845a:0x939973,q.flatMap(([x,,z])=>[x/9,z/9]))
+        // Bake root occlusion into the slope instead of suspending a
+        // horizontal shadow decal over the drop towards the footpath.
+        if(j===4||j===5){
+          const {c}=b.parts.get('turf'),k=c.length-12+(j===4?3:0)
+          for(let t=0;t<3;t++){
+            c[k+t]*=shade[i-1]
+            c[k+t+(j===4?3:9)]*=shade[i]
+          }
+        }
+      }
+    }
+  }
+}
+
 export function entranceGarden(b){
   for(const side of sides){
     // Roadside turf stops at the ramp. Keep both lawns outside its open
@@ -671,20 +730,35 @@ export function entranceGarden(b){
     const inner=side*4.068,outer=side*84
     const edge=[[12,-.024,inner],[12,-.024,outer],[126,-.024,outer],[126,-.024,inner]]
     b.quad('turf',...edge,0x98a37d,edge.flatMap(([x,,z])=>[x/9,z/9]))
+    rearLawn(b,side)
+    // Carry the gate apron to the planter by the tunnel. The upper
+    // retaining-wall paving starts at x = 84 and meets this surface.
+    const at=(x,z,y=.12)=>[x,y,side*z]
+    b.quad('pavers',at(65.4,5.1),at(65.4,10.04),at(84,10.04),at(84,5.1),
+      0xcac5b7,[0,0,0,1.235,4.65,1.235,4.65,0])
+    b.quad('stone',at(65.4,10.04,.01),at(65.4,10.04),at(84,10.04),at(84,10.04,.01),0x837d70)
     for(let j=0;j<3;j++){
-      const p={x:68+j*9,y:0,z:side*9.31,yaw:pi/2}
+      const p={x:68+j*9,y:.12,z:side*9.31,yaw:pi/2}
       planted(b,p,3+side+j)
-      grass(b,p,0,1.1,1.18+rand(j,side)*.42,6)
     }
-  }
-  for(const side of sides){
+    // Leave the footprint and forecourt of the house at x = 99 clear.
+    // The four beds meet edge to edge instead of overlapping each other
+    // and the paving. The soil and foliage stand above the 12 cm apron.
+    for(const [x,width,seed] of [[72.5,13,16+side],[85.5,13,side*11],
+      [111,10,1+side*11],[121,10,2+side*11]]){
+      garden(b,{x,y:.08,z:side*8.7,yaw:side*pi/2},seed,{},width,.05)
+    }
     for(let i=0;i<3;i++){
-      const p={x:88+i*16,y:0,z:side*8.7,yaw:side*pi/2}
-      garden(b,p,i+side*11)
-      planted(b,{...p,x:p.x+4,z:side*7.76,y:.12},i+3+side*2)
+      const p={x:92+i*16,y:.12,z:side*7.76,yaw:side*pi/2}
+      planted(b,p,i+3+side*2)
     }
     const p={x:99,y:0,z:side*16,yaw:side*pi/2}
     house(b,p,4+side)
-    planted(b,{...p,x:116},side+2)
+    // Two window beds flank a three-metre clear entrance, beyond the
+    // footpath and the pedestrian gate, in front of the porch posts.
+    for(const dir of sides){
+      lowPlanter(b,{x:99+dir*2.88,y:.12,z:side*9.85,yaw:p.yaw},2.74,side*61+dir)
+    }
+    planted(b,{...p,x:116,y:.12,z:side*15.31},side+2)
   }
 }

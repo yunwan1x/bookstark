@@ -14,7 +14,7 @@ const hooks=registerHooks({resolve(id,ctx,next){
   return result
 }})
 const {StreetBatch:Batch,coats}=await import('../src/scenes/free/finishes.js')
-const {shadeTree}=await import('../src/scenes/free/planting.js')
+const {shadeTree,lowPlanter}=await import('../src/scenes/free/planting.js')
 const {housingDetails}=await import('../src/scenes/free/housing.js')
 const {address}=await import('../src/scenes/city/neighbourhood.js')
 const {streetLot}=await import('../src/scenes/city/building-plan.js')
@@ -30,7 +30,8 @@ const {cityBelt}=await import('../src/scenes/free/city-belt.js')
 const {tunnels,tunnelMix,cabinExposure,rampCeiling,rampLintel}=await import('../src/scenes/free/valley.js')
 const {worldLight}=await import('../src/rendering/world-light.js')
 const {canopyFootprints}=await import('../src/scenes/highway/stop-materials.js')
-const {Group,MeshBasicMaterial,Raycaster,DoubleSide,Vector3}=await import('three')
+const {Group,MeshBasicMaterial,Raycaster,DoubleSide,Vector3,Vector4,
+  Matrix4,PerspectiveCamera,OrthographicCamera}=await import('three')
 hooks.deregister()
 
 const net=configureStreets(makeNetwork(addExpress),33)
@@ -112,6 +113,52 @@ function sceneMaterials(){
   const stub=new MeshBasicMaterial()
   return new Proxy({},{get:()=>stub})
 }
+
+test('各镜头只裁掉完整落在视锥外的街道索引，阴影按灯光位置裁剪，测量仍用全量几何',()=>{
+  const road=net.get('ramp'),materials=sceneMaterials()
+  const b=buildSlice(materials,road,{a:0,z:100,segments:road.stretches.filter(s=>s.m<100)})
+  const driver=new PerspectiveCamera(65,1.67,.045,355)
+  const mirror=new PerspectiveCamera(49,2,.14,160)
+  const sun=new OrthographicCamera(-32,32,28,-28,2,128)
+  driver.position.set(92,1.15,1.79);driver.lookAt(107,1,1.79)
+  mirror.position.set(92,1.1,.81);mirror.lookAt(72,1,1.2)
+  sun.position.set(74,57,27);sun.lookAt(78,0,1)
+  const point=new Vector4(),matrix=new Matrix4()
+  try{
+    for(const angle of [0,-.14]){
+      b.root.rotation.y=angle
+      b.root.updateMatrixWorld(true)
+      for(const camera of [driver,mirror,sun]){
+        camera.updateMatrixWorld(true)
+        let trimmed=0
+        for(const mesh of b.root.children){
+          const g=mesh.geometry,{position}=g.attributes
+          const full={...g.drawRange}
+          matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(mesh.matrixWorld)
+          const clip=k=>{
+            const i=g.index.getX(k)
+            point.set(position.getX(i),position.getY(i),position.getZ(i),1).applyMatrix4(matrix)
+            const {x,y,z,w}=point
+            return (x< -w?1:0)|(x>w?2:0)|(y< -w?4:0)|(y>w?8:0)|(z< -w?16:0)|(z>w?32:0)
+          }
+          if(camera===sun)mesh.onBeforeShadow(null,mesh,driver,sun,g)
+          else mesh.onBeforeRender(null,null,camera,g)
+          const {start,count}=g.drawRange
+          const end=Math.min(start+count,g.index.count)
+          trimmed+=g.index.count-(end-start)
+          for(let i=0;i<g.index.count;i+=3){
+            if(i>=start&&i<end)continue
+            assert.ok(clip(i)&clip(i+1)&clip(i+2),[mesh.name,i,angle,camera.type])
+          }
+          if(camera===sun)mesh.onAfterShadow(null,mesh,driver,sun,g)
+          else mesh.onAfterRender(null,null,camera,g)
+          assert.deepEqual(g.drawRange,full)
+        }
+        assert.ok(trimmed>0,camera.type)
+      }
+    }
+  }finally{b.dispose();materials.solid.dispose()}
+})
 
 test('entrance, lockers and booth keep opaque finishes in a single opaque batch',()=>{
   const g=new Group(),keys=new Set(),materials=sceneMaterials()
@@ -227,6 +274,42 @@ test('road, wall and bridge geometry has finite metre coordinates and correctly 
     b.dispose()
   }
   for(const k of ['pool','water','court','pavers','repair','contact','finish','entryGlass'])assert.ok(seen.has(k),k)
+})
+
+test('the paint filter uses measured end sections only for survey stripes and keeps the raycast edges',()=>{
+  const library=sceneMaterials(),widths=new Set()
+  let marked=0,plain=0,bends=0
+  for(const [id,a] of [['ramp',0],['school',400],['village',100],['river',100],['G3park',0]]){
+    const road=net.get(id),z=Math.min(a+100,road.length)
+    const segments=road.stretches.filter(s=>s.m>=a&&s.m<z)
+    const b=buildSlice(library,road,{a,z,segments})
+    const {stripeAcross:axis,position:p}=b.root.getObjectByName('paint').geometry.attributes
+    assert.equal(axis.count,p.count)
+    for(let i=0;i<p.count;i+=4){
+      if(!axis.getX(i)&&!axis.getY(i)){
+        for(let j=i;j<i+4;j++)assert.equal(Math.hypot(axis.getX(j),axis.getY(j)),0)
+        plain++
+        continue
+      }
+      for(const [l,r]of [[i,i+1],[i+3,i+2]]){
+        const dx=axis.getX(l),dz=axis.getY(l)
+        assert.equal(dx,axis.getX(r))
+        assert.equal(dz,axis.getY(r))
+        // The packed axes refer to the original double-precision survey.
+        // The world positions in a streamed vertex buffer are float32.
+        assert.ok(Math.abs(p.getX(r)-p.getX(l)-dx)<.0005)
+        assert.ok(Math.abs(p.getZ(r)-p.getZ(l)-dz)<.0005)
+        const mm=Math.round(Math.hypot(dx,dz)*1000)
+        assert.ok([112,115,140,180].includes(mm),id+' / '+mm)
+        widths.add(mm)
+      }
+      if(axis.getX(i)!==axis.getX(i+3)||axis.getY(i)!==axis.getY(i+3))bends++
+      marked++
+    }
+    b.dispose()
+  }
+  assert.ok(marked>100&&plain>0&&bends>0)
+  assert.deepEqual(widths,new Set([112,115,140,180]))
 })
 
 test('street templates retain recessed glazing, cloth awnings, timber seats and metal frames',()=>{
@@ -511,6 +594,136 @@ test('停车场林带的树根进入草坪，草坡不盖住车道和人行道',
         checked++
       }
       assert.ok(checked>30,id+' '+checked)
+    }finally{b.dispose()}
+  }
+})
+
+test('东门步道连上坡口，树池落在铺装上，后排树根伸入起伏草坪',()=>{
+  const materials=sceneMaterials()
+  materials.turf.side=DoubleSide
+  const road=net.get('ramp')
+  const b=buildSlice(materials,road,{a:0,z:100,segments:road.stretches.filter(s=>s.m<100)})
+  const down=new Raycaster(new Vector3(),new Vector3(0,-1,0),0,3)
+  const height=(x,z,layer)=>{
+    down.ray.origin.set(x,2,z)
+    return down.intersectObject(b.root.getObjectByName(layer),false)[0]?.point.y
+  }
+  try{
+    for(const sign of [-1,1]){
+      for(const x of [66.5,68,77,83.98,84.02,86,89.99,90.01,92]){
+        const level=height(x,sign*6.41,x>=84&&x<90?'pave':'pavers')
+        assert.ok(Math.abs(level-.12)<.001,[x,sign,level])
+      }
+      for(const x of [68,77,86]){
+        // Check the actual perforated plate, not just the trunk centre.
+        const z=sign*9.62
+        const grid=height(x,z,'blockPhoto')
+        const walk=height(x,z,'finish')
+        assert.ok(grid>walk&&grid-walk<.034,[x,z,grid,walk])
+      }
+    }
+    const bark=photoUV('bark')
+    const {position:p,uv}=b.root.getObjectByName('blockPhoto').geometry.attributes
+    let rings=0
+    for(let i=0;i<p.count;i+=4){
+      if(Math.abs(p.getZ(i))<24||p.getY(i)>1.32)continue
+      if(Math.abs(uv.getX(i)-bark[0])>1e-6||Math.abs(uv.getY(i)-bark[1])>1e-6)continue
+      // The lower ring uses six faces. Verify each vertex against the
+      // triangulated slope, including the downhill side.
+      const foot=p.getY(i)
+      if(Math.abs(p.getY(i+1)-foot)>.00001)continue
+      for(let j=0;j<6;j++){
+        const k=i+4*j,x=p.getX(k),z=p.getZ(k)
+        assert.ok(Math.abs(p.getY(k)-foot)<.00001)
+        const soil=height(x,z,'turf')
+        assert.ok(soil>foot&&soil-foot<.34,[x,z,soil,foot])
+      }
+      rings++
+    }
+    assert.ok(rings>=8)
+  }finally{b.dispose();materials.turf.dispose()}
+})
+
+test('入口花池的冠幅与投影留在挡墙或步道之外，不抬高过街视线',()=>{
+  for(const side of [-1,1]){
+    const boxes=[44,48,52,56,60].map(s=>[s*side,4.64,.01,3.9])
+    for(const dir of [-1,1])boxes.push([side*61+dir,9.85,.12,2.74])
+    for(const [seed,z,y,length] of boxes){
+      const b=new Batch({})
+      lowPlanter(b,{x:0,y,z:z*side,yaw:Math.PI/2},length,seed)
+      for(const [id,{p}] of b.parts){
+        for(let i=0;i<p.length;i+=3){
+          assert.ok(p[i+1]<1.29)
+          assert.ok(p[i+2]*side>(z>9?8.42:3.7))
+          if(id==='blockLeaf'&&i%12===0)assert.ok(p[i+1]<y+.497)
+        }
+      }
+    }
+  }
+})
+
+test('花池石材与土面拼成闭合外壳，斜切面共面且法线朝外',()=>{
+  for(const length of [2.74,3.9]){
+    const batch=new Batch(materials)
+    lowPlanter(batch,{x:83,y:.01,z:-4.64,yaw:Math.PI/2},length,44)
+    const edges=new Set()
+    let volume=0
+    for(const id of ['finish','blockPhoto']){
+      const {p,level}=batch.parts.get(id)
+      if(id==='finish')assert.ok(level.every(k=>k===coats.get('solidStone')))
+      for(let i=0;i<p.length;i+=12){
+        const v=[0,1,2,3].map(j=>new Vector3().fromArray(p,i+3*j))
+        const [a,b,c,d]=v
+        const n=b.clone().sub(a).cross(c.clone().sub(a))
+        const m=c.clone().sub(a).cross(d.clone().sub(a))
+        assert.ok(n.clone().normalize().dot(m.clone().normalize())>.999999)
+        volume+=a.dot(n.add(m))/6
+        for(let j=0;j<4;j++){
+          const u=v[j].toArray(),w=v[(j+1)%4].toArray()
+          assert.ok(!edges.has(u+'>'+w))
+          edges.add(u+'>'+w)
+        }
+      }
+    }
+    for(const edge of edges)assert.ok(edges.has(edge.split('>').reverse().join('>')))
+    assert.ok(volume>length*.28&&volume<length*.5)
+  }
+})
+
+test('花池中间只穿过种植土和底板，枝叶基部埋在土下，四面池沿围合',()=>{
+  for(const length of [2.74,3.9]){
+    const materials=sceneMaterials(),b=new Batch(materials)
+    materials.finish.side=materials.blockPhoto.side=DoubleSide
+    lowPlanter(b,{x:0,y:0,z:0,yaw:0},length,44)
+    const crowns=b.parts.get('blockLeaf').p
+    for(const _ of b.bake()){}
+    const ray=new Raycaster(new Vector3(),new Vector3(0,-1,0))
+    const stone=b.root.getObjectByName('finish'),soil=b.root.getObjectByName('blockPhoto')
+    const probe=(x,z)=>{
+      ray.ray.origin.set(x,2,z)
+      const hits=ray.intersectObjects([stone,soil],false)
+      return hits.filter((f,i)=>!i||f.distance-hits[i-1].distance>1e-5)
+    }
+    try{
+      for(const x of [-.31,0,.31])for(const d of [-.44,-.17,0,.17,.44]){
+        const hits=probe(x,length*d)
+        assert.deepEqual(hits.map(f=>f.object.name),['blockPhoto','finish'])
+        assert.ok(hits[1].point.y<0)
+      }
+      const bed=probe(0,0)[0].point.y
+      for(const side of [-1,1]){
+        for(const [x,z] of [[side*.412,0],[0,side*(length/2-.045)]]){
+          const [top]=probe(x,z)
+          assert.equal(top.object,stone)
+          assert.ok(top.point.y-bed>.045&&top.point.y-bed<.065)
+        }
+      }
+      for(let i=0;i<crowns.length;i+=12){
+        const x=(crowns[i]+crowns[i+3])/2,z=(crowns[i+2]+crowns[i+5])/2
+        const [hit]=probe(x,z)
+        assert.equal(hit.object,soil)
+        assert.ok(crowns[i+1]<hit.point.y&&crowns[i+7]>hit.point.y)
+      }
     }finally{b.dispose()}
   }
 })

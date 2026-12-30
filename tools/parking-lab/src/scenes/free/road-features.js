@@ -3,6 +3,8 @@
 import {atJunction} from './districts.js'
 import {busStation} from './traffic-path.js'
 import {gateX} from './access.js'
+import {hump} from '../../physics/speed-hump.js'
+export {hump,crown} from '../../physics/speed-hump.js'
 
 export const nearChannel=(r,s,pad=0)=>r.id==='forecourt'&&Math.abs(r.length/2-s)<36+pad||atJunction(r,s,pad+2)||r.channel&&Math.abs(s-r.channel)<80+pad||r.id==='bridge'&&
   (Math.abs(s-334)<129+pad||Math.abs(s-788)<129+pad)
@@ -44,11 +46,6 @@ export function* streetCovers(r,start,end){
 // Keep the two directions clear of the centre island, detector loops
 // and zebra markings. Heights above the running surface are in metres.
 export const gateHumps=[{s:68.34,x:1.86},{s:89.66,x:-1.86}]
-export const hump={width:3.16,length:.49,height:.043}
-export function crown(t){
-  const x=Math.min(1,Math.abs(t))
-  return (1-x*x)**2
-}
 
 const cache=new WeakMap()
 export function roadFeatures(r){

@@ -227,6 +227,37 @@ test('海豹贯穿灯在真实模型中从中线延伸至两翼，后杠反光�
   assert.ok(guide>150&&reflector>15&&left<-.9&&right>.9)
 })
 
+test('高位制动灯的两端和中间都落在后风挡玻璃内，红色光条和点阵落在两侧灯罩内',async()=>{
+  const {highStop}=await import('../src/vehicles/sealdmi-control-lamps.js')
+  const root=makeCar(car),shell=root.children[0]
+  const ray=new T.Raycaster(),{surface,uv,position}=shell.geometry.attributes
+  for(const x of [-1,-.5,0,.5,1])for(const y of [-1,0,1]){
+    const a=x*highStop.halfWidth
+    ray.ray.origin.set(a*car.w,2,(highStop.z+y*highStop.halfLength-.013*a*a)*car.l)
+    ray.ray.direction.set(0,-1,0)
+    const hit=ray.intersectObject(shell,false)[0]
+    assert.equal(surface.getX(hit.face.a),2)
+    assert.ok(hit.point.y/car.h>.71)
+  }
+  const {index}=shell.geometry
+  const at=j=>index?index.getX(j):j
+  const regions=[[120,654],[670,652],[855,718],[1035,780],[1295,821]]
+  const valid=regions.map(()=>new Set())
+  const tri=new T.Triangle()
+  for(let j=0;j<(index?.count??position.count);j+=3){
+    const i=at(j)
+    if(surface.getX(i)!==10||position.getZ(i)<=0)continue
+    for(const [b,v] of [tri.a,tri.b,tri.c].entries()){
+      const k=at(j+b)
+      v.set(uv.getX(k)*1536,(1-uv.getY(k))*1024,0)
+    }
+    for(const [k,[x,y]] of regions.entries()){
+      if(tri.containsPoint(new T.Vector3(x,y,0)))valid[k].add(Math.sign(position.getX(i)))
+    }
+  }
+  for(const [i,lens] of valid.entries())assert.deepEqual(lens,new Set([-1,1]),String(regions[i]))
+})
+
 test('自由驾驶灯位对准实车灯罩，近光和远光无遮挡，交接驾驶后恢复原车光型',async()=>{
   const {golfLampPoints,golfLightSource,su7LightSource}=await import('../src/vehicles/su7-headlamps.js')
   const {sealLightSource}=await import('../src/vehicles/sealdmi-control-lamps.js')
