@@ -46,6 +46,39 @@ float distanceZ(vec2 uv){
   float z=texture2D(depthImage,uv).r;
   return 1./max(.0001,inverseProjection[2][3]*(z*2.-1.)+inverseProjection[3][3]);
 }
+float tone(vec3 c){return sqrt(max(0.,dot(c,vec3(.21,.72,.07))));}
+// A one-pixel stair has a transition both along and across its edge.
+// Use both sides of the pixel, including steps between derivative quads.
+// Straight edges, fine isolated strokes and coplanar dials keep their ink.
+vec3 resolveStep(vec3 c,float z){
+  // The main image and this pass have the same resolution. Fetch exact
+  // neighbours without four-way filtering or texture LOD calculations.
+  ivec2 p=ivec2(gl_FragCoord.xy),size=textureSize(image,0);
+  if(p.x<2||p.y<2||p.x>=size.x-2||p.y>=size.y-2)return c;
+  const ivec2 x=ivec2(1,0),y=ivec2(0,1);
+  vec3 l=texelFetch(image,p-x,0).rgb,r=texelFetch(image,p+x,0).rgb;
+  vec3 b=texelFetch(image,p-y,0).rgb,t=texelFetch(image,p+y,0).rgb;
+  vec2 lr=vec2(tone(l),tone(r)),bt=vec2(tone(b),tone(t));
+  bool horizontal=abs(bt.y-bt.x)>abs(lr.y-lr.x);
+  vec2 across=horizontal?bt:lr,along=horizontal?lr:bt;
+  float m=tone(c);
+  bool forward=abs(across.y-m)>abs(across.x-m);
+  float jump=(forward?across.y:across.x)-m;
+  if(abs(jump)<.045)return c;
+  vec2 normal=vec2(horizontal?y:x)*stepUV*(forward?1.:-1.);
+  float strength=smoothstep(.045,.155,abs(jump));
+  if(z<2.6)strength*=smoothstep(.002,.012,abs(distanceZ(coord+normal)-z)/max(.05,z));
+  if(strength<.01)return c;
+  vec2 end=clamp((along-m)/jump,0.,1.);
+  ivec2 span=2*(horizontal?x:y);
+  vec2 outer=vec2(tone(texelFetch(image,p-span,0).rgb),tone(texelFetch(image,p+span,0).rgb));
+  end=.19*end+.13*clamp((outer-m)/jump,0.,1.);
+  float amount=abs(end.x-end.y)*strength;
+  if(amount<.001)return c;
+  vec3 other=horizontal?(forward?t:b):(forward?r:l);
+  vec3 mixed=mix(sqrt(max(c,vec3(0.))),sqrt(max(other,vec3(0.))),amount);
+  return mixed*mixed;
+}
 #ifdef STREET_LENS
 uniform bool wet;
 ${wetReflection}
@@ -91,18 +124,10 @@ void main(){
   float z=-eye.z;
   vec4 pixel=texture2D(image,coord);
   vec3 col=pixel.rgb;
+  if(singleSample)col=resolveStep(col,z);
   #ifdef STREET_LENS
     if(wet)col=wetRoad(col,eye,z,1.-pixel.a);
   #endif
-  // Without MSAA smooth geometric edges of the wheel, pillars and glass.
-  // Leave coplanar instrument lettering and the road markings alone.
-  float contour=smoothstep(.014,.086,fwidth(z)/max(z,.05));
-  if(singleSample&&contour>.01&&z<3.2){
-    vec2 dx=vec2(stepUV.x,0.),dy=vec2(0.,stepUV.y);
-    vec3 lr=texture2D(image,coord-dx).rgb+texture2D(image,coord+dx).rgb;
-    vec3 tb=texture2D(image,coord-dy).rgb+texture2D(image,coord+dy).rgb;
-    col=mix(col,.25*(lr+tb),.49*contour);
-  }
   #ifndef PARKING_LENS
   vec3 world=(worldFromEye*vec4(eye,1.)).xyz;
   float scenery;

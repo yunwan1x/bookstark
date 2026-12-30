@@ -1,4 +1,5 @@
 import {dmiFenderBlade,dmiRearCheek,dmiRocker,dmiAirCurtain,dmiCurtainReturn} from './sealdmi-side.js'
+import {dmiShuts,dmiShutHalf} from './sealdmi-panels.js'
 import {dmiWiperStrips} from './dmi-wiper-profile.js'
 // 2023 Chinese Seal DM-i. These are measured proportions of the visible
 // features in side/front/rear photographs, not factory surface data.
@@ -136,7 +137,7 @@ export const dmiRailSamples=[.61,.66,.70,.74,.78,.82,.86,.9,.946].map(y=>{
 
 // The top of the rear-door shut on the sheet metal is not the foot of
 // the glass divider: the shut slopes rearward across the painted belt.
-const quarterHead=.206,quarterFoot=.242,quarterShut=.252
+const quarterHead=.206,quarterFoot=.242,quarterShut=dmiShuts[2][0][0]
 export function dmiGlass({strip,quad,shoulder,s,w,h,l,deckY,separateFrontWipers=false}){
   const glass=2,ax=w*.5
   const sections=[-.239,dmiCowlStart,-.224,-.221,-.218,-.213,-.208,-.204,-.195,-.188,-.025,-.019,-.013,-.003,
@@ -384,29 +385,23 @@ export function dmiDetails({s,profile,strip,front,back,arch,ax,l,h,bodyRows}){
   })
   strip(RUBBER,transducer(.012,.0015),transducer(.0095,.002))
   strip(PAINT,transducer(.0095,.002),transducer(.008,.003))
-  const contour=(k,uv,offset=.0023,depth=.0021)=>{
-    const trace=sign=>uv.map(([z,y],i)=>{
-      const [u,v]=uv[Math.max(0,i-1)],[a,b]=uv[Math.min(uv.length-1,i+1)]
-      const ang=Math.atan2(b-v,a-u)
-      return at(z-sign*Math.sin(ang)*offset,y+sign*Math.cos(ang)*offset,depth)
-    })
-    strip(k,trace(-1),trace(1))
-  }
-  // The rear shut follows the C pillar, breaks around the shoulder and
-  // follows the leading arc of the wheel opening down towards the sill.
-  for(const [start,path] of [
-    [-.208,[[-.21,.58],[-.211,.545],[-.211,.459],[-.210,.273],[-.209,.141]]],
-    [.021,[[.018,.61],[.017,.569],[.017,.492],[.017,.389],[.018,.245],[.019,.14]]],
-    [quarterShut,[[.259,.656],[.259,.64],[.257,.628],[.251,.596],[.233,.526],[.211,.433],
-      [.196,.359],[.182,.277],[.171,.213],[.161,.152]]]
-  ]){
-    const p=[[start*l,profile(start*l)[1]],...path.map(([a,b])=>[a*l,b*h])]
+  // Follow the leading arc of the wheel opening and the folded metal
+  // below the shoulder. Tag the rubber, preserving all physical vertices.
+  for(const path of dmiShuts){
+    const p=path.map(([z,y])=>[z*l,y*h])
     const uv=[p[0]]
     for(let j=1;j<p.length;j++){
       const from=p[j-1],to=p[j],n=Math.max(1,Math.ceil(Math.abs(to[1]-from[1])/.005))
       for(let i=1;i<=n;i++)uv.push(mix(from,to,i/n))
     }
-    contour(RUBBER,uv,.00255,.0028)
+    const trace=sign=>uv.map(([z,y],i)=>{
+      const [u,v]=uv[Math.max(0,i-1)],[a,b]=uv[Math.min(uv.length-1,i+1)]
+      const ang=Math.atan2(b-v,a-u)
+      const edge=at(z-sign*Math.sin(ang)*dmiShutHalf,y+sign*Math.cos(ang)*dmiShutHalf,.0028)
+      edge.u=edge.v=65535
+      return edge
+    })
+    strip(RUBBER,trace(-1),trace(1))
   }
   dmiFenderBlade({front,profile,at,strip})
   // Rounded charge lid with almost-flat upper and lower edges.

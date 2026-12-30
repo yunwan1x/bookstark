@@ -64,6 +64,31 @@ test('vehicle take-up and lift differ in both city and highway controls without 
   }
 })
 
+test('brake release and renewed traction integrate independently while rolling',()=>{
+  for(const car of driverCars)for(const hz of [30,45,60,120,240]){
+    // Freeze the dynamometer speed to isolate the force integral. The
+    // transition falls inside a tick, including at the coarsest rate.
+    const p=roadProfile(car),v=12,grade=.04
+    const drag=g*Math.sin(grade)+p.aero*v*v
+    const coast=-p.lift-(p.rolling??.012)*g*Math.cos(grade)
+    const start=coast-1.17,release=(coast-start)/52
+    const s={v,thrust:start}
+    let impulse=0
+    for(let i=1;i<=hz/5;i++){
+      impulse+=(roadAcceleration(s,1/hz,grade,1,0,p)+drag)/hz
+      const t=i/hz,brakeTime=Math.min(release,t)
+      close(s.thrust,start+52*brakeTime+p.rise*t)
+      close(impulse,coast*t+.5*p.rise*t*t-brakeTime*(coast-start-26*brakeTime))
+    }
+    // Rest, a reset and brake priority have separate torque semantics.
+    const stopped={v:0,thrust:start}
+    close(roadAcceleration(stopped,1/120,0,0,1,p),0)
+    close(roadAcceleration(stopped,1/120,0,1,0,p),roadAcceleration({v:0},1/120,0,1,0,p))
+    close(roadAcceleration({v,thrust:start},1/120,grade,1,1,p),
+      roadAcceleration({v,thrust:start},1/120,grade,0,1,p))
+  }
+})
+
 test('city speed governor blends out the expressway without a one-frame deceleration spike',()=>{
   const q=Object.assign(start(),{s:3970,v:25.5,gas:true,to:1,lane:1,from:1,off:3.6})
   let last=0

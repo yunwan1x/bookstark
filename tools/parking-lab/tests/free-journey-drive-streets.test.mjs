@@ -21,13 +21,14 @@ const {streetLot}=await import('../src/scenes/city/building-plan.js')
 const {streetBlocks,aboveRamp,entranceGarden}=await import('../src/scenes/free/blocks.js')
 const {photoUV}=await import('../src/scenes/free/blocks-materials.js')
 const {crossroads}=await import('../src/scenes/free/corners.js')
-const {buildSlice}=await import('../src/scenes/free/street-model.js')
+const {buildSlice,buildNodes}=await import('../src/scenes/free/street-model.js')
 const {entrance}=await import('../src/scenes/free/entrance.js')
 const {expressRoad}=await import('../src/scenes/free/express-road.js')
 const {mountain}=await import('../src/scenes/free/mountain.js')
 const {landscape}=await import('../src/scenes/free/landscape.js')
 const {cityBelt}=await import('../src/scenes/free/city-belt.js')
-const {tunnels,tunnelMix}=await import('../src/scenes/free/valley.js')
+const {tunnels,tunnelMix,cabinExposure,rampCeiling,rampLintel}=await import('../src/scenes/free/valley.js')
+const {worldLight}=await import('../src/rendering/world-light.js')
 const {canopyFootprints}=await import('../src/scenes/highway/stop-materials.js')
 const {Group,MeshBasicMaterial,Raycaster,DoubleSide,Vector3}=await import('three')
 hooks.deregister()
@@ -145,6 +146,15 @@ test('小区住宅的立面落在基座上，两侧草地不覆盖地库斜坡',
     assert.ok(new Raycaster(p,down,0,.022).intersectObjects(bases).length,'楼座 '+row)
   }
   assert.equal(towers.size,5)
+  // Survey the actual planted slab. Keep the roof and recessed light
+  // housings below the soffit, all the way to the crest of the opening.
+  const up=new Vector3(0,1,0),deck=b.root.getObjectByName('pave')
+  for(const side of [-3.1,-1.7,0,1.7,3.1])for(let i=0;i<=32;i++){
+    const {x,y,z}=net.get('ramp').pose(rampLintel.s-i/8,side)
+    const hits=new Raycaster(new Vector3(x,y,z),up,0,9).intersectObject(deck)
+    assert.ok(hits[0].distance>rampCeiling+.03)
+    assert.ok(Math.abs(hits.at(-1).point.y-1.65)<.0001)
+  }
   const garden=new Batch(b.m)
   entranceGarden(garden)
   for(const _ of garden.bake()){}
@@ -154,6 +164,47 @@ test('小区住宅的立面落在基座上，两侧草地不覆盖地库斜坡',
     assert.equal(ray.intersectObject(turf).length>0,Math.abs(z)>4)
   }
   b.dispose();garden.dispose();mat.dispose()
+})
+
+test('the ramp roof and lintel intercept sunlight until the cabin reaches the opening',()=>{
+  const materials=sceneMaterials(),road=net.get('ramp'),root=new Group()
+  materials.pave.side=DoubleSide
+  buildNodes(root,net,materials)
+  const slice=buildSlice(materials,road,{a:0,z:100,segments:road.stretches.filter(s=>s.m<100)})
+  const roof=root.userData.canopy.getObjectByName('Ramp canopy').getObjectByName('pave')
+  const wall=slice.root.getObjectByName('pave')
+  const sun=worldLight.sunDirW.value
+  for(const mesh of [roof,wall])assert.ok(mesh.castShadow&&mesh.receiveShadow)
+  const cast=(s,offset,height)=>{
+    const {x,y,z}=road.pose(s,offset)
+    return new Raycaster(new Vector3(x,y+height,z),sun,0,8).intersectObjects([roof,wall])[0]
+  }
+  assert.equal(cast(26,1.7,.03).object,roof)
+  const lintel=cast(39,1.7,.03)
+  assert.equal(lintel.object,roof)
+  assert.ok(Math.abs(lintel.point.x-65)<.24)
+  assert.equal(cast(43,-3.42,.03).object,wall)
+  assert.equal(cast(43,1.7,.03),undefined)
+  const sample=(s,day=1,cloud=0)=>{
+    const {x,y,z}=road.pose(s,1.7)
+    return cabinExposure(new Vector3(),{day,info:net.nearest(x,z,y)},y,cloud,sun)
+  }
+  assert.deepEqual(sample(36),sample(36,.12,1))
+  assert.equal(sample(36).x,0)
+  assert.ok(sample(36).z>sample(36).y)
+  assert.deepEqual(sample(52).toArray(),[1,1,1])
+  let prev=sample(36)
+  for(let i=1;i<=260;i++){
+    const s=36+i*.05,cur=sample(s)
+    assert.ok(cur.x>=prev.x&&cur.x-prev.x<.032,s)
+    assert.ok(cur.y>=prev.y&&cur.z>=prev.z,s)
+    if(cast(s,1.7,1.1))assert.ok(cur.x<.51,s)
+    else assert.ok(cur.x>.36,s)
+    prev=cur
+  }
+  slice.dispose()
+  root.traverse(m=>m.geometry?.dispose())
+  materials.pave.dispose()
 })
 
 test('road, wall and bridge geometry has finite metre coordinates and correctly sized lighting attributes',()=>{
@@ -436,6 +487,33 @@ test('parking stops remain below the sill and the contact atlas only reaches the
   }
 })
 
+
+test('停车场林带的树根进入草坪，草坡不盖住车道和人行道',()=>{
+  const bark=photoUV('bark'),down=new Raycaster(new Vector3(),new Vector3(0,-1,0),0,1)
+  for(const id of ['mallLot','parkLot','homesLot']){
+    const r=net.get(id)
+    const b=buildSlice(sceneMaterials(),r,{a:0,z:r.length,segments:r.stretches})
+    try{
+      const lawn=b.root.getObjectByName('turf')
+      lawn.material.side=DoubleSide
+      const terrain=lawn.geometry.attributes.position
+      for(let i=0;i<terrain.count;i++)assert.ok(terrain.getY(i)<0)
+      // Sample the actual low ring of each stem. The trunk atlas starts
+      // at the first bark texel on one face of every hexagonal trunk.
+      const {position:p,uv}=b.root.getObjectByName('blockPhoto').geometry.attributes
+      let checked=0
+      for(let i=0;i<p.count;i+=4){
+        if(p.getY(i)>=0||Math.abs(uv.getX(i)-bark[0])>1e-6||Math.abs(uv.getY(i)-bark[1])>1e-6)continue
+        const x=p.getX(i),z=p.getZ(i)
+        down.ray.origin.set(x,.2,z)
+        const hit=down.intersectObject(lawn,false)[0]
+        assert.ok(hit&&hit.point.y>p.getY(i),id+' '+[x,z,p.getY(i),hit?.point.y])
+        checked++
+      }
+      assert.ok(checked>30,id+' '+checked)
+    }finally{b.dispose()}
+  }
+})
 
 test('near trees have closed stems, fixed branch junctions and no low leaves over the bus lane',()=>{
   const plant=(x,street)=>{

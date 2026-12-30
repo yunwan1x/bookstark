@@ -1,7 +1,10 @@
 import {crown,gateHumps,hump,rampDrains} from './road-features.js'
+import {rampLintel} from './valley.js'
+import {rampLamps} from './ramp-light.js'
 import {cell} from '../city/geom.js'
 
 const dark=0x464740,amber=0xe7ae3c
+export const rampConcrete=0xb0afaa
 // The exposed side wall has a single descending cap. Interpolate both
 // endpoints of each section, including at the mouth of the covered ramp.
 export function retainingWall(b,r,s,t,side){
@@ -152,24 +155,25 @@ export function rampEquipment(b,r){
     return {...p,y:p.y+h}
   }
   const part=(s,z,y,w,h,l,c,id)=>b.cuboid(pos(s,z,y),w,h,l,c,id)
-  for(const d of [4,10,16,22,28,34,40]){
-    for(const z of [-1.7,1.7]){
-      part(d,z,3.324,1.87,.144,.272,0x656865,'metal')
+  const {stations,lanes,lip,drop,halfLength}=rampLamps
+  for(const d of stations){
+    for(const z of lanes){
+      part(d,z,lip+.072,1.87,.144,.272,0x656865,'metal')
       // The housing is level even on the 12% grade. Both diffusers sit
       // below its lip; sampling the slope separately would bury one lamp.
-      const p=pos(d,z,3.252)
+      const p=pos(d,z,lip)
       for(const offset of [-.065,.065]){
         const lamp=(x,z,h)=>[p.x+offset+x,p.y+h,p.z+z]
-        const face=(x,h,X,H,tint)=>b.quad('lamps',lamp(x,-.872,h),lamp(x,.872,h),
-          lamp(X,.872,H),lamp(X,-.872,H),tint)
-        face(-.045,0,-.033,-.027,0xd9dacf)
-        face(-.033,-.027,.033,-.027,0xfff9eb)
-        face(.033,-.027,.045,0,0xd9dacf)
+        const face=(x,h,X,H,tint)=>b.quad('lamps',lamp(x,-halfLength,h),lamp(x,halfLength,h),
+          lamp(X,halfLength,H),lamp(X,-halfLength,H),tint)
+        face(-.045,0,-.033,-drop,0xd9dacf)
+        face(-.033,-drop,.033,-drop,0xfff9eb)
+        face(.033,-drop,.045,0,0xd9dacf)
       }
     }
-    for(const z of [-3.33,3.33])part(d,z,3.17,.424,.37,.279,0xb0afaa,'cover')
+    for(const z of [-3.33,3.33])part(d,z,3.17,.424,.37,.279,rampConcrete,'pave')
   }
-  part(42,0,3.471,8.2,.45,.48,0x9b9b8f,'cover')
+  part(rampLintel.s,0,rampLintel.y,8.2,rampLintel.height,rampLintel.depth,0x9b9b8f,'pave')
   // Both panels are recessed into the lintel, centred over the divider.
   // The two faces read the same local destinations as the lower entrance.
   part(42,0,2.964,1.93,1.014,.508,0x515d5b,'metal')

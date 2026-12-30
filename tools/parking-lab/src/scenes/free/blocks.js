@@ -623,7 +623,21 @@ export function aboveRamp(b){
   // The descending driveway is an opening in a planted podium. Continue
   // the estate beyond the tunnel head when looking back from the street.
   const bed=(x,y,z,w,h,l,c)=>b.cuboid({x,y,z,yaw:0},w,h,l,c,'pave')
-  bed(42,1.47,0,46,.36,37,0x839067)
+  // The level planting deck sits at 1.65 m. Over the last three metres
+  // its underside rises clear of the last light housing and the sloping
+  // roof, which reaches 1.564 m at the lintel. Retain the full thickness
+  // under the tower and keep the upper face and its texture continuous.
+  const section=(x,y)=>[[x,y,-18.5],[x,y,18.5],[x,1.65,18.5],[x,1.65,-18.5]]
+  const back=section(19,1.29),knee=section(62,1.29),lip=section(65,1.60)
+  const face=(...p)=>b.quad('pave',...p,0x839067)
+  for(const [a,c] of [[back,knee],[knee,lip]]){
+    face(a[0],c[0],c[3],a[3])
+    face(c[1],a[1],a[2],c[2])
+    face(a[1],c[1],c[0],a[0])
+  }
+  face(...lip)
+  face(back[1],back[0],back[3],back[2])
+  face(back[3],lip[3],lip[2],back[2])
   for(const side of sides){
     bed(42,.57,side*13.4,46,2.11,18.61,0x8b8a7d)
     bed(64.98,1.61,side*13.52,.43,.21,18.82,0x646460)

@@ -2,6 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {registerHooks} from 'node:module'
 import {fleet} from '../src/vehicles/fleet.js'
+import {dmiProfile,dmiShuts,dmiShutHalf} from '../src/vehicles/sealdmi-panels.js'
 
 const vendor=new URL('../../../static/vendor/three/0.185.1/three.module.min.js',import.meta.url).href
 const hook=registerHooks({resolve(s,c,next){
@@ -11,6 +12,50 @@ const hook=registerHooks({resolve(s,c,next){
 }})
 const {cnBody}=await import('../src/vehicles/cn-shell.js')
 hook.deregister()
+
+test('DM-i door joints cover both sides from shoulder to sill without tagging other rubber',()=>{
+  const car=fleet.find(c=>c.id==='sealdmi')
+  const g=cnBody(car,car.tireRadius)
+  const {position:p,surface:k,uv}=g.attributes
+  // In the normalised coordinates the derivative of z(y) has to be
+  // rescaled to metres before measuring the local perpendicular gap.
+  const paths=dmiShuts.map(path=>{
+    const [z,y]=path[0]
+    assert.equal(y,dmiProfile(z,1,1)[1])
+    return path.map(([u,v])=>[u*car.l,v*car.h])
+  })
+  const extent=[paths.map(()=>[]),paths.map(()=>[])]
+  for(let j=0;j<p.count;j+=3){
+    if(k.getX(j)!==6)continue
+    const marked=[j,j+1,j+2].filter(i=>uv.getX(i)===1&&uv.getY(i)===1)
+    if(!marked.length)continue
+    assert.equal(marked.length,3)
+    for(const i of marked){
+      const x=p.getX(i),z=p.getZ(i),y=p.getY(i)
+      const which=z<-.10*car.l?0:z<.10*car.l?1:2
+      const path=paths[which]
+      assert.ok(Math.abs(x)>.4*car.w)
+      const gap=Math.min(...path.slice(1).map(([a,b],n)=>{
+        const [c,d]=path[n],dz=a-c,dy=b-d
+        assert.ok(dy<0)
+        const t=Math.min(1,Math.max(0,((z-c)*dz+(y-d)*dy)/(dz*dz+dy*dy)))
+        return Math.hypot(z-c-t*dz,y-d-t*dy)
+      }))
+      // At the sharp turn near the rear shoulder, the bevel is offset
+      // along the angle bisector. Its projection on either leg is shorter.
+      const atKnot=path.some(([u,v])=>Math.abs(Math.hypot(z-u,y-v)-dmiShutHalf)<1e-6)
+      assert.ok(atKnot||Math.abs(gap-dmiShutHalf)<1e-4,`joint edge ${gap} m from centre`)
+      extent[+(x>0)][which].push(y)
+    }
+  }
+  for(const side of extent)side.forEach((ys,j)=>{
+    ys.sort((a,b)=>b-a)
+    assert.ok(Math.abs(ys[0]-paths[j][0][1])<.003)
+    assert.ok(Math.abs(ys.at(-1)-paths[j].at(-1)[1])<.003)
+    for(let i=1;i<ys.length;i++)assert.ok(ys[i-1]-ys[i]<.006)
+  })
+  g.dispose()
+})
 
 // Trace the actual painted body and handle triangles from outside the door.
 test('2023 DM-i 四个门把手有独立车身色表面、细下缝及上挑的后端',()=>{

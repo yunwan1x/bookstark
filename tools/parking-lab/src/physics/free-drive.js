@@ -4,7 +4,7 @@
 import {curvature} from './physics.js'
 import {heavyMass} from './heavy-drive.js'
 import {parkingDrive,turningCreep} from './parking-drive.js'
-import {roadProfile,roadAcceleration,lateralCapacity,liftOff} from './road-drive.js'
+import {roadProfile,roadAcceleration,lateralCapacity,liftOff,driveFall,releaseRate} from './road-drive.js'
 
 const gravity=9.80665
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b))
@@ -99,10 +99,36 @@ export function keyWheel(car,v,steer){
   return rim(car,steer*Math.min(Math.abs(lock),(car.heavy?2.8:3.7)/Math.max(1,v*v)))
 }
 
+// A speed governor may balance drag but cannot add braking on a steep
+// descent or take force away from the tyres supporting a turn or bank.
+function supportsCreep(s,p,grade,bank,force,rolling){
+  const normal=gravity*Math.cos(grade)
+  const side=Math.max(Math.abs(s.cornerDemand||0),normal*Math.abs(Math.sin(bank)))
+  return force+rolling<=p.drive&&Math.hypot(force,side)<=p.grip*normal*Math.cos(bank)
+}
+
+// At jerk j, easing from A to the residual downhill acceleration F
+// consumes (A²-F²)/(2j) of speed. Invert that relation, then average the
+// final ramp over this tick, including any time at its endpoint.
+function creepRamp(delta,floor,load,rise,h){
+  const jerk=delta>0?driveFall:rise
+  const gap=Math.abs(delta),start=Math.sqrt(floor*floor+2*jerk*gap)
+  const finish=Math.max(floor,start-jerk*h)
+  const mean=finish?finish+(start-finish)**2/(2*jerk*h):gap/h
+  if(delta<0&&load>0){
+    // Releasing a hard brake just above creep can carry the car below
+    // the setpoint even with the fastest possible pressure release.
+    const drop=Math.min(load,releaseRate*h)
+    const residual=load-drop+.5*drop*drop/(releaseRate*h)
+    if(residual>mean)return {finish:load-drop,mean:residual,settle:false}
+  }
+  return {finish,mean,settle:floor===0}
+}
+
 export function freePedals(s,car,profile,dir,gas,brake,creep,h){
   const p=profile.road,v=Math.abs(s.v)
   if(!dir||!gas&&s.hold&&!v){
-    s.axleThrust=0
+    s.axleThrust=s.releaseDrag=0
     return {target:0,rate:profile.coast}
   }
   const grade=dir*s.pose.gradeAngle,bank=s.pose.bankAngle
@@ -122,22 +148,36 @@ export function freePedals(s,car,profile,dir,gas,brake,creep,h){
   const coast=profile.coast*slow
   const lift=liftOff(p,v)
   const low=Math.max(coast,lift),high=p.brake+(profile.brake-p.brake)*slow
+  const drag=g+p.aero*v*v
+  const idleForce=Math.max(drag,-low-rolling)
   // The road model already supplies lift-off braking. Ask only for the
   // extra effort needed by the low-speed pedal and creep calibration.
   let pedal=brake?(low-lift+(high-low)*brake)/(p.brake-lift):0
   if(!brake&&!gas){
-    if(v<idle)throttle=clamp((coast+assist+rolling)/p.drive,0,1)
-    else if(v===idle&&idle&&g>=0)throttle=clamp((g+rolling)/p.drive,0,1)
-    else if(coast>lift)pedal=(coast-lift)/(p.brake-lift)
+    if(v<idle||idle&&v===idle&&s.axleThrust< -low-rolling)
+      throttle=clamp((coast+assist+rolling)/p.drive,0,1)
+    else{
+      // step() lands exactly on the creep target. End the take-up ramp
+      // there too, or the leftover thrust gives the car a second kick.
+      if(idle&&v===idle){
+        const effort=drag+rolling
+        if(idleForce===drag&&supportsCreep(s,p,grade,bank,drag,rolling)){
+          s.axleThrust=drag
+          s.releaseDrag=0
+          return {target:dir*idle,rate:1}
+        }
+        if(effort>0)throttle=Math.min(effort/p.drive,1)
+      }
+      if(!throttle&&coast>lift)pedal=(coast-lift)/(p.brake-lift)
+    }
   }
   // Reverse is integrated in its own positive direction so both downhill
   // braking and rolling drag remain correct after a shift.
-  const axle={v,thrust:s.axleThrust??0,cornerDemand:s.cornerDemand}
+  const axle={v,thrust:s.axleThrust??0,releaseDrag:s.releaseDrag,cornerDemand:s.cornerDemand}
   let a=roadAcceleration(axle,h,grade,throttle,pedal,p,bank)
   // Govern positive wheel torque only. On a descent the residual gravity
   // after rolling and aero drag can still accelerate an unpowered axle.
   const limit=(car.id==='citybus'?(dir<0?8:70):(dir<0?18:160))/3.6
-  const drag=g+p.aero*v*v
   // Above the limit, coast until the remaining excess speed fits the
   // triangle swept by restoring drive at its normal take-up rate.
   // Integrate that last ramp to zero acceleration without undershooting.
@@ -155,10 +195,23 @@ export function freePedals(s,car,profile,dir,gas,brake,creep,h){
   if(throttle&&a>allowed){
     a=allowed
     axle.thrust=end+drag
+    axle.releaseDrag=0
+  }
+  let goal=a>0?Math.max(limit,v+.5):0
+  // On a steep descent even full lift-off drag leaves a positive
+  // acceleration. Ease towards that value and pass through creep.
+  const floor=idleForce-drag
+  if(!brake&&!gas&&idle&&(idle-v)*a>0&&(a>0||!floor)&&supportsCreep(s,p,grade,bank,idleForce,rolling)){
+    const ramp=creepRamp(idle-v,floor,drag-(s.axleThrust??drag),p.rise,h)
+    if(Math.abs(a)>ramp.mean){
+      axle.thrust=drag+Math.sign(a)*ramp.finish
+      axle.releaseDrag=0
+      a=Math.sign(a)*ramp.mean
+    }
+    if(ramp.settle)goal=idle
   }
   s.axleThrust=axle.thrust
-  let goal=a>0?Math.max(limit,v+.5):0
-  if(!brake&&!gas&&idle&&(v<idle&&a>0||v>=idle&&a<0))goal=idle
+  s.releaseDrag=axle.releaseDrag
   if(!a)goal=v
   return {target:dir*goal,rate:Math.abs(a)||1}
 }

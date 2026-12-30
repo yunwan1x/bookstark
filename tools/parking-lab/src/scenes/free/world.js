@@ -48,7 +48,7 @@ export function streetStream(root,net,materials){
       if(closeOnly.has(mesh.name))mesh.visible=near
       if(mesh.name==='finish'||mesh.name==='pavers'||mesh.name==='lamps')mesh.visible=detail
       if(mesh.name==='finish')mesh.material=near?materials.finish:materials.solid
-      if(['finish','solid','blockPhoto','pavers'].includes(mesh.name))mesh.receiveShadow=near
+      if(['finish','solid','blockPhoto','pavers'].includes(mesh.name)||c.r.lot&&mesh.name==='turf')mesh.receiveShadow=near
       if(['finish','solid','blockPhoto','blockLeaf'].includes(mesh.name))mesh.castShadow=near
       // Only these meshes change between the main view and compact
       // cameras. Rebuild the mask when the slice changes detail level.
@@ -208,7 +208,6 @@ export function buildJourney(scene,layout,textures,hdr){
     parts.overlay(visible,camera,shadowPass)
     for(const m of overlays)m.visible=visible
   }
-  data.cover=materials.cover
   data.fog=fog
   data.sky=vault.map
   data.drive=(p,state,streetWidth)=>{

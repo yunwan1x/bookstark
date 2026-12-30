@@ -14,6 +14,7 @@ import {turnOpticsGLSL} from './turn-optics.js'
 import {lampSampling} from './vehicle-optics.js'
 import {su7OpticalGLSL} from './su7-headlamps.js'
 import {sealHeadlampGLSL} from './sealdmi-control-lamps.js'
+import {dmiShutGLSL} from './sealdmi-panels.js'
 import {dmiFritU,dmiFritV} from './sealdmi.js'
 
 // One shared, surface-tagged body mesh plus independent steering knuckles.
@@ -92,6 +93,11 @@ void main(){
   eye = -mvPosition.xyz;
   eyeLocal=(vec4(cameraPosition-p,0.)*modelMatrix).xyz;
   kind = surface;
+  #ifdef SEAL_LAMPS
+  // The seal at a door cut is resolved over its painted substrate.
+  // Unmarked rubber on tyres, handles, glass and trim stays opaque.
+  if(surface==6.&&uv.x>.9999&&uv.y>.9999)kind=1.;
+  #endif
   #ifndef SEAL_LAMPS
   if(surface==6.&&uv.y>.99){
     kind=23.;
@@ -317,6 +323,9 @@ varying vec3 n,p,eye,local;
 ${probeShader}
 ${wheelFinish}
 ${fairPaint}
+#ifdef SEAL_LAMPS
+${dmiShutGLSL}
+#endif
 // Millimetres on the original body, scaled with each custom vehicle.
 // The scan has raised edges on either side of the door cut and both
 // semi-recessed pulls, but no paint masks inside the narrow cavities.
@@ -942,6 +951,7 @@ void main(){
   }
   #endif
   #ifdef SEAL_LAMPS
+  if(kind<1.5)c*=1.-.91*shutCoverage(pos);
   c=sealLampFinish(c,pos,kind,lampUV,signalState.y,eyeLocal);
   #endif
   #ifdef FAIR_PAINT

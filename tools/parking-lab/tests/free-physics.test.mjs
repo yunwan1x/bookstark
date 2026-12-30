@@ -81,6 +81,123 @@ for(const car of driverCars){
     }
   })
 
+  test(car.id+' creep settles on first arrival without a second pulse in either gear',()=>{
+    const idle=parkingDrive(car).creep/3.6,road=roadProfile(car)
+    for(const gear of ['D','R'])for(const slope of [0,.06,-.03])for(const hz of [30,45,60,120]){
+      const dir=gear==='D'?1:-1,grade=dir*Math.atan(slope)
+      const l=layout(grade),s=setup(l,car,0,gear)
+      const tick=1/hz
+      for(let i=0;i<hz/5;i++)drive(s,l,car,tick,{gas:.6})
+      assert.ok(dir*s.v<idle)
+      for(let i=0;i<2*hz&&dir*s.v<idle;i++)drive(s,l,car,tick)
+      close(s.v,dir*idle)
+      for(let i=0;i<hz;i++){
+        drive(s,l,car,tick)
+        close(s.v,dir*idle)
+        close(s.axleThrust,dir*g*Math.sin(grade)+road.aero*idle*idle)
+      }
+      drive(s,l,car,tick,{brake:true})
+      assert.ok(Math.abs(s.v)<idle)
+    }
+    // On the steep descent even all available lift-off torque cannot
+    // balance gravity. Creep must not silently apply a stronger brake.
+    for(const dir of [-1,1]){
+      const l=layout(-dir*.13),s=setup(l,car,dir*idle,dir===1?'D':'R')
+      drive(s,l,car,.25)
+      assert.ok(dir*s.v>idle)
+    }
+  })
+
+  test(car.id+' a light brake tap returns to creep without dropping brake force or latching on a hill',()=>{
+    const idle=parkingDrive(car).creep/3.6,p=roadProfile(car)
+    for(const dir of [1,-1])for(const slope of [0,.117,-.08])for(const hz of [30,45,60,120]){
+      const l=layout(dir*Math.atan(slope)),s=setup(l,car,0,dir>0?'D':'R')
+      const tick=1/hz
+      for(let i=0;i<2*hz;i++)drive(s,l,car,tick,{gas:i<.4*hz?.5:0})
+      close(dir*s.v,idle)
+      let last
+      for(let i=0;i<hz/5;i++){
+        const v=s.v
+        drive(s,l,car,tick,{brake:.08})
+        last=dir*(s.v-v)*hz
+      }
+      const v=s.v
+      drive(s,l,car,tick,{})
+      const first=dir*(s.v-v)*hz
+      assert.ok(first>last&&first-last<=(52+p.rise)*tick+.001)
+      if(hz===120){
+        close(first-last,.5*(52+p.rise)*tick,.001)
+        assert.ok(s.releaseDrag>0)
+      }
+      for(let i=1;i<2*hz;i++){
+        drive(s,l,car,tick,{})
+        assert.ok(!s.hold&&dir*s.v>0&&dir*s.v<=idle)
+      }
+      close(dir*s.v,idle)
+      close(s.releaseDrag,0)
+    }
+  })
+
+  test(car.id+' coasting and take-up reach creep with a bounded change in acceleration',()=>{
+    const idle=parkingDrive(car).creep/3.6,p=roadProfile(car)
+    for(const dir of [1,-1])for(const slope of [0,.06,-.03])for(const coasting of [false,true]){
+      const l=layout(dir*Math.atan(slope)),s=setup(l,car,0,dir>0?'D':'R')
+      const h=1/120
+      drive(s,l,car,coasting?1.2:.2,{gas:coasting?.64:.6})
+      const sign=coasting?-1:1
+      assert.ok(sign*(idle-dir*s.v)>0)
+      let previous,arrived=false
+      for(let i=0;i<240;i++){
+        const v=dir*s.v
+        drive(s,l,car,h)
+        const a=(dir*s.v-v)/h
+        assert.ok(sign*(idle-dir*s.v)>=0,'crossed creep setpoint')
+        // The torque limit governs the last ramp, apart from the small
+        // change in aero drag. Include the first tick after arrival.
+        if(previous!=null)assert.ok(sign*(previous-a)<=(coasting?p.rise:16)*h+.0001)
+        if(arrived){close(a,0);break}
+        previous=a
+        arrived=dir*s.v===idle
+      }
+      assert.ok(arrived)
+    }
+  })
+
+  test(car.id+' lifting a hard brake near creep preserves pressure until it unloads',()=>{
+    const idle=parkingDrive(car).creep/3.6,p=roadProfile(car),h=1/120
+    // Fixed release times from the last full-braking tick above creep on
+    // level ground, uphill, then downhill (the reverse limiter can differ).
+    const times={sealdmi:[44,27,158,158],su7:[55,35,163,156],golf:[36,20,146,146]}[car.id]
+    for(const dir of [1,-1])for(const [i,slope] of [0,.117,-.14].entries()){
+      const l=layout(dir*Math.atan(slope)),s=setup(l,car,0,dir>0?'D':'R')
+      for(let k=0;k<204;k++)drive(s,l,car,h,{gas:.76})
+      const ticks=times[i===2&&dir<0?3:i]
+      let previous
+      for(let k=0;k<ticks;k++){
+        const v=s.v
+        drive(s,l,car,h,{brake:1})
+        previous=dir*(s.v-v)/h
+      }
+      assert.ok(dir*s.v>idle&&dir*s.v<idle+.04)
+      for(const exact of [false,true]){
+        const q=structuredClone(s)
+        if(exact)q.v=dir*idle
+        let last=previous,minimum=dir*q.v
+        for(let k=0;k<240;k++){
+          const v=q.v
+          drive(q,l,car,h)
+          const a=dir*(q.v-v)/h
+          assert.ok(a-last<=(52+p.rise)*h+.001&&last-a<=16*h+.001)
+          minimum=Math.min(minimum,dir*q.v)
+          last=a
+        }
+        assert.ok(minimum>0&&minimum<idle&&!q.hold)
+        if(slope<0)assert.ok(dir*q.v>idle&&last>0)
+        else close(dir*q.v,idle)
+      }
+    }
+  })
+
   test(car.id+' B2 ramp and landings keep both axles planted through the crest in either direction',()=>{
     for(const dir of [1,-1]){
       const l=layout(),yaw=dir*Math.PI/2

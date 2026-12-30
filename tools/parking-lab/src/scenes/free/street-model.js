@@ -6,13 +6,13 @@ import {stationAt} from './heavy-stations.js'
 import {streetRepairs} from './road-features.js'
 import {streetLamp,roadSigns,guideUV} from './roadside.js'
 import {landmarks,streetBoards} from './landmarks.js'
-import {inTunnel} from './valley.js'
+import {inTunnel,rampLintel,rampCeiling} from './valley.js'
 import {roadCover} from './weather.js'
 import {groundMaterials,patch,treeShadow,contact} from './pavement.js'
 import {roadMarkings,bayNumber} from './markings.js'
 import {riverMaterial} from './river.js'
 import {crossroads} from './corners.js'
-import {retainingWall,rampEquipment,speedHumps} from './ramp.js'
+import {retainingWall,rampEquipment,speedHumps,rampConcrete} from './ramp.js'
 import {entrance,entranceMaterials} from './entrance.js'
 import * as T from 'three'
 import {StreetBatch as Batch,streetFinishes} from './finishes.js'
@@ -61,7 +61,6 @@ export function streetMaterials(textures){
   const road=asphalt(textures,true)
   return {...blockMaterials(textures),...entranceMaterials(textures),...streetFinishes(textures),...groundMaterials(textures,road),road,solid:lam(),
     turf:lam({map:tex(textures.verge,true,2)}),
-    cover:lam({map:tex(textures.concrete,true)}),
     pool:new T.MeshBasicMaterial({map:tex(pool),vertexColors:true,forceSinglePass:true,transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.CustomBlending,
       blendSrc:T.SrcAlphaFactor,blendDst:T.OneFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor}),
     lamps:new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}),
@@ -75,6 +74,9 @@ const at=(r,s,x,h=0)=>point(r.pose(s,x),h)
 const box=(b,p,w,h,l,y,c,id='solid',rot=0)=>b.cuboid({...p,y:p.y+y},w,h,l,c,id,rot)
 function strip(b,r,id,s,t,l,u,L,U,h,c,scale=6){
   b.quad(id,at(r,s,l,h),at(r,s,u,h),at(r,t,U,h),at(r,t,L,h),c,id==='paint'?undefined:[l/scale,s/scale,u/scale,s/scale,U/scale,t/scale,L/scale,t/scale])
+}
+function verge(b,high,...corners){
+  b.quad('turf',...corners,high?0x88906c:0x98a37d,corners.flatMap(p=>[p[0]/9,p[2]/9]))
 }
 function dash(b,r,s,t,x,w,c,period=0,len=0){
   if(!period)return strip(b,r,'paint',s,t,x-w/2,x+w/2,x-w/2,x+w/2,.012,c)
@@ -172,8 +174,18 @@ function roadSlice(b,r,seg){
       const d=at(r,s,side*98,0),e=at(r,t,side*98,0)
       d[1]=e[1]=-.51
       if(high){a[1]=c[1]=-.51}
-      const uv=[a,d,e,c].flatMap(p=>[p[0]/9,p[2]/9])
-      b.quad('turf',a,d,e,c,high?0x88906c:0x98a37d,uv)
+      if(r.lot){
+        // The planted forecourts are nearly level with the lane. Keep
+        // the crossfall below the paving, then run under the roots and
+        // tower footings before joining the distant background. Reuse
+        // each edge, including the world-space UVs through the bends.
+        const pathA=at(r,s,(side>0?right:left)+side*3.5,-.012)
+        const pathB=at(r,t,(side>0?R:L)+side*3.5,-.012)
+        const farA=at(r,s,side*81,-.031),farB=at(r,t,side*81,-.031)
+        verge(b,false,a,pathA,pathB,c)
+        verge(b,false,pathA,farA,farB,pathB)
+        verge(b,false,farA,d,e,farB)
+      }else verge(b,high,a,d,e,c)
     }
   }
   laneStripes(r,s,t,(s,t,forward,reverse,taper)=>{
@@ -250,12 +262,8 @@ function roadSlice(b,r,seg){
       if(r.kind==='city')tactile(b,r,s,t,side,l,u)
     }
   }
-  if(ramp){
-    if(m<42){
-      strip(b,r,'cover',s,t,-3.71,3.71,-3.71,3.71,3.37,0x747877)
-
-    }
-    if(m>7&&m<66)for(const k of [.22,.66])for(const side of [-1,1]){
+  if(ramp&&m>7&&m<66){
+    for(const k of [.22,.66])for(const side of [-1,1]){
       const d=s+k,shift=.047*Math.sin(d*.26)
       const track=[.2,.884+shift,1.229+shift,2.455+shift,2.817+shift,3.53]
       for(let j=1;j<track.length;j++){
@@ -279,11 +287,17 @@ export function buildNodes(parent,net,materials){
   for(const p of net.ends)if(p.h<1)box(b,p,p.w,p.h,p.l,p.h/2,0xb4b3a9)
   const ramp=net.get('ramp')
   const fittings=new Batch(materials)
+  // The roof slab, supports and lintel share one concrete draw in the
+  // cutaway group, including in the sun and both headlamp depth maps.
+  fittings.root.name='Ramp canopy'
+  for(const {s,t,m} of ramp.stretches)if(m<rampLintel.s)
+    strip(fittings,ramp,'pave',s,t,-3.71,3.71,-3.71,3.71,rampCeiling,rampConcrete)
   rampEquipment(fittings,ramp)
   for(const z of [-.62,.62])box(fittings,ramp.pose(3.05,z),.08,.156,.08,3.327,0x595f5d)
   panel(fittings,ramp.pose(3),2.84,1.82,11)
   panel(fittings,{...ramp.pose(3.12),yaw:-Math.PI/2},2.84,1.82,1)
   for(const _ of fittings.bake()){}
+  fittings.root.getObjectByName('pave').castShadow=true
   for(const _ of b.bake()){}
   fittings.freeze()
   b.freeze()
@@ -348,7 +362,8 @@ export function buildSlice(materials,r,chunk){
   if(r.lot)for(const {s:d,side,number,stop,l} of r.parking||[]){
     if(d<a||d>=z)continue
     bayNumber(b,r.pose(d,side*(r.width*.5+.49)),number-1,side)
-    contact(b,stop,1.49,.50,.024,.62)
+    // Keep the soft shadow on the asphalt below the rubber foot.
+    contact(b,stop,1.49,.50,.006,.62)
     drawStop(b,stop)
     const lane=r.pose(d,side*(r.width*.5+l-2.43))
     contact(b,lane,1.98,1.17,.027,.13+.047*Math.cos(d*3))
@@ -371,5 +386,11 @@ export function buildSlice(materials,r,chunk){
     }
   }
   for(const _ of b.bake()){}
+  // Only the vertical walls of the cut need to cast. Other streets use
+  // this material for pavement at ground level.
+  if(r.id==='ramp'&&a<67){
+    const walls=b.root.getObjectByName('pave')
+    if(walls)walls.castShadow=true
+  }
   return b
 }
