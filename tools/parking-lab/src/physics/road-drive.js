@@ -11,6 +11,8 @@ const models={
   sealdmi: {drive:3.72,power:62,brake:7.86,lift:.36,aero:.5*1.225*.60/1890,rolling:.0105,rise:6.8}
 }
 const g=9.80665
+export const releaseRate=52
+export const driveFall=16
 export function roadProfile(car,grip=.9){
   const model=car&&!car.custom&&Object.hasOwn(models,car.id)?models[car.id]:models.sealdmi
   return {...model,grip:Number.isFinite(grip)?Math.max(.25,Math.min(1.2,grip)):.9}
@@ -22,7 +24,7 @@ export const liftOff=(p,v)=>p.lift*Math.min(1,v/3)
 // over dt, including the plateau after reaching a pedal setpoint.
 export function roadAcceleration(s,dt,grade,gas,brake,p=standard,bank=0){
   const v=s.v
-  if(!gas&&v===0){s.thrust=0;return 0}
+  if(!gas&&v===0){s.thrust=s.releaseDrag=0;return 0}
   const normal=g*Math.cos(grade),rolling=(p.rolling??.012)*normal
   // Keep enough side force to support the crossfall during a straight
   // stop, even when the service brake approaches the grip limit.
@@ -43,12 +45,21 @@ export function roadAcceleration(s,dt,grade,gas,brake,p=standard,bank=0){
   const target=Math.max(-limit,Math.min(limit,projected))
   // No banked drive torque after braking, a stop, or a change in surface.
   const previous=s.thrust??(v?(s.a||0)+drag:0)
-  const retained=gas&&!brake?Math.max(-lift-rolling,previous):Math.min(0,previous)
+  const resume=gas&&!brake&&v>0&&s.thrust!=null
+  const driveFrom=previous+(resume?s.releaseDrag||0:0)
+  const retained=gas&&!brake?Math.max(-lift-rolling,driveFrom):Math.min(0,previous)
   const from=Math.max(-limit,Math.min(limit,retained))
-  const span=dt*(target<from?brake?33:16:gas?p.rise:52)
+  const span=dt*(target<from?brake?33:driveFall:gas?p.rise:releaseRate)
   const change=Math.max(-span,Math.min(span,target-from))
-  s.thrust=from+change
-  return s.thrust-.5*change*Math.abs(change)/span-drag
+  // Creep or throttle can start building while the brakes unload. Keep
+  // the remaining resistance separate from drive, so neither command
+  // erases it instantly nor delays hill support until pressure is zero.
+  // Integrate both ramps, including a release that ends inside this tick.
+  const residual=resume?Math.max(0,from-Math.max(-limit,previous)):0
+  const drop=Math.min(residual,releaseRate*dt)
+  s.releaseDrag=residual-drop
+  s.thrust=from+change-s.releaseDrag
+  return s.thrust-.5*change*Math.abs(change)/span-.5*drop*drop/(releaseRate*dt)-drag
 }
 
 // Combined contact-patch force for a driver-steered car. Grade and aero

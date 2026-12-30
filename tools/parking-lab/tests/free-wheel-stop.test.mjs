@@ -7,11 +7,40 @@ import {advance,clearance,corners} from '../src/physics/physics.js'
 import {zoneReading} from '../src/physics/parking-zones.js'
 import {sonarDistance} from '../src/physics/parking-sonar.js'
 import {heavySpec} from '../src/vehicles/heavy-spec.js'
+import {wheelLoad} from '../src/physics/tire-load.js'
+import {drawStop} from '../src/scenes/free/wheel-stop.js'
 
 const load=(car,save)=>freeLayout(car,false,[],{getItem:()=>JSON.stringify({seed:7,survey:2,...save})})
 const layout=load(driverCars[0]),lots=layout.net.bays.filter(b=>b.road.lot)
 const reserved=lots.filter(b=>b.reserved)
 const pose=(b,sign)=>({x:b.x,y:b.y,z:b.z,yaw:b.yaw+(sign>0?Math.PI:0)})
+
+test('the stop crown sets first contact, with inset bolts and reflectors on both slopes',()=>{
+  for(const {stop} of reserved){
+    const faces=[]
+    const c=Math.cos(stop.yaw),s=Math.sin(stop.yaw)
+    const local=([x,y,z])=>[c*(x-stop.x)+s*(z-stop.z),y-stop.y,c*(z-stop.z)-s*(x-stop.x)]
+    drawStop({quad:(id,a,b,c,d)=>faces.push({id,pts:[a,b,c,d].map(local)})},stop)
+    const points=faces.flatMap(f=>f.pts)
+    const metal=faces.filter(f=>f.id==='metal').flatMap(f=>f.pts)
+    assert.ok(metal.length&&metal.every(([,y])=>y<stop.h-.004))
+    for(const end of [-1,1]){
+      assert.ok(faces.some(f=>f.id==='foil'&&f.pts.every(([,y,z])=>y<stop.h&&end*z>stop.l/2)))
+      assert.ok(points.some(([,y,z])=>Math.abs(y)<1e-6&&end*z>stop.l/2))
+      for(const car of driverCars)for(const rear of [true,false]){
+        const {r,hub}=wheelLoad(car,rear)
+        const chord=y=>Math.sqrt(r*r-(hub-y)**2)
+        const limit=stop.l/2+chord(stop.h)
+        // The chord derivative decreases towards the top of the stop.
+        // Keeping the entire mesh below its tangent excludes earlier
+        // contact even between the ends of a sloping face.
+        const slope=(hub-stop.h)/chord(stop.h)
+        const reach=points.map(([,y,z])=>end*z+chord(stop.h)+(y-stop.h)*slope)
+        assert.ok(Math.abs(Math.max(...reach)-limit)<1e-6)
+      }
+    }
+  }
+})
 
 test('every off-street bay has one rubber stop, clear of pedestrians, parked tyres and the aisle',()=>{
   assert.deepEqual(reserved.map(b=>b.road.id).sort(),['homesLot','mallLot','parkLot'])

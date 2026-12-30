@@ -154,6 +154,7 @@ export function shiftGear(s, gear, gas, serviceBrake=false) {
   delete s.brakeRise
   delete s.rigid
   delete s.axleThrust
+  delete s.releaseDrag
   delete s.cornerDemand
   delete s.pathCurvature
   delete s.lateralLoad
@@ -723,7 +724,7 @@ export function step(s, layout, car, input, dt) {
         // identical pressure on a fixed obstacle within this frame cannot
         // move it. Recheck from scratch on the very next input/frame.
         if(restingLoad&&s.rigid?.still&&s.pose===startPose&&time!==undefined){
-          if(road)s.axleThrust=0
+          if(road)s.axleThrust=s.releaseDrag=0
           return first
         }
         // Contact recovery may already have removed the settled rigid state.
@@ -765,7 +766,7 @@ export function step(s, layout, car, input, dt) {
       // Glancing contact can leave the car travelling along a wall.
       // Brake pressure and drive force still build over successive steps.
       // Unload only once pinned, including signed torque in reverse.
-      if(s.rigid?.still||!s.v&&!gas)s.axleThrust=0
+      if(s.rigid?.still||!s.v&&!gas)s.axleThrust=s.releaseDrag=0
       const gradeLoad=9.80665*Math.sin(s.pose.gradeAngle)*Math.min(1,Math.abs(s.v))
       settleRide(s,startSpeed,0,h,car,gradeLoad,s.lateralLoad||0)
       if(s.pose!==substepPose)survey=roadUnder(layout,s.pose)

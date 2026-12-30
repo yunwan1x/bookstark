@@ -179,6 +179,14 @@ export function parkingScene(b,r,a,z){
     pergola(b,p)
   }
   const home=r.id==='homesLot'
+  // The outlying groves sit on the verge, below the contained beds'
+  // 65 mm of soil. Lower the roots, shrub bases and contact decals as
+  // one planting. Seat the tower walls in the same ground.
+  function lawn(d,x){
+    const p=r.pose(d,x)
+    p.y-=.065
+    return p
+  }
   for(let d=first;d<last;d+=18){
     if(!inside(d))continue
     if(home){
@@ -191,7 +199,7 @@ export function parkingScene(b,r,a,z){
         const seed=d+137*j+2.81*k
         const depth=k===side&&Math.abs(d-park.s)<29?34:18
         const x=k*(depth+rand(seed)*17),v=d+rand(seed,3)*17-8
-        const p=r.pose(v,x)
+        const p=lawn(v,x)
         grass(b,p,0,0,6.2+rand(seed,8)*8,Math.floor(rand(seed,9)*4))
         grass(b,p,3,-2,1.45+rand(seed,7)*1.89,10)
       }
@@ -200,8 +208,8 @@ export function parkingScene(b,r,a,z){
   if(r.id==='parkLot')return
   for(let d=first+13,i=0;d<last;d+=49,i++){
     if(!inside(d))continue
-    tower(b,r.pose(d,-56-11*rand(d)),d*19,!home,7+Math.floor(rand(d,4)*8))
-    if(home)tower(b,r.pose(d,42+8*rand(d,6)),d+17,false,9+i*2)
+    tower(b,lawn(d,-56-11*rand(d)),d*19,!home,7+Math.floor(rand(d,4)*8))
+    if(home)tower(b,lawn(d,42+8*rand(d,6)),d+17,false,9+i*2)
   }
 }
 

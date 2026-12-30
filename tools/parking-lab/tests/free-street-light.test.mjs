@@ -4,6 +4,7 @@ import {registerHooks} from 'node:module'
 import {makeNetwork} from '../src/scenes/free/network.js'
 import {addExpress} from '../src/scenes/free/express.js'
 import {configureStreets} from '../src/scenes/free/streets.js'
+import {rampLamps} from '../src/scenes/free/ramp-light.js'
 
 const vendor=new URL('../../../static/vendor/three/0.185.1/three.module.min.js',import.meta.url).href
 const hooks=registerHooks({resolve(id,ctx,next){
@@ -49,6 +50,39 @@ test('路灯与灯下路面使用相同的光心、灯高和投射范围，移�
   assert.equal(map.texture.version,v)
   assert.equal(map.gain.value,0)
   map.dispose()
+})
+test('坡道灯光按管灯分布落在车道和墙面，路灯采样窗口移动不改变受光位置',()=>{
+  const ramp=net.get('ramp'),field=lampField(net.roads,{})
+  const {image}=field.texture
+  const alpha=(s,row)=>image.data[4*(image.width*row+Math.round(s*4))+3]
+  const lane=s=>alpha(s,Math.round(rampLamps.lanes[1]*4))
+  const base=Math.ceil(ramp.width*2)+2
+  const wall=(s,h)=>alpha(s,base+Math.round((ramp.pose(s).y+h-ramp.pose(0).y)*4))
+  const roofRow=base+Math.ceil((ramp.pose(48).y+rampLamps.lip-ramp.pose(0).y)*4)+3
+  const ceiling=(s,z)=>image.data[4*(image.width*(roofRow+z)+s)+3]
+  field.update(ramp.pose(24),.12)
+  const samples=rampLamps.stations.map(s=>{
+    for(const read of [lane,t=>wall(t,1.6)]){
+      assert.ok(read(s)>read(s-3)&&read(s)>read(s+3),s)
+      assert.ok(read(s)<255&&read(s)>0,s)
+    }
+    // A lamp only lights surfaces below its face.
+    assert.ok(wall(s,1.6)>wall(s,3.4))
+    for(let z=0;z<5;z++){
+      const indirect=ceiling(s,z)
+      assert.ok(indirect>0&&indirect<lane(s)&&indirect<wall(s,1.6))
+    }
+    return [lane(s),wall(s,1.6),ceiling(s,1)]
+  })
+  assert.equal(ceiling(43,0),0)
+  assert.ok(ceiling(0,0)<ceiling(16,0))
+  assert.equal(lane(48),0)
+  assert.equal(wall(48,1.6),0)
+  const frame=field.texture.version
+  field.update(net.get('school').pose(471),.12)
+  assert.ok(field.texture.version>frame)
+  assert.deepEqual(rampLamps.stations.map(s=>[lane(s),wall(s,1.6),ceiling(s,1)]),samples)
+  field.dispose()
 })
 test('路面、斑马线、补丁和铺装共享光照并保留原来的水膜写入',()=>{
   const materials={}

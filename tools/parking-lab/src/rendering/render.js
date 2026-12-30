@@ -623,7 +623,7 @@ export function makeRenderer(canvas,cabin,textures){
    function paint(camera,rt=null,body=true,traces=false,overlay=false,sideFeed=false,cubeFace=0){
      glassCar.visible=sideFeed||rt===ui.feeds[0]||rt===ui.feeds[2];windowMask.visible=rt===ui.feeds[1]
      player.visible=body;roof.visible=layout.outdoor?!camera.isOrthographicCamera:camera.position.y<(config.measure&&view===2?2.35:2.78)
-     if(layout.freeDrive)garage.userData.canopy.visible=garage.userData.cover.visible=!camera.isOrthographicCamera
+     const cutaway=layout.freeDrive&&camera.isOrthographicCamera&&garage.userData.canopy
      path.visible=assist&&traces;front.visible=assist&&traces&&body
      tread.visible=overlay&&assist
      physicsXray.group.visible=xrayActive&&traces&&body&&!rt
@@ -638,11 +638,18 @@ export function makeRenderer(canvas,cabin,textures){
      // mirror. Include the body in its shadow traversal only, keeping the
      // colour view unobstructed through the rear windscreen.
      const shadowOnly=shadowPass&&highway&&!body&&!glassCar.visible
+     // A bird's-eye feed can be first to refresh the shared sun map.
+     // Its cutaway must not expose the next windscreen or mirror to sun.
+     const roofShadow=shadowPass&&cutaway
      const shadows=renderer.shadowMap,drawShadows=shadows.render
-     if(shadowOnly)shadows.render=function(...args){
-       glassCar.visible=true
+     if(shadowOnly||roofShadow)shadows.render=function(...args){
+       if(shadowOnly)glassCar.visible=true
+       if(roofShadow)cutaway.visible=true
        try{return drawShadows.apply(this,args)}
-       finally{glassCar.visible=false}
+       finally{
+         if(shadowOnly)glassCar.visible=false
+         if(roofShadow)cutaway.visible=false
+       }
      }
      const visibility=highway?.visibility??garage.userData.trafficVisibility
      const smallFeed=layout.freeDrive&&rt&&compact&&rt.width<=512
@@ -650,6 +657,7 @@ export function makeRenderer(canvas,cabin,textures){
      // instruments may change local transforms between projections.
      const reuse=layout.freeDrive&&cityView>0&&!walking&&!duty
      try{
+       if(cutaway)cutaway.visible=false
        if(reuse)garage.reuseMatrices=true
        if(visibility)visibility.begin(camera,cityView++,!!shadowPass,beams?null:highway?.sun??garage.userData.freeSun)
        if(smallFeed)garage.userData.streetOverlays(false,camera,shadowPass)
@@ -683,7 +691,10 @@ export function makeRenderer(canvas,cabin,textures){
        sunDepth.reset()
        throw error
      }finally{
-       if(shadowOnly)shadows.render=drawShadows
+       if(shadowOnly||roofShadow)shadows.render=drawShadows
+       // A weather change can recapture the paint cube before the next
+       // paint call. It must always see the ceiling above a parked car.
+       if(cutaway)cutaway.visible=true
        if(reuse)garage.reuseMatrices=false
        if(smallFeed)garage.userData.streetOverlays(true)
        if(visibility)visibility.end()

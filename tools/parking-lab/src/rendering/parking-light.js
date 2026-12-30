@@ -258,7 +258,7 @@ export function parkingLight(renderer,scene,layout,car,traffic,player,sideCar,ca
       if(!layout.session.bus)drops?.update(layout.session,wipers?.blades)
     }
     const sun=worldLight.sunDirW.value
-    const cabin=layout.freeDrive&&cabinExposure(worldLight.cabinLight.value,layout.session,pose.y??0,worldLight.cloudCover.value)
+    const cabin=layout.freeDrive&&cabinExposure(worldLight.cabinLight.value,layout.session,pose.y??0,worldLight.cloudCover.value,sun)
     const direct=cabin?cabin.x:room?0:sunVisibility(pose,buildings,sun)
     const pool=.5+.5*Math.cos(pose.x*Math.PI*.4)
     const level=cabin?cabin.y:room?.44+.25*pool:.35+.65*direct

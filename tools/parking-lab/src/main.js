@@ -213,7 +213,7 @@ function halt(exitLook=true){
   const stopped=!film&&(s.v!==0||!s.hold)
   for(const name in controls)release(name)
   brakeTap=false;lockTarget=null;dragTarget=false;s.returnMotion=null;delete s.rigid;s.v=0;s.hold=true
-  delete s.traction;delete s.brakeRise;delete s.axleThrust
+  delete s.traction;delete s.brakeRise;delete s.axleThrust;delete s.releaseDrag
   // A stopped tyre can still be on top of a grate or speed hump. Retain
   // settled heights, and remove only residual motion when parking mid-bounce.
   // At handover the session has already selected the incoming vehicle.

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {worldLight} from './world-light.js'
 import {cabinExposure,tunnelMix} from '../scenes/free/valley.js'
 import {surfaceWater,finishWaterGLSL} from './vehicle-rain.js'
 import {floorY} from '../scenes/free/network.js'
@@ -30,7 +31,7 @@ export function journeyCoat(scene,layout){
       previous=q.parkedBody
       local.day=q.day
       p=own
-      light=cabinExposure(parked,local,p.y??0,cloud)
+      light=cabinExposure(parked,local,p.y??0,cloud,worldLight.sunDirW.value)
     }else previous=null
     const air=q.air
     body.doorFilm.value.set(air?.opening||0,air?.beads||0,air?.condensation||0)

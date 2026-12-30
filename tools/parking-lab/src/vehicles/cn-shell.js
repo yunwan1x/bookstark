@@ -5,6 +5,7 @@ import {doorMirrorPose} from '../physics/footprint.js'
 import {dmiCurtainPanel} from './sealdmi-side.js'
 import {dmiPedestalRows} from './sealdmi-mirror-pedestal.js'
 import {mixesDmiHousingNormals} from './stock-dmi-index.js'
+import {dmiStations,dmiProfile} from './sealdmi-panels.js'
 import {dmiEnds,dmiDetails,dmiGlass,dmiFlank,dmiDeck,dmiContour,dmiSide,dmiMount,dmiFloor,endSkin,dmiFritU,dmiFritV} from './sealdmi.js'
 
 // Surface IDs follow the shared garage paint shader in cars.js.
@@ -92,39 +93,20 @@ export function cnBody({id,w,l,wb,rear,h,suv,track,rearTrack=track,noHousing,sep
   const front=l/2-rear-wb, back=l/2-rear, ax=w/2
   let rightBody
   const et5=id==='et5', mona=id==='m03', dmi=id==='sealdmi'
-  const nose=mona?.48:dmi?.457:.483
-  const tail=mona?.649:dmi?.626:.643
-  const stations = dmi?[
-    [-.5,.805,nose],[-.492,.873,.487],[-.47,.944,.522],[-.447,.977,.545],
-    [-.422,.991,.557],[-.39,.997,.568],[-.34,1,.58],[-.3,1,.585],
-    [-.238,.998,.59],[-.214,.997,.593],[-.168,.995,.6],[-.097,.994,.61],
-    [.036,.993,.631],[.155,.995,.65],[.265,1,.665],[.342,1,.668],
-    [.406,.992,.664],[.438,.976,.652],[.457,.958,.647],[.476,.931,.643],[.49,.897,.636],[.5,.805,tail]
-  ]:[
+  const nose=mona?.48:.483,tail=mona?.649:.643
+  const stations=dmi?dmiStations:[
     [-.5,.805,nose],[-.492,.888,nose+.022],[-.47,.954,nose+.055],
     [-.43,.989,.564],[-.32,1,.585],
     [-.228,.999,.593],[-.18,1,.606],
     [.03,1,et5?.629:.631],[.26,1,.668],
     [.36,1,tail+.027],[.45,.988,tail+.027],[.49,.913,tail+.017],[.5,.805,tail]
   ]
-  const profile=z=>{
+  const profile=dmi?z=>dmiProfile(z/l,ax,h):z=>{
     const t=z/l
     for(let j=1;j<stations.length;j++){
       const [u,x,y]=stations[j-1], [v,q,p]=stations[j]
       if(t<=v+1e-6){
         const f=(t-u)/(v-u)
-        if(dmi){
-          const value=k=>{
-            const a=stations[j-1],b=stations[j],left=stations[j-2]||a,right=stations[j+1]||b
-            const slope=(q,p)=>(p[k]-q[k])/(p[0]-q[0])
-            const mid=(a,b)=>a*b<=0?0:2*a*b/(a+b)
-            const delta=slope(a,b)
-            const m=left===a?delta:mid(slope(left,a),delta)
-            const n=right===b?delta:mid(delta,slope(b,right))
-            return a[k]+(v-u)*f*(delta+(1-f)*((m-delta)*(1-f)-(n-delta)*f))
-          }
-          return [value(1)*ax,value(2)*h]
-        }
         return [(x+(q-x)*f)*ax,(y+(p-y)*f)*h]
       }
     }

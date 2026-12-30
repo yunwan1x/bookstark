@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {rearSpill,spillGLSL} from './rear-spill.js'
+import {rampLightMap} from './ramp-light.js'
 
 // Relative exposure for the free-drive camera, not a change to the
 // beam angle or aiming. Preserve the night and B2 calibration while
@@ -30,6 +31,7 @@ export function* streetSources(roads){
 const size=320,half=size/2,travel=32
 export function lampField(roads,materials){
   const sources=[...streetSources(roads)],rear=rearSpill()
+  const driveway=roads.find(r=>r.id==='ramp'),ramp=driveway&&rampLightMap(driveway)
   const pixels=new Uint8Array(size*size*4)
   const texture=new T.DataTexture(pixels,size,size,T.RGBAFormat)
   texture.magFilter=texture.minFilter=T.LinearFilter
@@ -38,6 +40,7 @@ export function lampField(roads,materials){
   let ready=false
   function rebuild(){
     pixels.fill(0)
+    ramp?.write(pixels,size)
     for(const o of sources){
       const u=o.x-centre.x+half-.5,v=o.z-centre.y+half-.5
       const r=Math.ceil(o.along)
@@ -57,12 +60,14 @@ export function lampField(roads,materials){
     ready=true
     texture.needsUpdate=true
   }
-  function bind(material,trim){
+  function bind(material,id){
+    const wall=id==='pave',trim=id==='finish'
+    const interior=ramp&&(wall||trim||id==='road'||id==='paint'||id==='grate')
     const compile=material.onBeforeCompile,key=material.customProgramCacheKey()
-    material.customProgramCacheKey=()=>key+(trim?'-spill':'-street-light')
+    material.customProgramCacheKey=()=>key+(wall?'-ramp-wall':trim?'-spill':'-street-light')+(interior?'-tubes':'')
     material.onBeforeCompile=function(shader,renderer){
       compile.call(this,shader,renderer)
-      Object.assign(shader.uniforms,rear.uniforms)
+      if(!wall)Object.assign(shader.uniforms,rear.uniforms)
       shader.uniforms.streetField={value:texture}
       shader.uniforms.streetCentre={value:centre}
       shader.uniforms.streetGain=gain
@@ -73,11 +78,12 @@ export function lampField(roads,materials){
       `)
       // Illuminate the material, not a translucent sheet over the road.
       // The normal, pigment, tyre marks and the wet coverage alpha survive.
-      shader.fragmentShader=coord+spillGLSL+'uniform sampler2D streetField; uniform vec2 streetCentre; uniform float streetGain;\n'+
+      shader.fragmentShader=coord+(wall?'':spillGLSL)+'uniform sampler2D streetField; uniform vec2 streetCentre; uniform float streetGain;\n'+
         shader.fragmentShader.replace('#include <opaque_fragment>',`
         if(streetGain>0.){
-          outgoingLight+=diffuseColor.rgb*streetGain*spillAt(streetPoint);
-          ${trim?'':`
+          ${interior?ramp.shader(id,size):''}
+          ${wall?'':'outgoingLight+=diffuseColor.rgb*streetGain*spillAt(streetPoint);'}
+          ${trim||wall?'':`
           vec2 delta=streetPoint.xz-cameraPosition.xz;
           float fade=1.-smoothstep(76.,115.,length(delta));
           vec3 field=texture2D(streetField,(streetPoint.xz-streetCentre)/${size}.+.5).rgb;
@@ -91,8 +97,8 @@ export function lampField(roads,materials){
       `)
     }
   }
-  for(const id of ['road','paint','pavers','repair','grate','streetInk'])if(materials[id])bind(materials[id])
-  if(materials.finish)bind(materials.finish,true)
+  for(const id of ['road','paint','pavers','repair','grate','streetInk','finish'])if(materials[id])bind(materials[id],id)
+  if(ramp&&materials.pave)bind(materials.pave,'pave')
   return {texture,centre,gain,rear,update(p,day){
     gain.value=Math.max(0,.72-day)*4.27
     if(!gain.value||ready&&Math.max(Math.abs(p.x-centre.x),Math.abs(p.z-centre.y))<travel)return
