@@ -1,7 +1,7 @@
 import {canStart,conditionAir,overheadPower} from './overhead.js'
 import {endTaxiGuide,taxiPowered} from './runway.js'
 import {cabinStep} from './cabin.js'
-import {unavailable,disconnect} from './guidance.js'
+import {unavailable,disconnect,rolloutMode} from './guidance.js'
 
 export function checkStarter(a,i){
   const s=a.system
@@ -13,6 +13,7 @@ export function checkStarter(a,i){
 export function electrical(a){
   const s=a.system
   s.bus=overheadPower(a)
+  if(a.ground.rollout&&!rolloutMode(a))a.ground.rollout=a.ground.exitArmed=false
   if(a.ground.guide&&!taxiPowered(s))endTaxiGuide(a)
   const starting=s.start.indexOf(true)
   if(starting!==-1)checkStarter(a,starting)

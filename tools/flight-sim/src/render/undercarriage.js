@@ -4,40 +4,8 @@ import { glow, lathe, patch, strut, tau, weld } from './airframe-geometry.js'
 import {a380} from '../sim/models.js'
 import {wheelRadius,axlesFor} from '../sim/runway.js'
 import { clamp } from '../sim/aero.js'
-
-// One shared strip around all tyres, with independent streaks on the five
-// contact ribs. Groove bottoms do not receive the lighter runway scuffing.
-function tread(rubber){
-  if(rubber.map)return
-  const w=512,h=128,data=new Uint8Array(w*h*4)
-  let seed=453
-  const grain=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)>>>24)/255
-  for(let y=0;y<h;y++){
-    const s=Math.abs((y+.5)/h-.5),u=(s-.26)*4.3
-    const recess=Math.abs(s%.075-.0375)
-    const rib=s<.15&&recess<.008
-    const band=s<.173?131:s<.206?110:88
-    const line=(grain()-.5)*(s<.18?31:9)
-    const ring=Math.abs(u-.38)<.027||Math.abs(u-.74)<.022
-    for(let x=0;x<w;x++){
-      const a=x/w*tau
-      const scrape=9*Math.sin(a*4+24*s)+5*Math.sin(a*11+47*s)
-      const v=Math.max(22,Math.round((rib?46:band)+(ring?24:0)+line+scrape+(grain()-.5)*38))
-      data.set([v,v,v,255],4*(y*w+x))
-    }
-  }
-  const map=new T.DataTexture(data,w,h)
-  map.wrapS=T.RepeatWrapping
-  map.generateMipmaps=true
-  map.magFilter=T.LinearFilter
-  map.minFilter=T.LinearMipmapLinearFilter
-  map.anisotropy=4
-  map.needsUpdate=true
-  rubber.name='aircraft-tyre'
-  rubber.color.setHex(0x484648)
-  rubber.map=map
-  rubber.needsUpdate=true
-}
+import { tyreContact } from './tyre-contact.js'
+import { tyreFinish } from './tyre-finish.js'
 
 function wheel(m,r,w) {
   const part=new T.Group()
@@ -201,7 +169,7 @@ function brakeLines(bogie,m,stations,wide,steering){
 
 export function makeGear(m,wide=false) {
   const model={model:wide?'a380':'b748'}
-  tread(m.rubber)
+  const finish=tyreFinish(m.rubber)
   const warning=m.gearDoor.clone()
   warning.color.setHex(0xb01b25)
   const mainWheel=wheel(m,wheelRadius(false,model),wide?a380.mainHalfWidth:.2667), noseWheel=wheel(m,wheelRadius(true,model),wide?a380.noseHalfWidth:.254)
@@ -228,7 +196,8 @@ export function makeGear(m,wide=false) {
     const wing=Math.abs(x)>4, sign=Math.sign(x)
     const hinge=group(parent,x,wing?-1.58:-2.56,z)
     const bay=wheelBay(parent,m,x,z,wing,nose,wide)
-    const height=5.5+hinge.position.y-wheelRadius(nose,model)
+    const radius=wheelRadius(nose,model)
+    const height=5.5+hinge.position.y-radius
     const bogie=group(hinge,0,-height,0)
     const size=nose?.74:1
     const stations=axlesFor(model,x)
@@ -240,6 +209,7 @@ export function makeGear(m,wide=false) {
       bogie.add(axle)
       axles.push(axle)
     }
+    const tyreLoad=tyreContact(axles,m.rubber,finish.depth,radius,nose,wide)
     if(!nose){
       brakeLines(bogie,m,stations,wide,rearSteering)
       const reach=stations.at(-1)
@@ -287,7 +257,7 @@ export function makeGear(m,wide=false) {
       leg([0,-height+.69,.02],[0,-.18,1.52],.087,.144)
       leg([-.444,-.815,.066],[.444,-.815,.066],.055)
       mesh(lamp,new T.SphereGeometry(.111,10,7),unlit(0xffefc7),0,-1.124,-.206)
-      glow(lamp,m.warm,1.66,0,-1.124,-.311)
+      glow(lamp,m.warm,1.66,0,-1.124,-.311,'taxi')
       for(const side of [-1,1]){
         doorDetail(hinge,m,side,side*.544,-.965,-.147,.819,1.47,true,wide,warning)
         for(const aft of [-.705,.372]){
@@ -335,7 +305,12 @@ export function makeGear(m,wide=false) {
       const travel=clamp(a.gear,0,1)
       bay.visible=travel>.035
       hinge.visible=travel>.07
+      const drop=tyreLoad(a,i,extension)
       if(!hinge.visible)return
+      // Move hubs, brakes and steering together. Extension remains the
+      // original oleo stroke. Project the radial drop along the strut.
+      bogie.position.y=-height-extension-drop/Math.max(.3,Math.cos(a.pitch)*Math.cos(a.bank))
+      finish.weather(a)
       const angle=(1-travel)*Math.PI*.52
       // The wing trucks swing inboard, the body trucks fold forward.
       if(wing)hinge.rotation.z=-sign*angle
@@ -357,7 +332,6 @@ export function makeGear(m,wide=false) {
         bottom.rotation.x=fold
       }
       piston.position.y=-extension
-      bogie.position.y=-height-extension
       lamp.visible=a.system.bus&&a.system.landing
     }
   }

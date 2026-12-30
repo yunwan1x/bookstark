@@ -1,7 +1,8 @@
+import {indoorAir} from './cabin-air.js'
 import * as T from 'three'
 import {clamp} from '../sim/aero.js'
 import {aisle,cockpitDoorZ,floorHeight,footX,headX,onboardOpen,insideTreads,stairFoot,stairTop,steps,upperRise} from '../sim/walk.js'
-import {captain} from './captain.js'
+import {captain,captainLight} from './captain.js'
 import {dispose,group,mesh} from './primitives.js'
 
 const flight=stairFoot-stairTop,treads=insideTreads
@@ -151,13 +152,15 @@ export async function createCabinWalk(cabin,a){
   }))
   shade.rotation.x=-Math.PI/2
   const contact=shoeContacts(root,model)
+  indoorAir(root)
+  const light=captainLight(cabin,model)
   const lens=cabinCamera()
   function hide(){
     root.visible=false
     lens.reset()
   }
   hide()
-  function frame(camera,w){
+  function frame(camera,w,flight=a){
     const floor=w.height-floorHeight
     root.visible=lens.look(camera,w,cabin)>0
     if(root.visible){
@@ -166,6 +169,7 @@ export async function createCabinWalk(cabin,a){
       if(w.zone==='internal')stairPose(pilot,w,model)
       else pilot.pose(w)
       pelvis.updateMatrixWorld(true)
+      light(flight,w)
       contact(w)
       shade.visible=w.zone!=='internal'
       shade.position.set(w.x,floor+.016,w.z)

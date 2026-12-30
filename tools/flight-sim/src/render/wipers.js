@@ -2,6 +2,7 @@ import * as T from 'three'
 import {box,group,mesh} from './primitives.js'
 import {mat,attach,base} from './deck-parts.js'
 import {weld} from './airframe-geometry.js'
+import {park,travel,samples,motion,readDrive,recovery,sweepHistory} from './wiper-drive.js'
 
 // Locations on the same 1672 x 941 reference used to project the cockpit.
 // A tilted pane foreshortens the vertical component of the arm's rotation.
@@ -9,75 +10,7 @@ const views=[
   [[867,445,145,592,.73],[1324,427,91,468,.74]],
   [[750,346,113,492,.42],[909,346,113,492,.42]]
 ]
-const park=.036,travel=1.41,samples=160,dryTime=2.4
-const strokes=[0,.69,.73,.415]
-const drives=new WeakMap(),applied=new WeakMap()
-function motor(){
-  const wiped=new Float64Array(samples)
-  wiped.fill(-Infinity)
-  return {phase:0,wait:0,wiped,angle:park,mode:0}
-}
-const angleAt=t=>park+travel*(.5-.5*Math.cos(t*Math.PI))
-// Inverse of angleAt at each sample boundary. Date the trailing edge
-// of the blade even when a single frame spans an entire return stroke.
-const crossing=Float64Array.from({length:samples+1},(_,i)=>Math.acos(1-2*i/samples)/Math.PI)
-function wipe(m,a,b,time,stroke){
-  const first=Math.max(0,Math.floor((Math.min(a,b)-park)/travel*samples)-1)
-  const last=Math.min(samples-1,Math.floor((Math.max(a,b)-park)/travel*samples)+1)
-  for(let i=first;i<=last;i++){
-    const phase=b>=a?crossing[Math.min(i+2,samples)]:2-crossing[Math.max(i-1,0)]
-    m.wiped[i]=time-Math.max(0,m.phase-phase)*stroke
-  }
-}
-function advance(m,mode,powered,dt,time){
-  if(!powered)return
-  if(mode!==1)m.wait=0
-  if(!mode&&!m.phase){m.mode=0;return}
-  const stroke=strokes[mode||m.mode]||strokes[2]
-  // Keep the mechanical return cam engaged after switching off mid-stroke.
-  // Jump over old cycles on re-entering the cockpit after a long flight.
-  const period=2*stroke+(mode===1?3.45:0)
-  if(mode&&dt>period+dryTime)dt-=Math.floor((dt-dryTime)/period)*period
-  if(mode)m.mode=mode
-  while(dt>0){
-    if(m.wait){
-      const idle=Math.min(m.wait,dt)
-      m.wait-=idle;dt-=idle
-      if(!dt)break
-    }
-    const end=m.phase<1?1:2
-    const duration=Math.min((end-m.phase)*stroke,dt)
-    const before=m.angle
-    m.phase=Math.min(end,m.phase+duration/stroke)
-    if(end-m.phase<1e-9)m.phase=end
-    m.angle=angleAt(m.phase)
-    dt-=duration
-    wipe(m,before,m.angle,time-dt,stroke)
-    if(m.phase===2){
-      m.phase=0
-      if(!mode){m.mode=0;break}
-      if(mode===1)m.wait=3.45
-    }
-  }
-}
-
-// Both cameras, both rain layers and the hardware share one drive clock.
-// Several renders at one paused instant must never advance a motor twice.
-function motion(a){
-  const t=a.time
-  let state=drives.get(a)
-  if(!state||state.time>t){
-    state={time:t,motors:[motor(),motor()]}
-    drives.set(a,state)
-  }
-  const dt=t-state.time,sys=a.system
-  if(dt>0)for(const [i,m] of state.motors.entries()){
-    const mode=sys.instruments?.[i?'wiperR':'wiperL']||0
-    advance(m,mode,sys.bus,dt,t)
-  }
-  state.time=t
-  return state.motors
-}
+const applied=new WeakMap()
 
 export function wipers(root,wide){
   const arms=views[+wide].map(([x,y,start,end,slope],i)=>{
@@ -153,16 +86,8 @@ export function clearParkedWipers(shell,wide){
 }
 
 const scale=(base+120)/base
-// After the blade passes, first a clear strip, then small deposits
-// coalescing into visible beads. A faster airstream brings fresh rain.
-function recovery(m,index,time,pressure=0,delay=0){
-  const age=time-m.wiped[index]
-  const duration=dryTime*(1-.27*pressure/(pressure+3600))
-  const t=Math.min(1,Math.max(0,(age-delay)/(duration-delay)))
-  return t*t*(3-2*t)
-}
 export function sweepRain(a,wide,paths){
-  const motors=motion(a),beads=paths.beads
+  const drive=readDrive(a),{time,motors}=drive,beads=paths.beads
   let cache=applied.get(paths)
   if(!cache||cache.aircraft!==a){
     cache={aircraft:a,original:new Float32Array(beads.length/4)}
@@ -172,7 +97,8 @@ export function sweepRain(a,wide,paths){
   // when the landing lights are turned on. Keep the new unmasked values.
   const pressure=a.air?.q,lit=!!(a.system.bus&&a.system.landing)
   const same=cache.time===a.time&&cache.pressure===pressure&&cache.lit===lit
-  if(same&&cache.wide===wide)return false
+  if(same&&cache.wide===wide&&cache.drive===drive&&cache.wiperTime===time)return false
+  cache.drive=drive;cache.wiperTime=time
   cache.time=a.time;cache.wide=wide;cache.pressure=pressure;cache.lit=lit
   for(let k=0;k<beads.length;k+=4){
     if(same)beads[k+3]=cache.original[k/4]
@@ -186,7 +112,7 @@ export function sweepRain(a,wide,paths){
       if(u>=-1e-6&&u<=1+1e-6){
         const n=Math.min(samples-1,Math.max(0,Math.floor(u*samples)))
         const delay=.08+.29*(beads[k+2]*4.73%1)
-        beads[k+3]*=recovery(motors[i],n,a.time,pressure,delay)
+        beads[k+3]*=recovery(motors[i],n,time,pressure,delay)
       }
     }
   }
@@ -194,13 +120,9 @@ export function sweepRain(a,wide,paths){
 }
 
 // The same recent sweep history attenuates the fine, static rain texture.
-// A 160 x 2 strip stores seconds since the blade last visited each azimuth.
+// The strip stores water recovery since the blade last crossed each azimuth.
 export function rainSweepFilm(material){
-  const pixels=new Uint8Array(samples*2).fill(255)
-  const trail=new T.DataTexture(pixels,samples,2,T.RedFormat)
-  trail.minFilter=trail.magFilter=T.LinearFilter
-  trail.needsUpdate=true
-  material.userData.textures=[...(material.userData.textures||[]),trail]
+  const {trail,update}=sweepHistory(material)
   const pivots=[new T.Vector4(),new T.Vector4()],flatten=new T.Vector2()
   const before=material.onBeforeCompile
   material.onBeforeCompile=shader=>{
@@ -231,16 +153,10 @@ export function rainSweepFilm(material){
       }`)
   }
   return (a,wide)=>{
-    const motors=motion(a)
-    let changed=false
     for(const [i,[x,y,lo,hi,slope]] of views[+wide].entries()){
       pivots[i].set(x,y,lo,hi)
       flatten.setComponent(i,slope)
-      for(let j=0;j<samples;j++){
-        const k=i*samples+j,value=Math.round(255*recovery(motors[i],j,a.time,a.air?.q))
-        if(value!==pixels[k]){pixels[k]=value;changed=true}
-      }
     }
-    if(changed)trail.needsUpdate=true
+    update(a)
   }
 }

@@ -46,11 +46,13 @@ function fleetInk(){
 
 // Shared geometry for parked narrowbody, widebody and four-engine freight
 // variants. Each variant uses separate cabin, paint and stabilizer materials.
-function jetShape(variant){
+function jetShape(variant,moving){
   const short=variant===0,cargo=variant===2
   const body=surfaceBatch(),fin=surfaceBatch(),cabin=surfaceBatch()
   const white=0xf2f4f4,grey=0xb6bec6,window=0x122031
-  const {gear,engine,rod}=hardware(body)
+  const wheels=moving?surfaceBatch():body
+  const {engine,rod}=hardware(body)
+  const {gear}=hardware(wheels)
   function barrel(profile,z,n) {
     const point=([x,h,r],i)=>[x,h+Math.cos(i*2*Math.PI/n)*r,z+Math.sin(i*2*Math.PI/n)*r]
     function normal(j,i){
@@ -258,10 +260,10 @@ function jetShape(variant){
   body.quad([47.3,8.56,-.48],[57.1,tailTop,-.11],[57.1,tailTop,.11],[47.3,8.56,.48],grey)
   body.quad([60.08,8.56,.48],[60.96,tailTop,.11],[60.96,tailTop,-.11],[60.08,8.56,-.48],grey)
   body.quad([57.1,tailTop,.11],[60.96,tailTop,.11],[60.96,tailTop,-.11],[57.1,tailTop,-.11],white)
-  return [body.geometry(),fin.geometry(),...(cargo?[]:[cabin.geometry()])]
+  return [body.geometry(),fin.geometry(),...(cargo?[]:[cabin.geometry()]),...(moving?[wheels.geometry()]:[])]
 }
 
-export function parkedAircraft(root,planes,materials) {
+export function parkedAircraft(root,planes,materials,moving=false) {
   const transform=new T.Object3D()
   const paint=new T.MeshStandardMaterial({vertexColors:true,roughness:.34,metalness:.052,side:T.DoubleSide})
   const tail=cladding(materials.tails,.31,.19)
@@ -296,8 +298,9 @@ export function parkedAircraft(root,planes,materials) {
   for(let variant=0;variant<3;variant++){
     const flight=planes.filter(p=>p[5]===variant)
     if(!flight.length)continue
-    jetShape(variant).forEach((geometry,index)=>{
-      const batch=new T.InstancedMesh(geometry,[paint,tail,windows][index],flight.length)
+    jetShape(variant,moving).forEach((geometry,index)=>{
+      const batch=new T.InstancedMesh(geometry,[paint,tail,windows,paint][index],flight.length)
+      if(moving&&index===3)batch.name='Retractable gear'
       const tiles=[]
       flight.forEach(([x,z,yaw,scale,mark],i)=>{
         transform.position.set(x,0,z)

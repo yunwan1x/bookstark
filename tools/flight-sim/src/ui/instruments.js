@@ -1,14 +1,32 @@
+import {blockedApproach} from '../sim/departure-traffic.js'
+import {configurationSpeed,maximumIAS,supportSpeed} from '../sim/speed-limits.js'
+import {radioHeight} from '../sim/radio-height.js'
 import {drawEngineDisplays} from './engine-display.js'
 export {engineGauge,systemRows,fuelFlow} from './engine-display.js'
 import {drawAirMap,drawRose,airFrame,windData,ndField} from './air-map.js'
 import {drawSurface} from './surface-map.js'
-import { feet,knots,jet,atmosphere,calibratedSpeed,clamp } from '../sim/aero.js'
+import { feet,knots,baroRate,jet,indicatedHeight,clamp } from '../sim/aero.js'
 import {takeoffSpeeds} from '../sim/runway.js'
 import {headingOf,headingText,approaching,deviation,annunciations,manualFlare} from '../sim/guidance.js'
 import {rad} from '../sim/regions.js'
 
 const round=Math.round
 export const heading=a=>headingText(headingOf(a))
+
+// The trajectory is ground-referenced, unlike aerodynamic beta. Project
+// onto the same pitch scale as the horizon, then roll the whole vector.
+export function flightPathMarker(a){
+  if(a.grounded||a.ap.fd||a.ap.cmd)return null
+  const speed=Math.hypot(a.vs,a.vx)
+  if(speed<25)return null
+  const delta=Math.atan2(a.vx,a.vs)-a.yaw
+  const drift=Math.atan2(Math.sin(delta),Math.cos(delta))
+  const slope=Math.atan2(a.vh,speed)
+  const x=drift*3.2/rad,y=(a.pitch-slope)*3.2/rad
+  if(Math.hypot(x,y)>42)return null
+  const c=Math.cos(a.bank),s=Math.sin(a.bank)
+  return {x:x*c+y*s,y:y*c-x*s,drift,slope}
+}
 
 // A standalone display draws immediately. The 3D deck consumes only the
 // latest request, once, when Three actually renders a visible screen.
@@ -26,7 +44,7 @@ export function flightModes(a){
 
 // Relative QNH adjustment at the local reference atmosphere. Radio height
 // and the path computer continue to use physical height above the runway.
-export const baroAltitude=a=>(a.h+a.region.elevation)*feet+((a.system.instruments?.baro??1013)-1013)*27
+export const baroAltitude=a=>indicatedHeight(a)*feet
 export function instruments(canvas) {
   // Keep the original logical hit coordinates, supersample the occupied
   // part of the display atlas only. UVs are defined by panelScreens.
@@ -70,7 +88,7 @@ export function instruments(canvas) {
   function tape(a,speed,airbus){
     const x=speed?579:742,w=speed?42:40,edge=speed?x+w:x,sign=speed?-1:1
     const unit=speed?20:100,value=speed?a.air.ias:baroAltitude(a)
-    const selected=speed?a.ap.speed:a.ap.altitude
+    const selected=speed?(a.ap.at&&a.ap.limitedSpeed||a.ap.speed):a.ap.altitude
     const top=667,mid=724,bottom=790,step=32
     const marker=airbus?cyan:violet
     const offset=n=>mid+(value-n)*step/unit
@@ -96,9 +114,25 @@ export function instruments(canvas) {
       if(!speed&&n%500===0&&yy+6>=top-2&&yy+6<=bottom+2)line(x+9,yy+6,x+w-1,yy+6,white,1.25)
     }
     if(speed){
-      // The two upper warnings in checkEnvelope are IAS and Mach, so
-      // convert the latter to indicated knots in the local atmosphere.
-      const limit=Math.min(360,calibratedSpeed(atmosphere(a.h+a.region.elevation).pressure,.9))
+      const limit=maximumIAS(a)
+      const next=configurationSpeed(a).next
+      if(airbus&&!a.grounded&&next&&next<limit){
+        const y=offset(next)
+        if(y>top+3&&y<bottom-3){
+          line(edge-9,y-2,edge,y-2,amber,1.5)
+          line(edge-9,y+2,edge,y+2,amber,1.5)
+        }
+      }
+      if(!a.grounded){
+        const low=supportSpeed(a)
+        const caution=clamp(offset(low*1.12),top,bottom)
+        const floor=clamp(offset(low),top,bottom)
+        if(caution<floor)rect(edge-4,caution,4,floor-caution,amber)
+        if(floor<bottom){
+          rect(edge-5,floor,5,bottom-floor,black)
+          for(let y=floor;y<bottom;y+=8)rect(edge-5,y,5,4,'#fc4545')
+        }
+      }
       const start=clamp(offset(limit),top,bottom)
       if(start>top){
         rect(edge-5,top,5,start-top,black)
@@ -112,6 +146,14 @@ export function instruments(canvas) {
       [right,mid+11],[left,mid+11],...(!speed?[[inner,mid+6],[tip,mid],[inner,mid-6]]:[])],black,white,1.3)
     const digits=String(round(value))
     text(digits,(left+right)/2,mid+5,digits.length>=5?11.7:14,airbus?green:white)
+    if(speed&&value>=30&&Math.abs(a.iasRate)>=.6){
+      // Project ten seconds at the current filtered acceleration.
+      const y=clamp(offset(value+10*a.iasRate),top+3,bottom-3)
+      const dir=Math.sign(a.iasRate),u=edge+3
+      const tint=airbus?yellow:green
+      line(u,mid,u,y,tint,1.75)
+      for(const k of [-1,1])line(u,y,u+3*k,y+dir*5,tint,1.75)
+    }
     const bug=offset(selected)
     if(bug>top+4&&bug<bottom-4){
       const p=edge-sign*5
@@ -198,6 +240,23 @@ export function instruments(canvas) {
         line(684+dx,694,684+dx,754,color,width)
       }
     }
+    if(a.terrainRisk){
+      rect(653,681,62,16,black)
+      text(a.terrainRisk.urgent?"PULL UP":"TERRAIN",684,693,12,a.terrainRisk.urgent?"#ff5544":amber)
+    }else if(blockedApproach(a)){
+      rect(653,681,62,16,black)
+      text('RWY OCC',684,693,12,'#ff5544')
+    }
+    const marker=flightPathMarker(a)
+    if(marker){
+      const x=684+marker.x,y=724+marker.y
+      for(const [color,width] of [[black,3.1],[green,1.5]]){
+        c.beginPath();c.arc(x,y,4.4,0,2*Math.PI)
+        c.strokeStyle=color;c.lineWidth=width;c.stroke()
+        for(const k of [-1,1])line(x+k*4.4,y,x+k*10,y,color,width)
+        line(x,y-4.4,x,y-8,color,width)
+      }
+    }
     const ref=airbus?yellow:white
     for(const sign of [-1,1]){
       const out=684+sign*43,elbow=684+sign*(airbus?18:14)
@@ -222,13 +281,13 @@ export function instruments(canvas) {
         text(name,627,y+3,10,green)
       }
     }
-    if(!a.grounded&&a.h*feet<2500){
-      const ra=round(a.h*feet)
+    if(!a.grounded&&radioHeight(a)*feet<2500){
+      const ra=round(radioHeight(a)*feet)
       rect(658,765,52,14,'#06121bd9')
       text('RA '+ra,684,776,11,airbus?green:white)
     }
     // Expanded near zero for fine control on final approach.
-    const rate=round(a.vh*60*feet)
+    const rate=round(baroRate(a)*60*feet)
     const vsY=n=>724-Math.sign(n)*Math.min(53,Math.log2(1+Math.abs(n)/1000)*19)
     for(const n of [-6000,-4000,-2000,-1000,-500,0,500,1000,2000,4000,6000]){
       const y=vsY(n)
@@ -238,7 +297,16 @@ export function instruments(canvas) {
     text(a.air.stall?'STALL':'M '+a.air.mach.toFixed(2),601,814,11,a.air.stall?'#ff5544':green)
     text('V/S',645,814,10,cyan)
     text((rate>0?'+':'')+rate,713,814,12,white,'right')
-    text((a.system.instruments?.baro??1013)+' hPa',760,814,11,airbus?cyan:green)
+    const d=a.system.instruments
+    // Teaching cue only. Compare with the simulated airfield bulletin.
+    const mismatch=radioHeight(a)*feet<2500&&Math.abs((d?.baro??1013)-(a.qnh??1013))>=5
+    const color=mismatch?'#ffb54d':airbus?cyan:green
+    if(mismatch)text('QNH '+a.qnh,760,800,9,color)
+    if(d?.std){
+      outline([[744,803],[776,803],[776,817],[744,817]],'transparent',color,1)
+      text('STD',760,814,11,color)
+      if(!mismatch&&d.preset!==1013)text('PRE '+d.preset,762,800,9,cyan)
+    }else text((d?.baro??1013)+' hPa',760,814,11,color)
   }
   function compass(a) {
     c.save();c.translate(924,781)

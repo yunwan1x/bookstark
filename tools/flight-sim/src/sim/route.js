@@ -1,4 +1,4 @@
-import {clamp,feet,atmosphere,calibratedSpeed,jet} from './aero.js'
+import {clamp,feet,indicatedHeight,selectedHeight,airColumn,calibratedSpeed,jet} from './aero.js'
 import {rad,regions} from './regions.js'
 import {direct,inverse,localToGeo,geoToLocal,earthRadius} from './globe.js'
 import {wrap,approaching,armApproach,routeHeading,disconnect,unavailable} from './guidance.js'
@@ -85,6 +85,7 @@ export function flyRoute(a,dt){
   // reference change preserves both the true wind and the airspeed.
   const t=clamp((1200000-r.remaining)/900000,0,1)
   const direction=(origin.bearing+windTurn*t*t*(3-2*t)-a.region.bearing)*rad
+  if(a.windLayer){r.windAngle=direction;return}
   a.wind=r.wind*Math.cos(direction)+r.crosswind*Math.sin(direction)
   a.crosswind=r.crosswind*Math.cos(direction)-r.wind*Math.sin(direction)
 }
@@ -92,7 +93,7 @@ export function flyRoute(a,dt){
 export function routePhase(a){
   if(a.missed&&!a.clearedField)return 'climb'
   return a.route.joined||a.ap.mode==='APP'?'approach':
-    a.route.toFix<descentStart?'descend':a.h+a.region.elevation<cruise/feet-75?'climb':'cruise'
+    a.route.toFix<descentStart?'descend':indicatedHeight(a)<cruise/feet-75?'climb':'cruise'
 }
 
 // Reconnect only inside the part of the profile the director can recover.
@@ -133,7 +134,7 @@ export function resumeRoute(a){
 // Simulated arrival via an extended centreline, with turn anticipation.
 // As in the practice circuit the director controls only targets and switches.
 export function navigateRoute(a,j){
-  const r=a.route,p=a.ap,alt=a.h+a.region.elevation
+  const r=a.route,p=a.ap,alt=indicatedHeight(a)
   const gs=Math.hypot(a.vx,a.vs)
   const descending=r.toFix<descentStart
   if(j.leg==='out'&&a.s>8500)j.leg='enroute'
@@ -141,7 +142,7 @@ export function navigateRoute(a,j){
   const final=j.leg==='final'
   p.heading=routeHeading(a,j.leg==='out'?origin.bearing-Math.atan(a.x/1200)/rad:r.course)
   p.altitude=descending?4000:cruise
-  const machLimit=calibratedSpeed(atmosphere(alt).pressure,.83)
+  const machLimit=calibratedSpeed(airColumn(a).pressure,.83)
   p.speed=Math.round(Math.min(machLimit,alt<3050?248:305))
   p.vertical='ALT'
   p.vs=0
@@ -182,5 +183,5 @@ export function navigateRoute(a,j){
       p.vs=-Math.round(descent*feet*60)
     }
   }
-  p.hold=p.altitude/feet-a.region.elevation
+  p.hold=selectedHeight(a)
 }

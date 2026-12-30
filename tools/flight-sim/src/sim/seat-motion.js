@@ -15,11 +15,11 @@ function spring(m,key,rate,dt,omega,damping,limit,force=0){
   if(next!==m[key])m[rate]=0
 }
 
-export function mainContact(m,dt,deltaV){
+export function mainContact(m,dt,deltaV,excess=0){
   const kick=clamp(deltaV,0,4)
   m.heaveRate-=kick*.57
   m.mainPulse=Math.max(m.mainPulse*Math.exp(-dt*12),kick/4)
-  spring(m,'heave','heaveRate',dt,18,.49,.057)
+  spring(m,'heave','heaveRate',dt,18,.49,.057,-.85*clamp(excess,-5,5))
 }
 
 // The front seats are closest to the nose strut. Positive local z points aft.
@@ -45,6 +45,16 @@ export function planarMotion(a,dt,vs,vx,wasGrounded){
     const cos=Math.cos(a.yaw),sin=Math.sin(a.yaw)
     longitudinal=clamp(((a.vs-vs)*cos+(a.vx-vx)*sin)/dt,-6,5)
     lateral=clamp(((a.vx-vx)*cos-(a.vs-vs)*sin)/dt,-4,4)
+  }
+  // Project specific force directly into body axes. A coordinated
+  // turn has almost no side load despite the change in ground track.
+  if(!wasGrounded&&!a.grounded){
+    const {fs,fx,fh}=a.air
+    const ahead=fs*Math.cos(a.yaw)+fx*Math.sin(a.yaw)
+    const across=fx*Math.cos(a.yaw)-fs*Math.sin(a.yaw)
+    longitudinal=clamp((ahead*Math.cos(a.pitch)+fh*Math.sin(a.pitch))/a.mass,-4,4)
+    const normal=fh*Math.cos(a.pitch)-ahead*Math.sin(a.pitch)
+    lateral=clamp((across*Math.cos(a.bank)-normal*Math.sin(a.bank))/a.mass,-3,3)
   }
   spring(m,'forward','forwardRate',dt,9,.76,.059,-longitudinal*.86)
   spring(m,'right','rightRate',dt,10,.78,.035,-lateral*.78)

@@ -3,7 +3,7 @@ import {randomSequence} from './primitives.js'
 
 // Seamless multi-octave density, horizontal gradients and fine turbulence.
 // The same density field shades the ground and the cloud deck overhead.
-export function weatherNoise(){
+function buildSheet(){
   const n=512,count=n*n,rng=randomSequence(67011)
   const values=new Float32Array(count),pixels=new Uint8Array(count*4)
   const smooth=t=>t*t*(3-2*t)
@@ -27,7 +27,17 @@ export function weatherNoise(){
     pixels[4*k+2]=Math.max(0,Math.min(255,128+560*(values[k]-at(-9,-6))))
     pixels[4*k+3]=rng()*255
   }
-  const tex=new T.DataTexture(pixels,n,n,T.RGBAFormat)
+  return pixels
+}
+
+// Only cache the fixed-seed bytes, never a renderer resource. A scene
+// owns its copy and can modify the map or discard its WebGL context.
+// Both resolutions and the sheet together retain at most 1.5625 MiB.
+let sheet
+const volumes=new Map()
+export function weatherNoise(){
+  sheet??=buildSheet()
+  const tex=new T.DataTexture(sheet.slice(),512,512,T.RGBAFormat)
   tex.wrapS=tex.wrapT=T.RepeatWrapping
   tex.magFilter=T.LinearFilter
   tex.minFilter=T.LinearMipMapLinearFilter
@@ -36,66 +46,61 @@ export function weatherNoise(){
   return tex
 }
 
-export const airMass=`
-  uniform vec3 origin;
-  uniform sampler2D weatherMap;
-  vec2 earthUV(vec2 m){return origin.xy+m*origin.z;}
-  vec3 cumulus(vec2 m){
-    vec2 p=earthUV(m)-time*vec2(.00006103515625,.0000244140625);
-    vec3 sheet=texture2D(weatherMap,p).rgb;
-    vec3 local=texture2D(weatherMap,p*4.+sheet.rr*.146).rgb;
-    vec3 small=texture2D(weatherMap,p*16.-local.rr*.18).rgb;
-    float cover=.59*sheet.r+.28*local.r+.13*small.r;
-    float cloud=smoothstep(.538,.641,cover);
-    return vec3(cloud,.54*local.g+.46*small.g,.55*sheet.b+.45*local.b);
+// Red is multi-octave turbulence. Green measures distance to the nearest
+// billow centre. Both channels wrap on every axis, including height.
+function buildErosion(size){
+  const count=size**3,rng=randomSequence(30417)
+  const field=new Float32Array(count)
+  for(let n=4;n<=size;n*=2){
+    const grid=Float32Array.from({length:n**3},rng)
+    const weight=.51*4/n
+    const lo=[],hi=[],fade=[]
+    for(let i=0;i<size;i++){
+      const x=i*n/size,k=Math.floor(x),t=x-k
+      lo.push(k)
+      hi.push((k+1)%n)
+      fade.push(t*t*(3-2*t))
+    }
+    for(let z=0,q=0;z<size;z++)for(let y=0;y<size;y++){
+      const a=n*(lo[y]+n*lo[z]),b=n*(hi[y]+n*lo[z])
+      const c=n*(lo[y]+n*hi[z]),d=n*(hi[y]+n*hi[z])
+      for(let x=0;x<size;x++){
+        const l=lo[x],r=hi[x],f=fade[x]
+        const v0=(grid[a+l]*(1-f)+grid[a+r]*f)*(1-fade[y])+(grid[b+l]*(1-f)+grid[b+r]*f)*fade[y]
+        const v1=(grid[c+l]*(1-f)+grid[c+r]*f)*(1-fade[y])+(grid[d+l]*(1-f)+grid[d+r]*f)*fade[y]
+        field[q++]+=weight*(v0*(1-fade[z])+v1*fade[z])
+      }
+    }
   }
-`
+  const pixels=new Uint8Array(count*2),n=8
+  const centres=Float32Array.from({length:3*n**3},rng)
+  for(let z=0,q=0;z<size;z++)for(let y=0;y<size;y++)for(let x=0;x<size;x++,q++){
+    const px=x*n/size,py=y*n/size,pz=z*n/size
+    const a=Math.floor(px),b=Math.floor(py),c=Math.floor(pz)
+    let d=1
+    for(let k=c-1;k<=c+1;k++)for(let j=b-1;j<=b+1;j++)for(let i=a-1;i<=a+1;i++){
+      const index=3*((i&7)+n*((j&7)+n*(k&7)))
+      const dx=i+centres[index]-px,dy=j+centres[index+1]-py,dz=k+centres[index+2]-pz
+      d=Math.min(d,dx*dx+dy*dy+dz*dz)
+    }
+    pixels[2*q]=Math.round(field[q]*255)
+    pixels[2*q+1]=Math.round((1-Math.sqrt(d))*255)
+  }
+  return pixels
+}
 
-// The top of each cloud varies in altitude. Use a second sample along the
-// viewing ray to soften the underside and keep the puffs from reading flat.
-export function cloudLayer(scene,uniforms){
-  const mat=new T.ShaderMaterial({uniforms,side:T.DoubleSide,transparent:true,depthWrite:false,
-    vertexShader:`
-      uniform sampler2D weatherMap;
-      uniform vec3 origin;
-      uniform float time;
-      attribute float height;
-      varying vec2 metres;
-      varying vec3 relative;
-      void main(){
-        metres=uv;
-        vec3 point=position;
-        vec2 p=origin.xy+uv*origin.z-time*vec2(.00006103515625,.0000244140625);
-        point.y+=2680.-height+smoothstep(.42,.69,texture2D(weatherMap,p).r)*1350.;
-        vec4 v=modelViewMatrix*vec4(point,1.);
-        relative=v.xyz;
-        gl_Position=projectionMatrix*v;
-      }`,
-    fragmentShader:`
-      uniform float time,dark,dusk,density,cloudAlpha;
-      uniform vec3 haze;
-      uniform vec2 eyeMap;
-      varying vec2 metres;
-      varying vec3 relative;
-      ${airMass}
-      void main(){
-        vec3 c=cumulus(metres);
-        vec3 base=cumulus(metres+(metres-eyeMap)*.045);
-        float t=length(relative)*density;
-        vec2 wind=time*vec2(.00006103515625,.0000244140625);
-        float fine=texture2D(weatherMap,(earthUV(metres)-wind)*48.+c.y*.086).g;
-        float light=.38+.88*(c.y-.5)+.49*(c.z-.5)+.28*c.x+.57*(fine-.5);
-        vec3 color=mix(vec3(.14,.22,.33),vec3(1.01,1.,.97),clamp(light,0.,1.));
-        color*=mix(vec3(1.),vec3(1.,.73,.57),dusk);
-        float alpha=clamp(c.x*.86+base.x*.21,0.,.96);
-        gl_FragColor=vec4(mix(color,haze,1.-exp(-t*t)),alpha*cloudAlpha*exp(-t*t*.27));
-        #include <colorspace_fragment>
-      }`})
-  const layer=new T.Mesh(new T.BufferGeometry(),mat)
-  layer.name='Cumulus layer'
-  layer.renderOrder=-5
-  layer.frustumCulled=false
-  layer.matrixAutoUpdate=false
-  scene.add(layer)
-  return layer
+export function cloudErosion(size=64){
+  let pixels=volumes.get(size)
+  if(!pixels){
+    pixels=buildErosion(size)
+    if(size===32||size===64)volumes.set(size,pixels)
+  }
+  const tex=new T.Data3DTexture(pixels.slice(),size,size,size)
+  tex.format=T.RGFormat
+  tex.wrapS=tex.wrapT=tex.wrapR=T.RepeatWrapping
+  tex.minFilter=T.LinearMipmapLinearFilter
+  tex.magFilter=T.LinearFilter
+  tex.generateMipmaps=true
+  tex.needsUpdate=true
+  return tex
 }

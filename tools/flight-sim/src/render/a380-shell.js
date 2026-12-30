@@ -4,7 +4,7 @@ import {surfaceBatch} from './structures.js'
 import {strut,weld} from './airframe-geometry.js'
 import {rounded} from './interior-materials.js'
 import {contact,label,line,plate,keycap} from './deck-parts.js'
-import {alertState} from '../sim/panel.js'
+import {masterLamps} from '../sim/panel.js'
 import {wipers} from './wipers.js'
 
 const steel=0x8195a6,blue=0x4e6379,dark=0x202c39,black=0x111820
@@ -202,7 +202,7 @@ export function airbusSeats(root,finish,add){
 // Both glare-shield wings share one texture. The inboard selectors use
 // exactly the same mode, range and pressure settings as the pilot station.
 const dialX=[81,222,396],ink='#e2ecf1'
-function efisFace(c,s,d,powered,alert,flash){
+function efisFace(c,s,d,powered,red,amber){
   const at=x=>s>0?x:800-x
   const bg=c.createLinearGradient(0,0,0,132)
   for(const [t,color] of [[0,'#162430'],[.13,'#425567'],[.52,'#677c91'],[.94,'#475d71'],[1,'#1f303f']])bg.addColorStop(t,color)
@@ -242,15 +242,15 @@ function efisFace(c,s,d,powered,alert,flash){
   }
   const baro=at(396)
   plate(c,baro-45,7,90,31)
-  if(powered)label(c,d.baro===1013?'STD':String(d.baro),baro,23,22,'#ffcf9c','center','monospace')
+  if(powered)label(c,d.std?'STD':String(d.baro),baro,23,22,'#ffcf9c','center','monospace')
   label(c,'QNH',at(464),27,12,ink)
   keycap(c,'FD',at(332),71,37,32,powered&&d.fd,13)
   keycap(c,'LS',at(332),108,37,30,powered&&d.nd===2,13)
-  keycap(c,'STD',at(462),85,40,31,powered&&d.baro===1013,11)
+  keycap(c,'STD',at(462),85,40,31,powered&&d.std,11)
   for(const [i,legend] of ['WARNING','CAUTION'].entries()){
-    const u=at(552+i*89)
+    const u=at(552+i*89),flash=i?amber:red
     plate(c,u-41,23,82,86,false,6)
-    const lit=flash?(i?'#f89817':'#fa2718'):i?'#382e23':alert?'#803224':'#3b2225'
+    const lit=flash?(i?'#f89817':'#fa2718'):i?'#382e23':'#3b2225'
     if(flash){c.shadowColor=lit;c.shadowBlur=14}
     const lens=c.createLinearGradient(u,31,u,98)
     lens.addColorStop(0,flash?'#ffe0a5':'#655456')
@@ -307,20 +307,19 @@ export function airbusGlare(room,finish,add){
   let previous
   return a=>{
     move(a)
-    const {instruments:d,bus}=a.system,m=alertState(a)
-    const flash=!!m&&m!==d.acknowledged&&(m==='TEST'||a.time%1<.6)
-    const state=[bus,m,flash,d.nd,d.range,d.baro,a.ap.fd].join()
+    const {instruments:d,bus}=a.system,{red,amber}=masterLamps(a)
+    const state=[bus,red,amber,d.nd,d.range,d.baro,d.std,d.preset,a.ap.fd].join()
     face.color.setScalar(bus?Math.max(.46,d.backlight):.26)
     if(previous===state)return
     previous=state
     for(const s of [-1,1]){
       ctx.save()
       if(s>0)ctx.translate(0,132)
-      efisFace(ctx,s,{...d,fd:a.ap.fd},bus,m,flash)
+      efisFace(ctx,s,{...d,fd:a.ap.fd},bus,red,amber)
       ctx.restore()
     }
     map.needsUpdate=true
-    const angles=[2.2*(1-d.nd),2.2*(1-d.range/2.5),.081*(1013-d.baro)]
+    const angles=[2.2*(1-d.nd),2.2*(1-d.range/2.5),.081*(1013-(d.std?d.preset:d.baro))]
     marks.forEach(({position,yaw},i)=>{
       temp.position.set(...position)
       temp.rotation.set(0,yaw,angles[i%3],'YXZ')

@@ -4,8 +4,9 @@ import {bridgeY} from '../sim/boarding.js'
 import {passengerCount,passengerPose} from '../sim/passengers.js'
 import {mesh,group,paint,boxes} from './primitives.js'
 import {rounded} from './interior-materials.js'
-import {party,riderMotion,riderLight} from '../sim/cabin-riders.js'
+import {party,riderMotion} from '../sim/cabin-riders.js'
 import {captain} from './captain.js'
+import {movingLight,sillLight} from './cabin-actor.js'
 
 // Body scale, shell finish. The suit is assigned to the gate attendant.
 const finishes=[0xad7560,0,0x53676b,0x233f5d,0,0x5a4540,0]
@@ -18,20 +19,17 @@ function contact(base,disc,width,length,opacity){
   return patch
 }
 
-// Materials belong to this accessory. Save the original colour once so
-// moving between the bridge and cabin cannot compound attenuation.
+// Keep the hardware in the owner's pass for the whole near-eye fade.
 function accessory(root){
-  const materials=new Map()
+  const materials=new Set()
   root.traverse(o=>{
-    if(o.material&&!o.material.transparent)materials.set(o.material,o.material.color.clone())
+    if(o.material&&!o.material.transparent)materials.add(o.material)
   })
-  let previousVisibility,previousLevel
-  return (visibility,level)=>{
-    if(visibility===previousVisibility&&level===previousLevel)return
+  let previousVisibility
+  return visibility=>{
+    if(visibility===previousVisibility)return
     previousVisibility=visibility
-    previousLevel=level
-    for(const [material,base] of materials){
-      material.color.copy(base).multiplyScalar(level)
+    for(const material of materials){
       material.opacity=visibility
       if(material.transparent!==(visibility<1)){
         material.transparent=visibility<1
@@ -41,12 +39,7 @@ function accessory(root){
   }
 }
 
-function entryLight(a,daylight,x,z){
-  if(!a||x<=-4.1||z< -30)return 1
-  return T.MathUtils.lerp(1,riderLight(a,z,daylight),T.MathUtils.smoothstep(x,-4.1,-2.1))
-}
-
-function carryOn(root,disc,finish,index){
+function carryOn(root,disc,finish,index,cabin){
   const bag=group(root)
   const shell=paint(finish,.51,.21)
   const dark=0x24262a
@@ -76,7 +69,7 @@ function carryOn(root,disc,finish,index){
   bag.name='carry-on'
   bar.name='carry-on-grip'
   handle.matrixAutoUpdate=false
-  const shade=accessory(bag)
+  const fade=accessory(bag),light=movingLight(cabin,bag)
   return (actor,pose,t,visibility,a,daylight)=>{
     const {step,row,z,x,angle,seat}=pose
     // In open space, swivel the spinner so its narrow dimension is
@@ -99,7 +92,8 @@ function carryOn(root,disc,finish,index){
     bag.position.x=lerp(lerp(px,beside,approach),park,across)
     bag.position.z=lerp(pz,row-.896,settle)
     bag.position.y=bridgeY(bag.position.z)-pose.y
-    shade(visibility,entryLight(a,daylight,bag.position.x,bag.position.z))
+    fade(visibility)
+    light(a,daylight,sillLight(bag.position.x,bag.position.z))
     patch.material.opacity=.51*visibility
     bag.rotation.order='YXZ'
     bag.rotation.y=lerp(yaw-Math.PI*(.5+.5*inward),-Math.PI,approach)
@@ -126,11 +120,11 @@ function boardingPass(parent,actor){
     [-.029,.002,.014,.059,.001,.008,0x243f55]]
   for(let k=0;k<12;k++)detail.push([.023+.00375*k,.002,.012,k%3?.0013:.0027,.001,.038,0x172733])
   boxes(card,paint(0xffffff),detail)
-  const shade=accessory(card)
+  const fade=accessory(card)
   return (p,visibility)=>{
     card.visible=p.z< -61.45
     if(!card.visible)return
-    shade(visibility,1)
+    fade(visibility)
     actor.scanGrip.updateWorldMatrix(true,false)
     card.position.copy(actor.scanHand).applyMatrix4(actor.scanGrip.matrixWorld)
     parent.worldToLocal(card.position)
@@ -171,17 +165,32 @@ async function seatedPerson(root,disc,source,[id,x,z,chair,side,dye]){
   }
 }
 
-export async function travellers(root,disc){
+// Terminal, stand and substitute riders can be built late, even while an
+// actual traveller is fading close to the eye. Snapshot the bare rig before
+// fitting its belt and light pass. These templates are never added to the
+// scene or posed. Geometry, skeleton and all texture maps keep their owner
+// on the active model so retireBranch can account for shared GPU resources.
+function wardrobe(actor){
+  const model=actor.model.clone(),source=model.material
+  const material=model.material=source.clone()
+  material.portraitMap=source.portraitMap
+  material.customProgramCacheKey=source.customProgramCacheKey
+  material.onBeforeCompile=source.onBeforeCompile
+  return {...actor,model}
+}
+
+export async function travellers(root,disc,cabin){
   const people=await Promise.all(actors.map(([id])=>captain(id)))
   const fixed=group(root)
   const seated=await Promise.all(waiting.map(row=>seatedPerson(fixed,disc,people,row)))
+  const sources=cabin?people.map((actor,i)=>i<passengerCount?wardrobe(actor):actor):people
   const sensor=mesh(fixed,rounded(.206,.013,.052,.006),new T.MeshBasicMaterial({toneMapped:false}),-10.32,6.697,-62.263)
   const active=actors.map(([,size,finish],index)=>{
     const actor=people[index]
     const base=group(root),{model}=actor
     base.add(model)
     model.scale.setScalar(size)
-    const bag=finish&&carryOn(base,disc,finish,index)
+    const bag=finish&&carryOn(base,disc,finish,index,cabin)
     const patch=contact(base,disc,.849,.90,.19)
     patch.name='Passenger ambient shade'
     const feet=[-1,1].map(side=>({
@@ -190,7 +199,8 @@ export async function travellers(root,disc){
     }))
     const attendant=index===passengerCount
     const belt=!attendant&&lapBelt(model)
-    const shadeBelt=belt&&accessory(belt)
+    const fadeBelt=belt&&accessory(belt)
+    const light=!attendant&&movingLight(cabin,model,[patch.material,...feet.map(f=>f.contact.material)])
     const card=!attendant&&index>=3&&boardingPass(base,actor)
     // Keep full-opacity travellers in the solid pass, ahead of the
     // laminated walls and their transparent safety markings.
@@ -218,8 +228,6 @@ export async function travellers(root,disc){
         model.material.needsUpdate=true
       }
       model.material.opacity=visibility
-      const light=entryLight(a,daylight,p.x,p.z)
-      model.material.color.setScalar(light)
       // Move the group about the walker's feet so the bag, boarding
       // pass, contact shadows and animated grip stay in the same frame.
       const at=dock?.bridge(p.x,p.z)
@@ -233,12 +241,13 @@ export async function travellers(root,disc){
       patch.rotation.x=-Math.PI/2+(p.z>=-54&&p.z<=-30.2?.0269:0)
       if(belt){
         belt.visible=p.sit===1
-        if(belt.visible)shadeBelt(visibility,light)
+        if(belt.visible)fadeBelt(visibility)
       }
       if(w.flight){
         p.ride=riderMotion(w.flight,p.z,actors[index][0])
       }
       actor.pose({...p,bag:!!bag})
+      if(light)light(a,daylight,sillLight(p.x,p.z))
       if(bag)bag(actor,p,t,visibility,a,daylight)
       if(card)card(p,visibility)
       for(const {foot,contact} of feet){
@@ -269,6 +278,6 @@ export async function travellers(root,disc){
     sensor.material.color.setHex(scan>.6?0x4fffaf:0x4793b1)
     for(const update of seated)update(t,w)
   }
-  updatePeople.sources=people
+  updatePeople.sources=sources
   return updatePeople
 }

@@ -410,3 +410,37 @@ test('shower noise follows altitude and shelter, not runway moisture or engine d
   a.h=0
   assert.equal(at('apron',0,0),0)
 })
+
+test('air brake noise follows actual extension and dynamic pressure',t=>{
+  const {audio,gains}=audioMock(t)
+  const a=createFlight('cruise'),buffet=gains[15]
+  audio.update(a,true,'wing')
+  assert.equal(buffet.target,0)
+  a.system.spoiler=.32
+  audio.update(a,true,'wing')
+  const full=buffet.target
+  assert.ok(full>0)
+  a.air.q*=.25
+  audio.update(a,true,'wing')
+  assert.ok(buffet.target>0&&buffet.target<full)
+})
+
+test('spotter hears thrust rise and returns to the original listener on exit',t=>{
+  const {audio,gains}=audioMock(t)
+  const a=createFlight('circuit'),w=walkState(a,'stairs')
+  const jet={turn:0,s:121,x:116,h:0,speed:0,spool:.13}
+  a.taxiTraffic=[jet]
+  w.spotter=true
+  const level=gains[16]
+  audio.walk(a,true,w,60)
+  const idle=level.target
+  jet.spool=.95
+  audio.walk(a,true,w,60)
+  assert.ok(idle>0&&level.target>idle)
+  jet.spool=0
+  audio.walk(a,true,w,60)
+  assert.equal(level.target,0)
+  w.spotter=false
+  audio.walk(a,true,w,60)
+  assert.equal(level.target,0)
+})

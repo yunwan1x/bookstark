@@ -11,7 +11,7 @@ export function groundFleet(root,materials,parts,lit,shade,dusk,details){
   const sides=surfaceBatch(),wheels=[],tanks=[]
   const tire=0x202326,trim=0x42484a,glass=0x253543,white=0xdee0dd
   const facet=(a,b,c,d,col,tile=15,rev=false)=>details?.quad(a,b,c,d,col,decal(tile,rev,tile===12?Math.hypot(a[0]-b[0],a[2]-b[2])/(d[1]-a[1]):1))
-  function vehicle(x,z,angle,type,paint=white){
+  function vehicle(x,z,angle,type,paint=white,flatbedRail=0){
     const c=Math.cos(angle),s=Math.sin(angle)
     const p=(u,y,v)=>[x+c*u+s*v,y,z+c*v-s*u]
     const piece=(u,y,v,l,h,w,col,list=parts)=>list.push([...p(u,y,v),l,h,w,col,angle])
@@ -58,15 +58,20 @@ export function groundFleet(root,materials,parts,lit,shade,dusk,details){
       piece(0,.46,0,l+.04,.14,w+.04,trim)
       piece(front-.39,.31,0,.86,.082,.17,0x8d8772)
       piece(back+.11,.31,0,.31,.13,.24,trim)
-      shell(front,back,.61,1.59,w*.5,.075,paint)
-      shell(front-.03,back+.03,1.59,1.74,w*.5+.033,.081,white,.092)
-      for(const k of [-1,1]){
-        sidePanel(k,-1.39,1.39,.647,1.58,w*.5+.021,9)
-        piece(k*1.487,1.03,0,.036,.83,w-.26,0xa1a9a7)
-        for(let j=0;j<4;j++)piece(k*1.51,.76+j*.185,0,.024,.052,w-.34,white)
-        piece(k*1.45,.59,0,.136,.084,w+.05,0xe6ae47)
+      if(flatbedRail){
+        for(const k of [-1,1])piece(k*1.46,.81,0,.08,.35,w,0xe4b333)
+        piece(0,.8,.88*flatbedRail,2.9,.29,.07,trim)
+      }else{
+        shell(front,back,.61,1.59,w*.5,.075,paint)
+        shell(front-.03,back+.03,1.59,1.74,w*.5+.033,.081,white,.092)
+        for(const k of [-1,1]){
+          sidePanel(k,-1.39,1.39,.647,1.58,w*.5+.021,9)
+          piece(k*1.487,1.03,0,.036,.83,w-.26,0xa1a9a7)
+          for(let j=0;j<4;j++)piece(k*1.51,.76+j*.185,0,.024,.052,w-.34,white)
+          piece(k*1.45,.59,0,.136,.084,w+.05,0xe6ae47)
+        }
+        for(const u of [-1.39,0,1.39])piece(u,1.087,0,.068,1.1,w+.09,0x92928b)
       }
-      for(const u of [-1.39,0,1.39])piece(u,1.087,0,.068,1.1,w+.09,0x92928b)
     }else{
       const shoulder=bus?1.119:tug?1.28:1.495,top=h-.135
       const lean=bus?.096:tug?.193:.238

@@ -51,3 +51,24 @@ export function readRollout(rows){
   }
   return rows.map(row=>row.slice())
 }
+
+// A short-term projection for the coach, independent of pilot inputs.
+// Only use observed runway-axis deceleration, never assume future braking.
+export function sampleStop(a,previous,dt){
+  const g=a.ground
+  if(!(a.touch||g.rejected)||!a.grounded||a.vs<5||a.ended||
+    Math.abs(a.x)>a.region.width/2||Math.cos(a.yaw)<.984){
+    g.deceleration=0
+    g.sampleTime=0
+    return
+  }
+  const elapsed=Math.min(1.5,(g.sampleTime||0)+dt)
+  const rate=(previous-a.vs)/dt
+  g.deceleration=(g.deceleration||0)+(rate-(g.deceleration||0))*dt/elapsed
+  g.sampleTime=elapsed
+}
+export function stopProjection(a){
+  const g=a.ground
+  if(!(g.sampleTime>=1.25&&g.deceleration>.3))return null
+  return a.vs*a.vs/(2*g.deceleration)
+}

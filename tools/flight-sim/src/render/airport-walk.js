@@ -1,8 +1,10 @@
+import {airportVisit} from './airport-visit.js'
+import {parkedStairs,playerTurn} from './player-turn.js'
 import * as T from 'three'
 import {clamp} from '../sim/aero.js'
-import {undercarriage,doorZ,footX,headX,floorHeight,hallFloor,hallEntrance,hallPost,worldPoint,gateAlignment,walkerPosition,steps} from '../sim/walk.js'
+import {undercarriage,doorZ,footX,floorHeight,hallFloor,hallEntrance,hallPost,worldPoint,gateAlignment,walkerPosition} from '../sim/walk.js'
 import {group,boxes,mesh,box,paint} from './primitives.js'
-import {structural,surfaceBatch,tubing} from './structures.js'
+import {structural,surfaceBatch} from './structures.js'
 import {pools} from './apron.js'
 import {gateOpen,bridgeOpen,entranceOpen,boardingHeight} from '../sim/boarding.js'
 import {gateReflection} from './gate-reflection.js'
@@ -11,55 +13,19 @@ import {gateStairs} from './gate-stairs.js'
 import {jetway,bridgeFitter} from './jetway.js'
 import {terminal} from './terminal.js'
 import {levels,terminalOpen} from '../sim/terminal.js'
+import {party} from '../sim/cabin-riders.js'
 import {travellers} from './travellers.js'
-import {captain} from './captain.js'
+import {captain,captainLight} from './captain.js'
+import {cabinReference} from './cabin-daylight.js'
 import {cabinCamera,stairPose} from './cabin-walk.js'
 import {placard,wood,textile,cushions,rect} from './cabin-finishes.js'
 
-export function airstairs(root,wide=false,doorOnly=false){
-  const flight=group(root,0,0,doorZ),parts=[],bars=[]
+export function airstairs(root,wide=false){
+  const flight=group(root,0,0,doorZ),parts=[]
   const shift=wide?.296:0
-  const grey=0xa4a6a3,white=0xdad9d2,steel=0x647078,yellow=0xf0b437
-  if(!doorOnly){
-    const rise=floorHeight/steps,run=(headX-footX)/steps
-    for(let i=1;i<=steps;i++){
-      const x=footX+run*(i-.5),y=i*rise
-      parts.push([x,y-.033,0,run+.026,.063,1.56,0x676e72],
-        [x+run*.5,y-rise*.5,0,.035,rise,1.56,grey],[x-run*.5,y-.013,0,.05,.025,1.56,yellow])
-    }
-    parts.push([(headX-3.06)*.5,floorHeight-.089,0,-3.06-headX,.178,1.64,grey],
-      [-7.66,.48,0,7.36,.31,1.92,white],[-7.66,.709,0,7.35,.133,1.96,steel])
-    for(const sign of [-1,1]){
-      const z=sign*.798
-      const beam=(x,y,u,v,w,col)=>bars.push([[x,y,z],[u,v,z],w,col])
-      for(let j=0;j<=steps;j+=2){
-        const x=footX+j*run,y=j*rise
-        beam(x,y,x,y+1.02,.043,white)
-      }
-      for(const h of [-.02,.23,.64,1.024]){
-        beam(footX,h+.05,headX,h+floorHeight+.05,h<0?.207:.056,h===1.024?steel:white)
-        beam(headX,h+floorHeight+.05,-3.13,h+floorHeight+.05,h<0?.157:.056,white)
-      }
-      beam(-4.16,.62,-4.16,5.99,.111,steel)
-      beam(-4.26,.64,-8.2,2.96,.106,white)
-      beam(-8.2,.64,-4.64,4.78,.096,steel)
-      beam(-9.6,.64,-9.6,2.3,.094,steel)
-      for(const x of [-10.34,-4.94]){
-        for(const [radius,width,tint] of [[.389,.24,0x242528],[.198,.27,grey]]){
-          const m=mesh(flight,new T.CylinderGeometry(radius,radius,width,20),paint(tint),x,.389,z)
-          m.rotation.x=Math.PI/2
-          structural(m)
-        }
-      }
-      for(const x of [-9.81,-5.62]){
-        parts.push([x,.311,z,.16,.61,.159,steel],[x,.062,z,.46,.09,.39,0x383833])
-      }
-      parts.push([-3.23-shift,floorHeight+1.06,sign*.631,.138,2.19,.111,white])
-    }
-  }
+  const grey=0xa4a6a3,white=0xdad9d2,steel=0x647078
   // Entry sill, gasket, overhead jamb and the open plug door against the hull.
   const h=floorHeight
-  const jambStart=parts.length
   parts.push([-3.165,h+2.132,0,.259,.106,1.41,0xbabbb7],
     [-3.16,h+.018,0,.337,.036,1.37,steel],[-3.291,h+2.043,0,.04,.06,1.29,0x282523])
   for(const sign of [-1,1]){
@@ -67,6 +33,7 @@ export function airstairs(root,wide=false,doorOnly=false){
       [-3.094,h+1.035,sign*.636,.276,2.086,.065,white])
     for(let i=0;i<4;i++)parts.push([-3.312,h+.44+i*.408,sign*.613,.046,.111,.061,grey])
   }
+  const moving=parts.length
   const z=-1.404
   parts.push([-3.366,h+1.054,z,.171,2.09,1.19,0xb0aca4],
     [-3.454,h+1.071,z,.079,2.004,1.111,0xe7e0d3],
@@ -76,7 +43,7 @@ export function airstairs(root,wide=false,doorOnly=false){
   // The A380 shell is wider at the L1 opening. Bring the jamb and open
   // plug door out as a unit, leaving the landing flush with both floors.
   if(wide){
-    for(let i=jambStart;i<parts.length;i++)parts[i][0]-=shift
+    for(let i=0;i<parts.length;i++)parts[i][0]-=shift
     for(const side of [-1,1])
       parts.push([-3.236,h+1.035,side*.619,.503,2.07,.061,white])
     parts.push([-3.267,h+2.106,0,.557,.086,1.27,white])
@@ -84,13 +51,17 @@ export function airstairs(root,wide=false,doorOnly=false){
     parts.push([-3.16,h-.026,0,.384,.061,1.29,steel])
     for(let i=0;i<6;i++)parts.push([-3.062-i*.039,h+.006,0,.016,.004,1.18,grey])
   }
-  const pane=mesh(flight,new T.SphereGeometry(1,20,12),paint(0x3a5261),-3.49-shift,h+1.475,z)
+  const plug=group(flight)
+  const pane=mesh(plug,new T.SphereGeometry(1,20,12),paint(0x3a5261),-3.49-shift,h+1.475,z)
   pane.scale.set(.06,.147,.114)
-  placard(flight,'EXIT',-3.505-shift,h+1.874,z,.397,.126,-Math.PI/2,'#fbf4e8','#972717')
-  structural(boxes(flight,new T.MeshStandardMaterial({roughness:.53,metalness:.23}),parts))
-  if(doorOnly)return
-  tubing(flight,new T.MeshStandardMaterial({roughness:.39,metalness:.35}),bars)
-  pools(flight,[[-7.81,0,13,3.63],[-10.34,0,2.87,3.35],[-4.94,0,2.87,3.35]])
+  placard(plug,'EXIT',-3.505-shift,h+1.874,z,.397,.126,-Math.PI/2,'#fbf4e8','#972717')
+  const mat=new T.MeshStandardMaterial({roughness:.53,metalness:.23})
+  structural(boxes(plug,mat,parts.splice(moving,9)))
+  structural(boxes(flight,mat,parts))
+  return fraction=>{
+    plug.position.z=1.404*(1-T.MathUtils.smoothstep(fraction,.16,1))
+    plug.position.x=-.14*Math.sin(Math.PI*fraction)
+  }
 }
 
 // A walkable section behind the opening in the first terminal's end wall.
@@ -223,17 +194,25 @@ export function apronLens(wide,x,z,side,along,pitch,length){
   return length
 }
 
-export async function walkScene(scene,a,plane,disc,cabin,maps) {
+export function walkScene(scene,a,plane,disc,cabin,maps,fields=[]){
+  const reserve={fields,shared:[disc,...maps]}
+  return airportVisit(scene,a.region,reserve,(mount,own)=>
+    prepareVisit(scene,a,plane,disc,cabin,maps,mount,own))
+}
+
+async function prepareVisit(scene,a,plane,disc,cabin,maps,mount,own){
   const pilot=await captain()
-  const root=group(scene,a.x,0,-a.s)
+  const root=group(mount,a.x,0,-a.s)
+  root.add(pilot.model)
   root.rotation.y=-a.yaw
-  const hall=waitingHall(scene,a,maps)
+  const hall=waitingHall(mount,a,maps)
   const wide=a.model==='a380'
   const mobile=group(root),connected=group(root)
   airstairs(mobile,wide)
-  const station=group(scene),people=group(scene)
+  let parked=false
+  const station=group(mount),people=group(mount)
   station.visible=false
-  const cabinDay=clamp((scene.environmentIntensity-.17)*1.33,0,1)
+  const cabinDay=cabinReference(scene)
   let board,reflection,building,usedGate=false,fit,dock
   let lastX,lastS,lastYaw,lastStand
   function align(){
@@ -248,10 +227,10 @@ export async function walkScene(scene,a,plane,disc,cabin,maps) {
     const concourse=gateHall(station,a,maps)
     gateStairs(station)
     fit=bridgeFitter(jetway(connected,a,maps))
-    airstairs(connected,wide,true)
-    board=await travellers(people,disc)
-    reflection=gateReflection(scene,concourse,people,pilot.model,!!a.wet)
-    building=terminal(scene,station,concourse,pilot.model,board.sources,disc,a,maps[3])
+    airstairs(connected,wide)
+    board=await travellers(people,disc,cabin)
+    reflection=own(gateReflection(scene,concourse,people,pilot.model,!!a.wet))
+    building=own(terminal(scene,station,concourse,pilot.model,board.sources,disc,a,maps[3]))
     await building.ready
   }
   // Looking in through L1 only requires the cross-aisle. Keep the upper
@@ -263,8 +242,15 @@ export async function walkScene(scene,a,plane,disc,cabin,maps) {
     [2.826,floorHeight+1.05,doorZ,.075,.054,.435,0x646667],
     ...[-1,1].map(side=>[0,floorHeight+1.04,doorZ+side*1.42,5.95,2.08,.08,0xd2cabd])
   ])
+  // Non-circuit arrivals can also taxi to a stand. They do not build the terminal.
+  const sources=board?.sources??await Promise.all([...party.map(([id])=>id),7].map(id=>captain(id)))
+  if(!board){
+    const wardrobe=group(root)
+    wardrobe.visible=false
+    for(const subject of sources)wardrobe.add(subject.model)
+  }
   const {model}=pilot
-  root.add(model)
+  const pilotLight=captainLight(cabin,model,cabinDay)
   const shade=mesh(root,new T.PlaneGeometry(1.12,.9),new T.MeshBasicMaterial({
     color:0x0a0e18,transparent:true,depthWrite:false,map:disc,opacity:.79,polygonOffset:true,polygonOffsetFactor:-1}))
   shade.rotation.x=-Math.PI/2
@@ -273,12 +259,30 @@ export async function walkScene(scene,a,plane,disc,cabin,maps) {
   // Sliver triangles on markings can get an unbounded slope bias with a
   // near plane of a few centimetres. Keep only the constant depth offset.
   const biases=new Map()
-  scene.traverse(({material})=>{
+  const remember=({material})=>{
     if(material?.polygonOffset&&material.polygonOffsetFactor)biases.set(material,material.polygonOffsetFactor)
-  })
+  }
+  // The previous airport still exists until this one is fully ready. A
+  // reference in the new bias map would keep the old materials alive.
+  for(const child of scene.children)if(!child.userData.visit)child.traverse(remember)
+  mount.traverse(remember)
   const cabinLens=cabinCamera()
   let previous=0,elapsed=0
-  function show(on,guest){
+  let operation,updateTurn,hatch,openHatch
+  function show(on,guest,turn){
+    if(operation)operation.visible=!!turn
+    plane.hold.value=0
+    if(turn){
+      if(!operation){
+        operation=group(root)
+        hatch=group(operation)
+        openHatch=airstairs(hatch,wide)
+        updateTurn=playerTurn(operation,a,plane,sources,!!a.wet)
+      }
+      hatch.visible=!!turn.transfer?.door
+      openHatch(turn.transfer?.door??0)
+      updateTurn(turn)
+    }
     people.visible=false
     station.visible=false
     if(on){
@@ -287,7 +291,7 @@ export async function walkScene(scene,a,plane,disc,cabin,maps) {
     }
     if(!!plane.door.value!==on)for(const [m,bias] of biases)m.polygonOffsetFactor=on?0:bias
     root.visible=hall.visible=on
-    plane.door.value=+on
+    plane.door.value=turn?+hatch.visible:+on
     if(on){
       cabin.position.copy(root.position);cabin.position.y+=floorHeight
       cabin.quaternion.copy(root.quaternion)
@@ -298,12 +302,18 @@ export async function walkScene(scene,a,plane,disc,cabin,maps) {
       board({airborne:true,flight:a,daylight:cabinDay,boardTime:72+a.time,x:0,z:0})
     }
   }
+  function ensureMobile(){
+    if(parked)return
+    parkedStairs(mobile,wide,sources,!!a.wet)
+    parked=true
+  }
   function frame(camera,w){
     const {x,z,yaw,pitch,first,zone}=w
     const upper=zone==='upper',seated=zone==='cabin'||upper||zone==='internal',stairs=zone==='stairs'
     const bridge=zone==='bridge',gate=zone==='gate',entrance=zone==='entrance'
     const height=w.height
     mobile.visible=!w.jetway
+    if(mobile.visible)ensureMobile()
     connected.visible=!!w.jetway
     station.visible=people.visible=usedGate=connected.visible
     if(usedGate){
@@ -316,11 +326,11 @@ export async function walkScene(scene,a,plane,disc,cabin,maps) {
     const local=walkerPosition(a,w,dock)
     model.position.set(local.x,height,local.z)
     model.rotation.y=Math.PI-w.facing+local.angle
+    pilotLight(a,w)
     shade.position.set(local.x,height+.016,local.z)
     const atDoor=bridge&&x> -10&&z> -30
     cabin.visible=seated||atDoor||!wide&&(stairs||Math.hypot(x+3,z-doorZ)<28)
     if(vestibule)vestibule.visible=!seated&&!atDoor
-    cabin.userData.fill.visible=seated||stairs||atDoor
     // The wing-root fairing and sealant lines sit inside the visual shell.
     // From the aisle, keep the wings, engines and real exterior beyond the liners.
     plane.hull.visible=!seated
@@ -417,12 +427,16 @@ export async function walkScene(scene,a,plane,disc,cabin,maps) {
     // Keep the ramp, crew and bridge in their parked positions. The cabin
     // cutaway, layer 5 and indoor reflections belong to the walking camera.
     station.visible=false
-    if(w){
+    if(w?.turn){
+      model.visible=shade.visible=mobile.visible=connected.visible=false
+      if(vestibule)vestibule.visible=false
+    }else if(w){
       mobile.visible=!w.jetway
+      if(mobile.visible)ensureMobile()
       connected.visible=!!w.jetway
       if(w.jetway)align()
       model.visible=shade.visible=w.zone==='apron'||w.zone==='stairs'
     }
   }
-  return {frame,show,exterior,reflection,terminal:building,sources:board?.sources,aboard:()=>usedGate}
+  return {frame,show,exterior,reflection,terminal:building,sources,aboard:()=>usedGate}
 }

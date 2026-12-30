@@ -1,3 +1,4 @@
+import {pad} from './remote-stands.js'
 import {a380} from './models.js'
 // Local manoeuvring chart in metres. All path points follow the nose wheel.
 // The planner, pavement markings, pilot display and steering controller share it.
@@ -140,7 +141,7 @@ export function onPavement(r,x,s){
   const d=Math.abs(x)
   if(d<=r.width/2)return s>=0&&s<=r.length
   if(s<44.5||s>r.length-44.5)return false
-  if(d>133&&Math.sign(x)!==sideOf(r))return false
+  if(d>133&&Math.sign(x)!==sideOf(r))return d<=pad.outer&&s>=pad.start&&s<=pad.end
   if(d>=154){
     if(s<58.5||s>r.length-58.5)return false
     // The apron and service lanes form a single concrete slab (airfield.js).

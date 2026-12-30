@@ -1,6 +1,8 @@
+import {runwayOccupant} from './departure-traffic.js'
+import {heatBrakes} from './brake-heat.js'
 import {recordSpray} from './wet-trail.js'
 import {a380} from './models.js'
-import {clamp, jet} from './aero.js'
+import {airColumn,clamp, jet} from './aero.js'
 import {onPavement,sideOf,noseArmFor,nosePosition,routePoint,lookAhead,taxiRoute,stands,apronX} from './taxiways.js'
 export {onPavement,countLinks,linkAt} from './taxiways.js'
 import {rad} from './regions.js'
@@ -52,11 +54,12 @@ export function boundary(a,landing=false,roam=false){
 // Geometry used by both the bogie renderer and wheel dynamics. At full
 // extension h is clearance of the lowest main truck above the surface.
 export function groundState(a){
+  const initial=airColumn(a,a.region.elevation).temperature-273.15
   return {nose:a.grounded,taxi:!!a.cold,soft:0,compression:a.grounded?.18:0,compressionRate:0,
     contacts:Array(5).fill(null),rumble:0,scrub:0,impact:0,
     loads:[],spin:[0,0,0,0,0],angle:[0,0,0,0,0],steer:0,grip:0,peak:0,rejected:false,
     noseTime:null,rebounds:0,guide:false,sequence:false,bodySteer:0,tiller:0,
-    temps:[24,24],brake:[0,0],stand:0,exit:-1,route:null,remaining:0,tug:null}
+    brakesHot:false,coreTemps:Array(2).fill(initial),temps:Array(2).fill(initial),brake:[0,0],stand:0,exit:-1,route:null,remaining:0,tug:null}
 }
 export function suspension(a){
   const g=a.ground,sp=Math.sin(a.pitch),cp=Math.cos(a.pitch),sb=Math.sin(a.bank),cb=Math.cos(a.bank)
@@ -124,16 +127,25 @@ export function wheels(a,dt){
   }
 }
 
+// Thin wet film, not standing water. At taxi speed keep the original
+// adhesion. Bound the loss at high speed without a discontinuous lockup.
+export function wetGrip(speed){
+  const t=clamp((speed-30)/48,0,1)
+  const ramp=clamp((speed-8)/22,0,1)
+  return 1+.055*ramp*ramp*(3-2*ramp)-.115*t*t*(3-2*t)
+}
+
 // Resolve tyre forces before integrating position. Combined lateral grip
 // and braking are bounded by a single contact patch budget.
-export function friction(a,dt){
+export function friction(a,dt,fromRest=false){
   const g=a.ground, cos=Math.cos(a.yaw),sin=Math.sin(a.yaw)
   const normal=Math.max(0,jet.g-a.air.fh/a.mass)
   const longitudinal=a.vs*cos+a.vx*sin,lateral=a.vx*cos-a.vs*sin
   // Static grip at rest differs from the available energy dissipation
   // on a moving, water-covered tyre.
   const locked=a.system.parking&&Math.hypot(a.vs,a.vx)<.55
-  const grip=1-g.soft*(a.wet?.56:.39)
+  const film=a.wet&&!locked?wetGrip(Math.hypot(longitudinal,lateral)):1
+  const grip=film*(1-g.soft*(a.wet?.56:.39))
   const limit=normal*(locked?(a.wet?.42:.61):a.wet?.325:.52)*grip
   const corner=clamp((lateral-a.yawRate*pivot(a))/dt,-limit,limit)
   const remaining=Math.sqrt(Math.max(0,limit*limit-corner*corner))
@@ -141,9 +153,11 @@ export function friction(a,dt){
   const pedal=(g.brake[0]+g.brake[1])/2
   const brake=Math.min(remaining,locked?limit:(a.wet?.225:.385)*normal*pedal*grip)
   const speed=Math.max(0,longitudinal-(roll+brake)*dt)
-  if(!locked&&pedal>0)for(let i=0;i<2;i++){
+  if(!locked&&pedal>0&&longitudinal>0&&(!fromRest||speed>0)){
+    const moving=Math.min(dt,longitudinal/(roll+brake))
+    const work=brake*a.mass*(longitudinal+speed)*.5*moving
     // Use the distance actually rolled this step. Static braking does no work.
-    g.temps[i]+=brake*speed*a.mass*dt*g.brake[i]/(2*pedal*3.6e6)
+    for(let i=0;i<2;i++)heatBrakes(g,i,work*g.brake[i]/(2*pedal))
   }
   const slip=lateral-corner*dt
   g.grip=limit?Math.hypot(corner,Math.min(Math.abs(longitudinal)/dt,brake))/limit:0
@@ -181,6 +195,11 @@ export function takeoffSpeeds(a){
   return {v1:vr-(a.wet?14:8),vr,v2:vr+10}
 }
 export function departureWarning(a){
+  const other=runwayOccupant(a)
+  const arrival=a.taxiTraffic?.find(t=>t.inbound&&!t.clear)
+  if(arrival&&(!other||other===arrival)&&arrival.h>0)
+    return '等待 '+arrival.id+(arrival.phase==='pullup'?' 复飞离场':' 进场着陆')
+  if(other)return '跑道占用 · 等待 '+other.id+' 脱离'
   if(!a.system.bus)return '电源断开'
   if(a.system.parking)return '驻车制动未解除'
   if(a.system.manualBrake)return '请先松开持续制动'

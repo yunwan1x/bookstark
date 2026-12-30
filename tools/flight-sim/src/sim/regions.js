@@ -3,12 +3,19 @@ export const regions = {
   hk: { id: 'hk', airport: 'VHHH', runway: '07R', length: 3800, width: 60, threshold: 160, elevation: 8.23,
     lat: 22.296675, lon: 113.8994417, bearing: 70.9, magnetic: 73.9,
     zoom: 13, col: 6684, row: 3572, cols: 12, rows: 8, demScale: 4 },
-  tokyo: { id: 'tokyo', airport: 'RJTT', runway: '34L', length: 3000, width: 60, threshold: 0, elevation: 5.49,
+  // AIP Japan RJTT AD 2.12–13. The 16R landing threshold is 480 m
+  // inboard, but 34L and both take-off runs retain all 3,000 m.
+  tokyo: { id: 'tokyo', airport: 'RJTT', runway: '34L', length: 3000, width: 60, threshold: 0, reverseThreshold: 2520, elevation: 5.49,
     lat: 35.53660, lon: 139.785669, bearing: 330, magnetic: 337,
     zoom: 12, col: 3636, row: 1612, cols: 4, rows: 4, demScale: 4 }
 }
 
 export const rad = Math.PI / 180
+
+// Both stations are measured from the same physical end in the +s frame.
+export function landingThreshold(r, reverse = false) {
+  return reverse ? (r.reverseThreshold ?? r.length) : r.threshold
+}
 
 export function projection(r) {
   const theta = r.bearing * rad

@@ -1,5 +1,6 @@
+import {fanN1} from '../sim/fan.js'
 import * as T from 'three'
-import { glow } from './airframe-geometry.js'
+import { glow, weld } from './airframe-geometry.js'
 import { group, mesh, unlit } from './primitives.js'
 import { jet, clamp } from '../sim/aero.js'
 import {a380} from '../sim/models.js'
@@ -29,29 +30,34 @@ export function engineInstallation(root,m,wide){
 }
 
 export function airframe(lighting) {
-  const root=new T.Group(),door={value:0},m=aircraftMaterials({...lighting,door})
+  const root=new T.Group(),door={value:0},hold={value:0},m=aircraftMaterials({...lighting,door,hold})
   const wide=lighting?.model==='a380'
   const bend=wide?flex380:bending
   const hull=wide?doubleDeck(root,m):fuselage(root,m)
   const tail=empennage(root,m,wide)
   const gear=makeGear(m,wide)
   const engines=engineInstallation(root,m,wide), bogies=[], wings=[], landing=[], mirror=[]
+  // All four fixed wing-root lights share the same circuit. Bake the
+  // housings and lenses in two batches, retaining the unpowered hardware.
+  const lamps=group(root)
+  lamps.name='Wing root landing lights'
+  const lens=new T.MeshStandardMaterial({color:0x495763,roughness:.21,metalness:.24,emissive:0xfff3d9})
   for(const side of [-1,1]){
     wings.push(wide?superWing(root,m,side,mirror):makeWing(root,m,side,mirror))
     for(const x of [4.644,5.069]){
       const edge=wide?-10.97+.692*(x-4.63):-7.16+.69*(x-4)
-      const light=group(root,x*side,wide?-1.09:-1.113,edge)
-      mesh(light,new T.SphereGeometry(.151,12,8),m.titanium).scale.set(1.17,.87,.681)
-      mesh(light,new T.SphereGeometry(.109,12,8),unlit(0xfff3d9),0,0,-.069).scale.z=.54
-      glow(light,m.warm,x<5?2.87:1.73,0,0,-.183)
-      landing.push(light)
+      const y=wide?-1.09:-1.113
+      mesh(lamps,new T.SphereGeometry(.151,12,8),m.titanium,x*side,y,edge).scale.set(1.17,.87,.681)
+      mesh(lamps,new T.SphereGeometry(.109,12,8),lens,x*side,y,edge-.069).scale.z=.54
+      landing.push(glow(lamps,m.warm,x<5?2.87:1.73,x*side,y,edge-.183,'landing'))
     }
   }
+  weld(lamps)
   for(const [x,z] of wide?a380.trucks:trucks)bogies.push(gear(root,x,z,!x))
   const beacon=mesh(root,new T.SphereGeometry(.114,12,8),unlit(0xff3922),0,wide?5.22:3.456,-2)
-  glow(beacon,m.red,1.76,0,.059,0)
+  glow(beacon,m.red,1.76,0,.059,0,'beacon')
   const lower=mesh(root,new T.SphereGeometry(.113,12,8),unlit(0xff3824),0,wide?-3.64:-3.49,1.74)
-  glow(lower,m.red,2.38,0,-.072,.08)
+  glow(lower,m.red,2.38,0,-.072,.08,'beacon')
   const aftLight=mesh(root,new T.SphereGeometry(.08,10,6),unlit(0xfff9e8),0,wide?3.642:2.645,wide?35.69:36.63)
   // The white rear lens sits above the curved tailcone. Keep its core in
   // front of the bezel so a low following camera can see the whole lamp.
@@ -60,7 +66,7 @@ export function airframe(lighting) {
   bezel.rotation.x=.51
   const core=mesh(aftLight,new T.SphereGeometry(.049,20,10),unlit(0xffffff),0,.011,.078)
   core.scale.set(1.41,.89,.592)
-  glow(aftLight,m.flash,1.39,0,.039,.13)
+  glow(aftLight,m.flash,1.39,0,.039,.13,'tail')
   glow(aftLight,m.warm,.44,0,.044,.136)
   // The fixed skins ride on animated groups. Their local transforms never
   // change, but their world matrices and morph weights still update every
@@ -71,7 +77,7 @@ export function airframe(lighting) {
     part.updateMatrix()
     part.matrixAutoUpdate=false
   })
-  let previousTime=0,aftPowered=false
+  let aftPowered=false
   const flow=group(root)
   const stream=new T.LineBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,
     toneMapped:false})
@@ -115,28 +121,29 @@ export function airframe(lighting) {
     arrow.setLength(6+15*Math.sqrt(Math.abs(n)/1e6),2.8,1.2)
   }
   const sight=new T.Vector3(),direction=new T.Vector3(),inverse=new T.Quaternion()
-  return {root,door,hull,outerEngine:engines[3].assembly,ready:m.ready,repaint:m.repaint,view(camera){
+  return {root,door,hold,hull,bodyPaint:m.body,outerEngine:engines[3].assembly,ready:m.ready,repaint:m.repaint,view(camera){
     root.worldToLocal(sight.copy(camera.position)).normalize()
     for(const update of wings)update.view(sight)
     aftLight.visible=aftPowered&&sight.z>.32
   },update(a,analysis,vectors) {
+    m.syncWindshield?.(a)
+    hull.userData.wipers(a)
     const pose=suspension(a)
     root.position.set(a.x,pose.height,-a.s)
     root.rotation.set(a.pitch,-a.yaw,-a.bank,'YXZ')
-    const elapsed=clamp(a.time-previousTime,0,.25)
-    previousTime=a.time
+    m.syncAirframeWet?.(a,root)
     const {tip}=a.wings
     bogies.forEach((update,i)=>update(a,i,pose.extension[i]))
     tail(a)
     aftLight.visible=aftPowered=a.system.bus&&a.system.nav
     for(let i=0;i<2;i++)wings[i](a,tip[i])
-    for(const light of landing)light.visible=a.system.bus&&a.system.landing
-    engines.forEach(({assembly,blades,blur,reverse,x,y},i)=>{
+    const powered=!!(a.system.bus&&a.system.landing)
+    lens.emissiveIntensity=powered?1:0
+    for(const light of landing)light.visible=powered
+    engines.forEach(({assembly,expose,reverse,x,y},i)=>{
       reverse(a.system.reversePower)
       assembly.position.y=y+tip[i<2?0:1]*bend(x)
-      blades.rotation.z=(blades.rotation.z+elapsed*(6*a.system.fanIdle[i]+a.spool[i]*209))%(2*Math.PI)
-      blur.visible=a.spool[i]>.075
-      blur.material.opacity=clamp((a.spool[i]-.075)*2,0,.864)
+      expose(a.system.fanAngle[i],fanN1(a,i))
     })
     beacon.visible=a.system.bus&&a.system.beacon&&a.time%1.24<.24
     lower.visible=a.system.bus&&a.system.beacon&&a.time%1.24>1.01

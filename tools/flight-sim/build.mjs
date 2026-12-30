@@ -13,7 +13,7 @@ const meta=JSON.parse(await readFile('tool.json','utf8'))
 await mkdir(dest,{recursive:true})
 const assets=new Map()
 const result=await build({
-  bundle:true,entryPoints:['src/main.js'],write:false,format:'iife',minify:true,target:'es2020',
+  bundle:true,entryPoints:['src/main.js'],write:false,format:'iife',minify:true,target:'es2020',preserveSymlinks:true,
   alias:{three:engine+'/three.module.min.js'},loader:{'.svg':'text','.webp':'dataurl','.bin':'binary','.glb':'binary'},
   plugins:[{name:'compact-binary',setup(api){
     api.onLoad({filter:/\.(bin|webp)$/},async({path})=>{
@@ -40,7 +40,12 @@ const bootstrap=await build({stdin:{resolveDir:process.cwd(),contents:`
   import {mapArchive} from './asset-codec.mjs'
   const app=document.getElementById('app')
   app.inert=true
-  mapArchive('!FLIGHT_CODE!',${code.length},true)().then(data=>{
+  if(Object.keys(window.__flightPayload||{}).length!==${assets.size}){
+    const loading=document.getElementById('loading')
+    loading.hidden=false
+    loading.textContent='离线资源不完整，请将工具包完整解压到同一目录后重新打开'
+    delete window.__flightPayload
+  }else mapArchive('!FLIGHT_CODE!',${code.length},true)().then(data=>{
     const tag=document.createElement('script')
     tag.textContent=new TextDecoder().decode(data)
     document.body.appendChild(tag)
@@ -58,19 +63,18 @@ const maps=([name])=>/^assets\/(orbit-|globe\.)/.test(name)
 // A local file has opaque origin restrictions. Both variants use classic
 // scripts with no fetch(), so WebGL textures always decode from data URLs.
 function page(split){
-  const source=split?'Object.assign(window.__flightPayload,'+data(entries.filter(row=>!maps(row)))+');':
-    'window.__flightPayload='+data(entries)+';'
-  const atlas=split?'<script src="earth-data.js"></script>':''
+  const source=split?'':'window.__flightPayload='+data(entries)+';'
+  const scripts=split?'<script src="earth-data.js"></script><script src="scene-data.js"></script>':''
   return html.replace('/* bundle */',()=>css)
-    .replace('<script>/* application */</script>',()=>atlas+'<script>'+source+boot+'</script>')
+    .replace('<script>/* application */</script>',()=>scripts+'<script>'+source+boot+'</script>')
     +'\n<!--\n'+license+'\n'+credit+'\n-->\n'
 }
 const install=dest+'/install-'+meta.version
 await mkdir(install,{recursive:true})
 const entry=page(true)
-if(Buffer.byteLength(entry)>20*1024*1024)throw Error('HTML exceeds 20 MiB: '+Buffer.byteLength(entry))
 await writeFile(install+'/index.html',entry)
 await writeFile(install+'/earth-data.js','window.__flightPayload='+data(entries.filter(maps))+';')
+await writeFile(install+'/scene-data.js','Object.assign(window.__flightPayload||(window.__flightPayload={}),'+data(entries.filter(row=>!maps(row)))+');')
 const standalone=page(false)
 await writeFile(dest+'/index.html',standalone)
 await copyFile(dest+'/index.html',dest+'/flight-sim-'+meta.version+'.html')
@@ -79,5 +83,5 @@ for(const [input,output] of [['tool.json','tool.json'],['NOTICE.md','NOTICE.md']
   await copyFile(input,install+'/'+output)
 }
 const archive='bookstark-flight-sim-'+meta.version+'.zip'
-execFileSync('zip',['-q','-FS',dest+'/'+archive,'tool.json','index.html','earth-data.js','NOTICE.md','THREE-LICENSE.txt'],{cwd:install})
+execFileSync('zip',['-q','-FS',dest+'/'+archive,'tool.json','index.html','earth-data.js','scene-data.js','NOTICE.md','THREE-LICENSE.txt'],{cwd:install})
 console.log('Standalone',Buffer.byteLength(standalone),'package entry',Buffer.byteLength(entry),archive)

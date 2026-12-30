@@ -101,10 +101,11 @@ test('both airports tow and guide the longer nose arm from each stand to the run
   }
 })
 
-test('A380 rotation speeds scale with wing loading and RTO stops on wet and dry strips',()=>{
+test('A380 rotation speeds scale with wing loading and RTO stops on wet and dry strips',t=>{
   assert.equal(takeoffSpeeds(createFlight()).vr,155)
   for(const wet of [false,true])for(const wind of [0,20]){
     const a=wide('takeoff',{wet,wind:wind/knots})
+    const initial=a.ground.temps[0]
     command(a,'rto');command(a,'at')
     assert.match(command(a,'ga'),/起飞推力/)
     const v=takeoffSpeeds(a)
@@ -114,7 +115,10 @@ test('A380 rotation speeds scale with wing loading and RTO stops on wet and dry 
     command(a,'idle')
     run(a,150)
     assert.equal(a.ended,'中断起飞已停稳')
-    assert.ok(a.s<2300&&a.ground.temps[0]>90)
+    const rise=a.ground.temps[0]-initial
+    t.diagnostic(JSON.stringify({wet,wind,stop:a.s,initial,rise}))
+    assert.ok(a.s<2300)
+    assert.ok(rise>66)
     while(b.h<305&&!b.ended&&b.time<110){
       if(b.h>16&&!b.ap.cmd){command(b,'gear');command(b,'cmd')}
       step(b,{pull:+(b.h<16&&b.pitchTarget<.174&&b.air.ias>=v.vr)})

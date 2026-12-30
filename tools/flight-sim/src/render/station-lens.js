@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {lensTargets} from './lens-targets.js'
 
 // The concourse lights, painted signs and sky are captured in linear light.
 // Only the final pass is display-referred. Keep the HUD out of both targets.
@@ -121,25 +122,16 @@ void main(){
   #include <colorspace_fragment>
 }`
 
-export function stationLens(device,quality){
+export function stationLens(device,quality,targets){
   if(!device.extensions.has('EXT_color_buffer_float'))return
-  const size=new T.Vector2()
-  const camera=new T.OrthographicCamera(-1,1,1,-1,0,2)
+  targets??=lensTargets(device)
   const quad=new T.PlaneGeometry(2,2)
-  const buffer=new T.WebGLRenderTarget(1,1,{
-    type:T.HalfFloatType,depthTexture:new T.DepthTexture(1,1),
-    samples:Math.min(4,device.capabilities.maxSamples)
-  })
-  // Contact shading stores two half-floats per sample, occlusion and depth.
-  const shading=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,format:T.RGFormat,depthBuffer:false})
-  const glare=new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:T.HalfFloatType,
-    generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
   const uniforms={
-    brightSpots:{value:glare.texture},
-    occlusionMap:{value:shading.texture},pixel:{value:new T.Vector2()},
-    depthMap:{value:buffer.depthTexture},
+    brightSpots:targets.brightSpots,
+    occlusionMap:targets.occlusionMap,pixel:targets.pixel,
+    depthMap:targets.depthMap,
     reciprocal:{value:new T.Vector2()},ray:{value:new T.Vector2()},
-    frame:{value:buffer.texture},night:{value:0}}
+    frame:targets.frame,night:{value:0}}
   const pass=(fragmentShader,toneMapped)=>{
     const m=new T.ShaderMaterial({vertexShader:vertex,fragmentShader,uniforms,
       depthWrite:false,depthTest:false,toneMapped})
@@ -153,34 +145,16 @@ export function stationLens(device,quality){
   const finish=pass(output,true)
   return {
     draw(scene,eye,walk,wet){
-      device.getDrawingBufferSize(size)
-      buffer.setSize(size.x,size.y)
-      shading.setSize(Math.ceil(size.x/2),Math.ceil(size.y/2))
-      glare.setSize(Math.ceil(size.x/4),Math.ceil(size.y/4))
-      uniforms.pixel.value.set(1/size.x,1/size.y)
       uniforms.reciprocal.value.set(1/eye.near,1/eye.far)
       const p=eye.projectionMatrix.elements
       uniforms.ray.value.set(1/p[0],1/p[5])
       uniforms.night.value=+!!wet
-      const previous=device.getRenderTarget()
-      try{
-        device.setRenderTarget(buffer)
-        device.render(scene,eye)
-        // Start the multisampled colour pass before preparing the lens passes.
-        device.getContext().flush()
-        device.setRenderTarget(shading)
-        device.render(ao,camera)
-        device.setRenderTarget(glare)
-        device.render(threshold,camera)
-      }finally{device.setRenderTarget(previous)}
-      device.render(finish,camera)
+      targets.draw(scene,eye,finish,ao,threshold)
     },
     dispose(){
-      buffer.dispose()
-      shading.dispose()
+      targets.release(finish)
       ao.material.dispose()
       threshold.material.dispose()
-      glare.dispose()
       finish.material.dispose()
       quad.dispose()
     }

@@ -2,7 +2,7 @@ import * as T from 'three'
 import {rounded} from './interior-materials.js'
 import {mesh,group} from './primitives.js'
 import {attach,location,contact,mat,tan,surface,label,plate,keycap,dial,line,green,cyan,amber} from './deck-parts.js'
-import {alertState,timerText,tuning} from '../sim/panel.js'
+import {masterLamps,timerText,tuning} from '../sim/panel.js'
 
 // The wide station, the forward view and the close-ups refer to the same
 // controls. Each projected rectangle belongs to its physical control.
@@ -25,7 +25,8 @@ function strip(parent,bind,w,h,fields,scale=1) {
       if(key==='trim')return Math.round(a.trim*1800/Math.PI)/10
       if(key==='apu')return s.apuSpeed>=1?'AVAIL':s.apu?'START':'OFF'
       if(key==='parking')return s.parking?'SET':'OFF'
-      if(key==='std')return d.baro===1013
+      if(key==='std')return d.std
+      if(key==='baro'&&d.std)return d.preset
       if(key==='clock')return timerText(d.chronometer)
       if(key==='reset'||key==='check')return false
       return d[key]
@@ -94,21 +95,21 @@ function master(parent,bind){
   const draw=surface(parent,41,52,4,-22)
   bind(parent,0,0,3,41,52,'aux:warning','主警告与警告灯测试')
   return (a,light)=>{
-    const d=a.system.instruments,m=alertState(a),flash=m&&m!==d.acknowledged&&(m==='TEST'||a.time%1<.6)
-    draw([m,flash].join(),c=>{
+    const {message,red,amber}=masterLamps(a)
+    draw([message,red,amber].join(),c=>{
       keycap(c,'',20.5,26,38,48,false)
-      c.fillStyle=flash?'#ed3022':m?'#803224':'#461f1d'
+      c.fillStyle=red?'#ed3022':'#461f1d'
       c.fillRect(4,5,33,19)
-      label(c,'MASTER',20.5,10,6.4,flash?'#fff':'#eaa9a0')
-      label(c,'WARN',20.5,18,7,flash?'#fff':'#eaa9a0')
-      c.fillStyle=flash?'#e08b16':'#4c3718';c.fillRect(4,27,33,19)
-      label(c,'CAUT',20.5,36,7.8,flash?'#fffbef':'#e7b670')
-    },flash?1.65:light)
+      label(c,'MASTER',20.5,10,6.4,red?'#fff':'#eaa9a0')
+      label(c,'WARN',20.5,18,7,red?'#fff':'#eaa9a0')
+      c.fillStyle=amber?'#e08b16':'#4c3718';c.fillRect(4,27,33,19)
+      label(c,'CAUT',20.5,36,7.8,amber?'#fffbef':'#e7b670')
+    },red||amber?1.65:light)
   }
 }
 const screenDials=[['dimPfd','PFD','主飞行屏亮度'],['dimNd','ND','导航屏亮度'],['dimSys','EICAS','发动机与系统屏亮度']]
 const pages=[['n1Page','ENG','发动机明细','aux'],['sysPage','SYS','翻阅系统页','aux']]
-const nav=[['nd','MODE','导航方式'],['range','RANGE','地图范围'],['baro','BARO','气压基准'],['std','STD','复位标准气压','aux']]
+const nav=[['nd','MODE','导航方式'],['range','RANGE','地图范围'],['baro','BARO','气压基准'],['std','STD','切换标准气压','aux']]
 const heat=side=>[['shoulder'+side,'SHLDR','肩部加热'],['foot'+side,'FOOT','脚部加热'],['vent'+side,'AIR','通风量']]
 const lighting=side=>[['map'+side,'MAP','地图灯'],['read'+side,'READ','阅读灯'],['wiper'+side,'WIPER','雨刷速度']]
 export function auxiliary(root,wide,bind){

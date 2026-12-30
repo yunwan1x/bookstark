@@ -1,7 +1,8 @@
+import {serviceRoad,serviceCrossings,tugLights} from '../sim/service-road.js'
 import {obstacle,parkedObstacles} from './ground-obstacles.js'
 import {servicePanels,decal} from './service-panels.js'
 import * as T from 'three'
-import {boxes,mesh} from './primitives.js'
+import {boxes,mesh,attenuateGlow} from './primitives.js'
 import {canvas} from './terrain.js'
 
 import {structural,surfaceBatch} from './structures.js'
@@ -42,6 +43,7 @@ export function pools(root,items,glow=false) {
   const material=new T.MeshBasicMaterial({map:new T.CanvasTexture(c),color:glow?0xffd295:0x0a131a,
     transparent:true,blending:glow?T.AdditiveBlending:T.NormalBlending,opacity:glow?.39:.79,depthWrite:false,
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-8})
+  if(glow)material.onBeforeCompile=attenuateGlow
   const batch=new T.InstancedMesh(new T.PlaneGeometry().rotateX(-Math.PI/2),material,items.length)
   const obj=new T.Object3D()
   items.forEach(([x,z,w,d,yaw=0,h=.011],i)=>{
@@ -453,7 +455,11 @@ export function gateEquipment(root,rand,dusk,shadow,region,side,materials) {
     const end=apronEnd+22
     const road=553
     for(const x of [road-6,road+6])stripe(x,(68+end)/2,.25,end-68)
-    for(let s=73;s<end;s+=11)stripe(road,s,.2,5)
+    for(let s=73;s<end;s+=11)if(serviceCrossings.every(c=>Math.abs(s-c)>5))stripe(road,s,.2,5)
+    for(const s of serviceCrossings){
+      for(let i=-5;i<=5;i++)stripe(road+i,s,.53,3.6)
+      for(const k of [-1,1])stripe(road+3*k,s+3.25*k,5.3,.35)
+    }
     // Equipment islands sit between adjacent wingtip safety envelopes.
     for(const [i,spot] of passengerStands.entries()){
       const s=(spot.s+(passengerStands[i+1]?.s??spot.s+100))/2
@@ -492,11 +498,15 @@ export function gateEquipment(root,rand,dusk,shadow,region,side,materials) {
     for(let s=101,i=0;s<region.length-75;s+=99+rand()*123,i++) {
       const lane=i%2?1:-1,type=['truck','bus','tug','tanker','bus'][i%5]
       const x=side*((s<apronEnd+22?553:228)+lane*2.35)
+      if(s<apronEnd+22)continue
       if(root.userData.barriers?.some(([u,z,w,d])=>Math.abs(x-u)<w+2&&Math.abs(s+z)<d+8))continue
       fleet.vehicle(x,-s,lane*Math.PI*.5,type,i%3?white:0xe9b342)
     }
     fleet.finish()
-    structural(mesh(root,details.geometry(),cladding(servicePanels(dusk),.373,.18,dusk?.129:0)))
+    const atlas=servicePanels(dusk)
+    root.userData.fleetAtlas=atlas
+    if(region.length&&root.userData.obstacles&&root.userData.barriers)movingTugs(root,materials,dusk,side,atlas)
+    structural(mesh(root,details.geometry(),cladding(atlas,.373,.18,dusk?.129:0)))
     const signsTexture=new T.CanvasTexture(labels)
     signsTexture.colorSpace=T.SRGBColorSpace
     signsTexture.anisotropy=4
@@ -523,4 +533,53 @@ export function gateEquipment(root,rand,dusk,shadow,region,side,materials) {
     pools(root,shade)
   }
   return {gate,finish}
+}
+
+// One shared set of geometry, materials and decals per airfield.
+function movingTugs(root,materials,dusk,side,atlas){
+  const {obstacles,barriers}=root.userData
+  const road=serviceRoad(side,obstacles,barriers)
+  const model=new T.Group(),parts=[],lamps=[],contacts=[],details=surfaceBatch()
+  const factory=groundFleet(model,materials,parts,lamps,contacts,dusk,details)
+  factory.vehicle(0,0,0,'tug',0xe9b342)
+  factory.finish()
+  structural(boxes(model,new T.MeshLambertMaterial(),parts))
+  if(lamps.length)boxes(model,new T.MeshBasicMaterial(),lamps)
+  structural(mesh(model,details.geometry(),cladding(atlas,.373,.18,dusk?.129:0)))
+  pools(model,contacts)
+  boxes(model,new T.MeshBasicMaterial(),[-1,1].map(k=>[2.433,.8,k*.9,.018,.092,.22,0xff351b])).name='Stop lamps'
+  // Local -X faces forward and +Z is the driver's left.
+  for(const k of [-1,1])boxes(model,new T.MeshBasicMaterial(),
+    [-1,1].map(e=>[e*2.447,1.04,k*.98,.04,.14,.24,0xffa20a])).name=k>0?'Left indicator':'Right indicator'
+  // Beyond 160 m a single instanced silhouette replaces the decals,
+  // contact shadow, trim, wheels and separate lamp batches.
+  const distant=new T.Group()
+  boxes(distant,new T.MeshLambertMaterial(),[
+    [0,.8,0,4.7,.86,2.37,0xe9b342],[-1.12,1.56,0,2.25,.7,2.27,0x253543],
+    [-1.12,1.96,0,2.4,.16,2.37,0xe9b342],[-1.51,.4,0,.75,.8,2.4,0x222528],
+    [1.51,.4,0,.75,.8,2.4,0x222528]
+  ])
+  const fleet=road.cars.map((v,i)=>{
+    const group=i?model.clone():model
+    const far=i?distant.clone():distant
+    root.add(group,far)
+    return {v,group,far,left:group.getObjectByName('Left indicator'),right:group.getObjectByName('Right indicator'),brakes:group.getObjectByName('Stop lamps')}
+  })
+  root.userData.updateService=eye=>{
+    for(const {v,group,far,brakes,left,right} of fleet){
+      const d2=(eye.x-v.x)**2+(eye.z+v.s)**2+eye.y**2
+      group.visible=d2<(group.visible?170:150)**2
+      far.visible=!group.visible&&d2<480**2
+      if(!group.visible&&!far.visible)continue
+      const active=group.visible?group:far
+      active.position.set(v.x,0,-v.s)
+      active.rotation.y=v.angle
+      brakes.visible=v.brake
+      if(group.visible){
+        const signal=tugLights(road,v)
+        left.visible=signal.left
+        right.visible=signal.right
+      }
+    }
+  }
 }

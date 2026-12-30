@@ -1,8 +1,11 @@
+import {radioHeight} from '../sim/radio-height.js'
+import {stopProjection} from '../sim/rollout-log.js'
+import {nosePosition} from '../sim/taxiways.js'
 import {reverseCutoff,leversIdle} from '../sim/systems.js'
 import {clamp,feet,knots} from '../sim/aero.js'
 import {rad} from '../sim/regions.js'
 import {flightModes} from './instruments.js'
-import {approaching,deviation,goAroundWarning} from '../sim/guidance.js'
+import {approaching,deviation,goAroundWarning,rolloutMode} from '../sim/guidance.js'
 
 const $=id=>document.getElementById(id)
 const round=Math.round
@@ -65,12 +68,15 @@ export function landingHUD(a,analysis,focused){
   $('exitTaxi').hidden=!roll
   $('exitTaxi').textContent=a.ground.exitArmed?'取消自动脱离':'自动脱离至 P'+(a.ground.stand+1)
   $('arrival').textContent=a.region.airport+'  '+a.region.runway
-  const remaining=Math.max(0,a.region.length-a.s)
-  $('phase').textContent=roll?'接地滑跑':p.vertical==='GA'?'复飞':a.h<15.5?'拉平':p.managed?'辅助着陆':p.mode==='APP'?'APP 引导':p.cmd?p.mode+' · '+p.vertical:a.challenge?'偏航挑战':'手动进近'
-  $('arrivalRange').textContent=a.s<a.region.threshold?'距入口 '+distance(a.region.threshold-a.s):'跑道剩余 '+distance(remaining)
+  const remaining=Math.max(0,a.region.length-(roll?nosePosition(a)[1]:a.s))
+  const stop=roll?stopProjection(a):null
+  $('phase').textContent=roll?(!a.grounded?'接地弹跳':rolloutMode(a)==='active'?'自动对正':'手动方向'):p.vertical==='GA'?'复飞':a.h<15.5?'拉平':p.managed?'辅助着陆':p.mode==='APP'?'APP 引导':p.cmd?p.mode+' · '+p.vertical:a.challenge?'偏航挑战':'手动进近'
+  const range=$('arrivalRange')
+  range.classList.toggle('short',stop!==null&&stop>remaining)
+  range.textContent=stop!==null?'余 '+distance(remaining)+' · 估停 '+distance(stop):a.s<a.region.threshold?'距入口 '+distance(a.region.threshold-a.s):'跑道剩余 '+distance(remaining)
   $('valueA').textContent=roll?'地速  kt':'离地  ft'
   $('valueB').textContent=roll?'滑跑  m':'垂直速度  ft/min'
-  $('readingA').textContent=round(roll?Math.hypot(a.vx,a.vs)*knots:Math.max(0,a.h)*feet)
+  $('readingA').textContent=round(roll?Math.hypot(a.vx,a.vs)*knots:radioHeight(a)*feet)
   $('readingB').textContent=round(roll?a.s-t.s:a.vh*feet*60)
   $('localizer').style.setProperty('--deflection',clamp(-a.x*1.45,-48,48)+'%')
   const vs=deviation(a)

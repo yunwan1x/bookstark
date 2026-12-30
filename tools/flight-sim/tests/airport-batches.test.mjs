@@ -1,3 +1,4 @@
+import {onPavement,sideOf} from '../src/sim/taxiways.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {build} from 'esbuild'
@@ -56,6 +57,21 @@ for(const r of Object.values(regions))test(r.id+' apron partition keeps all inst
   scene.addEventListener('childremoved',e=>originals.push(e.child))
   const maps=new Proxy({},{get:(o,k)=>o[k]??=new T.Texture()})
   airport(scene,r,new T.Texture(),r.id==='tokyo',false,maps,{model:'a380'})
+  // All three vehicle bodies at each remote bay stay on the landward
+  // side of the seawall and retain matching pedestrian footprints.
+  const trains=scene.userData.obstacles.filter(o=>o.kind==='vehicle'&&o.x*sideOf(r)<0)
+  assert.equal(trains.length,6)
+  for(const o of trains){
+    const edge=o.x-sideOf(r)*o.hx
+    assert.ok(onPavement(r,edge,-o.z)&&Math.abs(edge)<236)
+    assert.ok(scene.userData.barriers.some(([x,z])=>x===o.x&&z===o.z))
+  }
+  for(const s of [338,r.length-338]){
+    const x=-sideOf(r)*79
+    assert.equal(onPavement(r,x,s),false)
+    assert.ok(scene.userData.obstacles.some(b=>b.kind==='mast'&&b.x===x&&b.z===-s))
+    assert.ok(scene.userData.barriers.some(([u,z])=>u===x&&z===-s))
+  }
   scene.updateMatrixWorld(true)
   const items=[]
   scene.traverse(m=>{if(m.isMesh)items.push(m)})

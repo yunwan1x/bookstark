@@ -1,20 +1,16 @@
 import * as T from 'three'
+import {lensTargets} from './lens-targets.js'
 
 // Use the actual camera depth to separate the subject from the apron. The
 // tracking camera is moving with the aircraft, so the ground streaks in the
 // opposite direction. Only the tracking and engine lenses need this pass.
-export function photographicLens(device) {
+export function photographicLens(device,targets) {
   if(!device.extensions.has('EXT_color_buffer_float'))return
-  const size=new T.Vector2()
-  const camera=new T.OrthographicCamera(-1,1,1,-1,0,2)
+  targets??=lensTargets(device)
   const pass=new T.Scene()
-  const buffer=new T.WebGLRenderTarget(1,1,{
-    type:T.HalfFloatType,depthTexture:new T.DepthTexture(1,1),
-    samples:Math.min(device.capabilities.maxSamples,4)
-  })
   const uniforms={
-    frame:{value:buffer.texture},depthMap:{value:buffer.depthTexture},
-    pixel:{value:new T.Vector2()},range:{value:new T.Vector2()},
+    frame:targets.frame,depthMap:targets.depthMap,
+    pixel:targets.pixel,range:{value:new T.Vector2()},
     focus:{value:222},velocity:{value:0},closeUp:{value:0},apron:{value:0}
   }
   const mat=new T.ShaderMaterial({
@@ -66,21 +62,15 @@ export function photographicLens(device) {
   pass.add(quad)
   return {
     draw(scene,eye,focus,velocity,closeUp,apron=false) {
-      device.getDrawingBufferSize(size)
-      buffer.setSize(size.x,size.y)
-      uniforms.pixel.value.set(1/size.x,1/size.y)
       uniforms.range.value.set(eye.near,eye.far)
       uniforms.focus.value=focus
       uniforms.velocity.value=Math.min(22,velocity*.15)
       uniforms.closeUp.value=+closeUp
       uniforms.apron.value=+apron
-      device.setRenderTarget(buffer)
-      try{device.render(scene,eye)}
-      finally{device.setRenderTarget(null)}
-      device.render(pass,camera)
+      targets.draw(scene,eye,pass)
     },
     dispose() {
-      buffer.dispose()
+      targets.release(pass)
       mat.dispose()
       quad.geometry.dispose()
     }

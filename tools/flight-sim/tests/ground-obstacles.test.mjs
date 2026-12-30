@@ -35,6 +35,8 @@ for(const r of Object.values(regions))test(r.id+' airside footprints follow mirr
   concourse(scene,r,side,true,[],maps)
   const {obstacles,barriers}=scene.userData
   const first=firstHall(r)
+  const laneBlocks=barriers.filter(([x,z,w,d])=>Math.abs(x-side*553)<w+5.6&&-z+d>99&&-z-d<849)
+  assert.equal(laneBlocks.length,6,JSON.stringify(laneBlocks).slice(0,320))
   assert.equal(scene.userData.standShells.length,stands.length)
   const at=(kind,x,s)=>obstacles.find(b=>b.kind===kind&&Math.abs(b.x-side*x)<.001&&Math.abs(b.z+s)<.001)
   for(const [i,{s}] of stands.entries()){

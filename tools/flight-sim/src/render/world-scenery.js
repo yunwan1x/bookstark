@@ -1,6 +1,6 @@
 import {obstacle,stationHalls} from './ground-obstacles.js'
 import * as T from 'three'
-import {stands,apronEnd,apronX} from '../sim/taxiways.js'
+import {stands,apronEnd,apronX,sideOf} from '../sim/taxiways.js'
 import {rad} from '../sim/regions.js'
 import {firstHall} from '../sim/walk.js'
 import {canvas} from './terrain.js'
@@ -66,6 +66,17 @@ function stationShell(root,materials,night){
     [-12,.5,-45.2,2.76,1,1.35,0x282e32],[-12,1.14,-45.2,3.23,.42,1.59,0xeec24b]]
   for(const k of [-1,1])for(let i=0;i<7;i++)
     link.push([-12+k*1.81,6.61,-53.25+i*1.41,.08,1.63,1.29,0x455f71])
+  // Folded rubber bellows, telescoping seals, drive column and tread plates.
+  for(const k of [-1,1]){
+    for(let j=0;j<7;j++)link.push([-12+k*1.84,6.63,-53.25+j*1.41,.049,.062,1.284,0x8d9faa],
+      [-12+k*1.834,5.72,-53.25+j*1.41,.086,.079,1.396,0x56626e])
+    for(const h of [4.86,5.19,7.54,7.93])link.push([-12+k*1.82,h,-48.99,.094,.06,9.84,0x526272])
+    for(let i=0;i<6;i++)link.push([-12+k*1.938,6.32,-43.81+.244*i,.078,3.45,.121,0x232b32])
+    link.push([-12+k*.61,2.95,-45.2,.169,3.26,.167,0x465765],[-12+k*.61,1.94,-45.2,.25,1.16,.249,0x9eacb2])
+    for(const z of [-46.65,-49.93])link.push([-12+k*1.868,6.44,z,.096,3.22,.183,0x687780])
+    for(let i=0;i<6;i++)link.push([-12+k*(.23+i*.237),1.13,-44.38,.138,.342,.046,0x2f3236])
+  }
+  for(let j=0;j<6;j++)link.push([-12,8.14,-43.81+.244*j,3.924,.122,.117,0x2d3339])
   const glazing=new T.MeshStandardMaterial({map:materials.terminal,vertexColors:true,roughness:.36,metalness:.19,side:T.DoubleSide,
     emissiveMap:materials.terminal,emissive:night?0xffdcaa:0x0d1525,emissiveIntensity:night?.68:.18})
   structural(mesh(terminal,wall.geometry(),glazing))
@@ -123,11 +134,12 @@ export function showStations(data,connected,observer){
 
 // A service-road and apron weathering atlas in runway metres. Alpha preserves
 // the joints, markings and shadows on the existing 3D taxi surfaces below.
-function aprons(parent,a,night){
-  const r=a.region,hk=r.id==='hk',side=hk?-1:1,L=r.length,first=firstHall(r)
+const sheetWidth=703,sheetCenter=554.5,inset=58.5
+function aprons(parent,r,night){
+  const hk=r.id==='hk',side=sideOf(r),L=r.length,first=firstHall(r)
   const tile=canvas(1280,4096),c=tile.getContext('2d'),rand=randomSequence(8114)
-  const h=tile.height/(L-117),w=tile.width/703
-  c.setTransform(0,-h,side*w,0,tile.width/2-side*w*554.5,h*(L-58.5))
+  const length=L-2*inset,h=tile.height/length,w=tile.width/sheetWidth
+  c.setTransform(0,-h,side*w,0,tile.width/2-side*w*sheetCenter,h*(L-inset))
   function rect(s,x,l,d,tint){
     c.fillStyle=tint;c.fillRect(s-l/2,x-d/2,l,d)
   }
@@ -211,19 +223,18 @@ function aprons(parent,a,night){
   const map=new T.CanvasTexture(tile)
   map.colorSpace=T.SRGBColorSpace
   map.anisotropy=4
-  const layer=mesh(parent,new T.PlaneGeometry(703,L-117,10,Math.ceil((L-117)/72)),new T.MeshBasicMaterial({map,transparent:true,
-    color:night?0x394359:0xc2cacc,opacity:night?.68:.81,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-.16,polygonOffsetUnits:-4}),side*554.5,.025,-L/2)
+  const layer=mesh(parent,new T.PlaneGeometry(sheetWidth,length,10,Math.ceil(length/72)),new T.MeshBasicMaterial({map,transparent:true,
+    color:night?0x394359:0xc2cacc,opacity:night?.68:.81,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-.16,polygonOffsetUnits:-4}),side*sheetCenter,.025,-L/2)
   layer.rotation.x=-Math.PI/2
   layer.renderOrder=-1
+  return layer
 }
 
-export function worldScenery(scene,geo,a,night){
-  const root=group(scene)
-  aprons(root,a,night)
+function shoreline(root,proj,ground,region,night){
   // Reproject the actual offline satellite atlas over sea-level terrain. The
   // elevation mesh remains in front on the hills. Blend off at the tile edges.
-  const p=geo.proj.local(.5,.5)
-  const mat=new T.MeshBasicMaterial({map:geo.ground.material.map,transparent:true,
+  const p=proj.local(.5,.5)
+  const mat=new T.MeshBasicMaterial({map:ground.material.map,transparent:true,
     color:night?0x34405a:0xcedae2,depthWrite:false})
   mat.onBeforeCompile=shader=>{
     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
@@ -231,17 +242,88 @@ export function worldScenery(scene,geo,a,night){
       vec2 edge=min(vMapUv,1.-vMapUv);
       diffuseColor.a*=smoothstep(.005,.09,min(edge.x,edge.y));`)
   }
-  const coast=mesh(root,new T.PlaneGeometry(geo.proj.width,geo.proj.height,64,48),mat,p.x,-1.2,-p.s)
-  coast.rotation.set(-Math.PI/2,a.region.bearing*rad,0,'YXZ')
+  const coast=mesh(root,new T.PlaneGeometry(proj.width,proj.height,64,48),mat,p.x,-1.2,-p.s)
+  coast.rotation.set(-Math.PI/2,region.bearing*rad,0,'YXZ')
   coast.renderOrder=3
-  const blend=geo.ground.material.userData.atlasMix
-  return pose=>{
-    root.visible=!!pose
-    const height=pose?.y||0
-    const weight=T.MathUtils.smoothstep(height,90,1320)
-    if(blend)blend.value=weight*.94
-    if(!pose)return
-    coast.visible=weight>0
-    mat.opacity=weight*.93
+  return coast
+}
+
+// The two route airports share a mutable world object. Pin the projection,
+// terrain and runway together for the lifetime of this particular field.
+export function worldScenery(scene,{proj,ground},{region},night){
+  const blend=ground.material.userData.atlasMix
+  const frustum=new T.Frustum(),clip=new T.Matrix4()
+  // Preload a little beyond the visible edge. These coordinates are in the
+  // same runway frame as the camera, including the mirrored Hong Kong apron.
+  const margin=48
+  const bounds=new T.Box3().setFromCenterAndSize(
+    new T.Vector3(sideOf(region)*sheetCenter,.025,-region.length/2),
+    new T.Vector3(sheetWidth+2*margin,2,region.length-2*inset+2*margin))
+  let root,apron,coast,timer=null,closed=false
+  function inView(camera){
+    if(!camera)return true
+    camera.updateMatrixWorld()
+    clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
+    return frustum.setFromProjectionMatrix(clip).intersectsBox(bounds)
   }
+  function release(layer){
+    layer.removeFromParent()
+    layer.geometry.dispose()
+    layer.material.dispose()
+  }
+  function evict(){
+    timer=null
+    if(apron&&!apron.visible){
+      const map=apron.material.map
+      release(apron)
+      map.dispose()
+      map.image.width=map.image.height=0
+      apron=null
+    }
+    // The shoreline borrows the DEM's map, also sampled by grass and city
+    // shaders. Only its material and mesh belong to this layer.
+    if(coast&&!coast.visible){
+      release(coast)
+      coast=null
+    }
+    if(root&&!apron&&!coast){
+      root.removeFromParent()
+      root=null
+    }
+  }
+  // Only the world survey supplies a pose. Service and spotter cameras also
+  // have observer coordinates but use the physical airport surfaces.
+  function update(pose,camera){
+    if(closed)return
+    const survey=!!pose&&scene.visible
+    const weight=survey?T.MathUtils.smoothstep(pose.y,90,1320):0
+    if(blend)blend.value=weight*.94
+    const showApron=survey&&inView(camera)
+    if(showApron||weight>0)root??=group(scene)
+    if(!root)return
+    if(showApron)apron??=aprons(root,region,night)
+    if(weight>0)coast??=shoreline(root,proj,ground,region,night)
+    if(apron)apron.visible=showApron
+    if(coast){
+      coast.visible=weight>0
+      coast.material.opacity=weight*.93
+    }
+    root.visible=showApron||weight>0
+    // A paused survey may never request another frame. Keep the uploaded
+    // atlas through quick camera changes, then reclaim both canvas and GPU.
+    if(showApron){
+      if(timer!==null)clearTimeout(timer)
+      timer=null
+    }else if(timer===null&&(apron||!root.visible))timer=setTimeout(evict,6000)
+  }
+  update.dispose=()=>{
+    if(closed)return
+    closed=true
+    if(timer!==null)clearTimeout(timer)
+    if(blend)blend.value=0
+    if(apron)apron.visible=false
+    if(coast)coast.visible=false
+    evict()
+  }
+  return update
 }

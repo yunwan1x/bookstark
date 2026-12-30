@@ -1,3 +1,5 @@
+import {seatedSources} from './cabin-beams.js'
+import {indoorAir} from './cabin-air.js'
 import * as T from 'three'
 import {upperRise} from '../sim/walk.js'
 import {riders,upperPassengers,party,riderLight,riderMotion} from '../sim/cabin-riders.js'
@@ -26,11 +28,31 @@ export function lapBelt(model,compact=false){
   return belt
 }
 
+// Independently lit actors share skin textures with the terminal queue.
+// Keep the face shader and its cache key, attenuating only the exterior
+// direct component. The strip contribution rotates with the aircraft.
+function seatLighting(material,up){
+  const before=material.onBeforeCompile,key=material.customProgramCacheKey()
+  material.customProgramCacheKey=()=>key+'-seated-light'
+  material.onBeforeCompile=function(shader,...args){
+    before.call(this,shader,...args)
+    shader.uniforms.seatUp=up
+    shader.fragmentShader='uniform vec3 seatUp;\n'+
+      shader.fragmentShader.replace('#include <opaque_fragment>',`
+        float upper=.5+.5*dot(inverseTransformDirection(normal,viewMatrix),seatUp);
+        vec3 fill=mix(vec3(.107,.094,.078),vec3(.303,.275,.218),upper);
+        outgoingLight+=diffuseColor.rgb*fill;
+        #include <opaque_fragment>`)
+  }
+}
+
 export async function cabinRiders(cabin,daylight,sources,aircraft='b748'){
+  daylight=cabin.userData.cabinDay??daylight
   const root=group(cabin)
   root.name='seated-travellers'
   root.visible=false
   const originals=await Promise.all(party.map(([id],i)=>sources?.[i]||captain(id)))
+  const up=cabin.userData.cabinUp??{value:new T.Vector3(0,1,0)}
   const actors=await Promise.all([...riders,...upperPassengers[aircraft]].map(async (seat,i)=>{
     const {x,z,scale,id}=seat
     const source=originals[party.findIndex(([n])=>n===id)]
@@ -44,10 +66,18 @@ export async function cabinRiders(cabin,daylight,sources,aircraft='b748'){
     const compact=seat.compact??!seat.party
     const belt=lapBelt(model,compact)
     const pose={x,z,upper:seat.upper,phase:0,blend:0,sit:1,compact}
-    return {actor,model,belt,seat,pose,phase:i*3.38}
+    const fabrics=[model.material,...belt.children.map(o=>o.material)]
+    const tones=fabrics.map(material=>{
+      seatLighting(material,up)
+      return [material.color,material.color.clone()]
+    })
+    const sun=seatedSources(fabrics,cabin)
+    return {actor,model,belt,seat,pose,sun,tones,phase:i*3.38}
   }))
   const eye=new T.Vector3(),clip=new T.Matrix4(),frustum=new T.Frustum()
   const bound=new T.Sphere(new T.Vector3(),.91)
+  indoorAir(root)
+  const sky=cabin.userData.cabinSky?.value
   return (a,camera,aboard,time=a.time)=>{
     root.visible=true
     cabin.updateWorldMatrix(true,false)
@@ -56,7 +86,7 @@ export async function cabinRiders(cabin,daylight,sources,aircraft='b748'){
     cabin.worldToLocal(eye)
     clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(cabin.matrixWorld)
     frustum.setFromProjectionMatrix(clip)
-    for(const {actor,model,belt,seat,pose,phase} of actors){
+    for(const {actor,model,belt,seat,pose,sun,tones,phase} of actors){
       const {x,z,id}=seat
       bound.center.set(x,model.position.y+.81,z-.15)
       const dist=eye.distanceToSquared(bound.center)
@@ -65,7 +95,10 @@ export async function cabinRiders(cabin,daylight,sources,aircraft='b748'){
       model.visible=!(seat.party&&aboard)&&sameDeck&&dist<24*24&&frustum.intersectsSphere(bound)
       if(!model.visible)continue
       belt.visible=dist<64
-      model.material.color.setScalar(riderLight(a,z,daylight,seat.upper))
+      sun(seat,aircraft==='a380')
+      const spill=sky?T.MathUtils.lerp(sky.x,sky.y,T.MathUtils.smoothstep(x,-.92,.92)):0
+      const level=riderLight(a,z,daylight+spill,seat.upper)
+      for(const [color,base] of tones)color.copy(base).multiplyScalar(level)
       pose.time=time+phase
       pose.ride=riderMotion(a,z,id)
       actor.pose(pose)

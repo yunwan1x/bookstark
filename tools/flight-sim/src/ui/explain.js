@@ -1,7 +1,9 @@
+import {supportSpeed,maximumIAS} from '../sim/speed-limits.js'
+import {standbySupply} from '../sim/standby.js'
 import {flightModes,engineGauge,systemRows,baroAltitude,fuelFlow} from './instruments.js'
 import {reverseCutoff,cockpitText} from '../sim/systems.js'
 import {takeoffSpeeds} from '../sim/runway.js'
-import {feet,knots} from '../sim/aero.js'
+import {feet,knots,baroRate} from '../sim/aero.js'
 import {headingOf,headingText,annunciations,approaching,deviation,manualFlare} from '../sim/guidance.js'
 import {announcements,announcementNames,recommendedPA,beltModes,emergencyStatus,seatBelts,servicePower,zones,lights} from '../sim/cabin.js'
 
@@ -37,7 +39,7 @@ const tools={
   autobrake:['自动刹车 · A/B','切换着陆自动制动档位，手动制动会解除自动档。'],
   brake:['保持刹车 · BRAKE','主轮着地后持续制动，再按一次松开。'],
   gear:['起落架 · GEAR','收起或放下轮组。地面及近地时锁定。'],
-  spoilers:['扰流板 · SPD BRK','预位后，在接地收油时自动升起，减小机翼升力。'],
+  spoilers:['扰流板 · SPD BRK','点击预位接地升起。空中下拉或按 D 依次选半档、全档和收回。'],
   flaps:['襟翼 · FLAP','拖动、滚轮或点击选档，改变低速升力与阻力。'],
   yoke:['驾驶盘','左右拖动控制滚转，向下拉抬头，向上推低头。'],
   rto:['中断起飞自动制动 · RTO','预位后，高速起飞滑跑中收回全部油门会触发制动。'],
@@ -157,7 +159,12 @@ function controlText(a,code){
 export function describeDisplay(a,key){
   const s=a.system,round=Math.round
   const state=text=>s.bus?text:'航电断电'
-  const {n1Page,sysPage,nd,baro=1013}=s.instruments||{}
+  const {n1Page,sysPage,nd,std,baro=1013}=s.instruments||{}
+  if(key==='attitude'||key==='compass'){
+    const source=standbySupply(a)
+    const power=source==='OFF'?'已断电':source==='BUS'?'主电源':'备用电池 · 剩余约 '+Math.ceil(s.instruments.standby.seconds/60)+' 分钟'
+    return [key==='attitude'?'备用姿态仪':'备用航向仪','空中主电源中断后自动切入独立电池，落地持续断电一分钟后关闭。',power]
+  }
   if(key.startsWith('n1-')){
     const i=Number(key.slice(3))
     const {on,n1,reverse}=engineGauge(a,i)
@@ -165,16 +172,18 @@ export function describeDisplay(a,key){
     const value=n1.toFixed(1)+'% · '+round(a.air.engines[i]/1000)+' 千牛'
     const info=a.model==='a380'?(i===1||i===2?'内侧发动机可反推。':'外侧发动机无反推。')+'弧形表指示风扇转速百分比，下方为推力。':'风扇转速占参考转速的百分比。紫线为油门指令，下方为推力。'
     return [(i+1)+' 号发动机 · N1',info,state(on?(reverse?reverse+' · ':'')+value:
-      a.model==='a380'&&n1>.05?'关车余转 · '+value:'关车')]
+      n1>.05?(s.windmill[i]>=n1?'关车风车转动 · ':'关车余转 · ')+value:'关车')]
   }
   if(sysPage&&(key==='status'||key.startsWith('system-'))){
     const rows=systemRows(a)
-    if(key==='status')return [['','燃油 · FUEL','液压操纵 · F/CTL','轮组 · WHEEL'][sysPage],
-      ['','四个油箱的油泵与存量，下方为总油量和总流量。','查看液压余量、舵面实际偏转和配平角。','查看起落架状态、前轮角度与左右制动温度。'][sysPage],
+    if(key==='status')return [['','燃油 · FUEL','液压操纵 · F/CTL','轮组 · WHEEL','大气 · AIR DATA','风场 · WIND'][sysPage],
+      ['','四个油箱的油泵与存量，下方为总油量和总流量。','查看液压余量、舵面实际偏转和配平角。','查看起落架状态、前轮角度与左右制动温度。','教学页，显示当前位置气流、空气密度与机翼受力。','磁风向和节数按高度排列，箭头表示相对于机头的下风方向。'][sysPage],
       state(rows[0].join(' · '))]
     const i=Number(key.slice(7)),[label,val]=rows[i]
     const desc=sysPage===1?(i<4?['油箱 '+(i+1),'ON 表示油泵接通，余量以吨显示。']:i===4?['总油量','四个油箱的剩余燃油之和。']:['总流量','按四台发动机当前转速估算，每小时消耗的燃油质量。']):
       sysPage===2?[['液压','液压系统可用比例，低于 35% 时指示为琥珀色。'],['副翼','实际横滚操纵量，正值向右。'],['升降舵','实际俯仰操纵量，正值抬头。'],['方向舵','实际偏航操纵量，正值向右。'],['扰流板','实际展开比例。'],['俯仰配平','模拟配平角，单位为度。']][i]:
+      sysPage===5?[['地面风','跑道地面磁风向与风速，CALM 表示静风。'],['150 米风','离地 150 米稳态风，不含阵风。'],['300 米风','低空风层顶部的稳态风。'],['当前风','当前位置的风，包含阵风。'],['迎风分量','相对机头，TAIL 表示顺风。'],['侧风分量','相对机头，L 来自左侧，R 来自右侧。']][i]:
+      sysPage===4?[['逆风','跑道轴向风，负值为顺风。'],['横风','相对跑道向右为正。'],['垂直气流','空气向上运动为正，区别于飞机升降率。'],['空气密度','由局部静压和温度计算。'],['迎角','机翼相对来流的角度。'],['升重比','升力除以重量，横条以 1 为中心。']][i]:
       [['起落架','DOWN 已放下，UP 已收起，TRANSIT 正在收放。'],['前轮转向','角度为正时前轮向右。'],['左轮制动','左侧实际制动力比例。'],['右轮制动','右侧实际制动力比例。'],['左刹车温度','480°C 以上制动效率开始下降。'],['右刹车温度','480°C 以上制动效率开始下降。']][i]
     return [desc[0]+' · '+label,desc[1],state(val)]
   }
@@ -198,12 +207,14 @@ export function describeDisplay(a,key){
       if(!armed)return value||'—'
       return value?value+'（预位 '+armed+'）':'预位 '+armed
     })
-    return ['飞行模式显示 · FMA',a.model==='a380'?'简化三栏依次为推力、垂直和横向引导。绿色表示已生效，青色表示已预位。':'从左到右依次是推力、横向和垂直引导。绿色表示已生效，白色表示已预位。',state(modes.join(' / '))]
+    const roll=f.active.includes('ROLLOUT')?'自动保持跑道中线。操纵方向舵、前轮或差动刹车可接管方向。单独着陆练习中，对称刹车保留方向引导。':
+      f.armed.includes('ROLLOUT')?'已预位跑道中线引导，主轮接地后生效。':''
+    return ['飞行模式显示 · FMA',roll?roll:a.model==='a380'?'简化三栏依次为推力、垂直和横向引导。绿色表示已生效，青色表示已预位。':'从左到右依次是推力、横向和垂直引导。绿色表示已生效，白色表示已预位。',state(modes.join(' / '))]
   }
   if(key==='ias'){
     const v=a.grounded&&!a.touch&&!a.ground.rejected&&a.flaps>=9.99?takeoffSpeeds(a):null
-    return ['指示空速 · IAS','白框为空速，单位为节。'+(v?'起飞标记 1、R、2 分别对应决断、抬轮和起飞安全速度。':'刻度每大格 20 节。'),
-      state(v?'V1 '+v.v1+' · VR '+v.vr+' · V2 '+v.v2:round(a.air.ias)+' 节')]
+    return ['指示空速 · IAS','白框为空速，单位为节。'+(v?'起飞标记 1、R、2 分别对应决断、抬轮和起飞安全速度。':'上限按构型和马赫数取小值。下带按当前载重、襟翼和坡度估算平飞所需速度，瞬时失速另看迎角。'),
+      state(v?'V1 '+v.v1+' · VR '+v.vr+' · V2 '+v.v2:round(a.air.ias)+' 节 · 约 '+round(supportSpeed(a))+'–'+round(maximumIAS(a))+' 节')]
   }
   if((key==='glide'||key==='course')&&!approaching(a))key='pfd'
   if(key==='nd'&&nd===1)return ['全向罗盘 · ROSE','机头朝上，顶端为当前航向。绿色线表示地面航迹，内圈为半量程。',state(headingText(headingOf(a))+'°')]
@@ -212,9 +223,9 @@ export function describeDisplay(a,key){
   const readings={
     glide:['下滑偏差 · G/S','紫色方块表示下滑道相对飞机的位置。',round(deviation(a)*feet)+' 英尺'],
     course:['航向道偏差 · LOC','紫色方块表示跑道中线相对飞机的位置。',(a.x<0?'左偏 ':'右偏 ')+Math.abs(a.x).toFixed(1)+' 米'],
-    altitude:['海拔高度 · ALT','白框按当前气压修正高度，RA 为近地相对高度。气压设定 '+baro+' hPa。',round(baroAltitude(a))+' 英尺'],
-    rate:['垂直速度 · FT/MIN','每分钟高度变化量，正值为爬升，负值为下降。',round(a.vh*60*feet)+' 英尺/分'],
-    pfd:['主飞行显示器 · PFD','蓝色为天，棕色为地，黄色标记代表飞机。'+(a.ap.fd&&!a.grounded?
+    altitude:['海拔高度 · ALT','白框按当前气压修正高度，RA 为近地相对高度。气压设定 '+(std?'STD':baro+' hPa')+'。',round(baroAltitude(a))+' 英尺'],
+    rate:['垂直速度 · FT/MIN','每分钟气压高度变化量，正值为爬升，负值为下降。',round(baroRate(a)*60*feet)+' 英尺/分'],
+    pfd:['主飞行显示器 · PFD','蓝色为天，棕色为地，黄色标记代表飞机。速度带箭头按当前加速度外推 10 秒。手飞时关闭 FD，绿色圆圈显示对地飞行轨迹。'+(a.ap.fd&&!a.grounded?
       (manualFlare(a)?'手动拉平阶段只显示横向指引。':(a.model==='a380'?'绿色':'紫色')+'指引线表示目标俯仰和坡度。'):'左侧为空速，右侧为高度。'),round(a.air.ias)+' 节 · '+round(baroAltitude(a))+' 英尺'],
     nd:['导航显示器 · ND',a.grounded?'机头朝上，白色机标指向前轮，洋红线为滑行辅助路线，青线为牵引路线。':'左下为量程，右下为至跑道入口的水平距离，单位海里。白线指示地面航迹，洋红线指示引导路径。',headingText(headingOf(a))+'° · '+round(Math.hypot(a.vx,a.vs)*knots)+' 节'],
     engines:['发动机指示 · N1',a.model==='a380'?'简化 ECAM 发动机页，四具弧形表从左至右对应四台发动机，仅 2 和 3 号可反推。':'四具圆弧表从左至右对应四台发动机。下方显示推力与燃油流量。',round(a.air.thrust/1000)+' 千牛'],

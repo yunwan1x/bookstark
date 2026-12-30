@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {createFlight,step} from '../src/sim/flight.js'
-import {panelInfo,movePanel,alertState,stepPanel,receiveReport,timerText,tuning} from '../src/sim/panel.js'
+import {masterLamps,panelInfo,movePanel,alertState,stepPanel,receiveReport,timerText,tuning} from '../src/sim/panel.js'
 import {tipFor} from '../src/ui/deck-tips.js'
 import {baroAltitude,systemRows,engineGauge} from '../src/ui/instruments.js'
 
@@ -30,7 +30,7 @@ for(const model of ['b748','a380']){
     const a=createFlight('bay',{model}),d=a.system.instruments
     const initial=baroAltitude(a),elevation=a.h
     movePanel(a,'baro',4)
-    assert.ok(Math.abs(baroAltitude(a)-initial-108)<.01)
+    assert.ok(Math.abs(baroAltitude(a)-initial-98.5395)<.01)
     assert.equal(a.h,elevation)
     movePanel(a,'std')
     assert.equal(baroAltitude(a),initial)
@@ -70,11 +70,13 @@ for(const model of ['b748','a380']){
     stepPanel(a,.1)
     assert.equal(d.acknowledged,'')
     s.bus=false
-    const frozen=structuredClone(d)
+    const {glassClimate:before,...frozen}=structuredClone(d)
     for(const key of ['radio1Swap','monitor','clock','reset','baro','dome','check','wiperR','sysPage'])
       assert.match(movePanel(a,key),/断开/)
     stepPanel(a,.1)
-    assert.deepEqual(d,frozen)
+    const {glassClimate:after,...unpowered}=d
+    assert.deepEqual(unpowered,frozen)
+    assert.notEqual(after.edge,before.edge)
     s.bus=true
     movePanel(a,'reset')
     assert.equal(d.chronometer,0)
@@ -97,9 +99,12 @@ test('side controls are independent, powered, bounded, and carry Chinese hints',
     assert.equal(d[key],1.25)
   }
   for(let i=0;i<360;i++)stepPanel(a,1/60)
-  assert.ok(d.mist>.85&&d.tempL>d.tempR)
+  assert.equal(d.mist,0)
+  assert.ok(d.tempL>d.tempR)
+  for(let i=0;i<114*60;i++)stepPanel(a,1/60)
+  assert.ok(d.mist>.7&&d.glassClimate.fogCentre===0)
   movePanel(a,'defog')
-  for(let i=0;i<360;i++)stepPanel(a,1/60)
+  for(let i=0;i<720;i++)stepPanel(a,1/60)
   assert.ok(d.mist<.1)
   movePanel(a,'trayR')
   assert.ok(d.trayR&&!d.trayL)
@@ -133,4 +138,38 @@ for(const model of ['b748','a380'])test(model+' pitch trim interlocks, limits an
   s.bus=false
   assert.match(movePanel(a,'taskLampR'),/断开/)
   assert.equal(d.readR,.35)
+})
+
+for(const model of ['b748','a380'])test(model+' QNH 1013, STD and pressure preselection are independent',()=>{
+  const a=createFlight('final',{model}),d=a.system.instruments
+  const initial=baroAltitude(a)
+  assert.equal(d.std,false)
+  assert.match(panelInfo(a,'std')[2],/QNH 1013/)
+  movePanel(a,'baro',-14)
+  movePanel(a,'std')
+  assert.equal(d.preset,999)
+  movePanel(a,'baro',4)
+  assert.equal(baroAltitude(a),initial)
+  assert.match(panelInfo(a,'baro')[2],/1003/)
+  movePanel(a,'std')
+  assert.equal(d.baro,1003)
+  movePanel(a,'baro',10)
+  assert.equal(d.std,false)
+  assert.equal(createFlight('cruise',{model}).system.instruments.std,true)
+  assert.match(movePanel(a,'monitor'),/QNH 1013/)
+})
+
+test('master warning and caution lamps separate priorities, escalation and lamp test',()=>{
+  const a=createFlight('final')
+  movePanel(a,'warning')
+  assert.deepEqual(masterLamps(a),{message:'TEST',red:true,amber:true})
+  a.terrainRisk={urgent:true}
+  assert.deepEqual(masterLamps(a),{message:'PULL UP',red:true,amber:false})
+  movePanel(a,'warning')
+  assert.deepEqual(masterLamps(a),{message:'PULL UP',red:false,amber:false})
+  a.terrainRisk.urgent=false
+  stepPanel(a,.01)
+  assert.deepEqual(masterLamps(a),{message:'TERRAIN',red:false,amber:true})
+  a.system.bus=false
+  assert.deepEqual(masterLamps(a),{message:'',red:false,amber:false})
 })

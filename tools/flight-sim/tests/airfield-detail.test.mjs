@@ -100,18 +100,22 @@ test('threshold lights sit on housings and displaced-threshold arrows face the p
     scene.markings(root,r)
     scene.airfieldLights(root,r,false,bulbs)
     const {position,normal}=root.getObjectByName('Runway markings').geometry.attributes
-    let tips=0
+    const far=r.id==='tokyo'?2520:3800
+    let tips=0,reverseTips=0
     for(let i=0;i<position.count;i++){
-      if(-position.getZ(i)<r.threshold&&Math.abs(position.getX(i))<27){
+      const s=-position.getZ(i)
+      if((s<r.threshold||s>far)&&Math.abs(position.getX(i))<27){
         assert.ok(normal.getY(i)>.99)
-        if(-position.getZ(i)===r.threshold-5)tips++
+        if(s===r.threshold-20)tips++
+        if(s===far+20)reverseTips++
       }
     }
-    assert.equal(tips,r.threshold?10:0)
+    assert.equal(tips,r.threshold?2:0)
+    assert.equal(reverseTips,far<r.length?2:0)
     const fixtures=instances(root.getObjectByName('Runway light fixtures'))
-    const lamps=bulbs.filter(([x,h,s])=>s<=r.threshold||s===r.length)
+    const lamps=bulbs.filter(([x,h,s])=>s<=r.threshold||s>=far)
     for(const [x,h,s] of lamps){
-      if(s>=0&&Math.abs(x)<=30)assert.ok(h<.08)
+      if(s>=0&&s<=r.length&&Math.abs(x)<=30)assert.ok(h<.08)
       if(Math.abs(x)<=30)assert.ok(fixtures.some(({p})=>p.distanceTo(new T.Vector3(x,h,-s))<.05))
     }
     assert.equal(bulbs.filter(b=>b[3]===0x1de578).length,31)
@@ -172,4 +176,16 @@ test('jetway cuffs meet cabin facets and cargo tankers clear both outboard engin
     assert.ok(lateral+tanker[3]<34)
     assert.ok(!root.userData.barriers.some(([x])=>Math.abs(x)>380))
   }
+})
+
+test('airport point lights take fog independently at each field',()=>{
+  const first=new T.Group(),other=new T.Group()
+  scene.airfieldLights(first,regions.hk,true,[])
+  scene.airfieldLights(other,regions.tokyo,true,[])
+  const source=first.children.find(o=>o.isPoints).material
+  const destination=other.children.find(o=>o.isPoints).material
+  assert.ok(source.fog&&destination.fog)
+  assert.notEqual(source.uniforms.fogDensity,destination.uniforms.fogDensity)
+  assert.match(source.vertexShader,/length\(v\.xyz\)/)
+  assert.match(source.vertexShader,/range\*fogDensity/)
 })

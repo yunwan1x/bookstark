@@ -1,3 +1,4 @@
+import {indoorAir} from './cabin-air.js'
 import * as T from 'three'
 import {group,mesh,boxes} from './primitives.js'
 import {surfaceBatch} from './structures.js'
@@ -51,6 +52,7 @@ export function cockpitEntry(inside,deck,finish,add,front,wide){
     room.visible=opening>0
     if(room.visible&&!update){
       update=flightStation(room,finish,wide)
+      indoorAir(room)
       if(aircraft)update(aircraft)
     }
   }
@@ -146,7 +148,7 @@ function enclosure(root,finish,wide,add){
   floorCovering(root,finish,rug)
 }
 
-function crewSeats(root,finish,wide,add){
+export function crewSeats(root,finish,wide,add){
   const pads=[],rails=group(root),metal=finish('alloy',{color:0x898b8c})
   const shell=wide?0x34434e:0x4b413b,cushion=wide?0x687883:0x736c65
   for(const s of [-1,1]){

@@ -2,7 +2,7 @@ import * as T from 'three'
 import {seatBlock,buildingsByDistrict,elevation,streetsAndShadows} from './city.js'
 import {port} from './port.js'
 import {canvas} from './terrain.js'
-import {boxes,group,mesh,randomSequence} from './primitives.js'
+import {boxes,group,mesh,randomSequence,attenuateGlow} from './primitives.js'
 import {surfaceBatch,tubing} from './structures.js'
 
 function windowLights(rand) {
@@ -222,8 +222,10 @@ function waterfront(root,region,geo,night,rand,materials,sunset) {
     const geo=new T.BufferGeometry()
     geo.setAttribute('position',new T.Float32BufferAttribute(lamps,3))
     geo.setAttribute('color',new T.Float32BufferAttribute(tints,3))
-    root.add(new T.Points(geo,new T.PointsMaterial({sizeAttenuation:false,size:1.5,transparent:true,
-      vertexColors:true,depthWrite:false,blending:T.AdditiveBlending,opacity:.79})))
+    const lights=new T.PointsMaterial({sizeAttenuation:false,size:1.5,transparent:true,
+      vertexColors:true,depthWrite:false,blending:T.AdditiveBlending,opacity:.79})
+    lights.onBeforeCompile=attenuateGlow
+    root.add(new T.Points(geo,lights))
   }
 }
 

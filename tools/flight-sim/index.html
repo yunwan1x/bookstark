@@ -47,10 +47,26 @@
       <select id="lesson" hidden><option value="manual">手动练习 · 已对正</option><option value="challenge">偏航挑战 · 修正中线偏差</option><option value="auto">辅助着陆 · 随时接管</option></select>
       <label for="weather">光照与天气</label>
       <select id="weather"><option value="day">下午多云</option><option value="sunset">黄昏</option><option value="night">雨夜</option></select>
-      <label for="wind">跑道逆风 <output id="windSpeed"></output></label>
-      <input type="range" min="0" max="20" step="1" id="wind" value="0">
+      <label for="qnh">当地气压 QNH <output id="qnhValue">1013 hPa</output></label>
+      <input type="range" min="970" max="1040" step="1" id="qnh" value="1013">
+      <label for="isaOffset">机场温差 ΔISA <output id="isaValue">0 °C</output></label>
+      <input type="range" min="-25" max="25" step="1" id="isaOffset" value="0">
+      <div id="fieldConditions" aria-live="polite">
+        <span>机场气温 <b id="fieldTemp"></b></span>
+        <span>气压高度 <b id="fieldPA"></b></span>
+        <span>密度高度 <b id="fieldDA"></b></span>
+      </div>
+      <label for="wind">跑道纵向风 <output id="windSpeed"></output></label>
+      <input type="range" min="-10" max="20" step="1" id="wind" value="0">
       <label for="crosswind">跑道侧风 <output id="crossSpeed"></output></label>
       <input type="range" min="-10" max="10" step="1" id="crosswind" value="0">
+      <label for="shear">300 米纵向风差 <output id="shearValue">0 kt</output></label>
+      <input type="range" min="-15" max="15" step="1" id="shear" value="0">
+      <label for="crossShear">300 米侧风差 <output id="crossShearValue">无风差</output></label>
+      <input type="range" min="-12" max="12" step="1" id="crossShear" value="0">
+      <label for="gust">低空阵风增量 <output id="gustValue">关闭</output></label>
+      <input type="range" min="0" max="12" step="1" id="gust" value="0">
+      <canvas id="windProfile" width="600" height="214" role="img"></canvas>
       <button id="accept" class="primary">确认计划　✓</button>
     </div>
   </section>
@@ -172,7 +188,7 @@
     </aside>
     <aside id="landingCoach" hidden>
       <div class="runwayName"><strong id="arrival"></strong><span id="phase"></span></div>
-      <div id="arrivalRange"></div>
+      <div id="arrivalRange" title="接地后按前轮计算余长，估停为维持当前减速度所需距离，随刹车和反推变化"></div>
       <div class="landingData">
         <div><small id="valueA"></small><b id="readingA"></b></div><div><small id="valueB"></small><b id="readingB"></b></div>
       </div>
@@ -206,9 +222,9 @@
       <div id="walkTools" class="bar">
         <button id="walkMore" aria-expanded="false" aria-controls="walkChoices" aria-label="全部漫游操作和地点" hidden>全部</button>
         <div id="walkChoices"><div id="walkRow">
-        <button id="terminalMap" hidden>航站楼地图</button><button id="person">第三人称</button><button id="returnSeat" class="current" title="立即回座 (J)" hidden>返回驾驶位</button><button id="walkCabin" hidden title="沿过道走到内梯，下楼进入主客舱">走去主舱</button><button id="worldWalk" title="世界视角 (O)">世界视角</button><button data-place="gate">登机口</button><button data-place="bridge">廊桥</button><button id="followGuest" hidden>跟拍旅客</button><button data-place="entrance">航站楼入口</button><button id="reboard" hidden>重新登机</button><button data-place="stairs">客梯</button>
+        <button id="terminalMap" hidden>航站楼地图</button><button id="person">第三人称</button><button id="returnSeat" class="current" title="立即回座 (J)" hidden>返回驾驶位</button><button id="walkCabin" hidden title="沿过道走到内梯，下楼进入主客舱">走去主舱</button><button id="worldWalk" title="世界视角 (O)">世界视角</button><button data-place="gate">登机口</button><button data-place="bridge">廊桥</button><button id="ownTurn" hidden>本机接机</button><button id="turnView" class="current" hidden>本机全景</button><button id="turnPause" hidden>暂停接机</button><button id="spotter" hidden>离场跟拍</button><button id="stairsAction" hidden>接客梯</button><button id="busView" hidden>近看摆渡车</button><button id="bagAction" hidden>开始卸载</button><button id="bayFollow" hidden>跟拍入位</button><button id="arrivalDrill" hidden>进场演练</button><button id="rejectDrill" hidden>中断演练</button><button id="followGuest" hidden>跟拍旅客</button><button data-place="entrance">航站楼入口</button><button id="reboard" hidden>重新登机</button><button data-place="stairs">客梯</button>
         <button data-place="cabin">主舱</button><button data-place="first">头等舱</button><button data-place="landing">内梯</button><button data-place="upper">上层</button><button data-place="hall">候机厅</button>
-        <button data-place="apron">绕机</button><button data-place="captain">机长</button>
+        <button data-place="apron">绕机</button><button data-place="service">地勤道</button><button data-place="windsock">风向袋</button><button data-place="captain">机长</button>
         </div></div>
       </div>
       <div id="cabinFlight" class="bar" hidden></div>

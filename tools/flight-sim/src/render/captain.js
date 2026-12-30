@@ -3,8 +3,19 @@ import * as T from 'three'
 import {person} from './people.js'
 import {faceSurface} from './face-surface.js'
 import {clamp} from '../sim/aero.js'
-import {headX,footX} from '../sim/walk.js'
+import {doorZ,floorHeight,headX,footX} from '../sim/walk.js'
 import {stepContact,stepPose} from '../sim/gait.js'
+import {movingLight,sillLight} from './cabin-actor.js'
+
+export function captainLight(cabin,model,daylight=0){
+  const update=movingLight(cabin,model)
+  return (a,w)=>{
+    const {x,z,zone}=w
+    const through=zone==='bridge'||zone==='stairs'||zone==='cabin'&&Math.abs(z-doorZ)<1
+    const inside=w.onboard?1:through?sillLight(x,z):+(zone==='cabin'||zone==='upper'||zone==='internal')
+    update(a,daylight,inside,w.onboard?0:floorHeight)
+  }
+}
 
 // A photographed cuff and a jacket hem can occupy nearly the same X
 // coordinate. Diffuse arm influence along triangle edges, across UV seams

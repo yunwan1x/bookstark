@@ -42,8 +42,9 @@ export function lathe(profile,n=64,reverse=false) {
   return geo
 }
 
-export function glow(parent,material,size,x=0,y=0,z=0) {
+export function glow(parent,material,size,x=0,y=0,z=0,role) {
   const sprite=new T.Sprite(material)
+  if(role)sprite.userData.airLight=role
   sprite.scale.set(size,size,1)
   sprite.position.set(x,y,z)
   parent.add(sprite)

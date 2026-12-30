@@ -1,3 +1,4 @@
+import {stopProjection} from '../sim/rollout-log.js'
 import {canResumeJourney} from '../sim/journey.js'
 import {heading,flightModes} from './instruments.js'
 import {reverseCutoff} from '../sim/systems.js'
@@ -83,9 +84,11 @@ export function departureHUD(a,hidden){
   const off=a.journey?.phase==='off'
   const {v1,vr,v2}=takeoffSpeeds(a)
   const stage=g.rewind?'滑行回退':g.strike?'接触停车':off?'已关车':g.tug?'地面牵引':parked?'已到机位':g.rejected?'中断起飞':g.guide?'辅助滑行':starting?'启动检查':g.taxi?(a.launch?.taxiStart?'自由滑行':'地面滑行'):'起飞准备'
+  const stop=g.rejected?stopProjection(a):null
+  const remaining=Math.max(0,Math.round(a.region.length-nosePosition(a)[1]))
   $('groundPhase').textContent=stage
   $('groundSpeed').textContent='GS '+Math.round(speed)+' kt'
-  $('groundData').textContent=g.tug?'TOW   '+Math.round(g.tug.travel)+' / '+Math.round(g.tug.total)+' m':g.guide?'剩余 '+Math.round(g.remaining)+' m  '+(g.afterLanding?'A'+(g.exit+1)+' → P'+(g.stand+1):'A1 → '+a.region.runway):g.rejected?'余长 '+Math.max(0,Math.round(a.region.length-nosePosition(a)[1]))+' m':starting?
+  $('groundData').textContent=g.tug?'TOW   '+Math.round(g.tug.travel)+' / '+Math.round(g.tug.total)+' m':g.guide?'剩余 '+Math.round(g.remaining)+' m  '+(g.afterLanding?'A'+(g.exit+1)+' → P'+(g.stand+1):'A1 → '+a.region.runway):g.rejected?'余 '+remaining+' m'+(stop===null?'':' · 估停 '+Math.round(stop)+' m'):starting?
     'APU '+Math.round(s.apuSpeed*100)+'%   HYD '+Math.round(s.hyd*100)+'%':
     g.taxi?(a.launch?.taxiStart&&!g.afterLanding?'P'+(g.stand+1)+'   ':'')+'HDG '+heading(a)+'°   '+a.region.runway:
     'V1 '+v1+'   VR '+vr+'   V2 '+v2

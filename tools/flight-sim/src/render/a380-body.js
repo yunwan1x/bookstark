@@ -2,8 +2,9 @@ import * as T from 'three'
 import {jet,clamp} from '../sim/aero.js'
 import {a380} from '../sim/models.js'
 import {group,mesh} from './primitives.js'
-import {lathe,mix,patch,strut,tau,weld} from './airframe-geometry.js'
-import {loftStation} from './fuselage.js'
+import {lathe,mix,patch,strut,tau} from './airframe-geometry.js'
+import {loftStation,windowAssembly} from './fuselage.js'
+import {weldNose} from './exterior-wipers.js'
 
 // A380-800 overall envelope from Airbus AC 2-2-0, sheet 1. The intermediate
 // loft sections are a visual fit, in metres from the model reference centre.
@@ -57,8 +58,10 @@ function belly(parent,m){
 // panes. Locate the centre post on the actual crown, then follow the loft
 // around the cheek. Each post is shared by its two adjacent panes.
 function cockpit(parent,m,side){
+  // The rear post leans forward as it rises. Its rake and the larger
+  // corner mouldings are an exterior photo fit (A6-EDU), in metres.
   const posts=[[[1.34,0],[2.15,0]],[[1.29,-33.74],[2.197,-32.87]],
-    [[1.277,-32.49],[2.094,-32.06]],[[1.392,-31.41],[2.044,-31.244]]]
+    [[1.218,-32.49],[2.094,-32.06]],[[1.236,-31.41],[2.044,-31.676]]]
   function panePoint(j,u,v,offset){
     const post=(k,d)=>mix(posts[k][0][d],posts[k][1][d],v)
     const y=mix(post(j,0),post(j+1,0),u)
@@ -76,22 +79,9 @@ function cockpit(parent,m,side){
     const [x]=bodyPoint(z,angle,row)
     return [side*(x+offset*Math.sin(angle)),y+offset*Math.cos(angle),z-.71*offset]
   }
-  for(let j=0;j<3;j++){
-    for(const [mat,inset,d] of [[m.frame,0,.019],[m.carbon,.026,.03],[m.glass,.058,.043]]){
-      mesh(parent,patch(10,6,(u,v)=>{
-        const corner=.032*Math.max(0,Math.abs(v-.5)*6-2)**2
-        const s=mix(inset+corner,1-inset-corner,u)
-        return panePoint(j,s,mix(inset,1-inset,v),d)
-      },side>0),mat)
-    }
-  }
-  const pivot=panePoint(0,.76,.012,.075)
-  mesh(parent,new T.SphereGeometry(.052,8,6),m.titanium,...pivot)
-  strut(parent,m.carbon,pivot,panePoint(0,.47,.129,.086),.021)
-  for(let i=0;i<4;i++){
-    const end=k=>panePoint(0,.071+.204*k,.138-.009*k,.071)
-    strut(parent,m.carbon,end(i),end(i+1),.019)
-  }
+  // Shape the swept corner in the retainer itself. Pulling the whole top
+  // and bottom rows of glass inward also bent the reflected sky at the post.
+  for(let j=0;j<3;j++)windowAssembly(parent,m,side,(u,v,d)=>panePoint(j,u,v,d),true,j===0,j===2)
   for(const [z,a] of [[-34.16,1.59],[-33.68,1.78],[-32.62,1.74]]){
     const [x,y]=bodyPoint(z,a)
     const base=[(x+.014)*side,y,z],elbow=[(x+.155)*side,y-.019,z-.132]
@@ -121,5 +111,5 @@ export function doubleDeck(root,m){
     for(const side of [-1,1])mesh(body,patch(1,1,(u,v)=>
       [side*.021,y-.026+.336*v,z+.167*v+.319*u*(1-.65*v)],side>0),m.white)
   }
-  return weld(body)
+  return weldNose(body,m,true)
 }

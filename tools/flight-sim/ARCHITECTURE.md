@@ -1,5 +1,125 @@
 # 模拟飞行源码架构
 
+## 驾驶舱与客舱采光
+
+- `render/view.js` 把飞机所在位置的云层透射率和光源方向传给 `cabin-daylight.js`。在飞机坐标里计算左右舷、前窗和仪表表面的入射光。机坪灯和天空光分别处理，客舱调光与屏幕亮度沿用电气系统。
+- `cabin-sun.js` 用两机型的双层窗列、门框和头等舱弧面计算直射光。散射光沿相同窗列估算，窗口之间用距离混合。玻璃透射、织物反光和内饰二次反射都是近似。由 `cabin-beams.js` 在 Three.js 累加每盏方向灯前判定是否穿过舷窗，不依赖投影灯的排序。
+- 机鼻窗逐渐向内收窄，接近纵轴的光线也能入射。在筛掉与直筒舱壁平行的光线前先判断它是否到达前舱，再按机鼻端的横向位置判断左右舷。`node tests/cabin-sun-browser.mjs` 在 Chromium 的 WebGL 2 逐像素核对窗心、窗框、半影与乘客使用的 CPU 光照函数。实际窗面位置另由 `tests/cabin-sun.test.mjs` 从模型顶点和 UV 验证。
+- `cabin-air.js` 排除密闭舱内的室外雾，`cabin-actor.js` 按乘客或行李各自穿过 L1 门槛的进度切换。活动人物使用头部和肩部的骨骼位置采样光源。客舱材质有独立的照明和雾状态，离开场景时仍可共用航站楼的贴图与几何体。
+- 延迟创建舱内材质时用 `scene.userData.clearEnvironment` 确定基准色，逐帧遮光由当时的云层决定。这样在云里首次进入客舱不会让出云后的色调偏暗。
+- `CHECK_CABIN_LIGHT=1 REVIEW_WIDTH=960 REVIEW_VIDEO=1 npm run review -- sky-cabin sky-cabin-380 sky-deck sky-deck-380-phone weather-pass` 复查两个机型的舱内照明。用投影后的旋钮、开关控制 DOME、FLOOD 和电源，按控件位置读取顶板、PFD 和 ND 的实际像素。
+- `CHECK_CABIN_LIGHT=1 REVIEW_WIDTH=960 REVIEW_VIDEO=1 npm run review -- sky-cabin-cross sky-cabin-cross-380 memory-cabin memory-cabin-380` 固定黄昏时刻与灯档，在 2800 和 4100 米对调左右舷迎光方向，再检查两次进舱、换层、湿窗和退出后的资源计数。观察座位朝后，左舷在屏幕右侧。
+- `REVIEW_WIDTH=960 npm run review -- sky-cabin-profile sky-cabin-profile-380` 将两个机型固定在雨夜 1575 米，每个客舱和驾驶舱视角各预热后取样五次。记录所有绘制次数、含单像素读回的耗时和 JS 堆，便于用相同条件比较中位数和波动范围。
+- `GATE_MODELS=b748,a380 GATE_WEATHER=sunset GATE_VIEWS=cold,rising,steady,seek,sill,entry,stow,seated GATE_ROUTE=1 REVIEW_WIDTH=960 REVIEW_VIDEO=1 npm run review -- boarding-review` 复查登机供电和廊桥至驾驶舱的过渡。回放从同一初态按 120 Hz 推进客舱时钟，分别检查 0、0.75、1.5 秒和倒回 0.75 秒的四区实际输出与座椅区截图亮度。另加 `GATE_LIGHT=0` 可复查外接电源保持接通、顶灯主动关闭时的自然光。各组使用独立的 `REVIEW_DIR` 保存取景、录像和 `conditions.json`。
+
+## 竖屏机长席与风挡上缘
+
+- `render/pilot-liner.js` 仅在机长席竖屏时延展上段窗柱和顶衬，保留铭牌区域的高度，沿窗柱斜率调整接缝。按原内衬的深度和投影坐标生成弧形顶框、密封条、滑轨、紧固件与嵌入式格栅，按材质合批，使用两机型各自的内饰配色。几何属于对竖屏取景的适配，不能作为机型尺寸依据。
+- `flightdeck.optics` 在遮挡和投影计算前切换同一个位置缓冲。风挡反射、深度遮罩和可见内衬共享几何。横屏直接还原原始坐标，仪表、雨刷和触控投影保持在原来的位置。普通驾驶位不改变全景和顶板的视角。
+- 竖屏机长席的 `pane-mist.js` 复用同一张内衬网格。顶点着色器将内衬投影到雨刷内侧的玻璃平面，仍按原窗格 UV 计算凝露和送风位置。横屏、全景和顶板用原来的平面。转屏不会重置玻璃温度、水膜或除雾状态。
+- `CHECK_PILOT_FRAME=1 REVIEW_VIDEO=1 npm run review -- pilot-frame pilot-frame-380` 检查旧窗框边界的明暗、平移、最大放大、横竖屏切换和雨夜低画质。可用 `FRAME_REF_DIR` 指定修改前按相同命令采集的目录，逐项比较屏幕控件的矩形。基线不设 `CHECK_PILOT_FRAME`。另运行 `node tests/panel-access.mjs` 验证每个可达靶点对应的系统响应。
+- `REVIEW_WIDTH=960 npm run review -- pane-tall pane-tall-380` 在雨夜起飞场景制动等待，分别检查第 45 和 120 秒的凝露。按同一模拟时刻临时移除内侧凝露，对比各取样区的 RGB 平均绝对差，再用实际状态截图。横竖屏往返后，分别在顶板开启除雾和风挡加热，复查 40 秒后的近框与中央区域。复测时可用 `DEW_REF_DIR` 指向基线目录。
+
+## 从驾驶舱检查近云的条纹
+
+- `render/cumulus.js` 在相邻 2 × 2 条视线中，分别取每步的 1/8、5/8、7/8、3/8。低画质的长步长改用中心与上、下、左、右五条视线，覆盖五个等分区间。相位固定在积分缓冲的像素上。低画质、软件渲染、普通和高画质仍分别使用 19、32、36 和 52 步。
+- `render/cloud-pass.js` 给积云积分和重建传递同一个 `CUMULUS_STRATA`。`render/cloud-codec.js` 的四相位模式沿对角方向各偏移半个纹素。五相位模式在每个轴上给正中纹素 `1/√5` 的权重，两侧平分剩余部分。中心相位占 `1/5`，其他每个相位分到一个轴向邻点和一个对角邻点，合计也占 `1/5`。在相邻网格间插值并合并权重，每张纹理只需四次双线性读取。辐亮度、覆盖率和压缩距离使用同一个滤波器。雨层和机灯的散射保留原来的中心采样与四个邻点。
+- `CHECK_CLOUD_COLOR=1 CHECK_CLOUD_DEPTH=1 CHECK_CLOUD_BANDS=1 REVIEW_WIDTH=960 REVIEW_VIDEO=1 npm run review -- cloud-bands` 在 WebGL 2 中检查颜色、距离和白天及黄昏的 747-8 窗外近云。逐组点亮积分相位，在纹素中心、四边和四角检查权重。测试包临时以 160 步重算相同场景，再恢复 32 步，升高 1 米后回到原位。只切换步数也会使静帧缓存失效。160 步只用于数值比较，没有进入离线包。
+- 跨版本对照时，先把旧版的输出保存在单独的 `REVIEW_DIR`，用相同的视口、时间和机位，采集基线时不设 `CHECK_CLOUD_BANDS`。复测时用 `CLOUD_REF_DIR` 指向该目录。对比使用 8 位亮度，在每 20 像素宽的小段中平均垂直相隔 3 像素的梯度差，再求均方根。另对比云顶强梯度的投影，防止只用模糊消除条纹。
+- `CHECK_CLOUD_BANDS=1 REVIEW_WIDTH=960 REVIEW_VIDEO=1 npm run review -- cumulus cumulus-380` 复看巡航、机翼、机外、驾驶位和 A380 竖屏低画质。复拍时用 `CLOUD_WING_DIR` 指向另存的基线目录，比较 3850 米处发动机后方的云层。对恢复到屏幕分辨率的实际截图计算梯度与亮度误差。分别用旧版和新版的 160 步截图作共同参考，避免只用新版滤波器评价两版画面。
+- `REVIEW_WIDTH=960 npm run review -- cloud-flight` 在测试包创建航班前设置 3900 米高度和起始航向，由 `createFlight` 初始化速度矢量、俯仰、推力和配平。开场检查迎角、配平与航向，逐帧检查侧滑。白天和黄昏各输出 48 帧，每张间隔 5 个 120 Hz 物理步。复拍时可用 `CLOUD_TRACK_DIR` 指向前一次输出的目录，逐帧验证时间、位置、速度、俯仰、航向、配平、油门、驾驶位和 WebGL 状态一致。按每秒 24 张播放即为模拟原速，实际渲染速度另测。
+
+## 机外风挡与窗框
+
+- render/windshield-finish.js 复用天空图、机库反射、雨幕与座舱电源。aircraft.update 在渲染之前同步照明和雨膜。render/windshield-depth.js 在机身局部坐标中投影舱内遮光罩、座椅与对侧窗，摄像机变换不写入飞行状态。
+- render/fuselage.js 的 windowAssembly 与 a380-body.js 共享开放压条和密封唇。压条和中柱使用第二段 UV 选择各自表面，合批后仍可识别前窗与侧窗。
+- `CHECK_PANES=1 node tests/review.mjs nose-glass nose-glass-phone nose-orbit nose-orbit-380 weather-pass` 录制机头换侧、天气和电源对比，固定时间读回中心区域，分别检查两机型顶灯开关和断电响应。
+
+## 雨层视程和跟拍
+
+- rainIllumination 采样机身上方沿光线的云水，决定外壳与环境受光。cloudVisibility 按相机所在云层给出近雾和远裁剪面。视程和相机取景分开计算，cloudChase、fitCloudChase 只补偿跟拍距离与视角。云层缓存逐项核对观察点、方位、投影、尺寸、光照和上下文恢复事件。
+- `node tests/review.mjs fog-views fog-views-phone through-cloud weather-pass` 包含静帧、连续飞行、双机型和低画质对比。
+
+## 客舱舷窗水膜
+
+- sim/cabin-rain.js 在机舱步进时投影相对气流和重力，随雨区与侧滑积分左右载水量和流动相位。render/window-rain.js 按窗面坐标生成水珠。近窗主画面只读回缓冲到 GPU 纹理，像素上限 4194304。低画质、离座、干窗及离场释放拷贝纹理。
+- `PANE_LENS=1 node tests/review.mjs pane-shower pane-shower-380 pane-shower-high pane-shower-low weather-pass` 对照两舷、流动、低画质与穿出雨层，记录每帧拷贝次数。
+
+## 天空方位与机身反射
+
+- render/sky-sampling.js 管理高空照片的方位、接缝、颜色及日盘。probe.js 预滤不含日盘的环境，finish.js 在反射光线方向上重新采样，并用金属拉丝方向调节高光。view.js 每次跨机场只旋转光向差值。海面读取同一个光向引用。
+- `node tests/review.mjs coat-sky coat-sky-phone weather-night` 固定航向比较 ±120° 和正向的天空及机身反射，再看两种机型的机翼、发动机和雨夜进近。
+
+## 雨夜穿云
+
+- render/rain-volume.js 与近地云底共用 weatherNoise 和平流偏移。离地 350 至 790 米逐步混入体积层，12.8 至 19.9 千米渐隐。以相机逆投影确定每条射线与 760 至 3960 米采样层的交点，按透射率累积辐射，额外采样入光方向的遮蔽。低画质和软件渲染降低分辨率及步数。三维噪声在首次进入时生成，随天气实例与目标一起释放。
+- rainBank 在观察点按相同大尺度天气图调节雾和外界光，远处的体积层在 370 米处合成，近处机体保留深度。发光点使用距离衰减，避免普通雾颜色叠加发亮。sim/rain.js 仍管理降雨暴露、残留水膜和镜内雾气。
+- 运行 `node tests/review.mjs shower-layer shower-layer-phone-low through-cloud weather-pass`。前两组固定姿态与高度便于同机位比较，第三组用飞控输入逐步爬升。用 REVIEW_VIDEO=1 录制。时间采样包括 WebGL 像素读回。构建后可运行 `node tests/offline-assets.mjs` 验证单页、解压 ZIP 和脚本缺失提示。
+
+## 低云与湿机坪
+
+- render/shower.js 只在雨夜机场使用。天空按相机射线采样两层随风平移的噪声场，820 至 1200 米之间淡出。高度为场景设计参数。云底和地表雨纹共用模拟时钟。接机暂停冻结雨纹，返回步行时保留接机经过的时间。
+- airfield.js 的混凝土沿用原有连续 UV 和分块接缝，按局部骨料亮度生成水膜遮罩。reflection.js 共用跑道镜像缓冲，接机时只收录第 1 图层的对象，镜像相机远裁剪为 105 米。相同机位、投影和缓冲尺寸下，1/12 秒内复用上次反射。若只发生水平跟拍，允许复用不足 1/20 秒且累计平移小于 7.5 厘米的镜面。暂停平移、旋转、变焦和尺寸变化都会触发重绘。接机镜像复用已有阴影，保持竖屏和横屏的纹素比例。着色器按镜像深度重建离地高度，越接近轮胎、鞋底的触地点，扰动和模糊越小。低画质和高位跟拍跳过接机反射。镜像目标随原机场释放，低云纹理随场景释放。
+- 使用 `node --test tests/shower.test.mjs tests/apron-reflection.test.mjs` 检查漂移、淡出与暂停。使用 `node tests/review.mjs own-tug-night-motion own-tug-380-phone` 对比切镜和同帧复用，另用 `node tests/review.mjs weather-pass` 检查其他天气及机内外视角。
+
+## 辅助着陆与滑跑方向
+
+- aero.js 提供侧力斜率、方向舵速率系数和无舵偏航率。guidance.js 由预期侧滑估算侧向气动力，提前平滑混合坡度指令，拉平时用偏航率前馈补偿。控制接口仍为 turn 与 rudder，姿态、横移和轮胎受力由原物理步推进。
+- touch.auto 保留接地方式，ground.rollout 保存尚未解除的方向控制。rolloutMode 区分预位与生效，供横向控制、仪表和着陆面板共用。短暂弹跳不发送地面转向，期间接管则不再恢复。失电或液压不可用时 electrical.js 清除锁存。复飞、停稳或转入滑行后不再显示。
+- 执行 `node --test tests/roll-guidance.test.mjs` 核对两机型，再通过 `node tests/review.mjs roll-guidance roll-wide` 复查两种模式栏顺序和接管画面。
+
+## 本机到达地勤
+
+- sim/player-turn.js 使用 atStand、起落架、驻车、速度、发动机和防撞灯状态检查本机。实际抵达在 enterWalk 完成 secureAircraft 后启动，停机位演练由按钮启动。两条路径都沿用同一架飞机和机队涂装，状态保存在步行会话里。walkStep 以模拟时间推进接机和机场交通，暂停接机只冻结本机作业，返回步行后可在这次漫游中恢复。
+- sim/entry-frame.js 提供 L1 与步行共用的坐标，客梯从机身坐标延伸到左侧。render/player-turn.js 在模型局部坐标中旋转并镜像接送队列，复用 28 级踏步、客梯车、司机、摆渡车及骨骼乘客。BW73 继续使用单独的 22 级配置。两者共用车轮材质和接送状态推进，独立维护机位及进度。
+- render/player-loader.js 用同一套行程计算右前货舱开口、剪叉角度、滚筒平台高度、箱体交接、拖斗和牵引车位置。render/finish.js 通过本机蒙皮材质的 holdOpen 在货舱门开启时裁出舱口。设备按现有机体表面与地板尺寸适配，未使用真实设备的 CAD 或压力曲线。
+- render/stand-tractor.js 构建近景牵引车。trainOffset 同时驱动拖斗、牵引车和跟拍相机，两车按各自轮胎半径换算转角。own-tug 和 own-tug-380-phone 用于检查交接时的车组及切回自动跟拍。
+- 在 tests/review.mjs 中运行 return-turn 回放本场航班到达与步行衔接。own-748、own-380 及其 -phone 变体检查停机位演练。tests/player-turn.test.mjs 覆盖两种机型的完整本场飞行、停机联锁和货物交接。
+
+## 机场交通和跟拍
+
+- sim/taxi-traffic.js 在地面道路时钟中推进队列，sim/departure-traffic.js 负责跑道占用、两段转弯、放行和离地。机场各自维护 owner 与下一次放行时刻。飞机和漫游共用路网对象，切换视角不会重置进度。
+- 跑道局部坐标为 x 向右、s 沿跑道，模型坐标 z = −s。转弯使用主轮轨迹，机头超前 23 米。render/taxi-traffic.js 读机头位置、转角与俯仰，动态轮组单独实例化，停机坪静态模型仍合批。行人边界按刚体变换更新，空中不参与地面碰撞。
+- 跟拍接入 render/view.js 的观察相机，时间继续由 walkStep 推进。轨迹、频道文字、界面速度与声音读取同一架实际客机。可分别运行 `node tests/review.mjs spotter` 和 `node tests/review.mjs spotter-night` 复查羽田日间与香港雨夜。离场和中断起飞使用 `node --test tests/departure-traffic.test.mjs` 验证。
+
+- 中断后由 recovery 根据停车时主轮位置筛选出口，沿镜像连接道返回 B 滑行道。第二个弯结束才释放 owner。field.queue 固定渲染和碰撞体索引，field.order 表示放行先后，合流后统一在本步末尾调整。跟拍与电台读取后者。
+- 用 `node tests/review.mjs requeue` 和 `node tests/review.mjs requeue-night` 验证演练开关、出口编号、跟拍交接和渲染开销。
+
+- sim/arrival-traffic.js 用主轮相对入口的距离求进近高度，以连续斜率接入二次曲线拉平。用当地空气密度和地面逆风估算地速。着陆后复用 departure-traffic.js 的 recovery 和连接道几何，汇入后交给远机位引导，不进入起飞队列。
+- field.slots 由两架离场机和一个进场实例组成。未请求时 BW73 不显示，也不参与碰撞。field.order 中进场机在前，以便跟拍和通报。field.arriving 暂停新放行，已有 owner 仍有优先权。复飞后越过跑道远端保护区才恢复排队计时。
+- 执行 `node --test tests/arrival-traffic.test.mjs`，再分别用 `node tests/review.mjs arrival` 和 `node tests/review.mjs arrival-night` 回放正常着陆和中断冲突。
+
+- sim/remote-stands.js 保存 B 侧铺装边界、机位、主轮圆弧、减速控制和接应条件。每个机场独立持有两辆牵引车的状态，机位选择只在分配前进行。跑道放行使用 clear，镜头跟随使用 watch，两者分离。地面图与三维标线共用 bayLine。
+- render/taxi-traffic.js 复用 groundFleet 的牵引车和行李拖斗，车辆沿机位纵向平移。行人边界、机体碰撞盒与渲染位置同步。执行 `node tests/review.mjs remote` 和 `node tests/review.mjs remote-night` 核对镜头切换、进位、关车、放轮挡、卸载暂停和收尾。
+
+- sim/baggage-service.js 保存 BW73 的作业阶段、货舱门角度比例、输送带伸出量、已卸件数和当前行李进度。remote-stands.js 在停车时初始化，把人员避让与用户暂停分开处理。输送带的八段碰撞体随展开比例启停。
+- render/ramp-service.js 以飞机所在机位为局部坐标系，沿两座机场的 B 侧镜像渲染，正 Z 指向拖斗。render/taxi-traffic.js 复用停机坪车辆贴图，第一辆拖斗使用单侧护栏平板。跟拍、声音和模拟通报读取同一份进度。beltProgress 令输送带横条和行李共用运输行程，向拖斗移交行李期间停止运转。
+
+- sim/stand-transfer.js 负责卸载结束后的客梯、摆渡车和旅客间隔。render/stand-transfer.js 使用同一组梯高、踏步、停靠点和轨迹参数。沿机位局部正 Z 轴离机，与行李作业分侧。碰撞盒和镜头都跟随车辆实际位置。
+- render/boarding-stairs.js 按现有机位模型的舱底高度与 22 级踏步生成梯身，复用摆渡车轮面几何和图集。sim/stand-transfer.js 的 jacks 为支脚行程比例，仅在客梯停稳后伸出，收回后才允许撤梯。近景相机 3 跟随车架，不改变步行角色坐标。运行 `node tests/review.mjs stairs` 检查登梯侧面。
+- render/stand-shuttle.js 在首次看见接送任务时创建独立车体，车头沿局部 +X，舱门侧在 −Z。机位左右镜像时翻转标识 UV。沿用原碰撞盒。外壳、玻璃、轮毂、滑门和车内设备分批绘制，停靠位置与地板高度来自 sim/stand-transfer.js。
+- render/shuttle-finish.js 在进入漫游时解码随包内嵌的 1254 × 1254 WebP。轮圈、轮胎、灯组、检修门、踏板和车厢地板共用图集。车身与滑门共用 2048 × 512 颜色贴图和 1024 × 256 线性数据贴图，红通道控制板缝凹凸，绿通道控制粗糙度。轮圈和胎壁按径向区域分别计算金属度和粗糙度。
+- view.js 在主画面前调用 shuttleMirror。摆渡车停稳且镜头在上客侧 22 米以内跟拍时，以侧窗平面镜像相机，按视点、朝向、镜头参数和车窗位置缓存 640 × 320 反射。采集时隐藏车辆和上下客人群，结束后还原可见性与渲染目标。玻璃材质销毁时释放反射目标和回调。其他角度和行驶时使用天空及地面近似。使用 `node tests/review.mjs bus-finish bus-finish-night` 检查轮拱、登车和发车画面。
+- riderPose 延续客梯轨迹，在车内按远端优先分配站位。进入车辆时以过门时间计数，关门和撤梯阶段仍推进车内步行。近于 48 米时复用 walkAssets.sources 中已有的人物几何和纹理，独立骨骼由 standActor 驱动。没有来源或远景使用实例化替身。trafficCamera 读取实际车位和观察模式，音频沿用同一镜头位置。
+- 两场端到端回放继续使用 remote 和 remote-night。单测为 tests/stand-transfer.test.mjs，覆盖门梯顺序、人员阻挡、暂停、车辆边界和计数。
+
+## 气流、地形、限速与队列
+
+- sim/wind.js 的 layerWind 对纵向和侧向风采用相同的平滑高度插值。windProfile 提供地面、150 米和 300 米三点采样。ui/wind-profile.js 以跑道为上方，ui/engine-display.js 的 WIND 以机头为上方。计划值单位为节，模拟值为米每秒。天气测试见 tests/vector-weather.test.mjs 和 `node tests/review.mjs wind-plan`。
+- sim/aero.js 在低速接地状态按前向气流逐步恢复有效动压，保留完整侧向气流。sim/brake-heat.js 的散热读取空气温度、密度、相对空速和起落架伸出量。sim/arrival-traffic.js 在 BW73 自身位置采样局地风，使用独立的偏航修正保持主轮横向位置。
+
+- sim/wind.js 根据跑道坐标和模拟时间计算可重复的低空阵风。水平分量叠加在局地风上，垂直分量仅改变相对气流。横向梯度进入滚转力矩和左右机翼受力，场面风袋和高空云层不读取低空气团的瞬态扰动。
+- sim/radio-height.js 统一采样地表。预测只用速度向量，地图色块仅在风险期间按较低频率刷新。sim/speed-limits.js 为速度带、解释面板和自动油门提供相同的教学限速。sim/speed-brake.js 分离空中指令、实际液压行程和地面卸升力。
+- sim/taxi-traffic.js 复用机场道路时间步。队列按机场注册，障碍物和步行碰撞盒同步平移。render/taxi-traffic.js 复用机坪模型，以实例矩阵跟随队列。图上标记、模拟无线电与冲突提醒读同一状态。
+- 浏览器检查分别运行 `node tests/review.mjs air-data`、`node tests/review.mjs speed-brake`、`node tests/review.mjs taxi-traffic` 和 `node tests/review.mjs taxi-night`。其他入口包括 ridge-warning、trajectory 和 weather-log。
+
+## 气象、空中仪表及地勤交通
+
+- 飞行计划把 QNH、机场 ΔISA 和风差保存到 settings。风差在表单以节输入，launchFlight 转为 m/s。sim/wind.js 使用相对机场高度采样，route.js 在航程中旋转风向。a.wind 和 a.crosswind 表示飞机所处高度，通报读场面值。
+- sim/aero.js 的 atmosphere 是参考气柱，airColumn 为场高锚定的实际干空气模型。高度和速度使用 SI 单位，温度以 K 传递。仪表高度和选高反算用 indicatedHeight / selectedHeight，V/S 用 baroSlope。接地、无线电高和几何下滑道保留空间坐标。sim/flight.js 在初始化时按场景标称冲压或马赫数配平。
+- sim/standby.js 管理备用仪表供电，sim/panel.js 在固定步更新，render/standby.js 只读状态。sim/runway.js 通过 heatBrakes 写入制动功，sim/systems.js 按实际模拟时间交换热量，制动效率取内温，仪表读外温。
+- sim/service-road.js 以各机场障碍和步行边界数组为弱引用键。飞行和机坪漫游各自推进当前机场时钟，机上漫游避免重复计时。render/apron.js 复用车辆模型与材质，在视点距离 150–170 米间切换细节，480 米外不绘制。
+- 浏览器复现入口为 node tests/review.mjs qnh-plan panel-baro standby-cut service-day service-night。建议每个场景单独指定 REVIEW_DIR，避免覆盖。
 ## 客舱观察与乘客
 
 - `sim/cabin-views.js` 统一保存观察点、灯区和左右侧。视点、客舱面板和音频从同一索引取值，前五个索引保持原顺序。舷窗直接透视场景。
@@ -135,10 +255,10 @@ ui/input → main → sim/flight → sim/aero
 - `render/a380-shell.js` 建立驾驶室风挡、舱顶、座椅和两侧导航控制面板。`render/a380-station.js` 负责回望视角的仪表、飞管和中央台。主屏共用实时仪表图集，调光值分别应用到材质。面板状态没有变化时复用纹理和实例矩阵。`render/a380-fcu.js` 在现有控制面板上绘制数字和刻度。`render/a380-trim.js` 为驾驶机位增加仪表边框和风挡反射，保留原有的控制区和深度预通过程。
 - `ui/instruments.js` 将主仪表和飞行指引绘制到共享纹理。双座与机长视角直接读取同一张纹理。 `ui/cabin.js` 准备双座内衬和风挡遮罩。气动面板读取仿真数据，翼上流线和力箭头用于解释趋势。声音由 `ui/sound.js` 实时合成。
 - `ui/map.js` 按跑道参数在卫星底图上绘制起点、滑行道和方向，支持缩放。显示地图与渲染地形共用底图，程序化街区仅在三维场景叠加。
-- `build.mjs` 从仓库 `static/vendor/three/0.185.1` 引用 Three.js，用 esbuild 将代码、图片和区域数据嵌入一个 HTML。ZIP 版将地球资源拆为同目录的 earth-data.js，由 HTML 的普通脚本标签先行载入，另带工具清单和许可。常规构建读取已有的数据档案，手动运行素材导入脚本才会从数据源下载瓦片。
+- `build.mjs` 从仓库 `static/vendor/three/0.185.1` 引用 Three.js，用 esbuild 将代码、图片和区域数据嵌入一个 HTML。ZIP 版将地球和场景资源分别放入同目录的 earth-data.js 和 scene-data.js，由 HTML 的普通脚本标签先行载入，另带工具清单和许可。常规构建读取已有的数据档案，手动运行素材导入脚本才会从数据源下载瓦片。
 - `station-lens.js` 只处理航站楼步行相机。主画面绘入线性半浮点缓冲区，深度用于半分辨率环境遮蔽和边缘加权还原。四分之一分辨率亮部纹理扩散条灯的高光，最后做一次色调映射。渲染路径切换时保留原有遮挡、反射和碰撞逻辑。未开启相机处理时直接绘制。
 - `terminal-curb.js` 共用跑道的沥青纹理，附加轮迹、排水口和积水遮罩。酒店、停车楼和玻璃幕墙按楼层映射同一张立面图集。实心楼体、前后错层的窗面与树池分开绘制。
-- `asset-codec.mjs` 保留通用的 4 字节转 5 字符格式。独立页面的内联脚本把 13 位编码成 2 个字符，排除小于号、引号和反斜线，按原始长度还原尾段。测试逐个比较归档内容。WebP 进入浏览器时恢复为 data URL，保留原始字节。市场 ZIP 的 HTML 入口限制为 20 MiB。独立离线 HTML 同时嵌入地球资源。
+- `asset-codec.mjs` 保留通用的 4 字节转 5 字符格式。独立页面的内联脚本把 13 位编码成 2 个字符，排除小于号、引号和反斜线，按原始长度还原尾段。测试逐个比较归档内容。WebP 进入浏览器时恢复为 data URL，保留原始字节。构建不按 HTML 大小拒绝打包。独立离线 HTML 内嵌全部资源。ZIP 入口只带程序、清单校验和界面，贴图增量不再计入入口。
 - `tests/flight.test.mjs`、`tests/procedures.test.mjs` 和 `tests/landing.test.mjs` 检查物理趋势、回放一致性、接管、触地和系统联动，`tests/geometry.test.mjs` 用真实 Three.js 网格检查翼面铰接、轮胎高度和扭力连杆，`tests/terrain.test.mjs` 检查高程和离散海岸，`tests/walk.test.mjs` 检查步行碰撞、双向上下机、坐标与踏步，`tests/browser.mjs` 使用打包版。视觉回放由 `tests/review.mjs` 临时装入 `tests/replay.js`，调用产品的步进函数和渲染器。`tests/interactive.mjs` 通过浏览器派发实际鼠标和键盘事件，按指定模拟时间步进。测试入口不会打入产品。
 
 ## 三层航站楼

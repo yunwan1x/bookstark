@@ -76,15 +76,21 @@ for(const r of Object.values(regions))test(r.id+' shoulders end at the flared ju
   const width=39.215-30
   assert.ok(Math.abs(area-2*width*(r.length-countLinks(r)*(96-width)))<.05)
   const marks=root.children.filter(o=>o.material.map?.image?.width===768)
-  assert.equal(marks.length,2)
+  assert.equal(marks.length,1)
+  assert.equal(marks[0].material.map,runway.material.roughnessMap)
+  assert.equal(marks[0].material.map.image.height,2048)
   const strokes=marks[0].material.map.image.rects
-  assert.ok(strokes.length>1000)
+  assert.ok(strokes.length>1000&&strokes.length<=1800)
+  const pairs=new Set()
   for(let i=0;i<strokes.length;i+=2){
     const [x,s,w,h]=strokes[i],[x2,s2,w2,h2]=strokes[i+1]
     assert.equal(s,s2)
-    assert.ok(Math.abs(x2+w2/2-x-w/2-1.19)<1e-6)
-    assert.ok(s>0&&s+Math.max(h,h2)<1024)
+    assert.equal(w,w2)
+    assert.equal(h,h2)
+    pairs.add(Math.round((x2+w2/2-x-w/2)*1000))
+    assert.ok(s>0&&s<2048&&s%1024+Math.max(h,h2)<1024)
   }
+  assert.deepEqual([...pairs].sort((a,b)=>a-b),r.id==='hk'?[930,1190,1400,1530]:[930,1190,1400])
 })
 
 test('tower rail posts meet the chords and the cab eaves shade all panes',()=>{

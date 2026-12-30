@@ -1,12 +1,15 @@
+import {bayLine,remoteBays,pad} from '../sim/remote-stands.js'
 import {countLinks,linkAt,taxiLines,stands,apronEnd,apronX,noseArmFor} from '../sim/taxiways.js'
-import {trucksFor} from '../sim/runway.js'
 import {projection} from '../sim/regions.js'
+import {runwayWear} from './runway-rubber.js'
 import * as T from 'three'
 import pavementUrl from '../../assets/apron-pavement.webp'
 import grassUrl from '../../assets/grass.webp'
 import {canvas} from './terrain.js'
 import {boxes,mesh,randomSequence} from './primitives.js'
 import {surfaceBatch} from './structures.js'
+import {floodOptics} from './apron-flood.js'
+import {runwayOptics} from './runway-lights.js'
 
 function tiled(map) {
   map.wrapS=map.wrapT=T.RepeatWrapping
@@ -40,11 +43,11 @@ function pavement(root,material,tile,y) {
 }
 
 export function turf(root,map,r,side) {
-  const width=1090,length=r.length+180
+  const width=910+pad.outer,center=(910-pad.outer)/2,length=r.length+180
   const geo=new T.PlaneGeometry(width,length,60,155)
   const color=[],rand=randomSequence(963),pos=geo.attributes.position
   for(let i=0;i<pos.count;i++){
-    const x=pos.getX(i)+365*side,s=pos.getY(i)+r.length/2
+    const x=pos.getX(i)+center*side,s=pos.getY(i)+r.length/2
     const tone=Math.sin(x*.08+Math.sin(s*.024))*.14+Math.sin(s*.036+x*.076)*.11
     const tint=.75+tone+rand()*.19,brown=Math.sin(.056*x+.094*s)*.11
     color.push(tint*(1.02+brown),tint*.92,tint*(.93-brown))
@@ -56,7 +59,7 @@ export function turf(root,map,r,side) {
   // several tiles. The gravel verge follows the actual paved strip widths.
   const material=new T.MeshLambertMaterial({map,vertexColors:true})
   material.onBeforeCompile=shader=>{
-    shader.uniforms.turfOrigin={value:new T.Vector3(365*side-width/2,r.length/2-length/2,side)}
+    shader.uniforms.turfOrigin={value:new T.Vector3(center*side-width/2,r.length/2-length/2,side)}
     shader.fragmentShader='uniform vec3 turfOrigin;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       vec2 groundMetres=vMapUv*41.+turfOrigin.xy;
@@ -92,12 +95,12 @@ export function turf(root,map,r,side) {
         float side=groundMetres.x*turfOrigin.z;
         float endDistance=min(groundMetres.y,${r.length.toFixed(1)}-groundMetres.y);
         if(atlasMix>.15&&side>203.&&side<906.&&endDistance>58.5)discard;
-        float border=min(endDistance+90.,min(side+180.,910.-side));
+        float border=min(endDistance+90.,min(side+${pad.outer.toFixed(1)},910.-side));
         float feather=1.-smoothstep(0.,131.,border);
         diffuseColor.rgb=mix(diffuseColor.rgb,satellite*vec3(.78,.87,.93),feather*atlasMix);`)
     }
   }
-  const grass=mesh(root,geo,material,side*365,-.115,-r.length/2)
+  const grass=mesh(root,geo,material,side*center,-.115,-r.length/2)
   grass.rotation.x=-Math.PI/2
   grass.receiveShadow=true
 }
@@ -194,7 +197,26 @@ export function taxiway(root,r,side,map,bulbs,wet,a) {
     labels.quad(point(-w,.36),point(w,.36),point(w,1.64),point(-w,1.64),
       0xffffff,[left,lo,right,lo,right,hi,left,hi])
   }
-  for(const path of taxiLines(r,a)){
+  // B-side remote stands share the taxi simulation's main gear turn.
+  concrete.strip(-side*(pad.inner+pad.outer)/2,(pad.start+pad.end)/2,
+    pad.outer-pad.inner,pad.end-pad.start,0xc2c3c3)
+  for(const bay of remoteBays){
+    guideStrip(-side*191,bay.s,.45,8)
+    for(const k of [-1,1]){
+      paint.strip(-side*174,bay.s+k*32,58,.32,0xc85341)
+      paint.strip(-side*216,bay.s+9+k*2.7,24,.19,white)
+    }
+    for(let v=-30;v<=30;v+=5)paint.strip(-side*204,bay.s+v,.26,2.8,white)
+    for(let i=0;i<9;i++)paint.strip(-side*(207+i*2.5),bay.s-11,.48,6,golden)
+    // Paint R1/R2 facing the inbound crew. Letter rows run along the stand.
+    const glyphs=['11100111','10100001','11100111','11000100','10100111']
+    if(bay.id==='R1')glyphs.splice(0,5,'11100010','10100110','11100010','11000010','10100111')
+    glyphs.forEach((row,i)=>[...row].forEach((v,j)=>{
+      if(v==='1')paint.strip(-side*(202-i*.7),bay.s+side*(j-3.5)*.7,.71,.71,golden)
+    }))
+    for(const x of [154,169,182])bulbs.push([-side*x,.07,bay.s,0x35cf91,.55])
+  }
+  for(const path of [...taxiLines(r,a),...remoteBays.map(b=>bayLine(-side,b))]){
     for(const corners of lineRibbon(path,.30))backing.quad(corners)
     for(const corners of lineRibbon(path,.19))paint.quad(corners,golden)
     for(let i=5;i<path.length-1;i+=6){
@@ -235,11 +257,16 @@ export function taxiway(root,r,side,map,bulbs,wet,a) {
     concrete.strip(sign*116,length/2,34,length-89,0xa9abad)
     backing.strip(sign*116,length/2,.51,length-106)
     for(const delta of [-14.4,-13.8,0,13.8,14.4]) {
+      if(!towardGates&&delta>0){
+        for(const [lo,hi] of [[53,pad.start],[pad.end,length-53]])
+          paint.strip(sign*(116+delta),(lo+hi)/2,.16,hi-lo,golden)
+        continue
+      }
       paint.strip(sign*(116+delta),length/2,delta?.16:.29,length-106,golden)
     }
     for(let s=60;s<length-50;s+=30) {
       bulbs.push([sign*116,.07,s,0x2cff99,.52])
-      if(s%60===0)for(const edge of [-1,1])bulbs.push([sign*(116+edge*17),.43,s,0x577dff,.84])
+      if(s%60===0)for(const edge of [-1,1])if(towardGates||edge<0||s<pad.start||s>pad.end)bulbs.push([sign*(116+edge*17),.43,s,0x577dff,.84])
     }
     for(let i=0;i<count;i++) {
       const s=linkAt(r,i,sign)
@@ -283,50 +310,7 @@ export function taxiway(root,r,side,map,bulbs,wet,a) {
   atlas.colorSpace=T.SRGBColorSpace
   atlas.anisotropy=4
   mesh(root,labels.geometry(),new T.MeshBasicMaterial({map:atlas,color:wet?0xb9ab85:0xffffff}))
-}
-
-// A single feathered decal, mirrored at the opposite end. The darkest
-// deposits occur in paired tracks at the first part of each touchdown zone.
-function tireWear(root,r,a) {
-  const paper=canvas(768,2048),ctx=paper.getContext('2d')
-  const rand=randomSequence(372)
-  ctx.scale(32,2)
-  // The four main trucks share the same crosswind drift on each landing.
-  // Keep the paired tyre spacing even as touchdown station and yaw vary.
-  function trail(x,s,h,w,slope,opacity){
-    const grad=ctx.createLinearGradient(0,s,0,s+h)
-    grad.addColorStop(0,'rgba(17,19,21,0)')
-    grad.addColorStop(.13,'rgba(17,19,21,'+opacity+')')
-    grad.addColorStop(1,'rgba(17,19,21,0)')
-    ctx.fillStyle=grad
-    ctx.save()
-    ctx.translate(x,s)
-    ctx.transform(1,0,slope,1,0,0)
-    ctx.translate(-x,-s)
-    ctx.fillRect(x-w/2,s,w,h)
-    ctx.restore()
-  }
-  for(let i=0;i<210;i++){
-    const center=12+(rand()+rand()+rand()-1.5)*2.1
-    const start=rand()**1.51*704+rand()*76
-    const slope=(rand()-.5)*.012
-    for(const [x,z] of trucksFor(a)){
-      if(!x)continue
-      const s=start+z+rand()*9
-      for(const side of [-1,1])
-        trail(center+x+side*.595,s,18+rand()**2*205,.17+rand()*.22,slope,.029+rand()*.075)
-    }
-  }
-  const map=new T.CanvasTexture(paper)
-  map.anisotropy=8
-  map.colorSpace=T.SRGBColorSpace
-  const mat=new T.MeshBasicMaterial({map,opacity:.8,transparent:true,depthWrite:false,
-    polygonOffset:true,polygonOffsetUnits:-9,polygonOffsetFactor:-.42})
-  const geometry=new T.PlaneGeometry(24,1024).rotateX(-Math.PI/2)
-  for(const reverse of [false,true]){
-    const s=reverse?r.length-639:r.threshold+639
-    mesh(root,geometry,mat,reverse?-.34:.27,.017,-s).rotation.y=reverse?0:Math.PI
-  }
+  return paving
 }
 
 export function airfield(root,r,side,road,wet,bulbs,a) {
@@ -346,8 +330,8 @@ export function airfield(root,r,side,road,wet,bulbs,a) {
     // Riprap beneath a segmented seawall breaks up the silhouette of the
     // platform. Service road, drainage verge and piers stay on the same datum.
     const rubble=[],rand=randomSequence(389)
-    for(const x of [-216,940]){
-      quay.push([x,-.29,-r.length*.5,63,.35,r.length+175,0x626956],
+    for(const x of [-242,940]){
+      quay.push([x,-.29,-r.length*.5,x<0?27:63,.35,r.length+175,0x626956],
         [x,-.06,-r.length*.5,11,.22,r.length+212,0x5c5e5b])
       for(let s=0;s<r.length;s+=23)quay.push([x,.075,-s,.33,.034,10,0xb6b3a3])
     }
@@ -378,12 +362,12 @@ export function airfield(root,r,side,road,wet,bulbs,a) {
     boxes(root,new T.MeshLambertMaterial(),quay)
   }
   turf(root,tiled(loader.load(grassUrl)),r,side)
-  taxiway(root,r,side,tiled(loader.load(pavementUrl)),bulbs,wet,a)
+  const apronMaterial=taxiway(root,r,side,tiled(loader.load(pavementUrl)),bulbs,wet,a)
   const tarmac=tiled(road)
   const runway=pavement(root,new T.MeshStandardMaterial({map:tarmac,vertexColors:true,
     polygonOffset:true,polygonOffsetUnits:-4,polygonOffsetFactor:-.16,
-    roughness:wet?.37:.71,metalness:wet?.11:.026,
-    bumpMap:tarmac,bumpScale:wet?.12:.084}),18,0)
+    roughness:wet?.37:.71,metalness:wet?0:.026,
+    bumpMap:tarmac,bumpScale:wet?.056:.084}),18,0)
   const length=r.length
   for(let x=-30,j=0;x<30;x+=5,j++) {
     const color=[0xe4e4e0,0xedeeea,0xdfdfdc,0xd3d5d4,0xe0e2e0,0xd1d3d3][j<6?j:11-j]
@@ -410,36 +394,25 @@ export function airfield(root,r,side,road,wet,bulbs,a) {
     }
   }
   const strip=runway.finish()
-  if(!wet){
-    strip.material.onBeforeCompile=shader=>{
-      shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
-        #include <map_fragment>
-        float x=vMapUv.x*18.;
-        float dist=abs(fract(x*.2+.5)-.5)*5.;
-        float aa=max(fwidth(x),.001);
-        float joint=(1.-smoothstep(.007,.011+aa,dist))*min(1.,.022/aa);
-        diffuseColor.rgb*=1.-.41*joint*step(2.,abs(x))*step(abs(x),29.);
-      `).replace('#include <roughnessmap_fragment>',`
-        #include <roughnessmap_fragment>
-        // Dark aggregate must still be rough asphalt at grazing angles.
-        float mineral=texture2D(map,vMapUv*.35).r;
-        roughnessFactor=clamp(.62+.53*mineral,.64,.81);`)
-    }
-  }
-  tireWear(root,r,a)
+  if(wet)strip.userData.apronMaterial=apronMaterial
+  runwayWear(root,r,strip,wet)
   return strip
 }
 
 // A camera-facing specular streak on the wet pavement for each recessed
 // runway light and high-mast flood. All of them share one additive draw.
-export function wetReflections(root,bulbs,wet) {
-  const positions=[],tints=[],uv=[],indices=[]
-  for(const [x,h,s,color,power] of bulbs) {
-    if(s<0||h>40||power<.7)continue
+export function wetReflections(root,bulbs,wet,apronLength) {
+  const positions=[],tints=[],aims=[],faces=[],uv=[],indices=[]
+  for(const [x,h,s,color,power,aim,face] of bulbs) {
+    if(s<0||h>40||(face?(!wet||s>apronLength):power<.7))continue
     const base=positions.length/3,tint=new T.Color(color).multiplyScalar(power)
     for(let j=0;j<4;j++){
       positions.push(x,h,-s)
       tints.push(tint.r,tint.g,tint.b)
+      if(aim)aims.push(aim.x,aim.y,aim.z)
+      else aims.push(0,0,0)
+      if(face)faces.push(face.x,face.y,face.z,face.w)
+      else faces.push(0,0,0,0)
     }
     uv.push(-1,0,1,0,1,1,-1,1)
     indices.push(base,base+1,base+2,base,base+2,base+3)
@@ -447,34 +420,93 @@ export function wetReflections(root,bulbs,wet) {
   const geo=new T.BufferGeometry()
   geo.setAttribute('position',new T.Float32BufferAttribute(positions,3))
   geo.setAttribute('color',new T.Float32BufferAttribute(tints,3))
+  geo.setAttribute('floodAim',new T.Float32BufferAttribute(aims,3))
+  geo.setAttribute('runwayFace',new T.Float32BufferAttribute(faces,4))
   geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
   geo.setIndex(indices)
   const material=new T.ShaderMaterial({
-    uniforms:{damp:{value:wet?1:.57}},
+    fog:true,uniforms:{...T.UniformsUtils.clone(T.UniformsLib.fog),damp:{value:wet?1:.57},
+      apronLength:{value:apronLength}},
     vertexColors:true,transparent:true,side:T.DoubleSide,depthWrite:false,
     polygonOffset:true,polygonOffsetUnits:-11,polygonOffsetFactor:-.6,
     blending:T.AdditiveBlending,
-    vertexShader:`uniform float damp;varying vec3 tint; varying vec2 local,point;
+    vertexShader:`${floodOptics}
+      ${runwayOptics}
+      uniform float damp,fogDensity;attribute vec3 floodAim;
+      varying float mast,runway;varying vec3 tint; varying vec2 local,point;
       void main(){
-        vec2 ray=cameraPosition.xz-position.xz;
+        vec3 eyeRay=-(modelViewMatrix*vec4(position,1.)).xyz*mat3(modelViewMatrix);
+        vec2 ray=eyeRay.xz;
         float range=max(.1,length(ray));
         ray/=range;
-        float tall=step(5.,position.y);
         float fade=1.-smoothstep(320.,1450.,range);
-        float height=max(2.,cameraPosition.y);
-        float span=min(36.+81.*tall,range*(position.y+2.7)/(height+position.y+2.7));
-        float width=(.33+min(1.6,range*.006)+tall*4.)*(.8+uv.y);
-        point=position.xz+ray*(uv.y*span)+vec2(ray.y,-ray.x)*uv.x*width;
-        local=uv;
-        tint=color*fade*damp*max(0.,1.-height/113.)*mix(.79,.16,tall);
-        gl_Position=projectionMatrix*viewMatrix*vec4(point.x,.022,point.y,1.);
+        mast=step(.01,-floodAim.y);
+        runway=step(.5,runwayFace.w);
+        if(mast>.5){
+          // Intersect the line to the reflected eye with the wet floor.
+          // Evaluate the fixture in that direction, using both path legs.
+          float eye=max(.1,cameraPosition.y);
+          vec3 path=vec3(ray.x*range,-(position.y+eye),ray.y*range);
+          float distanceToEye=length(path);
+          float beam=apronBeam(floodAim,path/distanceToEye);
+          float peak=range*position.y/(position.y+eye);
+          float halfSpan=min(42.,.15*range+3.);
+          float width=min(8.,.8+.042*range);
+          local=vec2(uv.x,uv.y*2.-1.);
+          point=position.xz+ray*(peak+local.y*halfSpan)+vec2(ray.y,-ray.x)*uv.x*width;
+          tint=color*beam*apronTransmission(distanceToEye,fogDensity)*.13*damp*damp*
+            fade*(1.-smoothstep(50.,140.,eye));
+        }else if(runway>.5){
+          // A low inset optic meets its reflected sightline much closer
+          // to the housing than a raised edge light. Spread the glint past
+          // that intersection instead of starting every tail at full power.
+          float eye=max(.1,eyeRay.y+position.y);
+          float slant=length(vec2(range,eye+position.y));
+          float peak=range*position.y/(eye+position.y);
+          float trail=min(24.,.14+.84*range/(eye+.84+position.y));
+          float u=uv.y*(peak+trail);
+          float width=clamp(.12+.006*range,.15,1.36)*(.8+uv.y);
+          local=vec2(uv.x,(u-peak)/trail);
+          point=position.xz+ray*u+vec2(ray.y,-ray.x)*uv.x*width;
+          // Specular return uses the lower edge of the beam, directed
+          // towards the reflected eye. A dimmer rough-surface scatter
+          // follows the visible aperture, never its blank opposite side.
+          vec3 bounce=vec3(eyeRay.x,-eye-position.y,eyeRay.z);
+          vec3 specular=runwayLight(color,bounce,position.x,slant,fogDensity);
+          vec3 scattered=runwayLight(color,eyeRay,position.x,slant,fogDensity);
+          tint=(.41*specular+.24*scattered)*fade*(1.-smoothstep(14.,103.,eye));
+        }else{
+          float tall=step(5.,position.y);
+          float height=max(2.,cameraPosition.y);
+          float span=min(36.+81.*tall,range*(position.y+2.7)/(height+position.y+2.7));
+          float width=(.33+min(1.6,range*.006)+tall*4.)*(.8+uv.y);
+          point=position.xz+ray*(uv.y*span)+vec2(ray.y,-ray.x)*uv.x*width;
+          local=uv;
+          tint=color*fade*damp*max(0.,1.-height/113.)*mix(.79,.16,tall);
+        }
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(point.x,.022,point.y,1.);
+        if(mast+runway>.5&&max(max(tint.r,tint.b),tint.g)<.0001)gl_Position=vec4(2.,2.,2.,1.);
       }`,
-    fragmentShader:`varying vec3 tint; varying vec2 local,point;
+    fragmentShader:`uniform float apronLength;
+      varying float mast,runway;varying vec3 tint; varying vec2 local,point;
       void main(){
-        vec2 cell=floor(point*vec2(9.,19.));
+        vec2 grid=point*vec2(9.,19.);
+        float footprint=max(length(dFdx(grid)),length(dFdy(grid)));
+        vec2 cell=floor(grid);
         float glint=fract(sin(dot(cell,vec2(13.15,84.41)))*3773.83);
-        float x=local.x+(glint-.5)*.23;
-        float strength=(.21+glint*glint)*exp(-10.*x*x)*pow(1.-local.y,2.);
+        float detail=1.-max(mast,runway)*smoothstep(.43,1.5,footprint);
+        float grain=mix(.5433,.21+glint*glint,detail);
+        float x=local.x+(glint-.5)*.23*detail;
+        float tail=(1.-local.y)*(1.-local.y);
+        if(mast>.5){
+          float edge=min(min(abs(point.x)-203.,906.-abs(point.x)),
+            min(-point.y-58.5,apronLength-58.5+point.y));
+          tail=smoothstep(0.,.6,edge)*exp(-4.*local.y*local.y);
+        }else if(runway>.5){
+          float edge=min(39.2-abs(point.x),min(-point.y,apronLength+point.y));
+          tail=smoothstep(0.,.14,edge)*min(1.,tail)*exp(-14.*min(0.,local.y)*min(0.,local.y));
+        }
+        float strength=grain*exp(-10.*x*x)*tail;
         gl_FragColor=vec4(tint,strength);
       }`
   })

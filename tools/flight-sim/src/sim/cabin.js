@@ -1,3 +1,5 @@
+import {stepCabinRain} from './cabin-rain.js'
+
 // The three service zones correspond to the simulator's main deck.
 // This is a shared panel model, not a specification of an airline's fit.
 export const zones=['前舱','中舱','后舱']
@@ -86,6 +88,7 @@ export function endCabinService(a){
   cabinStep(a,0)
 }
 export function cabinStep(a,dt){
+  stepCabinRain(a,dt)
   const c=a.system.cabin
   if(servicePower(a)){
     advanceLights(c,dt)
