@@ -263,6 +263,8 @@ function parkMuseum(ctx,parent,ground,solid){
   k.box(0,5.69,9.1,4.23,.32,.28,'#625847');
   tiledRoof(k,T,0,8.97,5.22,3.96,5.76,'#656b66','#5b4939');
   heritagePlaque(k,0,3.06,9.65,5.12,.68,'三国合肥历史文化馆','逍遥津');
+  // Preserve the original upper crown and main roof; project one broad lower eave on the same existing stock batches.
+  tiledRoof(k,T,0,9.80,7.44,1.82,4.12,'#656b66','#5b4939',{rise:.30,eavePitch:7.44*.18});
   solid(...at(0,-.19),8.71,9.05,4.4,0,yaw);
   k.finish();return f;
 }
