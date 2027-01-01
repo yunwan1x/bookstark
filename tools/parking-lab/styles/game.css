@@ -19,6 +19,26 @@
 #app #drive #pedals button:not(.pressed){backdrop-filter:none;box-shadow:var(--rim-line)}
 #app #drive #pedals [data-action=brake]:not(.pressed){background:var(--pod)}
 #app #drive #pedals [data-action=gas]:not(.pressed){background:#123d35d9}
+#firstDrive .driveKeys{display:none}
+/* Keep the PRND text and the whole touch target intact. On a desktop
+   distinguish the physical D position from the F key used to select it. */
+@media (hover:hover) and (pointer:fine){
+ #firstDrive .driveKeys{display:inline}
+ #firstDrive .driveTouch{display:none}
+ #app #drive #gears button{flex-direction:column;gap:2px;line-height:1.05}
+ #app #drive #gears button::after{content:attr(data-label);font:500 11px/1.15 system-ui,sans-serif;opacity:.86}
+ #app #drive #gears button[aria-keyshortcuts="F"]::after{content:"按 " attr(aria-keyshortcuts);font-weight:650;opacity:1}
+}
+@media (hover:hover) and (pointer:fine) and (min-width:900px){
+ #app #drive #gears button::after{font-size:clamp(11px,1cqw,14px)}
+ #app #drive #gears button[aria-keyshortcuts="F"]{width:calc(var(--gear) + 22px)}
+ #app #drive #gears button[aria-keyshortcuts="F"]::after{content:"按 " attr(aria-keyshortcuts) " 前进"}
+}
+@media (hover:hover) and (pointer:fine) and (min-width:1040px){
+ #app #drive #pedals button{gap:6px}
+ #app #drive #pedals button[data-action]::before{content:"S";display:grid;place-items:center;width:18px;height:18px;border:1px solid currentColor;border-radius:5px;background:none;font:600 12px/1 Arial,sans-serif;opacity:.86;transform:none;filter:none}
+ #app #drive #pedals button[data-action=gas]::before{content:"W"}
+}
 @media(pointer:fine){
  #app.hudQuiet:not(.mini) #drive{visibility:hidden}
 }

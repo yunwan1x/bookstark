@@ -7,6 +7,7 @@ import {cabinDriver} from '../driver/cabin.js'
 import {elevator} from '../walk/lift.js'
 import {walkStage} from '../walk/stage.js'
 import {parkingBudget} from './parking-budget.js'
+import {frameQueue} from './frame-queue.js'
 import {parkingBodyPose} from '../physics/parking-drive.js'
 import {supportsHeadlamps,headlampLevel,su7LightSource,golfLightSource,golfLampPoints} from '../vehicles/su7-headlamps.js'
 import {sealLampPoints,supportsSealHeadlamps} from '../vehicles/sealdmi-control-lamps.js'
@@ -14,7 +15,7 @@ import {bindSealReadingLamps,makeSealOutdoorProjector} from './seal-control-ligh
 import {supportsWipers} from '../controls/wipers.js'
 import {makeDmiWiperRig} from '../vehicles/active-wipers.js'
 import {localCars} from '../vehicles/mod-mesh.js'
-import {streetCamera,updateWheels} from '../vehicles/exterior.js'
+import {damageCamera,streetCamera,updateWheels} from '../vehicles/exterior.js'
 import {focusForMedia} from '../camera/media-focus.js'
 import {glassView} from '../camera/windscreen-view.js'
 import {rearOpening} from '../cockpit/rear-opening.js'
@@ -244,7 +245,7 @@ export function makeRenderer(canvas,cabin,textures){
  const optic=new T.PerspectiveCamera(),convex=makeConvex(renderer,mirrorSamples),rearFeed=makeRearFeed(renderer)
  const paneQuery=makePaneQuery(),screens=monitorFreshness(),sunDepth=makeStaticSunCache()
  const cabinTrim=makeCabinTrimHandoff()
- const reflections=garageReflections(),budget=parkingBudget()
+ const reflections=garageReflections(),budget=parkingBudget(),queue=frameQueue(context)
  ui.feeds[1].addEventListener('dispose',reflections.invalidateMirror)
  for(const i of [0,2])ui.feeds[i].addEventListener('dispose',()=>reflections.invalidateSide(i))
  ui.feeds[3].addEventListener('dispose',reflections.invalidateRear)
@@ -295,6 +296,7 @@ export function makeRenderer(canvas,cabin,textures){
    return !!(driver&&occupant?.board(driver))
  }
  function releaseStage(){
+   queue.clear()
    releaseWalk()
    occupant?.dispose()
    occupant=null
@@ -420,7 +422,7 @@ export function makeRenderer(canvas,cabin,textures){
      enableCarShadows(obj)
      addParked(obj,p)
    }
-   const lampOptions={journeyLamps:!!journeyMount,suspension:true}
+   const lampOptions={journeyLamps:!!journeyMount,suspension:true,bodyDamage:true}
    player=makeCar({...bodySpec,color:car.color||0xf4f7fa},{...lampOptions,filterWheels:layout.freeDrive})
    wipers?.attach(player.children[0])
    dashboard.captureCar(renderer,player)
@@ -493,6 +495,9 @@ export function makeRenderer(canvas,cabin,textures){
    const width=config.viewportWidth??canvas.clientWidth,height=config.viewportHeight??canvas.clientHeight
    if(config.cockpitMedia)config=focusForMedia(car,config,width,height)
    const duty=layout.session?.bus
+   const marks=(duty?duty.personal:s).damage
+   player.userData.bodyDamage?.(marks)
+   glassCar.userData.bodyDamage?.(marks)
    const {view,expand}=config,a=angles(car,duty?duty.personal.wheel:s.wheel)
    // Keep wheel carriers and swept collision sections on the ground.
    // Use the same sprung frame for glass, occupant and exterior shell.
@@ -506,7 +511,7 @@ export function makeRenderer(canvas,cabin,textures){
    if(layout.freeDrive){
      const {air,info}=layout.session
      const kind=info?.road.kind
-     config={...config,freeDrive:true,onRamp:kind==='ramp',streetTraffic:kind==='city'||kind==='alley',
+     config={...config,freeDrive:true,onRamp:kind==='ramp',onExpressway:kind==='highway',streetTraffic:kind==='city'||kind==='alley',
        mirrorWet:air?.beads||0,sideOpening:air?.opening||0}
    }
    const plan=budget.plan(s,config,performance.now(),!localCars.size)
@@ -880,6 +885,15 @@ export function makeRenderer(canvas,cabin,textures){
      paint(perspective(eye,aim,fov,aspect))
      return
    }
+   if(config.damageCheck&&view===2&&!highway&&!duty){
+     const near=damageCamera(p,config.damageCheck.mark,layout.obstacles,config.orbit-config.damageCheck.orbit)
+     if(near){
+       const {aim,eye,d}=near
+       const fov=Math.max(44,Math.min(86,aspect*34,62+30*(1.94-d)))
+       paint(perspective(eye,new V(aim.x,aim.y,aim.z),fov,aspect),null,true,true)
+       return 'damage'
+     }
+   }
    if(view!==1)garage.userData.captureCorner?.(paint,p,s.prop,target,player,car)
    if(layout.freeDrive&&view===1){
      paint(map(p.x,p.z,p.yaw,Math.max(17,15/aspect)+Math.abs(s.v)*1.5,aspect,p.y),null,true,true,true)
@@ -1042,5 +1056,5 @@ export function makeRenderer(canvas,cabin,textures){
      ui.draw(renderer,expand,aspect,0,config.mirrorWet)
    }
  }
- return {load,draw,pointAt,measure,releaseWalk,get world(){return garage},get coachSight(){return garage?.userData.activeHeavy?.displays.sight??garage?.userData.reliefCoach?.userData.displays?.sight},get sight(){return sight}}
+ return {load,draw,queue,pointAt,measure,releaseWalk,get world(){return garage},get coachSight(){return garage?.userData.activeHeavy?.displays.sight??garage?.userData.reliefCoach?.userData.displays?.sight},get sight(){return sight}}
 }

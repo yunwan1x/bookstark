@@ -118,6 +118,7 @@ export function restoreDriver(prefs={}){
   // save, even just moving the seat. Only honour explicit new choices.
   const settings={...globals(prefs),...savedPedals(prefs),...eyes}
   if(Number.isFinite(prefs.warningVolume))settings.warningVolume=Math.max(0,Math.min(100,prefs.warningVolume))
+  if(Number.isFinite(prefs.roadVolume))settings.roadVolume=Math.max(0,Math.min(100,Math.round(prefs.roadVolume)))
   if([0,1,2,3].includes(prefs.parkingQuality))settings.parkingQuality=prefs.parkingQuality
   if([0,1,2].includes(prefs.mirrorSize))settings.mirrorSize=prefs.mirrorSize
   if([0,1,2].includes(prefs.returnMode))settings.returnMode=prefs.returnMode
@@ -140,5 +141,6 @@ export function driverPreferences(car,cfg,profiles){
     if(typeof cfg.camera==='boolean')profiles[car.id].parkingScreen=cfg.camera
     cfg={...cfg,hud:cfg.generalHud??cfg.hud,camera:cfg.generalCamera??cfg.camera}
   }
-  return {profiles,aidSettings:1,...(Number.isFinite(cfg.warningVolume)?{warningVolume:cfg.warningVolume}:{}),parkingQuality:cfg.parkingQuality,mirrorSize:cfg.mirrorSize,returnMode:cfg.returnMode,...eyes,...globals(cfg),...savedPedals(cfg),vehicleId:car.id,vehicle:legacy.indexOf(base),customCar}
+  const levels=Object.fromEntries(['warningVolume','roadVolume'].filter(k=>Number.isFinite(cfg[k])).map(k=>[k,cfg[k]]))
+  return {profiles,aidSettings:1,...levels,parkingQuality:cfg.parkingQuality,mirrorSize:cfg.mirrorSize,returnMode:cfg.returnMode,...eyes,...globals(cfg),...savedPedals(cfg),vehicleId:car.id,vehicle:legacy.indexOf(base),customCar}
 }

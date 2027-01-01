@@ -16,7 +16,7 @@ function builtStyles(html){
   return data.toString('utf8')
 }
 const css=release?builtStyles(release):
-  Array.from(read('../build.mjs').matchAll(/read\('([^']+\.css)'/g),m=>read(m[1])).join('')
+  Array.from(read('build.mjs').matchAll(/read\('([^']+\.css)'/g),m=>read(m[1])).join('')
 const markup=release||read('template.html')
 const drive=markup.match(/<footer id="drive">[\s\S]*?<\/footer>/)[0]
 const panel=markup.match(/<section id="quickSteer"[\s\S]*?<\/section>/)[0]
@@ -62,6 +62,11 @@ async function test(){
               const bounds=rects(),errors=[]
               reference??=bounds
               if(JSON.stringify(bounds)!==JSON.stringify(reference))errors.push('pedal moved')
+              for(const button of document.querySelectorAll('#gears button')){
+                const [x,y,w,h]=box(button)
+                if(!button.contains(document.elementFromPoint(x+w/2,y+h/2)))errors.push('covered gear '+button.textContent)
+                if(button.scrollWidth>w+1||button.scrollHeight>h+1)errors.push('clipped gear '+button.textContent)
+              }
               for(const [i,action] of ['brake','gas'].entries()){
                 const el=q('#pedals [data-action='+action+']')
                 const [x,y,w,h]=bounds[i]

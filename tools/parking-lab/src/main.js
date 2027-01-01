@@ -1,3 +1,4 @@
+import {parkingDamage} from './physics/body-damage.js'
 import {journeySound} from './controls/journey-sound.js'
 import {availableCoach,takeCoach,returnCoach,toggleDoor,doorLock,coachSpec} from './scenes/free/bus-duty.js'
 import {roadUnder,settleRoad} from './physics/road-contact.js'
@@ -19,7 +20,7 @@ import {bindEquipment} from './controls/vehicle-equipment.js'
 import {BOTH,operateSignal,advanceSignals,selectedSignals,cancelOnReturn,HALF_FLASH_MS} from './vehicles/turn-indicators.js'
 import {movementText} from './vehicles/drive-status.js'
 import {highwayTrip,highwayTitle,cityTitle} from './scenes/highway/highway-ui.js'
-import {initialOrbit} from './vehicles/exterior.js'
+import {damageCamera,initialOrbit} from './vehicles/exterior.js'
 import {bindDriving,bindGearPedals,menus,bindGlance,driveClock} from './controls/driving-input.js'
 import {quickSteering,precisionTurns} from './controls/quick-steer.js'
 import {bindFreeLook} from './controls/free-look.js'
@@ -62,7 +63,7 @@ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 const cm=x=>Math.round(x*100)+' cm',speed=s=>(Math.abs(s.v)*3.6).toFixed(1)
 const degrees=a=>(Math.abs(a)*180/Math.PI).toFixed(1)+'°'
 const cfg={...defaultEye(),...pedalPresets({}),miniOnLook:matchMedia('(any-pointer: coarse)').matches,cut:.8,coach:false,modsOnly:false,view:0,look:0,headPitch:0,orbit:-.62,expand:-1,parkingQuality:1,realistic:true,autoDip:false,radarZones:true,creep:true,returnMode:2,mirrorSize:0,assist:false,extraTracks:false,camera:false,xray:false}
-cfg.hud=true;cfg.warningVolume=65
+cfg.hud=true;cfg.warningVolume=65;cfg.roadVolume=60
 // A precise angle is a held command. A drag target is just the last motion
 // of the hand, which can finish after pointerup because the rack is limited.
 let highway,walk,occupant,journey
@@ -82,7 +83,7 @@ const lessonHint=()=>warnings[index]?'仅手动练习 · '+warnings[index]:cfg.e
 const refresh=()=>{dirty=true}
 let settleViewAt=0
 const carSound=cockpitSound({hint:notify,outside:()=>cfg.view!==0})
-const roadAudio=journeySound(carSound,notify)
+const roadAudio=journeySound(carSound,notify,cfg,()=>{save();refresh()})
 const sonarDistance=parkingSonar(),zones=parkingZones()
 const proximity=$('#parkingZone'),hazardPanel=$('#hazard')
 const parkAlerts=parkingAlertSession({radar:carSound.radar,impact:carSound.impact,silence:carSound.silenceWarnings})
@@ -120,7 +121,8 @@ function updateParkingCues(now){
   impactHUD.prune(separated)
   if(now!==undefined)impactHUD.draw(now)
 }
-function parkingImpact(object,normalMps,hit){
+function parkingImpact(object,normalMps,hit,frame,slide){
+  if(!layout.session?.bus&&!localCars.has(car.id))parkingDamage(s,car,object,normalMps,hit,frame,slide)
   parkAlerts.contact(object,normalMps,alertLevel)
   impactHUD.parking(object,normalMps,hit)
 }
@@ -172,8 +174,9 @@ const markApi=settings=>({dipped:settings?.kerb,sight:renderer.sight,lookAtMirro
   restore(snapshot){
     close();beginSegment(snapshot)
   }})
-function notify(msg,ms=2550){
+function notify(msg,ms=2550,source=''){
   warnUntil=performance.now()+ms
+  $('#notice').dataset.source=source
   $('#notice').classList.remove('score');$('#notice').innerText=msg;$('#notice').hidden=false
 }
 // Each vehicle keeps its own settings. Keep the old top-level fields for V3 readers.
@@ -204,7 +207,7 @@ function save(){
   try{localStorage.setItem('b2prefs',JSON.stringify(prefs))}catch{}
 }
 function halt(exitLook=true){
-  parkAlerts.quiet()
+  layout?.roadAudio?.quiet();parkAlerts.quiet()
   cancelTouches?.()
   cockpit?.clear()
   quick?.close()
@@ -254,7 +257,9 @@ function stockHeadlamps(){
   return supportsHeadlamps(car,layout,mod)||supportsSealHeadlamps(car,layout,mod)
 }
 function reset(rebuild=false,exam=false,pickup=false,travel=false){
-  if(layout?.freeDrive){layout.persist();roadAudio.close();journey.attach(null)}
+  delete cfg.damageCheck
+  roadAudio.release()
+  if(layout?.freeDrive){layout.persist();journey.attach(null)}
   settleViewAt=0
   occupant?.reset()
   parkAlerts.reset();impactHUD.reset()
@@ -279,10 +284,10 @@ function reset(rebuild=false,exam=false,pickup=false,travel=false){
     let storage
     try{storage=localStorage}catch{}
     layout=freeLayout(car,cfg.modsOnly,[...localCars.keys()],storage)
-    layout.roadAudio=roadAudio
     layout.siteDesc='自由行驶 · 地库、老街、市区和高速均可往返。按 M 查看地图。'
   }
   if(!layout)layout=standard
+  layout.roadAudio=roadAudio
   if(prev!==layout||rebuild)renderer.load(layout,car)
   setObstacle(layout,null);cfg.look=cfg.headPitch=0;head?.close();outdoorCard?.reset()
   s=createState(layout,car);film=null;fixedAngle=false;halt()
@@ -325,6 +330,7 @@ function reset(rebuild=false,exam=false,pickup=false,travel=false){
   refresh()
 }
 function view(which){
+  delete cfg.damageCheck
   occupant?.adjustView()
   cockpit?.clear();cockpit?.closeMedia()
   kerbLook=false
@@ -783,18 +789,20 @@ function positionEditor(tab,entryRect){
 function guide(){
   if(!show('操作与看点','help'))return
   options.innerHTML='<h3>'+sceneTitle(index)+' · '+goalLabel()+'</h3><p class="siteInfo">'+siteInfo(layout)+'</p><p>'+lessonHint()+'</p>'+
+  '<h3>键盘换挡</h3><p>停车练习和自由行驶中，松开油门，按住 S 或空格刹车至停稳。按 <b>F 前进（D 挡）</b>、<b>R 倒车</b>、<b>N 空挡</b> 或 <b>P 驻车</b>。D 键用于右转。从 P 挡挂出时要一直踩住刹车。</p>'+
   '<p>停稳后左右滑动左上角场景名，或按 [ / ] 切换相邻练习。点场景名可直接选场地或进入高速驾驶。按 G 精简或恢复界面。</p>'+
   '<h3>有柱和靠墙车位</h3><p>打开左上角场景菜单，按起点处车位在车身哪一侧选择左入库或右入库。车位宽度按白线中心计算。打开「测量」查看入口净宽，比较柱面或墙面与车位线之间的距离。转头看镜时也要留意另一侧的车头外摆。</p>'+
   '<h3>随机起点与观察题</h3><p>点左上角场景名，可选独立练习或观察题。独立练习中切换俯视、车外、盲区、精确转向（含数字键）、记点、复盘或行车中系统代停会记为辅助。结果按车身四角计算。每次分段重练单独计时和记录接触。</p>'+
   '<h3>驾驶位和后视镜</h3><p>按 U 或在「更多 → 驾驶辅助」里开关抬头显示。按 J、K、L 转头看左镜、内镜、右镜，再按一次或按 0 回正。在「更多 → 驾驶辅助」选择原车、大、加大。点镜片放大，长按可在松开后返回。放大右镜时，点「看路沿」临时下调镜面，点「恢复右镜」或收起即可恢复原角度。</p>'+
   '<p>点「更多 → 座椅调镜」拖动座椅图标调整前后和高低，或点放大镜面旁的「调镜」。选择一面镜，直接在镜片上拖动或展开微调。整车和放大显示共用同一块镜片。点完成按车型保存，取消会撤销本次调整。调节时车辆驻停。</p>'+
+  '<h3>行车声</h3><p>首次按键或点按后，行车声随车速、油门和制动变化。按 Shift + M 开关，在「更多 → 驾驶辅助」分别调整行车音量和雷达／碰撞音量。</p>'+
   '<h3>换车</h3><p>点右上角「更多」里的「换车」，从 '+driverCars.length+' 款驾驶车中选择。各车分别保存坐姿、后视镜和转向设置。车库默认展示 6 款邻车。轩逸、ET5 和 MONA M03 仅作邻车，旧记录仍可查看。车库中可查模型许可和转向假设。换车会重置练习。</p>'+
   '<h3>先试一次</h3><p>点示范，再点起打、观察、回正或停稳，对照镜面与俯视图。点「从这里重练」可以接管车辆。四角入位、朝向误差不超过 5° 后，停车挂 P 挡完成练习。</p>'+
   '<h3>窄路侧方停车与出库</h3><p>两关在同一条窄路练习。入位时留意对排车与立柱，出库时交替观察前后车。虚线箭头标出出库达标区，驶离原车位并摆正，停稳挂 P 挡查看结果。量车位时仍以实体白线为准。</p>'+
   '<h3>后摄同帧核对</h3><p>在「更多」开启倒车影像，点中控屏放大后选择「同帧核对」，也可以从驾驶位校准里的后摄镜头进入。切换原图、距离和物体，点同一处核对表面。采样将暂停驾驶或回放，并计为使用辅助。采样采用最近像素，边缘与驾驶画面可能略有差异。</p>'+
   '<h3>盲区练习</h3><p>按 B 打开盲区透视。在地面和三种高度间切换，颜色表示该高度的测点能否看到，依次优先显示直视、后视镜、后摄，其余标红。上方预览显示所选朝向，拖动或调节转头角度能查看立柱遮挡。</p>'+
   '<p>颜色说明几何通视条件，不能证明已辨认目标。车辆停稳后点地图放置一个障碍，或点「车头外摆」「车尾矮桩」重置到预设练习。危险提示按当前方向盘角度预测，距离按后轴行程计算。障碍物标签取多个高度的可见性。关闭练习提示会隐藏距离读数和教学提示，近距离接触警示始终保留，复盘会恢复记录时的视角，可点「首次盲区风险」或「接触前」暂停检查，再转头对照。环视合成图不计入视野。</p>'+
-  '<h3>怎么开</h3><p>按住油门起步，松开后以约 2.5 km/h 蠕行。按住刹车至停稳后自动驻停。停车后再切换前进 D 或倒车 R。从 P 挡挂出时，踩住刹车再选挡。键盘可按住空格或 S；单指或鼠标也可以按住刹车，拖到目标挡位再松开。</p>'+
+  '<h3>怎么开</h3><p>挂好挡后松开刹车，按住 W 或油门起步，松开后以约 2.5 km/h 蠕行。按住刹车至停稳后自动驻停。单指或鼠标也可以按住刹车，拖到目标挡位再松开。</p>'+
   '<p>拖动轮圈或按 A、D 转向。松开后随车辆滚动逐渐回正，倒车回得较慢。按住轮圈可保持角度。点「回正」或按 C 主动回正。可在驾驶设置里更改松手回正方式。</p>'+
   '<p>车外视角可拖动小方向盘，转头时是否显示小盘可在驾驶设置中选择。点盘角，选左转或右转，再点半圈、一圈或打满。每次选择都是相对正中的目标角。点「精确转向」可输入任意角度，查看两前轮偏角。定角后点「松手」或重新抓盘即可解除。引导线按当前转角预测，两端随实际转角更新。</p>'+
   walkGuide()+
@@ -889,15 +897,20 @@ function syncPrecise(){
   const R=1/Math.abs(k)
   $('#radius').innerHTML=Math.abs(k)>.00001?'后轴中心半径 '+R.toFixed(2)+' m<br>外前轮中心 '+Math.hypot(R+car.track/2,car.wb).toFixed(2)+' m　外前角 '+Math.hypot(R+car.w/2,car.l-car.rear).toFixed(2)+' m':'直线行驶'
 }
-function changeGear(g,time){
+function changeGear(g,time,key){
   if(film||isLocked()||s.gear===g)return
   driveUntil(time)
-  if(occupant&&!occupant.canShift(g))return notify('请先按出行提示完成准备，再换挡')
-  if(g!=='P'&&doorLock(layout.session?.bus))return notify('车门联锁 · 两扇门完全关闭才可挂挡')
+  const warn=message=>notify(message,2550,'gear')
+  if(occupant&&!occupant.canShift(g))return warn('请先按出行提示完成准备，再换挡')
+  if(g!=='P'&&doorLock(layout.session?.bus))return warn('车门联锁 · 两扇门完全关闭才可挂挡')
   const locked=(g==='D'||g==='R')&&driveLock(layout.session?.bus)
-  if(locked)return notify(locked)
+  if(locked)return warn(locked)
   const reason=shiftGear(s,g,actions.has('gas'),brakes.size>0)
-  if(reason)return notify(reason)
+  if(reason){
+    if(key&&s.gear==='P'&&!brakes.size)return warn('按住 S 或空格刹车，再按 '+key+' 挂入 '+g+' 挡')
+    return warn(reason)
+  }
+  if($('#notice').dataset.source==='gear'){warnUntil=0;$('#notice').hidden=true}
   occupant?.shifted(g)
   updateParkingCues() // stop or change the leased tone on this input edge
   if(g==='R')cockpit?.closeMedia() // restoring the physical reversing display has priority
@@ -1034,7 +1047,7 @@ function sync(){
   if(cfg.expand!==2)kerbLook=false
   kerbButton.setAttribute('aria-pressed',String(kerbLook))
   setText(kerbButton,kerbLook?'恢复右镜':'看路沿')
-  if(measure.active){$('#glance').hidden=true;freeLook.sync();measure.draw();return}
+  if(measure.active){$('#damageTools').hidden=true;$('#glance').hidden=true;freeLook.sync();measure.draw();return}
   // Leave the parking feeds when pulling away. Keep them throughout a
   // reverse manoeuvre, and leave the user's default untouched on exit.
   if(layout.freeDrive){
@@ -1046,6 +1059,20 @@ function sync(){
   if(!camera)$('#monitor').hidden=true
   else if(cfg.expand===3)$('#monitor').hidden=false
   const st=state(),inside=cfg.view===0,normal=inside&&cfg.expand<0
+  const canInspect=!st.v&&!film&&!quiz&&!panel&&!cfg.exam&&!trial.submitted&&!occupant?.active&&!layout.session?.bus&&cfg.expand<0
+  if(cfg.damageCheck&&(!canInspect||cfg.view!==2))delete cfg.damageCheck
+  const damageTools=$('#damageTools')
+  const hideDamage=!canInspect||!(st.damage?.length||cfg.damageCheck)
+  if(damageTools.hidden!==hideDamage)damageTools.hidden=hideDamage
+  if(!damageTools.hidden){
+    $('#damagePart').hidden=!cfg.damageCheck
+    setText($('#damagePart'),cfg.damageCheck?.mark.part||'车身')
+    $('#inspectDamage').hidden=renderer.flat||!!cfg.damageCheck&&!(st.damage?.length>1)
+    setText($('#inspectDamage'),cfg.damageCheck?'下一处':'查看车损')
+    $('#leaveDamage').hidden=!cfg.damageCheck
+    $('#repairDamage').disabled=!st.damage?.length
+    setText($('#repairDamage'),st.damage?.length?'修复车身':'已修复')
+  }
   const glancing=normal&&(Math.abs(cfg.look)>.42||Math.abs(cfg.headPitch)>.24)
   $('#sideSpeed').hidden=!glancing&&cfg.expand<0
   const kmh=speed(st)
@@ -1060,7 +1087,11 @@ function sync(){
   $('#mirrorAdjust').hidden=cfg.expand<0||cfg.expand>2||!!quiz||!!film||trial.submitted||!!panel
   setMarkup($('#velocity'),'<span>'+st.gear+'</span><b>'+kmh+'</b><small>km/h</small>')
   setText($('#angle'),(Math.abs(st.wheel)<.5?'':st.wheel<0?'左':'右')+Math.round(Math.abs(st.wheel))+'°')
-  $$('#gears button').forEach(b=>b.classList.toggle('active',b.textContent===st.gear))
+  $$('#gears button').forEach(b=>{
+    const active=b.textContent===st.gear
+    b.classList.toggle('active',active)
+    if(b.getAttribute('aria-pressed')!==String(active))b.setAttribute('aria-pressed',String(active))
+  })
   $$('[data-action]').forEach(b=>{
     const key=b.dataset.action,percent=key==='brake'?cfg.brakePercent:cfg.gasPercent
     b.classList.toggle('pressed',actions.has(key))
@@ -1101,6 +1132,8 @@ function sync(){
   $('#quickHud').parentElement.hidden=renderer.flat
   $('#quickHud').checked=cfg.hud
   $('#quickGuides').checked=cfg.assist
+  $('#roadVolume').value=String(cfg.roadVolume)
+  $('#roadLevel').value=cfg.roadVolume?cfg.roadVolume+'%':'静音'
   $('#warningVolume').value=String(cfg.warningVolume)
   $('#warningLevel').value=cfg.warningVolume?cfg.warningVolume+'%':'静音'
   $('#quickXray').checked=!!cfg.xray
@@ -1111,7 +1144,7 @@ function sync(){
   $('#faceFront').hidden=$('#headBar').hidden||(!cfg.look&&!cfg.headPitch)
   const atEnd=film&&film.i===film.frames.length-1
   const coaching=cfg.coach&&(!cfg.exam||trial.assisted)
-  if(warnUntil<=performance.now()||quiz||trial.submitted||st.gear==='P'&&trial.moved&&!film&&!layout.pickup){
+  if(warnUntil<=performance.now()||quiz||trial.submitted||st.gear==='P'&&trial.moved&&!film&&!layout.pickup&&$('#notice').dataset.source!=='gear'){
     let status=''
     if(film&&film.mode==='示范')status=atEnd?'示范结束 · 可从起点练习':''
     else if(!film&&trial.submitted)status=resultText(trial,st,car,layout.target)
@@ -1169,10 +1202,15 @@ function sync(){
     history.at(-1).blindRisk=!!(risk&&risk.distance<warningRange&&risk.kind===0&&!st.hit&&st.gap>.00001)
   }
   const stage=renderer.draw(film?st:{...st,...pedalFrame()},settings,layout,car,analysis)
+  if(cfg.damageCheck&&stage!=='damage'){
+    delete cfg.damageCheck
+    notify('车损位置被挡住了，请先驶离障碍物再查看')
+    refresh()
+  }
   if(!$('#faceFront').hidden)placeGaze($('#gazeActions'),normal)
   if(!tip.hidden)placeLesson(tip,normal)
   const heightView=$('#heightView')
-  heightView.hidden=cfg.view!==2||!!panel||!!quiz
+  heightView.hidden=cfg.view!==2||!!panel||!!quiz||!!cfg.damageCheck
   heightView.setAttribute('aria-pressed',String(stage==='low'))
   heightView.textContent=!cfg.low?'低机位':stage==='low'?'返回高位':'空间不足 · 取消低机位'
   driving.sync(st,settings.viewportWidth,settings.viewportHeight)
@@ -1204,7 +1242,11 @@ function inputAction(name,on,id,time){
     if(film||isLocked()||name==='gas'&&brakes.size)return
     if(name==='gas'&&occupant?.active&&occupant.phase!=='road')return notify('请按出行提示完成准备，再起步')
     if(name==='brake'){release('gas');brakeTap=true}
-    if(name==='gas'&&!['D','R'].includes(s.gear))return notify('请先挂入 R 或 D 挡')
+    if(name==='gas'&&!['D','R'].includes(s.gear)){
+      const keyboard=id==='w'||id==='arrowup'
+      const hint=s.gear==='P'?'按住 S 或空格刹车，再按 F 前进或 R 倒车':'停稳后按 F 前进或 R 倒车'
+      return notify(keyboard?hint:'请先挂入 R 或 D 挡',2550,'gear')
+    }
     sources.add(id)
     if(sources.size===1)action(name,true)
   }else if(sources.delete(id)&&!sources.size)action(name,false)
@@ -1217,6 +1259,9 @@ function startHighway(city=false,entry=''){
   equipment?.close()
   kerbLook=false
   if(highway||renderer.flat||measure.active)return
+  delete cfg.damageCheck
+  $('#damageTools').hidden=true
+  roadAudio.release()
   impactHUD.reset()
   if(film)leaveFilm()
   close();halt();head.close()
@@ -1239,7 +1284,7 @@ function startHighway(city=false,entry=''){
     cfg.look=same?0:gaze.look
     cfg.headPitch=same?0:gaze.headPitch
   }
-  highway=highwayTrip({city:city===true,entry,onWalk:walk.start,onDriver:show=>show===false?occupant?.close():occupant?.toggle(),app:$('#app'),car,renderer,cfg,refresh,focus,exit,notify,save,impactHUD,cancelDrive:()=>driving.cancel(),cancelHorn:()=>cockpit?.clear(),enableCockpitSound:()=>cockpit?.enableSound(),screenMedia:()=>cockpit?.screen(),hasWipers:supportsWipers(car,localCars.has(car.id)),
+  highway=highwayTrip({roadAudio,city:city===true,entry,onWalk:walk.start,onDriver:show=>show===false?occupant?.close():occupant?.toggle(),app:$('#app'),car,renderer,cfg,refresh,focus,exit,notify,save,impactHUD,cancelDrive:()=>driving.cancel(),cancelHorn:()=>cockpit?.clear(),enableCockpitSound:()=>cockpit?.enableSound(),screenMedia:()=>cockpit?.screen(),hasWipers:supportsWipers(car,localCars.has(car.id)),
     hasSignals:driverCars.includes(car)&&!localCars.has(car.id)})
   refresh()
 }
@@ -1395,8 +1440,21 @@ function initEvents(){
 
   // No sounds or background contexts before an actual user gesture. Touch
   // Safari can require the completed tap; a suspended context can be retried.
-  const unlockAlerts=e=>{if(e.isTrusted&&(cfg.warningVolume>0||roadAudio.on)&&!highway&&!document.hidden&&!carSound.ready)carSound.warm()}
-  for(const type of ['keydown','pointerdown','pointerup','click'])window.addEventListener(type,unlockAlerts,true)
+  let soundHint=false
+  const unlockAudio=e=>{
+    if(!e.isTrusted||document.hidden||carSound.ready||!roadAudio.on&&(highway||!cfg.warningVolume))return
+    carSound.warm().then(ready=>{
+      if(!ready&&!soundHint&&roadAudio.on&&(e.type==='click'||e.type==='keydown')){
+        soundHint=true
+        notify('行车声未启动，请轻点画面并检查浏览器声音权限')
+      }
+    })
+  }
+  for(const type of ['keydown','pointerdown','pointerup','click'])window.addEventListener(type,unlockAudio,true)
+  $('#roadVolume').oninput=e=>{
+    roadAudio.levelTo(Number(e.target.value)/100)
+    if(roadAudio.on&&!carSound.ready)carSound.warm()
+  }
   const level=$('#warningVolume')
   level.oninput=()=>{
     cfg.warningVolume=clamp(Number(level.value)||0,0,100)
@@ -1451,6 +1509,28 @@ function initEvents(){
   }
   $('#seatAdjust').onclick=()=>positionEditor(-1)
   $('#heightView').onclick=()=>{cfg.low=!cfg.low;refresh()}
+  $('#inspectDamage').onclick=()=>{
+    if(s.v||!s.damage?.length||film||isLocked())return
+    const last=cfg.damageCheck,back=last?.back??cfg.view
+    // A fresh impact may be against a wall. Keep the current driving view
+    // if none of the other scars has a clear line of sight either.
+    for(let j=1;j<=s.damage.length;j++){
+      const index=((last?.index??-1)+j)%s.damage.length
+      const mark=s.damage[index]
+      if(index===last?.index||!damageCamera(s.pose,mark,layout.obstacles))continue
+      view(2)
+      cfg.damageCheck={index,back,mark,orbit:cfg.orbit}
+      return
+    }
+    notify('车损位置被挡住了，请先驶离障碍物再查看')
+  }
+  $('#leaveDamage').onclick=()=>view(cfg.damageCheck?.back??2)
+  $('#repairDamage').onclick=()=>{
+    if(s.v||!s.damage?.length||film||isLocked())return
+    delete s.damage
+    record()
+    refresh()
+  }
   $('#blocked').onclick=()=>answerQuiz(true)
   $('#clearWay').onclick=()=>answerQuiz(false)
   $('#another').onclick=startQuiz
@@ -1492,7 +1572,14 @@ function initEvents(){
       view(0)
     }
   }
-  const cancelPedals=bindGearPedals($$('#gears button'),$$('[data-action]'),{
+  const selector=$$('#gears button'),gearKeys=new Map()
+  for(const b of selector){
+    const key=b.getAttribute('aria-keyshortcuts')
+    gearKeys.set(key.toLowerCase(),b.textContent)
+    b.title=b.textContent+' 挡 · '+b.dataset.label+'（按 '+key+'）'
+    b.setAttribute('aria-label',b.title)
+  }
+  const cancelPedals=bindGearPedals(selector,$$('[data-action]'),{
     gear:()=>s.gear,brakeHeld:id=>id?brakes.has(id):brakes.size>0,change:changeGear,
     input:inputAction,cancel:halt,hit:(x,y)=>document.elementFromPoint(x,y)})
   cancelTouches=()=>{cancelSwipe();cancelPedals()}
@@ -1545,7 +1632,7 @@ function initEvents(){
     if(highway)return highway.key(e)
     if($('#sensorView')||e.target.tagName==='TEXTAREA'&&e.key!=='Escape')return
     const k=e.key.toLowerCase()
-    if(e.defaultPrevented)return
+    if(e.defaultPrevented||e.isComposing||e.target.isContentEditable||e.target.tagName==='SELECT')return
     if(e.metaKey||e.ctrlKey||e.altKey)return
     if(measure.active){measure.keydown(e);return}
     if(panel==='scene'){if(k==='escape')close();return}
@@ -1559,6 +1646,11 @@ function initEvents(){
     }
     if(k==='y'&&!e.repeat&&e.target.tagName!=='INPUT'){
       e.preventDefault();dismount();return
+    }
+    if(!layout.freeDrive&&!panel&&k==='m'&&e.shiftKey&&e.target.tagName!=='INPUT'){
+      e.preventDefault()
+      if(!e.repeat)roadAudio.toggle(()=>notify('行车声 · '+(roadAudio.on?'开':'关')))
+      return
     }
     if(layout.freeDrive&&!panel){
       if(e.target.tagName!=='INPUT'&&journey.shortcut(e))return
@@ -1591,7 +1683,7 @@ function initEvents(){
       if(k==='h'&&!e.repeat){menu.show('view');head.open();return}
       if(k==='0'){occupant?.adjustView();head.change(0,0);head.close();return}
     }
-    if(e.target.tagName==='INPUT'&&k!=='escape'&&!(e.target.closest('#headBox')&&['w','a','s','d','r','f','p','c'].includes(k)))return
+    if(e.target.tagName==='INPUT'&&k!=='escape'&&!(e.target.closest('#headBox')&&(['w','a','s','d','c'].includes(k)||gearKeys.has(k))))return
     if(!e.repeat&&!panel&&(k==='g'||k==='escape'&&$('#app').classList.contains('hudQuiet')&&cfg.expand<0&&!quick.active())){
       toggleHud();return
     }
@@ -1606,7 +1698,7 @@ function initEvents(){
     if(k==='c')aim(0,false,e.timeStamp)
     if(['1','2','3'].includes(k)&&!isLocked()){assisted();aim(dir*180*Number(k),false,e.timeStamp)}
     if(k==='4'&&!isLocked()){assisted();aim(dir*currentCar().lock,false,e.timeStamp)}
-    if(['r','n','f','p'].includes(k))changeGear(k==='f'?'D':k.toUpperCase(),e.timeStamp)
+    if(gearKeys.has(k)){e.preventDefault();changeGear(gearKeys.get(k),e.timeStamp,k.toUpperCase())}
   }
   window.onkeyup=e=>{cockpit.keyUp(e);if(highway)return highway.keyUp(e);const key=e.key.toLowerCase();if(keys[key])inputAction(keys[key],false,key,e.timeStamp)}
   window.onblur=()=>{walk.release();soundFocused=false;roadAudio.quiet();parkAlerts.quiet();if(highway){driving.cancel();highway.pause(true)}else halt()}
@@ -1660,22 +1752,34 @@ const driveUntil=driveClock(dt=>{
 })
 let then=0
 function tick(now){
+  const previousTick=then
   const dt=clamp((now-then)/1000,0,.28);then=Math.max(then,now)
   if(walk?.active){
     walk.tick(dt)
-    if(layout?.roadAudio?.on&&soundFocused&&!document.hidden)roadAudio.update(layout,true,0)
+    if(layout?.freeDrive&&layout.roadAudio?.on&&soundFocused&&!document.hidden)layout.roadAudio.update(layout,true,0)
     requestAnimationFrame(tick)
     return
   }
   if(highway){
-    if(warnUntil&&now>=warnUntil){$('#notice').hidden=true;warnUntil=0}
-    const changed=highway.advance(dt)
-    if(!document.hidden)occupant?.step(dt,highway.driverState())
-    if(changed||dirty){
-      dirty=false;highway.draw()
-    }
-    impactHUD.draw(now)
     requestAnimationFrame(tick)
+    try{
+      if(!highway.ready(now)){
+        // Account for a skipped GPU submission on the next accepted
+        // frame. The normal 280 ms driving clock cap still applies.
+        then=previousTick
+        return
+      }
+      if(warnUntil&&now>=warnUntil){$('#notice').hidden=true;warnUntil=0}
+      const changed=highway.advance(dt)
+      if(!document.hidden)occupant?.step(dt,highway.driverState())
+      impactHUD.draw(now)
+      if(changed||dirty){
+        dirty=false
+        // Rebuilding GPU resources can take longer than a driving tick.
+        // Start the next step at the end of the restored frame.
+        if(highway.draw())then=performance.now()
+      }
+    }catch(error){highway.frameError(error)}
     return
   }
   if(layout?.freeDrive&&!document.hidden&&!paused){
@@ -1693,9 +1797,11 @@ function tick(now){
   if(film?.play&&!paused)jump(film.t+dt*rate)
   const previous=history.at(-1)
   driveUntil(now)
-  if(layout?.roadAudio?.on){
-    if(!soundFocused||document.hidden||paused||panel)roadAudio.quiet()
-    else roadAudio.update(layout,cfg.view!==0,cfg.view===0?cfg.look:0)
+  const audio=layout?.roadAudio
+  if(audio?.on){
+    if(!soundFocused||document.hidden||film||isLocked()||panel||measure.active||cfg.occupant?.power===false)audio.quiet()
+    else if(layout.freeDrive)audio.update(layout,cfg.view!==0,cfg.view===0?cfg.look:0,pedalFrame())
+    else audio.parking(s,car,pedalFrame(),layout.outdoor,cfg.view!==0)
   }
   if(!film&&!paused&&!document.hidden&&supportsWipers(car,localCars.has(car.id)))cockpit?.indicator(s.indicatorBits||0)
   updateParkingCues(now)

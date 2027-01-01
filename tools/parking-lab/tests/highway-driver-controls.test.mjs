@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {cockpitSound} from '../src/controls/cockpit-sound.js'
+import {journeySound} from '../src/controls/journey-sound.js'
 import {highwayTrip} from '../src/scenes/highway/highway-ui.js'
 import {createHighway} from '../src/scenes/highway/highway-sim.js'
 import {trafficDisplay} from '../src/scenes/highway/highway-monitor.js'
@@ -42,7 +44,7 @@ function open(t,hasWipers=true,hasSignals=hasWipers){
   const cfg={...defaultEye(),view:0,expand:-1,headPitch:0,look:0,hud:true,mirror:[[0,0],[0,0],[0,0]]}
   let state,poseCfg,cancel=0,unlocks=0
   const renderer={load(){},draw(s,c){state=s;poseCfg=c}}
-  const trip=highwayTrip({app,car:driverCars.find(c=>c.id===(hasWipers?'sealdmi':'su7')),renderer,
+  const trip=highwayTrip({app,roadAudio:journeySound(cockpitSound(),assert.fail,cfg),car:driverCars.find(c=>c.id===(hasWipers?'sealdmi':'su7')),renderer,
     cfg,refresh(){},focus(){},exit(){},notify(){},save(){},hasWipers,hasSignals,cancelHorn(){cancel++},enableCockpitSound(){unlocks++}})
   t.after(()=>trip.dispose())
   app.clientWidth=800;app.clientHeight=600
@@ -51,8 +53,107 @@ function open(t,hasWipers=true,hasSignals=hasWipers){
     const e={key:name,preventDefault(){this.prevented=true},...extras}
     trip.key(e);return !!e.prevented
   }
-  return {trip,app,parkCfg:cfg,get state(){return state},get config(){return poseCfg},key,get cancel(){return cancel},get unlocks(){return unlocks}}
+  return {trip,app,renderer,parkCfg:cfg,get state(){return state},get config(){return poseCfg},key,get cancel(){return cancel},get unlocks(){return unlocks}}
 }
+test('failed frames retry at the same station and resume driving automatically after a rebuild',t=>{
+  const {trip,app,state,renderer}=open(t)
+  t.mock.method(console,'error',()=>{})
+  const reload=t.mock.method(renderer,'load')
+  const error=Error('interrupted frame'),sim=state.highway
+  trip.advance(.01);trip.advance(.2);trip.draw()
+  const s=sim.ego.s
+  trip.frameError(error)
+  assert.equal(trip.ready(200),true)
+  assert.equal(trip.advance(.28),true)
+  assert.equal(sim.ego.s,s)
+  assert.equal(trip.draw(),true)
+  assert.equal(reload.mock.callCount(),0)
+  trip.advance(.04)
+  assert.ok(sim.ego.s>s)
+  const here=sim.ego.s
+  trip.frameError(error,230);trip.frameError(error,250)
+  assert.equal(trip.ready(400),false)
+  assert.equal(trip.getControls().paused,false)
+  assert.equal(app.child.querySelector('#hwGraphics').hidden,false)
+  assert.ok(trip.ready(500))
+  trip.advance(.28)
+  assert.equal(trip.draw(),true)
+  assert.equal(reload.mock.callCount(),1)
+  assert.equal(state.highway,sim)
+  assert.equal(sim.ego.s,here)
+  assert.ok(app.child.querySelector('#hwGraphics').hidden)
+  trip.advance(.04)
+  assert.ok(sim.ego.s>here)
+  assert.equal(trip.draw(),false)
+  assert.equal(reload.mock.callCount(),1)
+})
+test('repeated rebuild failures back off, wait for visibility and preserve a pause requested during recovery',t=>{
+  const {trip,state,renderer,key}=open(t)
+  t.mock.method(console,'error',()=>{})
+  const error=Error('device busy')
+  let attempts=0
+  t.mock.method(renderer,'load',()=>{if(++attempts===1)throw error})
+  trip.advance(.01);trip.advance(.2);trip.draw()
+  const {time,ego}=state.highway,station=ego.s
+  trip.frameError(error,0);trip.frameError(error,10)
+  assert.equal(trip.ready(259),false)
+  assert.equal(trip.ready(260),true)
+  trip.advance(.28)
+  assert.throws(()=>trip.draw(),error)
+  trip.frameError(error,300)
+  key(' ')
+  assert.equal(trip.ready(1299),false)
+  document.hidden=true
+  assert.equal(trip.ready(1500),false)
+  document.hidden=false
+  assert.ok(trip.ready(1600))
+  assert.equal(trip.advance(.28),true)
+  assert.equal(trip.draw(),true)
+  assert.equal(attempts,2)
+  assert.equal(trip.getControls().paused,true)
+  trip.advance(.28)
+  assert.equal(state.highway.time,time)
+  assert.equal(ego.s,station)
+  key(' ')
+  trip.advance(.04)
+  assert.ok(ego.s>station)
+})
+test('context recovery displays the current station before resuming traffic',t=>{
+  const {trip,app,state,renderer}=open(t)
+  trip.advance(.01);trip.advance(.2);trip.draw()
+  const s=state.highway.ego.s
+  let status='lost'
+  renderer.queue={poll:()=>status,submit(){},clear(){}}
+  assert.equal(trip.ready(10),false)
+  assert.equal(app.child.querySelector('#hwGraphics').hidden,false)
+  status=undefined
+  assert.equal(trip.ready(4000),true)
+  trip.advance(.28);assert.equal(trip.draw(),true)
+  assert.equal(state.highway.ego.s,s)
+  assert.ok(app.child.querySelector('#hwGraphics').hidden)
+  trip.advance(.04)
+  assert.ok(state.highway.ego.s>s)
+})
+test('a context loss during backoff supersedes the pending reload, without waiting for the old deadline',t=>{
+  const {trip,state,renderer}=open(t)
+  t.mock.method(console,'error',()=>{})
+  const error=Error('device interrupted')
+  trip.advance(.01);trip.advance(.2);trip.draw()
+  const s=state.highway.ego.s
+  const reload=t.mock.method(renderer,'load')
+  trip.frameError(error,0);trip.frameError(error,10)
+  let status='lost'
+  renderer.queue={poll:()=>status,submit(){},clear(){}}
+  assert.equal(trip.ready(15),false)
+  status=undefined
+  assert.equal(trip.ready(30),true)
+  trip.advance(.28)
+  assert.equal(trip.draw(),true)
+  assert.equal(state.highway.ego.s,s)
+  assert.equal(reload.mock.callCount(),0)
+  trip.advance(.04)
+  assert.ok(state.highway.ego.s>s)
+})
 test('Seal highway red triangle, X and Q/E use a shared simulator-time bitmask, without steering the car',t=>{
   const {trip,app,state:s,key}=open(t)
   const sim=s.highway,button=app.child.querySelectorAll('[data-road-signal]').find(b=>+b.dataset.roadSignal===BOTH)
@@ -218,12 +319,13 @@ test('only real flasher edges generate a highway click when sound is enabled, ev
   const old=Object.getOwnPropertyDescriptor(globalThis,'AudioContext')
   t.after(()=>{if(old)Object.defineProperty(globalThis,'AudioContext',old);else delete globalThis.AudioContext})
   function param(){return {setValueAtTime(){},exponentialRampToValueAtTime(){},setTargetAtTime(){}}}
-  function node(){return {connect(){},disconnect(){},start(){},stop(){},gain:param(),frequency:param(),Q:param(),delayTime:param(),pan:param()}}
+  function node(){return {setPeriodicWave(){},connect(){},disconnect(){},start(){},stop(){},gain:param(),frequency:param(),Q:param(),delayTime:param(),pan:param()}}
   globalThis.AudioContext=class{
-    currentTime=0;sampleRate=64;destination={}
+    state='running';currentTime=0;sampleRate=64;destination={}
+    createPeriodicWave(){}
     createGain=node;createBiquadFilter=node;createDelay=node;createStereoPanner=node;createBufferSource=node
     createOscillator(){const n=node();n.frequency.setValueAtTime=f=>events.push(f);return n}
-    createBuffer(){return {getChannelData:()=>new Float32Array(64)}}
+    createBuffer(){return {duration:4,getChannelData:()=>new Float32Array(64)}}
     async resume(){}close(){}
   }
   assert.equal(s.highway.ego.signal,0)
@@ -236,6 +338,13 @@ test('only real flasher edges generate a highway click when sound is enabled, ev
   s.highway.time=.80;trip.draw()
   trip.control('signal',BOTH);trip.draw()
   assert.deepEqual(events,[1260,960,1260],'both hazard sides share one audible relay')
+  const mode=trip.getControls().mode
+  assert.ok(env.key('m',{shiftKey:true}))
+  assert.equal(app.child.querySelector('#hwSound').getAttribute('aria-pressed'),'false')
+  assert.equal(env.parkCfg.roadVolume,0)
+  assert.equal(trip.getControls().mode,mode,'Shift + M must not also switch the pilot')
+  assert.ok(env.key('m',{shiftKey:true}))
+  assert.equal(env.parkCfg.roadVolume,60)
 })
 
 test('keyboard takeover, overlapping keys and explicit mode changes clear held controls',t=>{

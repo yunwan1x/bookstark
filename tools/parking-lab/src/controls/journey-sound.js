@@ -1,3 +1,4 @@
+import {driveFrame,driveVoices} from './drive-sound.js'
 import {tunnelMix} from '../scenes/free/valley.js'
 import {roadWater,wheelWater} from '../scenes/free/road-water.js'
 import {sheltered,raining} from '../scenes/free/weather.js'
@@ -21,41 +22,33 @@ export function passBy(q,look=0){
   return [sat(Math.sqrt(left)),sat(Math.sqrt(right))]
 }
 
-export function acousticFrame(net,q,exterior=false,look=0){
+export function acousticFrame(net,q,exterior=false,look=0,pedals){
   const s=q.vehicle,air=q.air,open=exterior?1:q.bus?Math.max(q.bus.front,q.bus.middle):air.opening
   const diesel=q.bus?.heavy?q.bus:null
-  const speed=Math.abs(s.v),drive=sat(diesel?Math.abs(s.axleThrust||0)/2:(s.axleThrust||0)/3.5)
+  const speed=Math.abs(s.v)
   const info=q.walker?net.nearest(q.walker.x,q.walker.z,q.walker.y):q.info
   const tunnel=tunnelMix(info),garage=info?.road.kind==='garage'
   const rain=q.walker?raining(q.weather)&&!sheltered(net,q.walker,info):q.rain>0
   const wet=garage||tunnel>.98?0:(s.roadWet??(raining(q.weather)?1:q.weather==='wet'?.55:0))
-  const roll=sat(speed/26)**.76,throttle=sat(drive+.11*roll)
-  const id=q.car.id,petrol=id==='golf',hybrid=id==='sealdmi'
   const distance=q.walker?Math.hypot(q.walker.x-s.pose.x,q.walker.z-s.pose.z):0
   const nearby=1/(1+sq(distance/4))
-  const fires=nearby*(diesel?diesel.engine?(diesel.heavy==='stake'?1.2:.78):0:petrol?1:hybrid?sat((drive-.55)*3+(speed-16)*.09):0)
   const [left,right]=passBy(q,look)
   const sweep=s.wiperActive?Math.sin(Math.PI*sat(s.wiperStroke||0)):0
   let water=0
   if(wet&&speed)water=q.car.wb
     ?Math.max(...wheelWater(net,s.pose,q.car,q.info,q.weather,0,s.support?.force))
     :roadWater(info,q.weather)
-  return {open,wet,roll,speed,throttle,fires,left,right,rain:rain&&q.weather==='storm'?1.42:+rain,
+  return {...driveFrame(q.car,s,pedals,q.bus,nearby),open,wet,left,right,rain:rain&&q.weather==='storm'?1.42:+rain,
     space:garage?.63:tunnel,splash:wet*sat(speed/9)*water,
-    // Six cylinders, four strokes. Firing rate follows gear changes even
-    // when road speed stays almost constant.
-    engineHz:diesel?Math.max(30,(diesel.rpm||600)/20):petrol?28+throttle*46+Math.min(1,speed/18)*30:44+drive*40+roll*26,
     airBrake:diesel?nearby*((diesel.exhaust||0)+(diesel.fault==='air'&&diesel.air>20?.22:0)):0,
     retarder:diesel?.engine&&s.gear==='D'&&s.v>0?nearby*sat(diesel.retarderLoad||0):0,
-    motorHz:(q.bus?125:208)+speed*(q.bus?12:19),
-    motor:petrol||diesel?0:(.16+.84*throttle)*sat(speed*.6)*(1-.72*fires),
     fan:exterior||q.bus?0:Math.max(air.fan,air.ac?.33+.018*Math.abs(air.temperature-23):0),
     windowMotor:!q.bus&&Math.abs(air.target-air.opening)>.001?nearby:0,
     sweep:exterior?0:sweep,hit:s.roadHit,kind:s.roadKind,impact:s.roadImpact||0}
 }
 
 // Live synthesis on the existing cockpit context. Build noise only on demand.
-export function roadVoices(ac,output=ac.destination){
+export function roadVoices(ac,output=ac.destination,parking=false){
   const gain=(value,parent)=>{
     const g=ac.createGain()
     g.gain.value=value;g.connect(parent)
@@ -88,7 +81,7 @@ export function roadVoices(ac,output=ac.destination){
     }
     return b
   }
-  const hiss=noise(2.71),drops=noise(3.89,true)
+  const hiss=noise(parking?1.37:2.71),drive=driveVoices(ac,cabin,hiss)
   function voice(hz,pan=0,source=hiss,Q=.63){
     const f=ac.createBiquadFilter(),g=gain(0,cabin),p=ac.createStereoPanner()
     f.type='bandpass';f.frequency.value=hz;f.Q.value=Q;p.pan.value=pan
@@ -98,19 +91,6 @@ export function roadVoices(ac,output=ac.destination){
     loops.push(n)
     return {g:g.gain,hz:f.frequency}
   }
-  function rotor(combustion){
-    const osc=ac.createOscillator(),g=gain(0,cabin)
-    if(combustion)osc.setPeriodicWave(ac.createPeriodicWave(new Float32Array(8),
-      Float32Array.of(0,.84,.38,.25,.1,.125,.042,.023)))
-    osc.connect(g);osc.start();loops.push(osc)
-    return {hz:osc.frequency,g:g.gain}
-  }
-  const motor=rotor(false),engine=rotor(true),turn=voice(113,0,hiss,1.3)
-  const tyre=voice(367,.08),air=voice(1040,-.37),roar=voice(146,-.62)
-  const left=voice(735,-.87),right=voice(775,.88),film=voice(2930,.14)
-  const spatter=voice(2140,.34),roof=voice(820,-.25,drops),glass=voice(1770,.42,drops)
-  const fan=voice(520,.09),regulator=voice(387,-.77,hiss,4),wipe=voice(820,-.08)
-  const brakeValve=voice(1760,.31,hiss,.83),retarder=voice(300,-.23,hiss,2.6)
   let previous,now,stopped=true
   function push(node,value,delay=.058){
     if(params.get(node)===value)return
@@ -132,18 +112,30 @@ export function roadVoices(ac,output=ac.destination){
     stopped=true;now=ac.currentTime
     push(master.gain,0,.009)
   }
-  return {mute,dispose(){
+  function dispose(){
     mute()
     for(const n of loops)n.stop(ac.currentTime+.05)
-    loops[0].onended=()=>{for(const g of returns)g.disconnect();master.disconnect()}
-  },mix(a,volume){
+    drive.dispose(()=>{for(const g of returns)g.disconnect();master.disconnect()})
+  }
+  function mixDrive(a,volume){
     now=ac.currentTime
-    const roll=a.roll,open=a.open
     push(master.gain,.67*volume,.025)
     push(echo.gain,a.space*.48,.136)
-    push(engine.hz,a.engineHz,.135);push(engine.g,a.fires*(.015+.047*a.throttle),.105)
-    push(turn.hz,a.engineHz*2.4);push(turn.g,a.fires*(.068+.17*a.throttle))
-    push(motor.hz,a.motorHz,.075);push(motor.g,.014*a.motor)
+    drive.mix(a,a.open)
+    stopped=false
+  }
+  // Ordinary exercises only need the car and the walls. Don't build rain,
+  // traffic and cabin equipment loops on every restart of a parking lesson.
+  if(parking)return {mute,dispose,mix:mixDrive}
+  const drops=noise(3.89,true)
+  const tyre=voice(367,.08),air=voice(1040,-.37),roar=voice(146,-.62)
+  const left=voice(735,-.87),right=voice(775,.88),film=voice(2930,.14)
+  const spatter=voice(2140,.34),roof=voice(820,-.25,drops),glass=voice(1770,.42,drops)
+  const fan=voice(520,.09),regulator=voice(387,-.77,hiss,4),wipe=voice(820,-.08)
+  const brakeValve=voice(1760,.31,hiss,.83),retarder=voice(300,-.23,hiss,2.6)
+  return {mute,dispose,mix(a,volume){
+    const roll=a.roll,open=a.open,continuing=!stopped
+    mixDrive(a,volume)
     push(brakeValve.g,.133*a.airBrake,.021)
     push(retarder.hz,134+a.speed*17);push(retarder.g,.17*a.retarder)
     push(tyre.g,roll*(.134+.078*a.wet+.06*open));push(tyre.hz,239+roll*476)
@@ -155,37 +147,65 @@ export function roadVoices(ac,output=ac.destination){
     push(roof.g,a.rain*(.44+.15*roll));push(glass.g,a.rain*(.18+.29*open+.17*roll))
     push(fan.g,.16*a.fan);push(regulator.g,a.windowMotor*.29,.023)
     push(wipe.g,.084*a.sweep,.034);push(wipe.hz,607+a.sweep*621)
-    if(!stopped&&a.hit&&a.hit!==previous&&a.impact)bump(a.kind,a.impact)
-    previous=a.hit;stopped=false
+    if(continuing&&a.hit&&a.hit!==previous&&a.impact)bump(a.kind,a.impact)
+    previous=a.hit
   }}
 }
 
-export function journeySound(carSound,notify){
-  let voices,requested=false,volume=.58,token=0,lastTime=-1,lastHit
-  function close(){
-    token++;requested=false
-    voices?.dispose();voices=null;lastTime=-1;lastHit=undefined
+export function journeySound(carSound,notify,cfg={},changed=()=>{}){
+  let voices,retire,token=0,lastTime=-1,lastHit,previous=60
+  const enabled=()=>cfg.roadVolume>0
+  function quiet(){
+    if(!voices||retire)return
+    voices.mute();lastTime=-1
+    // Reuse the graph across a brief stop or shift. Don't leave looping
+    // sources processing indefinitely while parked or in the background.
+    retire=setTimeout(release,1800)
   }
-  async function toggle(sync){
-    if(requested){close();sync();return}
-    requested=true;sync()
+  function release(){
+    clearTimeout(retire);retire=null
+    token++;voices?.dispose();voices=null;lastTime=-1;lastHit=undefined
+  }
+  function levelTo(n){
+    const volume=Number.isFinite(n)?Math.round(sat(n)*100):0
+    if(volume===cfg.roadVolume)return
+    if(cfg.roadVolume>0)previous=cfg.roadVolume
+    cfg.roadVolume=volume
+    if(!volume)release()
+    changed()
+  }
+  function close(){levelTo(0)}
+  async function toggle(sync=()=>{}){
+    if(enabled()){close();sync();return}
+    levelTo(previous/100);sync()
     const epoch=++token,ready=await carSound.warm()
-    if(epoch!==token)return
-    if(ready)try{
-      voices=roadVoices(carSound.context)
-      return
-    }catch{}
-    requested=false;sync();notify('行车声未启动，请轻点重试')
+    if(epoch!==token||ready)return
+    close();sync();notify('行车声未启动，请轻点重试')
   }
-  function update(layout,exterior,look){
-    if(!voices)return
+  function prepare(time,hit,parking){
+    if(!enabled()||!carSound.ready){quiet();return false}
+    if(retire){clearTimeout(retire);retire=null}
+    if(time>=lastTime&&time-lastTime<.039&&hit===lastHit)return false
+    if(!voices)try{
+      voices=roadVoices(carSound.context,carSound.context.destination,parking)
+    }catch{
+      close();notify('当前浏览器无法播放行车声');return false
+    }
+    lastTime=time;lastHit=hit
+    return true
+  }
+  function update(layout,exterior,look,pedals){
     const q=layout?.session
-    if(!q||!carSound.ready||!volume){voices.mute();lastTime=-1;return}
-    const hit=q.vehicle?.roadHit
-    if(q.time>=lastTime&&q.time-lastTime<.039&&hit===lastHit)return
-    lastHit=hit;lastTime=q.time
-    voices.mix(acousticFrame(layout.net,q,exterior,look),volume)
+    if(!q?.vehicle){quiet();return}
+    if(prepare(q.time,q.vehicle.roadHit,false))
+      voices.mix(acousticFrame(layout.net,q,exterior,look,pedals),cfg.roadVolume/100)
   }
-  return {get on(){return requested},get level(){return volume},
-    levelTo(n){volume=sat(n)},close,toggle,update,quiet(){voices?.mute();lastTime=-1}}
+  function parking(s,car,pedals,outdoor,exterior){
+    if(!s.v||!carSound.ready){quiet();return}
+    if(!prepare(carSound.context.currentTime,0,true))return
+    voices.mix({...driveFrame(car,s,pedals),space:outdoor?0:.63,open:+exterior},cfg.roadVolume/100)
+  }
+  return {get on(){return enabled()},get level(){return (cfg.roadVolume||0)/100},
+    get context(){return carSound.ready?carSound.context:null},
+    levelTo,close,toggle,update,parking,quiet,release}
 }

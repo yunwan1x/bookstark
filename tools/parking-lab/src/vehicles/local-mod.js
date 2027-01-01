@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { GLTFLoader } from '../../vendor-local/examples/jsm/loaders/GLTFLoader.js'
+import {embeddedModelLoader} from '../rendering/embedded-model.js'
 
 const yaw = { '-Z': 0, '+Z': Math.PI, '-X': -Math.PI / 2, '+X': Math.PI / 2 }
 const dataURI = /^data:(?:image\/(?:jpeg|png|webp|avif)|application\/(?:octet-stream|gltf-buffer));base64,/i
@@ -218,7 +218,7 @@ export async function loadLocal(file, car, direction = '-Z') {
     if (url.startsWith('blob:') || dataURI.test(url)) return url
     throw Error(external)
   })
-  const loader = new GLTFLoader(manager)
+  const loader = embeddedModelLoader(manager)
   let model
   try {
     model = await loader.parseAsync(buffer, '')

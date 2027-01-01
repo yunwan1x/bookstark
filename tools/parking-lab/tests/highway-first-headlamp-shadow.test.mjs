@@ -93,6 +93,20 @@ test('compact probes publish only complete images from one road station, includi
   assert.deepEqual(draws.slice(-6).map(d=>d.face),[0,1,2,3,4,5])
   assert.equal(u.nextLight.value,u.priorLight.value)
 })
+test('slow motorway frames finish reflection pairs without discarding half a cube on the second tick',()=>{
+  const {capture,draws,env:{uniforms:u}}=fixture()
+  capture(0,true,true)
+  const first=u.nextLight.value
+  for(let i=1;i<=3;i++){
+    capture(i*8,true,true)
+    assert.equal(draws.length,6+2*i)
+    if(i<3)assert.equal(u.nextLight.value,first)
+  }
+  assert.notEqual(u.nextLight.value,first)
+  capture(800,true,true)
+  assert.equal(draws.length,18,'jumping to another station requires all six faces')
+})
+
 test('first near beams supply both depth maps before six cube faces; first normal/mirror paint includes traffic again',()=>{
   const {lamps,sun,draws,shadows,capture,tick,normal,env,renderer,base}=fixture()
   tick(0);normal()

@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {worldLight} from '../rendering/world-light.js'
+import {bindDamage,panelDent,paintScuff} from './paint-damage.js'
 import {unpack,localCars} from './mod-mesh.js'
 import {addFrontLiners} from './front-liners.js'
 import {doorGradient,fairPaint} from '../cockpit/door-finish.js'
@@ -45,6 +46,7 @@ export function wheelTexture(wheels,lights,dmi){
 const envMode = worldLight.outdoorEnv
 export function setOutdoorEnv(on){envMode.value=on?1:0}
 const vertexShader = `
+${panelDent}
 #if defined(SEAL_LAMPS) && defined(SHOWROOM)
 varying vec3 panelNormal;
 #endif
@@ -138,6 +140,9 @@ void main(){
     mat2 carrier=mat2(up,vec2(-up.y,up.x));
     vertex.yz=carrier*vertex.yz;axis.yz=carrier*axis.yz;
   }
+  #ifdef BODY_DAMAGE
+  dentPanel(vertex,axis,surface);
+  #endif
   vec4 mvPosition = modelViewMatrix * vec4(vertex,1.);
   p = (modelMatrix * vec4(vertex,1.)).xyz;
   if(surface==6.||surface==16.){
@@ -352,6 +357,7 @@ export function bonnetMaterial(car){
   })
 }
 const fragmentShader = `
+${paintScuff}
 #if defined(SEAL_LAMPS) || defined(JOURNEY_LAMPS)
 // Share the journey exposure by reference. The garage and the separate
 // highway renderer keep their original calibration at fill=1.
@@ -1088,6 +1094,9 @@ void main(){
     #endif
     c=mix(c,vec3(2.9,.535,.009),lens*.94);
   }
+  #ifdef BODY_DAMAGE
+  c=damagedPaint(c,local,kind,L);
+  #endif
   gl_FragColor=vec4(c,1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -1629,6 +1638,7 @@ export function makeCar(car={},displayOptions){
     finish.dispose()
   }else{
   group.userData.contactPlane=finish.uniforms.contactPlane.value
+  if(displayOptions?.bodyDamage)group.userData.bodyDamage=bindDamage(finish)
   const model=displayOptions?.suspension&&suspensionFor(car)
   if(model){
     const half=.5*model.mass*9.80665

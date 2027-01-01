@@ -245,6 +245,59 @@ test('高速连续掉帧降低像素预算，恢复清晰度需要持续余量',
   assert.equal(b.plan({...road,v:0},c,now+=30,true),null)
 })
 
+test('高速的连续超长帧不能卡在最高补绘负载，单次卡顿和恢复画质仍独立',()=>{
+  const b=parkingBudget(),c={...cockpit,highway:true,camera:false}
+  const state={...car,v:28,highway:{mode:'auto'},gap:25}
+  let t=0
+  const frame=dt=>b.plan(state,c,t+=dt,true)
+  frame(0)
+  for(const dt of [1800,30,225,29])assert.equal(frame(dt).width,960)
+  let mirrors=0,hood=0,full=0
+  for(let i=0;i<12;i++){
+    const a=frame(200)
+    mirrors+=[0,1,2].filter(j=>a.feed(j,7)).length
+    if(a.hood)hood++
+    if(a.antialias)full++
+    if(i>0)assert.equal(a.width,672)
+  }
+  assert.ok(mirrors<=22&&hood<=5&&full===1,JSON.stringify({mirrors,hood,full}))
+  const braked=b.plan({...state,braking:true},c,t+=300,true)
+  assert.ok([0,1,2].every(i=>braked.feed(i,7)))
+  let recovered
+  for(let i=0;i<300;i++)recovered=frame(16)
+  assert.ok(recovered.antialias&&recovered.width>=960)
+})
+
+test('自由行驶高速主路连续半秒长帧时错开三面镜片，打灯或制动恢复刷新',()=>{
+  const b=parkingBudget(),c={...cockpit,freeDrive:true,onExpressway:true,camera:false}
+  const drive={...car,v:26,gap:12}
+  let t=0
+  const frame=extra=>{
+    const a=b.plan({...drive,...extra},c,t+=500,true)
+    return [0,1,2].filter(i=>a.feed(i,7))
+  }
+  assert.equal(frame().length,3)
+  assert.equal(frame().length,3)
+  const staggered=[frame(),frame()]
+  assert.ok(staggered.every(a=>a.length<3))
+  assert.equal(new Set(staggered.flat()).size,3)
+  assert.equal(frame({braking:true}).length,3)
+  assert.equal(frame({indicatorLever:LEFT}).length,3)
+})
+
+test('流畅与优先档从连续超长帧恢复后，外后视镜也会退出错峰',()=>{
+  for(const parkingQuality of [2,3]){
+    const b=parkingBudget(),c={...cockpit,highway:true,camera:false,parkingQuality}
+    const state={...car,v:28,highway:{mode:'auto'},gap:25}
+    let t=0
+    const side=dt=>b.plan(state,c,t+=dt,true).feed(0,7)
+    side(0);side(180)
+    assert.ok([side(180),side(180)].includes(false))
+    for(let i=0;i<156;i++)side(16)
+    assert.ok(side(16)&&side(16))
+  }
+})
+
 test('city traffic continues moving at a red light, pause and the starting card still use full resolution',()=>{
   const b=parkingBudget(),c={...cockpit,highway:true,camera:false}
   const wait={...car,v:0,highway:{city:{s:0}}}

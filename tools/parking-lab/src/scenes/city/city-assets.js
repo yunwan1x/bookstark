@@ -1,4 +1,4 @@
-import {GLTFLoader} from '../../../vendor-local/examples/jsm/loaders/GLTFLoader.js'
+import {embeddedModelLoader} from '../../rendering/embedded-model.js'
 
 // Split assets are content-addressed. Reuse a verified response when
 // re-entering the city, even on a host with no freshness headers. Keep
@@ -44,7 +44,7 @@ export function releaseModels(models){
 
 export function loadCityModels(attach,only){
   const controller=new AbortController(),{signal}=controller
-  const models={},loader=new GLTFLoader()
+  const models={},loader=embeddedModelLoader()
   const packets=globalThis.document?.querySelectorAll?.('script[data-city-model]')??[]
   const ready=Promise.all(Array.from(packets,async packet=>{
     const key=packet.dataset.cityModel

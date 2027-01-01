@@ -1,3 +1,4 @@
+import {highwayDamage} from '../../physics/body-damage.js'
 import {stopPanel,bindStops} from './stop-ui.js'
 import {bindWiperPanel} from '../../controls/wiper-panel.js'
 import {setWiperMode,stepWiper} from '../../controls/wipers.js'
@@ -38,9 +39,9 @@ export function highwayFov(cfg,aspect,focus=0){
   return 2*Math.atan(Math.tan(field*Math.PI/360)/(1+focus))*180/Math.PI
 }
 
-export function highwayTrip({city=false,entry='',onWalk,onDriver,app,car,renderer,cfg,refresh,focus,exit,notify,save,impactHUD,hasWipers=false,hasSignals=hasWipers,cancelDrive,cancelHorn,enableCockpitSound,screenMedia}){
+export function highwayTrip({roadAudio,city=false,entry='',onWalk,onDriver,app,car,renderer,cfg,refresh,focus,exit,notify,save,impactHUD,hasWipers=false,hasSignals=hasWipers,cancelDrive,cancelHorn,enableCockpitSound,screenMedia}){
   let sim=city?createCity(car):createHighway(car,{interchanges:true})
-  const sound=highwaySound()
+  const sound=highwaySound(roadAudio,car)
   const mirrors=cfg.mirror.map(([yaw,pitch],i)=>i!==1&&!yaw&&!pitch?[(i-1)*3.35,2.85]:[yaw,pitch])
   const layout={highway:true,city,outdoor:true,outdoorKind:city?'city':'expressway',parked:[],bays:[],start:{...sim.ego}}
   // The calling scene supplies hasWipers only for the unmodified stock DM-i.
@@ -121,6 +122,7 @@ export function highwayTrip({city=false,entry='',onWalk,onDriver,app,car,rendere
       ${readingLights?'<strong>阅读灯</strong><div class="wiperModes" role="group" aria-label="前排阅读灯"><button data-reading="1">左</button><button data-reading="2">右</button></div>':''}
       ${hasWipers?'<div data-wipers></div>':''}</section>`:''}
     <div id="hwStopped" hidden>已暂停</div>
+    <div id="hwGraphics" role="status" hidden></div>
     <div id="hwTip" hidden></div>
   `
   const $=q=>root.querySelector(q)
@@ -128,6 +130,51 @@ export function highwayTrip({city=false,entry='',onWalk,onDriver,app,car,rendere
   let screenWidth,screenHeight,screenDpr
   const pausedTag=$('#hwStopped'),status=$('.hwInfo strong'),detail=$('.hwInfo small'),target=$('.hwLimit b'),odometer=$('.hwKm')
   const actual=$('.hwActual'),tip=$('#hwTip')
+  const graphics=$('#hwGraphics')
+  let failures=0,retryAt=0,contextLost=false
+  function reportGraphics(message){
+    if(graphics.hidden===!message&&(!message||graphics.textContent===message))return
+    graphics.hidden=!message
+    text(graphics,message)
+  }
+  function quietRoad(){
+    sound.stopWarnings()
+    cityUI?.silence()
+    updateSound()
+  }
+  function ready(now){
+    // Poll even during backoff. A restored context gets a fresh stage on
+    // its first draw, so any queued rebuild of the old one is obsolete.
+    const waiting=renderer.queue?.poll(now)
+    if(waiting==='lost'){
+      if(!contextLost){
+        contextLost=true
+        failures=retryAt=0
+        quietRoad()
+      }
+      reportGraphics('图形设备正在恢复，车辆暂时停留在原位')
+    }else if(failures||contextLost){
+      return !waiting&&!document.hidden&&now>=retryAt
+    }else if(waiting==='waiting'||waiting==='timeout'){
+      // Keep the capped driving clock for slow but valid frames. In
+      // particular don't force another full-resolution paint in pause.
+      reportGraphics(paused?'':'等待显卡完成绘制，行驶暂缓')
+    }else if(!waiting)reportGraphics('')
+    return !waiting
+  }
+  function frameError(error,now=performance.now()){
+    console.error('驾驶画面更新失败',Math.round(sim.ego.s),error)
+    // One cheap retry first. Rebuild only after repeated failures and
+    // space out expensive attempts. The trip's rAF owns all retries, so
+    // exiting or changing scene leaves no delayed work behind.
+    failures++
+    if(failures>=2){
+      retryAt=now+([250,1000,4000][failures-2]??15000)
+      if(failures===2)quietRoad()
+      reportGraphics(failures===2?'正在自动恢复画面，行程已保留':'画面暂时无法恢复，稍后自动重试')
+    }
+    refresh()
+  }
   const hud=$('#hwHud')
   hud.setAttribute('aria-pressed',String(!!cfg.hud))
   hud.onclick=()=>{
@@ -187,6 +234,7 @@ export function highwayTrip({city=false,entry='',onWalk,onDriver,app,car,rendere
   const inside=document.getElementById('interior'),shrink=document.getElementById('shrink')
   let paused=false,clean=false,initial=true,lastSignal=0,blinkStart=0,turn=null
   sim.onPlayerContact=e=>{
+    highwayDamage(state,car,e)
     if(!paused&&!document.hidden){sound.impact(e.closingMps,(cfg.warningVolume??65)/100);impactHUD?.highway(e)}
   }
   sim.onPlayerSeparate=key=>impactHUD?.leave(key)
@@ -226,7 +274,7 @@ export function highwayTrip({city=false,entry='',onWalk,onDriver,app,car,rendere
   const signal=(name,title,shape)=>{
     const b=$('#hw'+name)
     b.setAttribute('aria-label',title);b.title=title;b.innerHTML=icon(shape)+(name==='Sound'?(city?'行车声':'声音'):'')
-    b.setAttribute('aria-pressed',String(name==='Pause'?paused:name==='Sound'?sound.enabled:clean))
+    b.setAttribute('aria-pressed',String(name==='Pause'?paused:name==='Sound'?roadAudio.on:clean))
   }
   const modeLabel=$('#hwMode strong')
   const modes={auto:$('#hwAuto'),assist:$('#hwAssist'),manual:$('#hwManual')}
@@ -289,7 +337,7 @@ export function highwayTrip({city=false,entry='',onWalk,onDriver,app,car,rendere
     signal('Pause',paused?'继续驾驶 (空格)':'暂停 (空格)',paused?'play':'pause')
     pausedTag.hidden=!paused
     if(paused&&clean)hide()
-    sound.update(sim,!paused,state.blink,selectedSignals(state))
+    updateSound()
     refresh()
   }
   function hide(){
@@ -381,16 +429,20 @@ export function highwayTrip({city=false,entry='',onWalk,onDriver,app,car,rendere
   $('#hwHide').onclick=hide
   $('#hwFast').onclick=()=>setSpeed(5)
   $('#hwSlow').onclick=()=>setSpeed(-5)
-  $('#hwSound').onclick=async()=>{
-    try{
-      // Touch pointerdown does not unlock sound on every mobile browser.
-      // This completed tap is the highway's visible cold-start audio path.
-      // Unlock synchronously in the gesture, not after awaiting road audio.
-      if(hasWipers&&!sound.enabled)enableCockpitSound?.()
-      await sound.toggle()
-      signal('Sound',sound.enabled?'关闭行车声音':'开启行车声音',sound.enabled?'sound':'muted')
-      sound.update(sim,!paused,state.blink,selectedSignals(state))
-    }catch{notify('当前浏览器无法播放行车声音')}
+  const syncSound=()=>signal('Sound',roadAudio.on?'关闭行车声音':'开启行车声音',roadAudio.on?'sound':'muted')
+  function updateSound(selected=selectedSignals(state)){
+    try{sound.update(sim,!paused&&!contextLost&&failures<2,state.blink,selected)}
+    catch{
+      sound.dispose();roadAudio.close();syncSound()
+      notify('当前浏览器无法播放行车声音')
+    }
+  }
+  syncSound()
+  $('#hwSound').onclick=()=>{
+    if(hasWipers&&!roadAudio.on)enableCockpitSound?.()
+    const ready=roadAudio.toggle(syncSound)
+    updateSound()
+    return ready
   }
   for(const b of root.querySelectorAll('[data-gaze]'))b.onclick=()=>{showPanel(null);gaze(+b.dataset.gaze)}
   function releasePads(){
@@ -400,6 +452,8 @@ export function highwayTrip({city=false,entry='',onWalk,onDriver,app,car,rendere
   $('#hwDriver').onclick=()=>{showPanel(null);onDriver?.()}
   if(city)$('#hwWalk').onclick=()=>onWalk?.($('#hwWalk'))
   function restart(practice,parked){
+    failures=retryAt=0;reportGraphics('')
+    delete state.damage
     clearDrive();cancelHorn?.();impactHUD?.reset?.()
     showPanel(null)
     const previous=sim
@@ -461,6 +515,11 @@ export function highwayTrip({city=false,entry='',onWalk,onDriver,app,car,rendere
     const k=e.key.toLowerCase()
     if(e.defaultPrevented||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||
       e.target?.isContentEditable||e.target?.closest?.('input,textarea,select,[contenteditable]'))return
+    if(k==='m'&&e.shiftKey){
+      e.preventDefault()
+      if(!e.repeat)$('#hwSound').click()
+      return
+    }
     if(cityUI?.key(e,k)||wipers?.key(e))return
     if(k==='y'&&!e.repeat){e.preventDefault();onWalk?.($(city?'#hwWalk':'#hwStopAction'));return}
     if(!city&&!e.repeat){
@@ -502,6 +561,9 @@ export function highwayTrip({city=false,entry='',onWalk,onDriver,app,car,rendere
     else if(['j','k','l'].includes(k))gaze('jkl'.indexOf(k))
   }
   function advance(dt){
+    // Redraw the same station first. A graphics interruption is separate
+    // from a manual pause or the pause applied when the tab loses focus.
+    if(failures||contextLost)return true
     const turning=!!turn
     if(turn){
       turn.t=Math.min(1,turn.t+dt/turn.duration)
@@ -533,7 +595,7 @@ export function highwayTrip({city=false,entry='',onWalk,onDriver,app,car,rendere
     if(hasWipers)stepWiper(state,time*1000,0)
     const selected=signalPhase()
     Object.assign(state,{pose:cabinPose(ego),v:ego.v,wheel:ego.wheel,gap,braking:ego.brake,gas:sim.mode==='manual'?sim.throttle:ego.a>.08})
-    sound.update(sim,!paused,state.blink,selected)
+    updateSound(selected)
     const speed=Math.round(ego.v*3.6)
     if(!city){
       if(viewpoint&&viewpoint.site!==nearby())camera(viewpoint.previous)
@@ -584,7 +646,15 @@ export function highwayTrip({city=false,entry='',onWalk,onDriver,app,car,rendere
       headPitch:cfg.headPitch+.064*Math.max(0,1-3*Math.abs(cfg.look))+.00055*Math.sin(d*.372)-.31*ego.pitchMotion,
       fov:highwayFov(cfg,app.clientWidth/app.clientHeight,focusAmount())}
     if(!cfg.view&&cfg.expand<0&&!paused)config.cockpitMedia=screenMedia?.()
+    const recovering=failures>0||contextLost
+    if(failures>=2)renderer.load(layout,car)
     renderer.draw(state,config,layout,car)
+    renderer.queue?.submit()
+    failures=retryAt=0
+    contextLost=false
+    if(recovering)updateSound(selected)
+    reportGraphics('')
+    return recovering
   }
   renderer.load(layout,car)
   app.append(root);app.classList.add('highwayMode')
@@ -597,13 +667,14 @@ export function highwayTrip({city=false,entry='',onWalk,onDriver,app,car,rendere
   tip.hidden=false
   hintTimer=setTimeout(()=>{tip.hidden=true},4200)
   }
-  return {advance,draw,key,keyUp,walkContext,camera,driverState:()=>state,hold,turnWheel,onHorn:sim.horn,wheel:()=>sim.ego.wheel,pause,control,adjustMirror,mirrorAngles:()=>mirrors.map(row=>[...row]),getControls:()=>({
+  return {advance,draw,ready,frameError,key,keyUp,walkContext,camera,driverState:()=>state,hold,turnWheel,onHorn:sim.horn,wheel:()=>sim.ego.wheel,pause,control,adjustMirror,mirrorAngles:()=>mirrors.map(row=>[...row]),getControls:()=>({
     paused,mode:sim.mode,hazards:!!state.hazards,indicatorLever:state.indicatorLever||0,signalBits:litSignals(state),
     wiperMode:state.wiperMode||'off',headlampMode:state.headlampMode||'off',rearFog:!!state.rearFog,readingLights:state.readingLights||0
   }),cancelTurn(){turn=null},dispose(){
+    renderer.queue?.clear()
     clearDrive();cancelHorn?.()
     app.removeEventListener('pointerdown',outsidePanel,true)
-    sim.onPlayerContact=sim.onPlayerSeparate=null;clearTimeout(hintTimer);sound.dispose()
+    sim.onPlayerContact=sim.onPlayerSeparate=null;clearTimeout(hintTimer);sound.dispose();roadAudio.release()
     cityUI?.dispose()
     root.remove();app.classList.remove('highwayMode')
   }}

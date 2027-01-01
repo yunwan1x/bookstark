@@ -86,6 +86,23 @@
 #app.mini #drive #wheelValue{position:absolute;left:calc(100% + 12px);bottom:calc(var(--gear) + 19px)}
 #app.mini #drive #gears{left:calc(max(var(--pad),env(safe-area-inset-left)) + var(--dial) + 12px)}
 #app.mini:not(.vision) #heightView{top:calc(var(--btn) + 2 * var(--pad))}
+#damageTools{position:absolute;top:calc(max(var(--pad),env(safe-area-inset-top)) + var(--btn) + 8px);left:50%;transform:translateX(-50%);background:var(--glass);box-shadow:var(--edge);padding:3px;width:max-content;font-size:clamp(13px,1.1vw,16px);z-index:1}
+#damageTools button{padding:0 1em;min-height:36px;border-radius:24px}
+#damagePart{padding:0 .9em;color:#ffce8b;border-right:1px solid #ffffff32}
+@media(min-width:1060px){
+ #app.out #damageTools{top:max(var(--pad),env(safe-area-inset-top))}
+}
+@media(max-width:550px){
+ #damageTools button,#damagePart{padding-inline:.7em}
+}
+#app:not(.out):has(#damageTools:not([hidden])) #parkingZone{top:calc(2 * var(--pad) + var(--btn) + 48px)}
+@media(max-width:1059px){
+ #app:has(#damageTools:not([hidden])) :is(#parkingZone,#hazard){top:calc(2 * var(--pad) + var(--btn) + 48px)!important}
+}
+#inspectDamage{color:#ffce8b}
+#repairDamage{color:var(--mint)}
+#repairDamage:disabled{color:#acb8bd}
+#app:is(.walking,.hudQuiet,.panel) #damageTools,body.showroom #damageTools{display:none}
 #app:not(.vision) #hazard{top:calc(var(--btn) + 2 * var(--pad) + 2px)!important}
 #app:not(.vision) #taskBar,#app:not(.vision) #turnCoach{top:calc(var(--btn) + 2 * var(--pad) + 2px)!important}
 #app:not(.vision):has(#taskBar:not([hidden]),#shrink:not([hidden])) #hazard{top:calc(var(--btn) + 2 * var(--pad) + 54px)!important}
@@ -160,9 +177,9 @@
  #app #moreMenu #tools button{min-height:38px}
 }
 #app{isolation:isolate}
-#warningSoundSetting{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:3px 9px;font-size:13px}
-#warningSoundSetting output{color:var(--mint)}
-#warningSoundSetting input{width:45%;accent-color:var(--mint)}
+#tools .soundSetting{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:3px 9px;font-size:13px}
+#tools .soundSetting output{color:var(--mint)}
+#tools .soundSetting input{width:45%;accent-color:var(--mint)}
 #drivingAids{display:flex;grid-column:1/-1;margin-top:4px;border-block:1px solid #fff2}
 #drivingAids label{flex:auto;justify-content:space-between;gap:9px;border-radius:12px;padding:12px;margin:0;font-size:14px;cursor:pointer}
 #drivingAids input{appearance:none;position:relative;border-radius:22px;width:36px;height:22px;background:#4b585e;margin:0}

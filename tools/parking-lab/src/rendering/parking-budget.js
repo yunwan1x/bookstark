@@ -45,8 +45,15 @@ export function parkingBudget(){
     // A pair of long uploads at a busy junction should not leave the
     // mirrors on the large schedule for another 24 frames. Ignore a
     // lone hitch or a tab resuming, and retain the normal recovery rule.
-    late=journey&&dt>45&&dt<250?late+1:0
-    if(late===2&&level<6){level=6;loaded=true;fast=good=0}
+    // On the motorway a GPU-limited frame can exceed the 120 ms
+    // statistics window. Do not reset the quality controller forever
+    // while also forcing all mirrors and reflection passes every frame.
+    const motorway=!c.walk&&(c.highway||c.onExpressway&&Math.abs(s.v)>8)
+    late=(motorway&&dt>75||journey&&dt>45&&dt<250)?late+1:0
+    if(late===2){
+      level=6;loaded=true;fast=good=0
+      if(motorway&&dt>75)pressure=2
+    }
     if(dt>0&&dt<120){
       count++;elapsed+=dt
       if(dt>target*(road?1.2:1.01))over++
@@ -63,7 +70,7 @@ export function parkingBudget(){
         // Traffic, reflections and shadow geometry can dominate even
         // at small resolutions. Leave headroom for the next junction.
         // A normal 60 Hz 16/33 cadence on its own is not overload.
-        if(road&&mode===1){
+        if(road&&(mode===1||loaded)){
           if(mean>27||over>=3){
             loaded=true;good=0
             if(mean>target*1.01||over>=3||journey&&mean>27.8)pressure=Math.min(2,pressure+1)
@@ -94,7 +101,7 @@ export function parkingBudget(){
     // A delayed frame should catch up once, not turn every subsequent
     // slow frame into five simultaneous camera passes. State changes
     // and long pauses always force a fresh sample.
-    const delayed=dt>75&&late>=2
+    const delayed=dt>75&&(late>=2||motorway&&loaded&&pressure===2&&dt<1000)
     const fresh=!active||key!==signature||dt>75&&(!delayed||s.gear==='R'||s.gap<.46||s.braking||s.hit||!!signals)
     key=signature;active=true
     phase=(phase+1)%4

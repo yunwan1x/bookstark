@@ -135,7 +135,7 @@ function impact(a,b,f){
   const jx=f.n.x*j+f.t.x*jt,jy=f.n.y*j+f.t.y*jt
   a.vx+=a.im*jx;a.vy+=a.im*jy;a.omega+=a.ii*(ax*jy-ay*jx)
   if(b){b.vx-=b.im*jx;b.vy-=b.im*jy;b.omega-=b.ii*(bx*jy-by*jx)}
-  return {vn,j,jt}
+  return {vn,vt,j,jt}
 }
 
 function physical(a,dt,heading){
@@ -213,7 +213,7 @@ export function highwayContacts(sim,heading){
       const ego=A.obj===sim.ego?A:B?.obj===sim.ego?B:null
       if(ego&&sim.onPlayerContact){
         const x=witness.x-ego.x,y=witness.y-ego.y,c=Math.cos(ego.a),s=Math.sin(ego.a)
-        sim.onPlayerContact({...sim.lastContact,key,forward:2*(x*c+y*s)/ego.l,right:2*(-x*s+y*c)/ego.w})
+        sim.onPlayerContact({...sim.lastContact,key,slideMps:out.vt,forward:2*(x*c+y*s)/ego.l,right:2*(-x*s+y*c)/ego.w})
       }
     }
     near.set(key,{A,B,rail,time})
@@ -277,7 +277,7 @@ export function highwayContacts(sim,heading){
         function repair(a,b,rail){
           if(geometry(a,b,rail,0).gap>=-epsilon)return
           const f=geometry(a,b,rail,0,true)
-          record(a,b,rail,impact(a,b,f),sim.time+dt);separation(a,b,f)
+          record(a,b,rail,impact(a,b,f),sim.time+dt,f);separation(a,b,f)
           a.hit=true;if(b)b.hit=true;overlaps=true
         }
         for(let k=0;k<list.length;k++){

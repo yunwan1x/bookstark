@@ -46,9 +46,11 @@ export function movingEnvironment(hdr,headlamps=null){
   }))
   const camera=new T.CubeCamera(.19,640,targets[0])
   const uniforms=sceneUniforms()
-  let last=-Infinity,index=0,interval=6,pending=0,anchor,offset
+  let last=-Infinity,index=0,interval=6,pending=0,anchor,offset,previousStation=-Infinity
   return {uniforms,capture(renderer,scene,flow,traffic,sun,sim,compact=false){
     const {ego}=sim
+    const step=ego.s-previousStation
+    previousStation=ego.s
     const span=overpass(sim,nearestStructure(ego.s))
     const b=(sim.network?.pose??roadPose)(span.bridge,0,ego.s)
     uniforms.spanAxis.value.set(b.x,b.z,Math.sin(b.yaw),-Math.cos(b.yaw))
@@ -57,7 +59,10 @@ export function movingEnvironment(hdr,headlamps=null){
     if(!near){pending=0;uniforms.sampleReady.value=0;return}
     const travelled=ego.s-last
     if(pending||travelled>=interval||travelled<0||!uniforms.sampleReady.value){
-      const fresh=travelled>interval*2.3||travelled<0||!uniforms.sampleReady.value
+      // A slow frame at 100 km/h can advance nearly eight metres. Measure
+      // discontinuities between ticks, not from the last completed cube:
+      // otherwise every other pair gets discarded for a six-face redraw.
+      const fresh=step>Math.max(12,interval*2.3)||step<0||!uniforms.sampleReady.value
       // The road station identifies the same physical point even as
       // the origin moves. Both samplers use the completed cube while
       // its predecessor is writable. Close a partial capture on pause.

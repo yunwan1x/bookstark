@@ -105,11 +105,18 @@
     <label title="抬头显示 (U)">抬头显示<input type="checkbox" id="quickHud" aria-keyshortcuts="U"></label>
     <label>原理透视<input type="checkbox" id="quickXray" aria-label="物理原理透视"></label>
    </div>
-   <label id="warningSoundSetting" for="warningVolume"><span>雷达／碰撞音量 <output id="warningLevel" for="warningVolume">65%</output></span><input type="range" id="warningVolume" min="0" max="100" value="65" step="5" aria-label="雷达和碰撞音效音量，零为静音"></label>
+   <label class="soundSetting" for="roadVolume" title="切换行车声 (Shift+M)"><span>行车音量 <output id="roadLevel" for="roadVolume">60%</output></span><input type="range" id="roadVolume" min="0" max="100" value="60" aria-label="行车音量，零为静音" aria-keyshortcuts="Shift+M"></label>
+   <label class="soundSetting" id="warningSoundSetting" for="warningVolume"><span>雷达／碰撞音量 <output id="warningLevel" for="warningVolume">65%</output></span><input type="range" id="warningVolume" min="0" max="100" value="65" step="5" aria-label="雷达和碰撞音效音量，零为静音"></label>
    <button id="guide"><i data-icon="help"></i>操作说明</button>
   </div>
  </section>
  <button id="heightView" hidden class="pill" aria-pressed="false" title="切换车外观察高度">低机位</button>
+ <div id="damageTools" class="pill" role="group" aria-label="车身损伤" hidden>
+  <span id="damagePart" hidden></span>
+  <button id="inspectDamage">查看车损</button>
+  <button id="repairDamage" title="恢复车身外观，保留练习碰撞记录">修复车身</button>
+  <button id="leaveDamage" hidden>返回</button>
+ </div>
  <div id="taskBar" hidden class="pill"><b id="taskTitle"></b><button id="blocked">会挡路</button><button id="clearWay">不会</button><button id="another">下一题</button><button id="taskSubmit">提交</button><button id="quitTask">退出</button></div>
  <div id="turnCoach" hidden class="pill"></div>
  <section id="outdoorCard" hidden aria-label="老手口诀与结构原理"></section>
@@ -137,7 +144,7 @@
  </section>
  <button id="hazard" aria-live="polite" hidden></button>
  <div id="notice" role="status" hidden></div>
- <div id="firstDrive" role="status" hidden>按住油门起步，拖方向盘转向<br>拖动画面转头，点镜子放大</div>
+ <div id="firstDrive" role="status" hidden><span class="driveKeys">W 油门 · S 或空格刹车 · A / D 转向<br>停稳后按 F 前进、R 倒车、N 空挡、P 驻车</span><span class="driveTouch">按住油门起步，拖方向盘转向</span><br>拖动画面转头，点镜子放大</div>
  <div id="driverFrame" aria-hidden="true"></div>
  <section id="quickSteer" hidden aria-label="快捷转向">
   <div class="quickHead">
@@ -165,8 +172,13 @@
     <button id="centerWheel" hidden title="方向盘回正 (C)">回正</button>
    </div>
   </div>
-  <div id="gears"><button>P</button><button>R</button><button>N</button><button>D</button></div>
-  <div id="pedals"><button class="soft" data-action="brake">刹车</button><button class="soft" data-action="gas">油门</button></div>
+  <div id="gears" role="group" aria-label="换挡">
+   <button data-label="驻车" aria-keyshortcuts="P">P</button>
+   <button data-label="倒车" aria-keyshortcuts="R">R</button>
+   <button data-label="空挡" aria-keyshortcuts="N">N</button>
+   <button data-label="前进" aria-keyshortcuts="F">D</button>
+  </div>
+  <div id="pedals"><button class="soft" data-action="brake" aria-keyshortcuts="S Space ArrowDown" title="刹车 · 按住 S、空格或 ↓">刹车</button><button class="soft" data-action="gas" aria-keyshortcuts="W ArrowUp" title="油门 · 按住 W 或 ↑">油门</button></div>
  </footer>
  <footer id="film" hidden>
   <button id="playing" aria-label="播放或暂停"></button>

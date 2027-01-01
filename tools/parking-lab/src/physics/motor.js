@@ -386,7 +386,11 @@ function closingSpeed(v,hit,frame){
 function reportImpact(notify,v,hit,frame){
   if(!notify)return
   const closing=closingSpeed(v,hit,frame)
-  if(closing>1e-7)notify(hit.obstacle,closing,hit)
+  if(closing>1e-7){
+    const {t}=frame
+    const slip=v.vx*t.x+v.vz*t.z+v.omega*((frame.x-hit.pose.x)*t.z-(frame.z-hit.pose.z)*t.x)
+    notify(hit.obstacle,closing,hit,frame,slip)
+  }
 }
 
 function move(s,layout,car,ds,nextWheel,prev,span,physical=false,onImpact,clear=false,profile=null) {

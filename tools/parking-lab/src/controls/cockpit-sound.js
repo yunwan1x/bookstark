@@ -3,7 +3,7 @@ import {warningVoices} from './obstacle-audio.js'
 // Synthesized training horn, not a recording of BYD's factory horns.
 // Each pointer/key has independent ownership; a late AudioContext.resume()
 // must never produce a sound after the last owner releases its control.
-export function cockpitSound({create=()=>new AudioContext(),hint=()=>{},outside=()=>false}={}){
+export function cockpitSound({create=()=>new (globalThis.AudioContext||globalThis.webkitAudioContext)(),hint=()=>{},outside=()=>false}={}){
   let context,voice,warnings,epoch=0,lastBits=0,enabled=false
   const held=new Set()
   function audio(){return context??=create()}

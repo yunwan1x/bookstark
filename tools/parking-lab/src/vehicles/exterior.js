@@ -21,6 +21,36 @@ export function freeRay(pose,dx,dz,box,margin=.17){
   return lo
 }
 
+// A stationary walk-around detail. Try several lines of sight to the
+// actual contact and never look through a wall or the neighbouring car.
+export function damageCamera(pose,mark,obstacles,orbit=0){
+  const c=Math.cos(pose.yaw),s=Math.sin(pose.yaw)
+  const x=pose.x+c*mark.x-s*mark.z,z=pose.z+s*mark.x+c*mark.z
+  const aim={x,z,y:(pose.y||0)+mark.y-.025}
+  const angle=pose.yaw+Math.atan2(mark.nz,mark.nx)
+  const distance=mark.mirror?1.04:1.94
+  let best=null
+  // At a rounded shoulder include both adjoining panels. A drag can
+  // still move to either side, within the visible half-space.
+  const preferred=(Math.abs(mark.nz)>.7?-.32:.32)*(Math.sign(mark.x*mark.z)||1)
+  const requested=Math.max(-1.05,Math.min(1.05,preferred+orbit))
+  for(const turn of [requested,0,.32,-.32,.63,-.63,.94,-.94]){
+    const dx=Math.cos(angle+turn),dz=Math.sin(angle+turn)
+    let d=distance
+    for(const b of obstacles){
+      if((b.h??2)<mark.y-.06)continue
+      d=Math.min(d,freeRay(aim,dx,dz,b,.12))
+      if(d<.65)break
+    }
+    const score=d-.55*Math.abs(requested-turn)
+    if(d>=.65&&(!best||score>best.score)){
+      best={aim,eye:{x:x+dx*d,y:aim.y+.24*d,z:z+dz*d},score,d}
+      if(d===distance&&turn===requested)break
+    }
+  }
+  return best
+}
+
 // Test the bay and car in the same pinhole as the high B2 camera.
 // A pillar beside the aisle may cover the bumper even when the target
 // projects inside the viewport. Test both ends of the segment.

@@ -243,6 +243,21 @@ function vehicle(c,pose,car,s){
     paint(c,new Path2D('M0 -24 L26 14 0 4 -26 14Z'),mint)
   }
   box(c,-20,220,40,6,'#234d85')
+  if(live&&s.damage?.length){
+    c.save();c.clip(hull)
+    for(const mark of s.damage){
+      c.save()
+      c.translate(mark.x*182/car.w-mark.nx*8,mark.z*466/car.l-mark.nz*9)
+      c.rotate(Math.atan2(mark.nx,-mark.nz))
+      const radius=8+16*mark.wear+24*Math.abs(mark.drag)
+      for(let i=0;i<5;i++){
+        const start=-radius*(.74+.25*Math.sin(i*2.5))
+        box(c,start,i*2.4-6,radius-start-3*i,2,i%2?'#c5bdb4':'#493f39')
+      }
+      c.restore()
+    }
+    c.restore()
+  }
   c.restore()
 }
 

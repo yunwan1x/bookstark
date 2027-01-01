@@ -38,14 +38,32 @@ test('a gear request cannot carry over to a fresh brake press or another scene',
 function keyboard(){
   const src=readFileSync(new URL('../src/main.js',import.meta.url),'utf8')
   const window={},brakes=new Set()
+  const buttons=readFileSync(new URL('../template.html',import.meta.url),'utf8')
+    .match(/<div id="gears"[^>]*>([\s\S]+?)<\/div>/)[1]
+  const gearKeys=new Map([...buttons.matchAll(/aria-keyshortcuts="([A-Z])"[^>]*>([A-Z])<\/button>/g)]
+    .map(([,key,gear])=>[key.toLowerCase(),gear]))
   const ctx={window,brakes,actions:new Set(),journey:{active:()=>false},menu:{active:()=>false},
     measure:{active:false},cockpit:{keyDown:()=>false},equipment:{key:()=>false},
     $:id=>id==='#sceneLoading'?{open:false}:null,highway:null,occupant:null,layout:{},panel:'',
-    s:{v:0,hold:true},cfg:{view:1},film:null,isLocked:()=>false,
+    s:{v:0,hold:true},cfg:{view:1},film:null,gearKeys,paused:false,keys:{d:'right'},isLocked:()=>false,
     inputAction:(action,on,id)=>{if(action==='brake'&&on)brakes.add(id)}}
   runInNewContext(src.slice(src.indexOf('window.onkeydown=e=>'),src.indexOf('window.onkeyup=e=>')),ctx)
   return ctx
 }
+
+test('the advertised PRNF keys select PRND, D steers, and typing or holding a shortcut cannot shift',()=>{
+  const ctx=keyboard(),calls=[],actions=[]
+  ctx.changeGear=(...args)=>calls.push(args)
+  ctx.inputAction=action=>actions.push(action)
+  const press=(key,extra={})=>ctx.window.onkeydown({key,target:{tagName:'BODY'},timeStamp:300,preventDefault(){},...extra})
+  for(const key of ['P','r','N','f','d'])press(key)
+  for(const extra of [{ctrlKey:true},{altKey:true},{isComposing:true},{repeat:true},{target:{isContentEditable:true}},
+    {target:{tagName:'INPUT',closest:()=>null}},{target:{tagName:'SELECT'}}])press('f',extra)
+  ctx.paused=true;press('n')
+  ctx.paused=false;ctx.film={};press('r')
+  assert.deepEqual(calls,[['P',300,'P'],['R',300,'R'],['N',300,'N'],['D',300,'F']])
+  assert.deepEqual(actions,['right'])
+})
 
 test('arrow and range keys in driving settings keep focus on the volume slider until Escape',()=>{
   const {window,menu,brakes}=keyboard()

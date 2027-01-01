@@ -41,3 +41,17 @@ test('walking after a background interval does not skip a door animation or adva
   assert.deepEqual(traffic,[.015,.03])
   assert.deepEqual(physics,[])
 })
+
+test('time spent synchronously rebuilding the highway never reaches the next driving step',()=>{
+  const steps=[]
+  const ctx={
+    document:{hidden:false},performance:{now:()=>9000},clamp:(x,a,b)=>Math.min(b,Math.max(a,x)),
+    requestAnimationFrame(){},walk:null,warnUntil:0,dirty:true,occupant:null,impactHUD:{draw(){}},
+    highway:{ready:()=>true,advance(dt){steps.push(dt);return true},draw:()=>steps.length===1,frameError:assert.fail}
+  }
+  runInNewContext(frames,ctx)
+  ctx.tick(100)
+  ctx.tick(8990)
+  ctx.tick(9016)
+  assert.deepEqual(steps,[.1,0,.016])
+})

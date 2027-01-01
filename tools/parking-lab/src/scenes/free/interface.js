@@ -112,17 +112,13 @@ export function journeyPanel({app,notify,roadAudio,exit,freeze,lift,coachChange,
     if(bus&&key!=='sound')return
     if(key==='window')air.target=air.target===0?.36:air.target===1?0:1
     if(key==='air')air.defog=!air.defog
-    if(key==='sound'){
-      if(!roadAudio.on&&!roadAudio.level)roadAudio.levelTo(.58)
-      roadAudio.toggle(syncCabin)
-    }
+    if(key==='sound')roadAudio.toggle(syncCabin)
     syncCabin()
     if(!map.open)notify(query('[data-cabin='+key+']').textContent)
   }
   for(const b of map.querySelectorAll('[data-cabin]'))b.onclick=()=>changeCabin(b.dataset.cabin)
   query('[data-gain]').oninput=e=>{
     roadAudio.levelTo(Number(e.target.value)/100)
-    if(!!roadAudio.level!==roadAudio.on)roadAudio.toggle(syncCabin)
     syncCabin()
   }
   function shortcut(e){

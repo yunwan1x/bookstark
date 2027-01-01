@@ -57,6 +57,7 @@
 #highwayControls #hwBrake[aria-pressed=true]{background:#ffc264;color:#481a10}
 #hwStopped,#hwTip{position:absolute;left:50%;transform:translateX(-50%);padding:8px 14px;border-radius:14px;background:var(--pod);color:#f6fffb;white-space:nowrap}
 #hwStopped{top:18%}
+#hwGraphics{position:absolute;top:31%;left:50%;transform:translateX(-50%);padding:9px 15px;border-radius:14px;background:var(--pod);color:#f6fffb;text-align:center;width:max-content;max-width:92%}
 #hwTip{bottom:64px;font-size:12px}
 #highwayControls.clean :is(.hwRoute,.hwDrive,#hwTip),#highwayControls.clean .hwTools button:not(#hwHide),#highwayControls.hwZoom :is(.hwTools,.hwDrive,#hwTip),#highwayControls.hwZoom .hwRoute>:not(#hwPause){display:none}
 #highwayControls.clean .hwTools{margin-left:auto;opacity:.62}

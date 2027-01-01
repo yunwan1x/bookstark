@@ -29,7 +29,8 @@
  #quickSteer{left:50%;transform:translateX(-50%);width:min(400px,100cqw - 2 * var(--pad));right:auto;
    bottom:calc(var(--bottom) + max(124px,var(--dial)) + var(--pad))}
 }
-@media (max-height:570px) and (orientation:landscape){
+/* Near-square windows use the stacked selector and pedals above. */
+@media (max-height:570px) and (aspect-ratio > 6/5){
  #quickSteer{min-width:0;width:min(284px,45cqw);padding:7px 9px;bottom:calc(var(--bottom) + 56px);border-radius:15px;font-size:13px}
  #quickSteer button{min-height:33px}
  #quickSteer .quickAmounts{margin-top:6px;gap:5px}

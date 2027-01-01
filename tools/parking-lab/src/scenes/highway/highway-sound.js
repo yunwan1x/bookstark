@@ -1,17 +1,19 @@
+import {driveFrame,driveVoices} from '../../controls/drive-sound.js'
 import {warningVoices} from '../../controls/obstacle-audio.js'
 import {overpass} from './highway-junction.js'
 import {underpassDistance} from './highway-route.js'
 
 // Synthesised cabin sound. The tyre and air bands have different speed
 // responses. Nearby vehicles add a directional, distance-limited pass-by.
-export function highwaySound(){
-  let ac,master,warnings,air,road,whine,level,pass,pan,returnLevel,phase=false,enabled=false
+export function highwaySound(audio,car){
+  let ac,master,warnings,air,road,drive,pass,pan,returnLevel,phase=false
+  const sources=[]
   function create(){
-    ac=new AudioContext()
+    ac=audio.context
     master=ac.createGain()
     master.gain.value=0
     master.connect(ac.destination)
-    warnings=warningVoices(ac,master)
+    warnings=warningVoices(ac,ac.destination)
     const noise=ac.createBuffer(1,ac.sampleRate*4,ac.sampleRate)
     const raw=noise.getChannelData(0)
     for(let i=0;i<raw.length;i++)raw[i]=Math.random()*2-1
@@ -20,13 +22,13 @@ export function highwaySound(){
       source.buffer=noise;source.loop=true;filter.type='bandpass'
       filter.frequency.value=hz;filter.Q.value=q;gain.gain.value=0
       source.connect(filter);filter.connect(gain);source.start(0,Math.random()*3)
+      sources.push(source)
       return {gain,filter}
     }
     air=band(810,.49);road=band(126,.76);pass=band(340,.62)
     air.gain.connect(master);road.gain.connect(master)
     pan=ac.createStereoPanner();pass.gain.connect(pan);pan.connect(master)
-    whine=ac.createOscillator()
-    level=ac.createGain();level.gain.value=.0042
+    drive=driveVoices(ac,master,noise)
     // Early overhead reflection below the short concrete deck. Delay is
     // twice the approximate roof clearance divided by sound speed.
     const delay=ac.createDelay(.08),filter=ac.createBiquadFilter()
@@ -35,7 +37,17 @@ export function highwaySound(){
     returnLevel=ac.createGain();returnLevel.gain.value=0
     road.gain.connect(delay);air.gain.connect(delay);pan.connect(delay)
     delay.connect(filter);filter.connect(returnLevel);returnLevel.connect(master)
-    whine.connect(level);level.connect(master);whine.start()
+  }
+  function dispose(){
+    if(!ac)return
+    warnings?.silence()
+    const output=master
+    output?.gain.setTargetAtTime(0,ac.currentTime,.009)
+    for(const n of sources)n.stop(ac.currentTime+.05)
+    sources.length=0
+    if(drive)drive.dispose(()=>output.disconnect())
+    else output?.disconnect()
+    ac=master=warnings=drive=null
   }
   function click(on){
     const pulse=ac.createOscillator(),gain=ac.createGain(),t=ac.currentTime
@@ -47,27 +59,24 @@ export function highwaySound(){
     pulse.onended=()=>{pulse.disconnect();gain.disconnect()}
   }
   return {
-    get enabled(){return enabled},
-    impact(normalMps,level){if(enabled)warnings?.impact(normalMps,level)},
+    // Retain the previous highway impact gain independently of road volume.
+    impact(normalMps,level){if(audio.on)warnings?.impact(normalMps,level*.36)},
     stopWarnings(){warnings?.silence()},
-    async toggle(){
-      if(!ac)create()
-      enabled=!enabled
-      if(enabled)await ac.resume()
-      else {warnings.silence();master.gain.setTargetAtTime(0,ac.currentTime,.045)}
-    },
     update(sim,running,blink,activeSignals){
-      if(!ac||!enabled)return
+      if(!audio.on){dispose();return}
+      if(!ac){
+        if(!running||!audio.context)return
+        create()
+      }
       const t=ac.currentTime
-      master.gain.setTargetAtTime(running?.36:0,t,.05)
+      master.gain.setTargetAtTime(running?.60*audio.level:0,t,.035)
       if(!running)return
       const {ego,traffic}=sim,v=ego.v/28
       air.gain.gain.setTargetAtTime(.087*v*v,t,.1)
       road.gain.gain.setTargetAtTime(.54*v*(1+.05*Math.sin(ego.s*.123)+.035*Math.sin(ego.s*.72)),t,.08)
       road.filter.frequency.setTargetAtTime(110*v,t,.1)
       const load=ego.driveAcceleration??ego.a??0
-      whine.frequency.setTargetAtTime(235*v,t,.12)
-      level.gain.setTargetAtTime(.0031+.0028*Math.max(0,load)+.00035*Math.abs(load),t,.12)
+      drive.mix(driveFrame(car,{v:ego.v,axleThrust:load},{braking:ego.brake,gas:sim.mode==='manual'?sim.throttle:0}))
       const hub=sim.network?.locate(ego.s)
       const bridge=sim.city?Infinity:hub?Math.abs(ego.s-overpass(sim,{}).bridge):underpassDistance(ego.s,ego.offset)
       returnLevel.gain.setTargetAtTime(.365*Math.max(0,Math.min(1,(10-bridge)/5)),t,.061)
@@ -87,6 +96,6 @@ export function highwaySound(){
       if(phase!==blink&&activeSignals)click(blink)
       phase=blink
     },
-    dispose(){enabled=false;warnings?.silence();ac?.close()}
+    dispose
   }
 }
