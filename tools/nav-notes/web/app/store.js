@@ -32,9 +32,25 @@ async function inLocalLock(callback) {
     if (timer) clearTimeout(timer);
   }
 }
-function readLocalWorkspace() {
-  const raw = localStorage.getItem(DATA_KEY);
+function readLocalWorkspace(raw = localStorage.getItem(DATA_KEY)) {
   return raw === null ? null : validateData(JSON.parse(raw));
+}
+
+// ZIP export reads the confirmed standalone workspace, not this tab's live editor.
+// An atomic storage read is the click-time snapshot; do not wait for a pending
+// writer or install the view. Fail closed if it changes while the ZIP is packed.
+export function readLocalBackupView() {
+  let raw, current;
+  try {
+    raw = localStorage.getItem(DATA_KEY);
+    current = readLocalWorkspace(raw);
+  } catch { /* No fallback to an old live view or recreated samples. */ }
+  if (!current) throw Error('无法读取本机已保存的完整数据，请检查存储后重试');
+  return { data: current, checkCurrent() {
+    let unchanged = false;
+    try { unchanged = localStorage.getItem(DATA_KEY) === raw; } catch { /* Read failure is not confirmation. */ }
+    if (!unchanged) throw Error('本机数据在导出期间已变化或无法确认，请重新导出');
+  }};
 }
 async function openLocalWorkspace() {
   // Allocate the initial example IDs only once, under the same lock as edits.

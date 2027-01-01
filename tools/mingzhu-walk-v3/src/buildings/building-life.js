@@ -1,9 +1,9 @@
 import {assignFronts} from './frontage-plan.js';
 import {groundFinish} from '../rendering/ground-finishes.js';
-import {precinct,roll,streetStyles,heldPlot} from '../world/district-mods.js';
+import {precinct,roll,streetStyles,heldPlot,quarter} from '../world/district-mods.js';
 import {canopy,facadeDetails} from '../roads/street-detail-art.js';
 import {frontage} from './roof-profile.js';
-import {shopUnit,retailRecipe} from '../commerce/tenants.js';
+import {shopUnit,retailRecipe,goods} from '../commerce/tenants.js';
 import {shopStatus} from '../commerce/shop-counter.js';
 import {day} from '../gameplay/daily-life.js';
 import {textureImage} from '../rendering/texture-image.js';
@@ -155,7 +155,153 @@ function shopAddress(row,index){
  const number=row.arcade?'街坊 '+row.number+' 号商铺 '+(index+1):(row[0]%900+100)+'号附'+(index+1)+'号';
  return (row[9]||'街区')+' '+number;
 }
-function shopBay(b){
+// Only actual generated arcade bay objects may opt into model-paint stock art.
+// Arcade parents are CRC32 numbers; surveyed blocks, foreign outer parents and
+// all lot/facility identities are excluded before creating the private proof.
+function modelPaintRecipe(t){
+ return t?.category==='model'&&t.display==='car'&&[388,390,392,394,395].includes(t.brand)&&[0,1,4,5].includes(t.front)&&
+  t===retailRecipe(t.brand)&&t.id==='chain/'+t.brand&&Array.isArray(t.items)&&t.items.length===3&&
+  t.items.every(p=>/^model-[0-4]$/.test(p?.id)&&goods.get(p.id)===p&&typeof p.name==='string'&&p.name.length>0&&Number.isFinite(p.price))&&new Set(t.items.map(p=>p.id)).size===3&&
+  t.items.some(p=>p===goods.get('model-4')&&p.name==='模型漆'&&p.price===8);
+}
+function modelPaintArcadeBay(b){
+ const {row,pos:[x,z,,width],index,seed,shop}=b,r=width*.5,parent=row[0];
+ return row.arcade===true&&Number.isSafeInteger(parent)&&parent>=0&&parent<=0xffffffff&&!row[8]&&!row[10]&&!facilities.has(parent)&&
+  Number.isSafeInteger(index)&&index>=0&&Number.isSafeInteger(seed)&&seed===2**49+parent*65536+index&&
+  Number.isFinite(x)&&Number.isFinite(z)&&Number.isFinite(width)&&width>0&&!heldPlot(x-r,z-r,x+r,z+r)&&modelPaintRecipe(shop);
+}
+// The canonical house recipe and original arcade identity must both qualify.
+// Do not infer family from a sign, an unrelated lamp vendor or a copied SKU.
+function houseStorageRecipe(t){
+ return t?.category==='house'&&t.display==='lamp'&&[416,417,418,420,422].includes(t.brand)&&[0,1,5].includes(t.front)&&
+  t===retailRecipe(t.brand)&&t.id==='chain/'+t.brand&&Array.isArray(t.items)&&t.items.length===3&&
+  Object.hasOwn(t.items,0)&&Object.hasOwn(t.items,1)&&Object.hasOwn(t.items,2)&&
+  t.items.every(p=>/^house-[0-4]$/.test(p?.id)&&goods.get(p.id)===p&&typeof p.name==='string'&&p.name.length>0&&Number.isFinite(p.price))&&new Set(t.items.map(p=>p.id)).size===3&&
+  t.items.some(p=>p===goods.get('house-2')&&p.name==='收纳盒'&&p.price===24);
+}
+function houseStorageArcadeBay(b){
+ const {row,pos:[x,z,,width],index,seed,shop}=b,r=width*.5,parent=row[0];
+ return row.arcade===true&&Number.isSafeInteger(parent)&&parent>=0&&parent<=0xffffffff&&!row[8]&&!row[10]&&!facilities.has(parent)&&
+  Number.isSafeInteger(index)&&index>=0&&index<65536&&Number.isSafeInteger(seed)&&seed===2**49+parent*65536+index&&
+  Number.isFinite(x)&&Number.isFinite(z)&&Number.isFinite(width)&&width>0&&!heldPlot(x-r,z-r,x+r,z+r)&&
+  quarter(x,z,palette[row[13]-1]).key==='business'&&houseStorageRecipe(shop);
+}
+const houseStorageProofKey=Symbol('house-storage-bay-proof');
+// Two existing anonymous screen-stock families get only the fixed side-window
+// art. The compact stamp is the current canonical front plus three ordered
+// SKU indices per recipe (459..476); it is not a second inventory catalogue.
+const electronicsWindowRecipes='332042344240041002015230121410422304204152102103234114314021320151202140';
+const electronicsWindowNames=[['手机壳','贴膜','指环扣','充电线','移动电源'],['鼠标','键盘','鼠标垫','网线','扩展坞']];
+const electronicsWindowPrices=[[22,12,6,17,89],[49,79,15,13,69]];
+const electronicsWindowConstructor=Symbol('electronics-window-constructor'),electronicsWindowSeal=Symbol('electronics-window-art');
+class ElectronicsWindowProof{
+ #members;
+ constructor(key,members){
+  if(key!==electronicsWindowConstructor)throw Error('private electronics-window proof');
+  this.#members=members;Object.freeze(this);
+ }
+ static has(proof,b,key){
+  return proof!==null&&typeof proof==='object'&&#members in proof&&
+   Number.isSafeInteger(key)&&proof.#members.get(b)===key;
+ }
+}
+Object.freeze(ElectronicsWindowProof.prototype);Object.freeze(ElectronicsWindowProof);
+function electronicsWindowRecipe(t,brand=t?.brand){
+ if(!t||!Number.isInteger(brand)||brand<459||brand>476||t.display!=='screen')return 0;
+ const kind=brand<468?1:2,category=kind===1?'phone':'computer',offset=(brand-459)*4;
+ if(t.category!==category||t.front!==Number(electronicsWindowRecipes[offset])||t!==retailRecipe(brand)||t.id!=='chain/'+brand)return 0;
+ const items=t.items;
+ if(!Array.isArray(items)||items.length!==3||!Object.hasOwn(items,0)||!Object.hasOwn(items,1)||!Object.hasOwn(items,2))return 0;
+ for(let i=0;i<3;i++){
+  const n=Number(electronicsWindowRecipes[offset+1+i]),id=category+'-'+n,p=items[i];
+  if(!p||p!==goods.get(id)||p.id!==id||p.name!==electronicsWindowNames[kind-1][n]||p.price!==electronicsWindowPrices[kind-1][n])return 0;
+ }
+ return kind;
+}
+// Pack the validated CRC32 parent, unit index and recipe in one exact number.
+// The maximum is below 2**53. Capture once; do not re-read them for insertion.
+function electronicsWindowArcadeKey(b){
+ if(!b||typeof b!=='object'||Array.isArray(b))return null;
+ const {row,pos,index,seed,shop}=b;
+ if(!row||!Array.isArray(pos)||pos.length!==4||!Object.hasOwn(pos,0)||!Object.hasOwn(pos,1)||!Object.hasOwn(pos,2)||!Object.hasOwn(pos,3))return null;
+ const parent=row[0],x=pos[0],z=pos[1],yaw=pos[2],width=pos[3],zone=palette[row[13]-1];
+ if(row.arcade!==true||!Number.isSafeInteger(parent)||parent<0||parent>0xffffffff||row[8]||row[10]||facilities.has(parent)||
+  !Number.isSafeInteger(index)||index<0||index>=65536||!Number.isSafeInteger(seed)||seed!==2**49+parent*65536+index||
+  !Number.isFinite(x)||!Number.isFinite(z)||!Number.isFinite(yaw)||!Number.isFinite(width)||width<=.10||typeof zone!=='string'||
+  quarter(x,z,zone).key!=='business')return null;
+ const r=width*.5,brand=shop?.brand;
+ return !heldPlot(x-r,z-r,x+r,z+r)&&electronicsWindowRecipe(shop,brand)?parent*2**21+index*32+(brand-458):null;
+}
+function electronicsWindowEntry(d,t,key,seal){
+ if(seal!==electronicsWindowSeal||!d||d.tenant!==t||d.shared||d.facility||d.spec||d.plan||d.program||d.decor||
+  d.arcade!==true||d.bay!==true||d.generated!==true||d.storeDoor!==true||d.building!==true||d.kind!==1||d.size!==0||d.levels!==1||
+  !Number.isSafeInteger(d.parent)||d.parent<0||d.parent>0xffffffff||!Number.isSafeInteger(d.unit)||d.unit<1||d.unit>65536||
+  !Number.isSafeInteger(d.seed)||d.seed!==2**49+d.parent*65536+d.unit-1||
+  !Number.isFinite(d.x)||!Number.isFinite(d.z)||!Number.isFinite(d.exitYaw)||!Number.isFinite(d.width)||d.width<=.10||typeof d.zone!=='string')return 0;
+ const brand=t?.brand,kind=electronicsWindowRecipe(t,brand),r=d.width*.5;
+ return kind&&key===d.parent*2**21+(d.unit-1)*32+(brand-458)&&quarter(d.x,d.z,d.zone).key==='business'&&
+  !heldPlot(d.x-r,d.z-r,d.x+r,d.z+r)?kind:0;
+}
+// Only the real generated-row exterior caller can take the private permit.
+// Keep shopBay's public descriptor, search and nearby results unchanged.
+function electronicsWindowPermit(b,d,proof){
+ if(!d||!proof||(b?.shop?.category!=='phone'&&b?.shop?.category!=='computer'))return null;
+ const key=electronicsWindowArcadeKey(b);
+ if(key===null||!ElectronicsWindowProof.has(proof,b,key)||d.tenant!==b.shop||d.x!==b.pos[0]||d.z!==b.pos[1]||d.exitYaw!==b.pos[2]||d.width!==b.pos[3]||
+  !electronicsWindowEntry(d,b.shop,key,electronicsWindowSeal))return null;
+ return key;
+}
+function qualifiedArcadeMerchandiseBays(bays,rows,lots,includeHouse=false,includeElectronics=false){
+ // One existing parent scan, with distinct weak membership for each domain.
+ // Preserve the legacy model class even if a raw bay later changes recipe.
+ const modelPaintBays=new WeakSet(),houseBays=includeHouse?new WeakSet():null,candidates=new Map();
+ const houseStorageProof=houseBays?Object.freeze(Object.defineProperty({},houseStorageProofKey,{value:b=>houseBays.has(b)})):null;
+ const result={modelPaintBays,houseStorageProof};
+ const electronicsBays=includeElectronics?new WeakMap():null;
+ if(electronicsBays)result.electronicsWindowProof=new ElectronicsWindowProof(electronicsWindowConstructor,electronicsBays);
+ for(const b of bays)if(b.row.arcade===true){
+  const model=b.shop?.category==='model'&&modelPaintArcadeBay(b);
+  const house=!model&&includeHouse&&b.shop?.category==='house'&&houseStorageArcadeBay(b);
+  let domain=model?0:house?1:-1,parent;
+  if(domain>=0)parent=b.row[0];
+  else{
+   if(!electronicsBays||(b.shop?.category!=='phone'&&b.shop?.category!=='computer'))continue;
+   const key=electronicsWindowArcadeKey(b);
+   if(key===null)continue;
+   parent=Math.floor(key/2**21);domain=1+key%2**21;
+  }
+  // The same temporary parent map and original flat pairs, with the new
+  // unit/recipe stamp in the numeric domain field (old zero and one stay).
+  if(!candidates.has(parent))candidates.set(parent,[]);
+  candidates.get(parent).push(b,domain);
+ }
+ // rows still contains every original block and all appended outer doors.
+ for(const row of rows)candidates.delete(row[0]);
+ for(const lot of lots){if(!Array.isArray(lot?.[5]))return result;for(const seed of lot[5])candidates.delete(seed);}
+ if(!electronicsBays){
+  for(const list of candidates.values())for(let i=0;i<list.length;i+=2)
+   (list[i+1]===0?modelPaintBays:houseBays).add(list[i]);
+ }else candidates.forEach((list,parent)=>{
+  for(let i=0;i<list.length;i+=2){
+   const b=list[i],domain=list[i+1];
+   if(domain<2){
+    (domain===0?modelPaintBays:houseBays).add(b);
+    if(electronicsBays.has(b))electronicsBays.set(b,null);
+   }else{
+    if(modelPaintBays.has(b)||houseBays?.has(b)){electronicsBays.set(b,null);continue;}
+    const key=parent*2**21+domain-1,previous=electronicsBays.get(b);
+    if(previous===undefined)electronicsBays.set(b,key);
+    else if(previous!==key)electronicsBays.set(b,null);
+   }
+  }
+ });
+ return result;
+}
+// Keep the old three-argument model-only proof for its existing callers/tests.
+function modelPaintArcadeBays(bays,rows,lots){
+ return qualifiedArcadeMerchandiseBays(bays,rows,lots).modelPaintBays;
+}
+function shopBay(b,modelPaintBays,houseStorageProof){
  const {row,pos:[x,z,exitYaw,width],index,shop,seed}=b;
  const hint=shopAddress(row,index);
  const districtId=shop.front==null?null:precinct(b.anchor[0],b.anchor[1]).id;
@@ -209,11 +355,45 @@ function shopBay(b){
   Number.isSafeInteger(row[0])&&!row[8]&&!row[10]&&!facilities.has(row[0])&&Number.isFinite(x)&&Number.isFinite(z)&&Number.isFinite(width)&&width>0&&
   !heldPlot(x-r,z-r,x+r,z+r)&&(row.arcade===true||!!row[11]&&Number.isFinite(row[1])&&Number.isFinite(row[2])&&!heldPlot(row[1],row[2])))
   out.genericOtherPriceboardQualified=true;
+ // Reuse the existing soup tray only for exact canonical stock in an
+ // anonymous generated food bay. The tenant and all transactions stay original.
+ if(shop?.category==='food'&&shop.display==='bread'&&Number.isInteger(shop.brand)&&[81,82,83,84,85,86,88].includes(shop.brand)&&
+  shop===retailRecipe(shop.brand)&&shop.id==='chain/'+shop.brand&&[1,4,5].includes(shop.front)&&Array.isArray(shop.items)&&shop.items.length===3&&
+  shop.items.every(p=>['food-0','food-1','food-2','food-3','food-4'].includes(p?.id)&&goods.get(p.id)===p)&&new Set(shop.items.map(p=>p.id)).size===3&&shop.items.some(p=>p.id==='food-2')&&
+  Number.isSafeInteger(row[0])&&!row[8]&&!row[10]&&!facilities.has(row[0])&&Number.isFinite(x)&&Number.isFinite(z)&&Number.isFinite(width)&&width>0&&
+  !heldPlot(x-r,z-r,x+r,z+r)&&(row.arcade===true||!!row[11]&&Number.isFinite(row[1])&&Number.isFinite(row[2])&&!heldPlot(row[1],row[2])))
+  out.genericFoodSoupQualified=true;
+ // Only actual canonical beverage stock from an anonymous generated mother
+ // can enable two decorative samples. Never mark unrelated bays.
+ if(shop?.display==='cup'&&Number.isInteger(shop.brand)&&(
+  shop.category==='tea'&&shop.brand>=19&&shop.brand<=26&&[0,2,3,4,5].includes(shop.front)||
+  shop.category==='coffee'&&[27,28,34].includes(shop.brand)&&[0,5].includes(shop.front))&&
+  shop===retailRecipe(shop.brand)&&shop.id==='chain/'+shop.brand&&Array.isArray(shop.items)&&shop.items.length===3&&
+  shop.items.every(p=>[0,1,2,3,4].some(i=>p?.id===shop.category+'-'+i)&&goods.get(p.id)===p)&&new Set(shop.items.map(p=>p.id)).size===3&&
+  shop.items.some(p=>shop.category==='tea'?p.id==='tea-0'&&p.name==='桂花乌龙':p.id==='coffee-1'&&p.name==='燕麦拿铁')&&
+  Number.isSafeInteger(row[0])&&!row[8]&&!row[10]&&!facilities.has(row[0])&&Number.isFinite(x)&&Number.isFinite(z)&&Number.isFinite(width)&&width>0&&
+  !heldPlot(x-r,z-r,x+r,z+r)&&(row.arcade===true||!!row[11]&&Number.isFinite(row[1])&&Number.isFinite(row[2])&&!heldPlot(row[1],row[2])))
+  out.genericBeverageSampleQualified=true;
+ // Fixed shelf prices are independent of decorative beverage samples. Only
+ // exact canonical cup stock in a safe, anonymous generated mother qualifies.
+ if(shop?.display==='cup'&&Number.isInteger(shop.brand)&&(
+  shop.category==='tea'&&shop.brand>=18&&shop.brand<=26&&[0,2,3,4,5].includes(shop.front)||
+  shop.category==='coffee'&&shop.brand>=27&&shop.brand<=35&&[0,1,2,4,5].includes(shop.front))&&
+  shop===retailRecipe(shop.brand)&&shop.id==='chain/'+shop.brand&&Array.isArray(shop.items)&&shop.items.length===3&&
+  shop.items.every(p=>[0,1,2,3,4].some(i=>p?.id===shop.category+'-'+i)&&goods.get(p.id)===p&&typeof p.name==='string'&&p.name.length>0&&Number.isFinite(p.price))&&new Set(shop.items.map(p=>p.id)).size===3&&
+  Number.isSafeInteger(row[0])&&!row[8]&&!row[10]&&!facilities.has(row[0])&&Number.isFinite(x)&&Number.isFinite(z)&&Number.isFinite(width)&&width>0&&
+  !heldPlot(x-r,z-r,x+r,z+r)&&(row.arcade===true||!!row[11]&&Number.isFinite(row[1])&&Number.isFinite(row[2])&&!heldPlot(row[1],row[2])))
+  out.genericBeveragePriceboardQualified=true;
+ if(modelPaintBays instanceof WeakSet&&modelPaintBays.has(b)===true&&modelPaintArcadeBay(b))out.genericModelPaintQualified=true;
+ if(shop?.category==='house'&&houseStorageProof){
+  const check=Object.getOwnPropertyDescriptor(houseStorageProof,houseStorageProofKey)?.value;
+  if(typeof check==='function'&&check(b)===true&&houseStorageArcadeBay(b))out.genericHouseStorageQualified=true;
+ }
  return out;
 }
 // The stock photo sheet supplies the light and depth behind the glass. Draw
 // specialist racks once into that same canvas, before mullions and reflections.
-function displayWindow(g,t,W,H){
+function displayWindow(g,t,W,H,electronics=0){
  const type=t.category;
  const hardware=['hardware','lighting','paint','kitchen'].includes(type);
  const spokes=['autoparts','bike'].includes(type);
@@ -221,7 +401,7 @@ function displayWindow(g,t,W,H){
  const optical=['glasses','watch','photo'].includes(type);
  const instruments=type==='music';
  const stationery=['art','print','stationery'].includes(type);
- if(!(hardware||pet||spokes||grocery||optical||stationery||instruments))return;
+ if(!(hardware||pet||spokes||grocery||optical||stationery||instruments||electronics))return;
  g.save();g.scale(W/512,H/320);
  const dark='#293137',warm='#fcdda2',ink=t.tone;
  const rect=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h);};
@@ -233,11 +413,68 @@ function displayWindow(g,t,W,H){
  };
  for(const u of [0,335]){
   g.save();g.translate(u,0);
-  g.beginPath();g.rect(0,89,177,231);g.clip();
+  g.beginPath();
+  // The new Canvas artwork must leave a real device-pixel margin inside
+  // the original side-window support, including fractional-height canvases.
+  if(electronics){
+   const top=(Math.ceil(89*H/320)+1)*320/H;
+   g.rect(1,top,175,320-top);
+  }else g.rect(0,89,177,231);
+  g.clip();
   const wall=g.createLinearGradient(3,0,164,0);
   wall.addColorStop(0,'#302e2b');wall.addColorStop(.37,hardware?'#988a71':'#9d7d60');wall.addColorStop(1,'#493934');
   rect(0,90,177,230,wall);rect(6,105,165,5,warm);shine(86,112,102);
-  if(spokes||instruments){
+  if(electronics){
+   // The same two clipped side displays, two shelves and the three real
+   // canonical products. Abstract silhouettes, not logos or new textures.
+   for(let row=0;row<2;row++){
+    const base=187+row*92;
+    for(let col=0;col<3;col++){
+     const x=32+col*56,shape=Number(t.items[col].id.at(-1)),c=(col+row+t.front)%2?ink:'#dfddd0';
+     if(electronics===1){
+      if(shape===0){ // phone case
+       rect(x-15,base-56,30,51,dark);rect(x-12,base-53,24,45,c);
+       rect(x-10,base-50,9,10,dark);rect(x-8,base-48,5,6,warm);
+       rect(x-6,base-12,12,2,warm);
+      }else if(shape===1){ // protective film
+       rect(x-16,base-54,32,48,'#526a79');rect(x-13,base-51,26,42,'#bcd4d8');
+       rect(x-10,base-48,20,2,warm);rect(x+7,base-45,2,31,'#f0e6d3');
+      }else if(shape===2){ // ring holder
+       rect(x-14,base-37,28,31,c);oval(x,base-30,13,14,dark);
+       oval(x,base-30,9,10,'#d4d9d0');oval(x,base-30,6,7,'#60564c');
+      }else if(shape===3){ // charging cable
+       oval(x,base-29,21,17,dark);oval(x,base-29,16,12,'#d4d5cb');oval(x,base-29,12,8,dark);
+       rect(x-22,base-27,14,4,dark);rect(x-23,base-30,6,10,warm);
+       rect(x+12,base-20,11,4,dark);rect(x+18,base-23,6,9,warm);
+      }else{ // power bank
+       rect(x-17,base-48,34,41,dark);rect(x-14,base-45,28,35,c);
+       rect(x-10,base-14,20,5,dark);for(let j=0;j<3;j++)rect(x-6+j*5,base-12,2,2,'#a8e0c9');
+      }
+     }else{
+      if(shape===0){ // mouse
+       oval(x,base-29,18,23,dark);oval(x,base-31,15,19,c);
+       rect(x-1,base-48,2,18,dark);rect(x-3,base-42,6,9,warm);
+      }else if(shape===1){ // keyboard
+       rect(x-24,base-30,48,24,dark);
+       for(let y=0;y<3;y++)for(let j=0;j<5;j++)rect(x-21+j*9,base-27+y*6,7,4,'#b5bfc2');
+       rect(x-12,base-9,24,2,warm);
+      }else if(shape===2){ // mouse pad
+       rect(x-24,base-39,48,32,dark);rect(x-21,base-36,42,26,c);
+       rect(x-18,base-33,36,2,warm);rect(x-22,base-11,44,2,'#53646b');
+      }else if(shape===3){ // network cable
+       oval(x,base-28,21,17,dark);oval(x,base-28,17,13,'#7da6c2');oval(x,base-28,12,8,dark);
+       rect(x-22,base-31,13,4,'#7da6c2');rect(x-23,base-35,8,11,'#c4c8c1');
+       rect(x+11,base-20,13,4,'#7da6c2');rect(x+18,base-23,6,10,warm);
+      }else{ // expansion hub
+       rect(x-23,base-31,46,24,dark);rect(x-20,base-28,40,17,c);
+       for(let j=0;j<3;j++)rect(x-15+j*12,base-25,8,6,dark);
+       rect(x+19,base-20,6,4,warm);
+      }
+     }
+    }
+    rect(1,base,175,7,'#382b21');rect(1,base,175,2,'#d2ae7b');
+   }
+  }else if(spokes||instruments){
    if(instruments){
     for(let i=0;i<3;i++){
      const x=30+i*55;
@@ -293,7 +530,7 @@ function displayWindow(g,t,W,H){
  }
  g.restore();
 }
-function signPainter(d,photo,open){
+function signPainter(d,photo,open,windowKey=null,windowSeal=null,windowTenant=null){
  const t=d.tenant,front=t.front,kind=windowTypes[t.category]??({
   pet:0,grain:0,snacks:0,nuts:0,special:0,watch:6,glasses:6,stationery:6,art:6,print:6,photo:6,
   juice:4,bags:7,plants:2,kitchen:0,tailor:7,hardware:0,outdoor:7
@@ -337,11 +574,13 @@ function signPainter(d,photo,open){
   }
   ctx.fillStyle='#30414a';ctx.fillRect(0,h,W,H-h);
   if(open&&photo.naturalWidth){
+   const electronics=windowSeal===electronicsWindowSeal&&windowTenant===t&&front===t.front&&photo.naturalWidth===1344&&photo.naturalHeight===896&&W===512&&
+    Number.isSafeInteger(H)&&H===Math.max(128,Math.round(512*3.074/(d.width-.10)))?electronicsWindowEntry(d,t,windowKey,windowSeal):0;
    const w=photo.naturalWidth/3,k=photo.naturalHeight/3;
    ctx.drawImage(photo,kind%3*w+5,Math.floor(kind/3)*k+5,w-10,k-10,0,h,W,H-h);
    if(t.category==='tech'||t.display==='screen'){
     ctx.fillStyle='rgba(17,28,42,.83)';ctx.fillRect(0,h,W,H-h);
-    for(const offset of [.03,.67]){
+    if(!electronics)for(const offset of [.03,.67]){
      for(let j=0;j<2;j++){
       const x=W*offset,y=h+H*(.17+.222*j);
       const display=ctx.createLinearGradient(x,y,x+W*.297,y+H*.171);
@@ -353,7 +592,7 @@ function signPainter(d,photo,open){
     }
    }
    if(front!=null&&t.items?.length){
-    displayWindow(ctx,t,W,H);
+    if(electronics)displayWindow(ctx,t,W,H,electronics);else displayWindow(ctx,t,W,H);
     // Printed product cards behind the windows reference the same SKU as checkout.
     const n=front%3+1;
     for(let j=0;j<n;j++){
@@ -392,7 +631,7 @@ function signPainter(d,photo,open){
   }
  };
 }
-function drawBay(k,d,ground,photo,updates,pavers){
+function drawBay(k,d,ground,photo,updates,pavers,windowKey=null,windowSeal=null){
  const {x,z,width:w,exitYaw:yaw,seed,tenant:t}=d;
  const c=Math.cos(yaw),s=Math.sin(yaw),base=ground(x,z);
  const point=(u,y,v)=>[x+c*u+s*(v-1.22),base+y,z-s*u+c*(v-1.22)];
@@ -428,11 +667,11 @@ function drawBay(k,d,ground,photo,updates,pavers){
   }
  }
  let open=d.shared||shopStatus(t).open,ready=photo.naturalWidth;
- const repaint=k.face(...point(0,1.643,.107),w-.10,3.074,signPainter(d,photo,open),yaw,true,512);
+ const repaint=k.face(...point(0,1.643,.107),w-.10,3.074,signPainter(d,photo,open,windowKey,windowSeal,t),yaw,true,512);
  updates.push(()=>{
   const state=d.shared||shopStatus(t).open;
   if(state===open&&ready===photo.naturalWidth)return;
-  open=state;ready=photo.naturalWidth;repaint(signPainter(d,photo,open));
+  open=state;ready=photo.naturalWidth;repaint(signPainter(d,photo,open,windowKey,windowSeal,t));
  });
  block(0,1.51,.04,w,3.29,.102,trim);
  block(0,3.205,.219,w,.10,.47,trim);
@@ -505,6 +744,7 @@ export async function cityBuildings(T,m,world,ground,regions=[],strips=[],outer=
  photo.src=new URL('./assets/shop-windows.webp',import.meta.url).href;
  if(Object.isExtensible(m))Object.defineProperty(m,'shopWindowPhoto',{value:photo,configurable:true});
  const bays=assignFronts(rows,strips,palette,'__MZ_SHOP_CODES__');
+ const {modelPaintBays,houseStorageProof,electronicsWindowProof}=qualifiedArcadeMerchandiseBays(bays,rows,lots,true,true);
  // 916230736 is now four Xindi parts. Discard only its legacy inferred
  // office lobby AFTER the eight west-side bays have taken their stable IDs.
  const xindi=rows.findIndex(([seed])=>seed===2745318977);
@@ -547,7 +787,7 @@ export async function cityBuildings(T,m,world,ground,regions=[],strips=[],outer=
    }
   }
   found.sort((a,b)=>a.dist-b.dist);
-  for(const {bay,dist} of found.slice(0,limit))out.push({...shopBay(bay),distance:Math.sqrt(dist)});
+  for(const {bay,dist} of found.slice(0,limit))out.push({...shopBay(bay,modelPaintBays,houseStorageProof),distance:Math.sqrt(dist)});
   return out.sort((a,b)=>a.distance-b.distance);
  }
  const wings=new Map(rows.filter(r=>facilities.get(r[0])?.bridge).map(r=>[r[0],r]));
@@ -590,7 +830,11 @@ export async function cityBuildings(T,m,world,ground,regions=[],strips=[],outer=
    const [id,list]=queue.shift(),g=new T.Group(),kit=landmarkKit(T,m,g,()=>0);
    const updates=g.userData.shopWindows=[];
    for(const row of list){
-    if(row.pos)drawBay(kit,shopBay(row),ground,photo,updates,pavers);
+    if(row.pos){
+     const d=shopBay(row,modelPaintBays,houseStorageProof),key=electronicsWindowPermit(row,d,electronicsWindowProof);
+     if(key===null)drawBay(kit,d,ground,photo,updates,pavers);
+     else drawBay(kit,d,ground,photo,updates,pavers,key,electronicsWindowSeal);
+    }
     else{
      const d=entry(row);
      if(d.first&&!d.spec&&d.width>=3.2){
@@ -622,7 +866,7 @@ export async function cityBuildings(T,m,world,ground,regions=[],strips=[],outer=
   const result=[];
   around(x,z,1,(_,list)=>{for(const row of list){
    if(row.pos){
-    if(Math.hypot(row.pos[0]-x,row.pos[1]-z)<2.38)result.push(shopBay(row));
+    if(Math.hypot(row.pos[0]-x,row.pos[1]-z)<2.38)result.push(shopBay(row,modelPaintBays,houseStorageProof));
    }else if(Math.hypot(row[1]-x,row[2]-z)<2.5)result.push(entry(row));
   }});
   return result;

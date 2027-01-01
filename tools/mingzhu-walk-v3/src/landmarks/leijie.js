@@ -126,6 +126,63 @@ function roof(k,w,d,top,neo=false){
   }
   k.box(0,top+Math.sin(angle)*(d*.28+.32),0,w+1.08,.29,.34,'#4d5049');
 }
+// Artist's pierced crown: retain the original lathe object and the first twenty
+// profile rows (including their original normals). Only this sculpture uses it.
+function bronzeVesselCrown(geometry,profile){
+  const points=profile.slice(0,20).concat([[1.10,4.20],[1.38,4.48],[1.10,4.65],[1.03,4.48],[1.025,4.20],[1.12,4.07]]);
+  const {position,normal,uv}=geometry.attributes,vertex=(i,j)=>j===25?1625+i:25*i+j;
+  const positions=new Float32Array(1850*3),normals=new Float32Array(1850*3),uvs=new Float32Array(1850*2),indices=[];
+  positions.set(position.array);normals.set(normal.array);uvs.set(uv.array);
+  // Local lathe profile normals, with the old attachment row left untouched.
+  for(let i=0;i<=64;i++){
+    const theta=i*(1/64)*Math.PI*2,s=Math.sin(theta),c=Math.cos(theta);
+    for(let j=20;j<=25;j++){
+      const k=vertex(i,j),p=points[j],prev=points[j-1],next=points[j+1];
+      const nx=(next?next[1]-p[1]:0)+(p[1]-prev[1]),ny=(next?p[0]-next[0]:0)+(prev[0]-p[0]),length=Math.hypot(nx,ny);
+      positions.set([p[0]*s,p[1],p[0]*c],3*k);
+      normals.set([(nx/length)*s,ny/length,(nx/length)*c],3*k);
+      uvs.set([i/64,(19+(j-19)*5/6)/24],2*k);
+    }
+  }
+  // Preserve the original lower triangle order and indices. Cut only the two
+  // facing wall bands in two sectors of each of the eight artistic apertures.
+  for(let i=0;i<64;i++)for(let j=0;j<25;j++){
+    if((i%8===2||i%8===3)&&(j===20||j===23))continue;
+    const a=vertex(i,j),b=vertex(i+1,j),c=vertex(i,j+1),d=vertex(i+1,j+1);
+    indices.push(a,b,c,d,c,b);
+  }
+  // The four walls of each aperture have hard local normals. The bridges are
+  // present only within the cut sectors; no extra sheet along the solid ribs.
+  let cursor=1690;
+  function wallVertex(i,j,n,u,v){
+    const from=vertex(i,j),to=cursor++;
+    positions.set(positions.subarray(3*from,3*from+3),3*to);
+    normals.set(n,3*to);uvs.set([u,v],2*to);return to;
+  }
+  for(let k=0;k<8;k++){
+    const start=2+8*k;
+    for(const [upper,outer,inner,n] of [[true,21,23,[0,-1,0]],[false,20,24,[0,1,0]]]){
+      const rings=[];
+      for(let m=0;m<3;m++)rings.push([wallVertex(start+m,outer,n,m/2,0),wallVertex(start+m,inner,n,m/2,1)]);
+      for(let m=0;m<2;m++){
+        const [a,b]=rings[m],[c,d]=rings[m+1];
+        if(upper)indices.push(a,d,c,a,b,d);else indices.push(a,c,d,a,d,b);
+      }
+    }
+    for(const [i,first] of [[start,true],[start+2,false]]){
+      const theta=i*Math.PI*2/64,sign=first?1:-1,n=[Math.cos(theta)*sign,0,-Math.sin(theta)*sign];
+      const a=wallVertex(i,20,n,0,0),b=wallVertex(i,21,n,0,1),c=wallVertex(i,23,n,1,1),d=wallVertex(i,24,n,1,0);
+      if(first)indices.push(a,c,b,a,d,c);else indices.push(a,b,c,a,c,d);
+    }
+  }
+  // The geometry has not been uploaded yet. Keep its attribute objects, original
+  // UUID and lazy bounds; only the arrays/counts of this one private lathe change.
+  for(const [attribute,array] of [[position,positions],[normal,normals],[uv,uvs],[geometry.index,new Uint16Array(indices)]]){
+    attribute.array=array;attribute.count=array.length/attribute.itemSize;
+  }
+  return geometry;
+}
+
 function bronzeVessel(ctx,parent,k,ground,brow){
   const {T}=ctx,[x,z]=bronze;
   const foundation=ground(x,z);
@@ -139,7 +196,7 @@ function bronzeVessel(ctx,parent,k,ground,brow){
     [1.74,1.58],[1.90,2.00],[1.96,2.36],[1.91,2.66],[1.81,2.88],[1.65,3.07],
     [1.28,3.31],[1.14,3.49],[1.04,3.62],[1.07,3.90],[1.23,3.96],[1.25,4.14],
     [1.15,4.16],[1.12,4.07],[.82,4.14],[.58,4.35],[.23,4.49],[.21,4.63],[0,4.65]];
-  const jar=new T.Mesh(new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),64),brow);
+  const jar=new T.Mesh(bronzeVesselCrown(new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),64),profile),brow);
   jar.position.set(x,foundation+.93,z);jar.name='龙耳罍 · 青铜地标';jar.castShadow=true;parent.add(jar);
   for(const [r,y] of [[1.14,.23],[1.38,1.12],[1.93,2.13],[1.96,2.43],[1.81,2.91],[1.27,3.40],[1.16,4.14]]){
     const loop=new T.Mesh(new T.TorusGeometry(r,.038,6,56),brow);

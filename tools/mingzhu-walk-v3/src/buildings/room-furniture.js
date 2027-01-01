@@ -3,14 +3,15 @@ import {stockHanger} from './home-furniture.js';
 import {interiorParts} from './interior-parts.js';
 import {prop} from '../world/city-props.js';
 import {packageDisplay,bakeryLoaf} from '../commerce/shop-layout.js';
-import {retailRecipe} from '../commerce/tenants.js';
+import {retailRecipe,goods as catalogueGoods} from '../commerce/tenants.js';
 import {toyParts} from '../gameplay/toy-models.js';
 import {printBoard} from '../landmarks/landmark-kit.js';
+import {mealTray} from '../commerce/meal-service.js';
 
 const goods=['城市明信片','纪念手账','合肥画册'],prices=[8,14,22];
 const jobs=['住户','店员','职员','老师','库管员','客房服务员','医生'];
 const names=['方','沈','徐','梁','林','郑','周','陶','章','何','许','朱','马','顾','吴','陈'];
-import {climate,heldPlot,household,householdAt} from '../world/district-mods.js';
+import {climate,heldPlot,household,householdAt,quarter} from '../world/district-mods.js';
 const covers=['#6a888c','#c08067','#647a9d','#a99978','#9c837e'];
 
 // Additional fixed priceboard eligibility. Share the existing daily artwork
@@ -40,6 +41,18 @@ function genericDailyPriceboard(entry,info,plan){
   t.items.every(p=>dailyPriceSKUs.includes(p?.id)&&typeof p.name==='string'&&p.name.length>0&&Number.isFinite(p.price))&&new Set(t.items.map(p=>p.id)).size===3&&
   typeof info.color==='string'&&plan.zones.filter(z=>z.type==='shop').length===2;
 }
+// Only original fixed shelf art; this qualifier does not select drink samples.
+function genericBeveragePriceboard(entry,info,plan){
+ const t=info.tenant,r=entry.width*.5;
+ return entry.genericBeveragePriceboardQualified===true&&Number.isSafeInteger(entry.parent)&&entry.bay===true&&entry.generated===true&&entry.storeDoor===true&&entry.kind===1&&!entry.facility&&!entry.spec&&
+  !info.decor&&!info.program&&!info.plan&&Number.isFinite(entry.x)&&Number.isFinite(entry.z)&&Number.isFinite(entry.width)&&entry.width>0&&!heldPlot(entry.x-r,entry.z-r,entry.x+r,entry.z+r)&&
+  t===entry.tenant&&t?.display==='cup'&&Number.isInteger(t.brand)&&(
+   t.category==='tea'&&t.brand>=18&&t.brand<=26&&[0,2,3,4,5].includes(t.front)||
+   t.category==='coffee'&&t.brand>=27&&t.brand<=35&&[0,1,2,4,5].includes(t.front))&&
+  t===retailRecipe(t.brand)&&t.id==='chain/'+t.brand&&Array.isArray(t.items)&&t.items.length===3&&
+  t.items.every(p=>[0,1,2,3,4].some(i=>p?.id===t.category+'-'+i)&&catalogueGoods.get(p.id)===p&&typeof p.name==='string'&&p.name.length>0&&Number.isFinite(p.price))&&new Set(t.items.map(p=>p.id)).size===3&&
+  typeof info.color==='string'&&Array.isArray(plan?.zones)&&plan.zones.filter(z=>z.type==='shop').length===2;
+}
 function dailyPriceFonts(){
  // With no registered web-font faces, the original synchronous owner uses
  // the same system fallback. Do not wait for fonts or trigger a font load.
@@ -49,7 +62,7 @@ function dailyPriceFonts(){
  }catch{return null}
 }
 function dailyPriceCache(k,v,entry,info,plan){
- if((!genericDailyPriceboard(entry,info,plan)&&!genericOtherPriceboard(entry,info,plan))||typeof k.face!=='function'||typeof k.staticFaceFromSource!=='function'||!Array.isArray(v.root?.children))return null;
+ if((!genericDailyPriceboard(entry,info,plan)&&!genericOtherPriceboard(entry,info,plan)&&!genericBeveragePriceboard(entry,info,plan))||typeof k.face!=='function'||typeof k.staticFaceFromSource!=='function'||!Array.isArray(v.root?.children))return null;
  const fonts=dailyPriceFonts();
  return fonts?{fonts,rows:new Map(),disabled:false}:null;
 }
@@ -85,6 +98,89 @@ function dailyPriceboard(k,v,cache,x,z,product,color){
   }
  }catch{/* Unavailable source provenance: leave the original first face. */}
  stop();
+}
+
+// Only the two original middle-centre soup samples in a qualified anonymous
+// food bay reuse the existing meal tray. Keep all other merchandise unchanged.
+function genericFoodSoup(entry,info,plan){
+ const t=info.tenant,r=entry.width*.5;
+ return entry.genericFoodSoupQualified===true&&Number.isSafeInteger(entry.parent)&&entry.bay===true&&entry.generated===true&&entry.storeDoor===true&&entry.kind===1&&!entry.facility&&!entry.spec&&
+  !info.decor&&!info.program&&Number.isFinite(entry.x)&&Number.isFinite(entry.z)&&Number.isFinite(entry.width)&&entry.width>0&&!heldPlot(entry.x-r,entry.z-r,entry.x+r,entry.z+r)&&
+  t===entry.tenant&&t?.category==='food'&&t.display==='bread'&&Number.isInteger(t.brand)&&[81,82,83,84,85,86,88].includes(t.brand)&&t===retailRecipe(t.brand)&&
+  t.id==='chain/'+t.brand&&[1,4,5].includes(t.front)&&Array.isArray(t.items)&&t.items.length===3&&
+  t.items.every(p=>['food-0','food-1','food-2','food-3','food-4'].includes(p?.id)&&catalogueGoods.get(p.id)===p)&&new Set(t.items.map(p=>p.id)).size===3&&t.items.some(p=>p.id==='food-2')&&
+  plan.zones.filter(z=>z.type==='shop').length===2;
+}
+function foodSoupTray(k,x,z){
+ const scale=.70,y=.10+2*.54+.059/2+.0007;
+ const part=emit=>(a,b,c,w,h,d,color,...rest)=>emit(x+a*scale,y+b*scale,z+c*scale,w*scale,h*scale,d*scale,color,...rest);
+ mealTray({box:part(k.box),cyl:part(k.cyl),ball:part(k.ball),
+  rod:(a,b,c,A,B,C,width,color)=>k.rod(x+a*scale,y+b*scale,z+c*scale,x+A*scale,y+B*scale,z+C*scale,width*scale,color)},'soup');
+}
+
+// Two existing middle-centre samples may reuse the meal-service drink tray.
+// Recheck the original tenant, stock, ordinary room and positive producer.
+function genericBeverageSample(entry,info,plan){
+ const t=info.tenant,r=entry.width*.5;
+ if(entry.genericBeverageSampleQualified!==true||!Number.isSafeInteger(entry.parent)||entry.bay!==true||entry.generated!==true||entry.storeDoor!==true||entry.kind!==1||entry.facility||entry.spec||
+  info.decor||info.program||info.plan||!Number.isFinite(entry.x)||!Number.isFinite(entry.z)||!Number.isFinite(entry.width)||entry.width<=0||heldPlot(entry.x-r,entry.z-r,entry.x+r,entry.z+r)||
+  !t||t!==entry.tenant||t.display!=='cup'||!Number.isInteger(t.brand)||!(
+   t.category==='tea'&&t.brand>=19&&t.brand<=26&&[0,2,3,4,5].includes(t.front)||
+   t.category==='coffee'&&[27,28,34].includes(t.brand)&&[0,5].includes(t.front))||
+  t!==retailRecipe(t.brand)||t.id!=='chain/'+t.brand||!Array.isArray(t.items)||t.items.length!==3||
+  !t.items.every(p=>[0,1,2,3,4].some(i=>p?.id===t.category+'-'+i)&&catalogueGoods.get(p.id)===p)||new Set(t.items.map(p=>p.id)).size!==3||
+  !t.items.some(p=>t.category==='tea'?p.id==='tea-0'&&p.name==='桂花乌龙':p.id==='coffee-1'&&p.name==='燕麦拿铁')||
+  !Array.isArray(plan?.zones)||plan.zones.filter(z=>z.type==='shop').length!==2)return null;
+ return t.category==='tea'?'drink':'coffee';
+}
+function beverageSampleTray(k,x,z,kind){
+ const scale=.80,y=.10+2*.54+.059/2-.0009;
+ const part=emit=>(a,b,c,w,h,d,color,...rest)=>emit(x+a*scale,y+b*scale,z+c*scale,w*scale,h*scale,d*scale,color,...rest);
+ mealTray({box:part(k.box),cyl:part(k.cyl),
+  rod:(a,b,c,A,B,C,width,color)=>k.rod(x+a*scale,y+b*scale,z+c*scale,x+A*scale,y+B*scale,z+C*scale,width*scale,color)},kind);
+}
+
+// Only the middle two shelves of original canonical model-paint stock reuse
+// the existing tin artwork. The recipe, catalogue and all transactions stay old.
+function genericModelPaint(entry,info,plan){
+ const t=info.tenant,r=entry.width*.5;
+ return entry.genericModelPaintQualified===true&&entry.arcade===true&&entry.bay===true&&entry.generated===true&&entry.storeDoor===true&&entry.kind===1&&
+  Number.isSafeInteger(entry.parent)&&entry.parent>=0&&entry.parent<=0xffffffff&&Number.isSafeInteger(entry.unit)&&entry.unit>0&&
+  Number.isSafeInteger(entry.seed)&&entry.seed===2**49+entry.parent*65536+entry.unit-1&&!entry.facility&&!entry.spec&&
+  !info.decor&&!info.program&&!info.plan&&Number.isFinite(entry.x)&&Number.isFinite(entry.z)&&Number.isFinite(entry.width)&&entry.width>0&&!heldPlot(entry.x-r,entry.z-r,entry.x+r,entry.z+r)&&
+  t===entry.tenant&&t?.category==='model'&&t.display==='car'&&[388,390,392,394,395].includes(t.brand)&&[0,1,4,5].includes(t.front)&&
+  t===retailRecipe(t.brand)&&t.id==='chain/'+t.brand&&Array.isArray(t.items)&&t.items.length===3&&
+  t.items.every(p=>/^model-[0-4]$/.test(p?.id)&&catalogueGoods.get(p.id)===p&&typeof p.name==='string'&&p.name.length>0&&Number.isFinite(p.price))&&new Set(t.items.map(p=>p.id)).size===3&&
+  t.items.some(p=>p===catalogueGoods.get('model-4')&&p.name==='模型漆'&&p.price===8)&&Array.isArray(plan?.zones)&&plan.zones.filter(z=>z.type==='shop').length===2;
+}
+
+// Only the true canonical storage-box SKU gets the existing simple box
+// stock shape. The producer proved original arcade/row/lot ownership.
+function genericHouseStorage(entry,info,plan){
+ if(!Object.hasOwn(entry,'genericHouseStorageQualified')||entry.genericHouseStorageQualified!==true||
+  entry.arcade!==true||entry.bay!==true||entry.generated!==true||entry.storeDoor!==true||entry.building!==true||entry.kind!==1||entry.size!==0||entry.levels!==1||
+  !Number.isSafeInteger(entry.parent)||entry.parent<0||entry.parent>0xffffffff||!Number.isSafeInteger(entry.unit)||entry.unit<1||entry.unit>65536||
+  !Number.isSafeInteger(entry.seed)||entry.seed!==2**49+entry.parent*65536+entry.unit-1||entry.facility||entry.spec||
+  info.decor||info.program||info.plan||!Number.isFinite(entry.x)||!Number.isFinite(entry.z)||!Number.isFinite(entry.width)||entry.width<=0)return false;
+ const t=info.tenant,r=entry.width*.5;
+ if(heldPlot(entry.x-r,entry.z-r,entry.x+r,entry.z+r)||quarter(entry.x,entry.z,entry.zone).key!=='business'||
+  t!==entry.tenant||t?.category!=='house'||t.display!=='lamp'||![416,417,418,420,422].includes(t.brand)||![0,1,5].includes(t.front)||
+  t!==retailRecipe(t.brand)||t.id!=='chain/'+t.brand||!Array.isArray(t.items)||t.items.length!==3||
+  !Object.hasOwn(t.items,0)||!Object.hasOwn(t.items,1)||!Object.hasOwn(t.items,2)||
+  !t.items.every(p=>/^house-[0-4]$/.test(p?.id)&&catalogueGoods.get(p.id)===p&&typeof p.name==='string'&&p.name.length>0&&Number.isFinite(p.price))||
+  new Set(t.items.map(p=>p.id)).size!==3||!t.items.some(p=>p===catalogueGoods.get('house-2')&&p.name==='收纳盒'&&p.price===24))return false;
+ // Ordinary suitePlan has both complete mirrored shops, lounge and reception.
+ // Do not partially alter stock when a different/custom layout reaches it.
+ if(plan?.W!==5||plan.D!==5.7||!Array.isArray(plan.zones)||plan.zones.length!==4||!Array.isArray(plan.walls)||plan.walls.length||
+  !Array.isArray(plan.gaps)||plan.gaps.length||![-1,1].includes(info.mirror))return false;
+ for(let i=0;i<4;i++){
+  const d=Object.getOwnPropertyDescriptor(plan.zones,i);
+  if(!d||!Object.hasOwn(d,'value'))return false;
+  const z=d.value,side=(i%2?1:-1)*info.mirror;
+  if(z?.type!==['lounge','reception','shop','shop'][i]||z.side!==side||z.x!==side*(plan.W+.92)/2||
+   z.z!==(i<2?plan.D/2:-plan.D/2)||z.width!==plan.W-.92||z.depth!==plan.D)return false;
+ }
+ return true;
 }
 
 // Stock sports packages replace only the non-ball products on qualified bays.
@@ -194,12 +290,39 @@ function shirtRack(k,x,z,paint){
  }
 }
 
+// These two existing box-stock families use the same middle-shelf labels.
+// The original anonymous priceboard producer is a required positive marker.
+const otherBoxStockSKUs={tech:['tech-0','tech-1','tech-2','tech-3','tech-4'],craft:['craft-0','craft-1','craft-2','craft-3','craft-4']};
+function qualifiedOtherBoxSKUs(entry,info,plan){
+ const t=info.tenant,skus=t?.category==='tech'?otherBoxStockSKUs.tech:t?.category==='craft'?otherBoxStockSKUs.craft:null;
+ return skus&&entry.storeDoor===true&&entry.kind===1&&!info.plan&&genericOtherPriceboard(entry,info,plan)&&
+  t.items.every(p=>skus.includes(p?.id)&&catalogueGoods.get(p.id)===p)?skus:null;
+}
+
+// Reuse the existing package label proportions on the original shelf box.
+// Only its label callbacks are needed; the body has already been emitted.
+function dailyShelfPackageLabels(rows,x,y,z,side,tone,sku,skus=dailyPriceSKUs){
+ const accent=covers[skus.indexOf(sku)];
+ let line=false;
+ packageDisplay(()=>{},(u,Y,v,w,h,c)=>{
+  const e=line?.006:.002,depth=line?.004:.006;
+  rows.push([x-side*(.225+e),y+Y-.59,z+u,depth,h,w,c]);
+  line=true;
+ },0,0,.22,.32,.45,tone,false,accent);
+}
+
 // Furniture is placed in the coordinates of its room. The inner edge at
 // x = ±0.92 stays free so a doorway always opens onto walkable floor.
 export function furnishSuite(ctx,plan,info){
  const {k,v,entry,block,spot,person,dispatch,startJob}=ctx;
  const {box,cyl,ball}=k,{wood,color,variant,staff}=info,{kind}=entry;
  const fixedDailyPriceboards=dailyPriceCache(k,v,entry,info,plan);
+ const packageLabelSKUs=genericDailyPriceboard(entry,info,plan)?dailyPriceSKUs:qualifiedOtherBoxSKUs(entry,info,plan);
+ const dailyPackageLabels=packageLabelSKUs?[]:null;
+ const foodSoupSamples=genericFoodSoup(entry,info,plan)?[]:null;
+ const beverageKind=genericBeverageSample(entry,info,plan),beverageSamples=beverageKind?[]:null;
+ const modelPaintSamples=genericModelPaint(entry,info,plan)?[]:null;
+ const houseStorageSamples=genericHouseStorage(entry,info,plan)?[]:null;
  const P=(...args)=>prop(k,...args);
  const sit=(x,z,yaw)=>()=>ctx.sit(x,z,yaw);
  const book=(x,y,z)=>P('book_encyclopedia_set_01',x,y,z,.47,.32,.25);
@@ -412,13 +535,29 @@ export function furnishSuite(ctx,plan,info){
        if(toys){toyShelfStock(k,ax,w,s,j,l,c,info.tenant.items[i].id,tone);continue;}
        if(bakery){bakeryShelfStock(k,ax,w,s,j,l,info.tenant.items[i].id);continue;}
        if(sports){sportShelfStock(k,ax,w,s,j,l,info.tenant.items[i].id,tone);continue;}
+       if(modelPaintSamples&&type==='shop'&&(j===1||j===2)&&info.tenant.items[i]===catalogueGoods.get('model-4')){
+        modelPaintSamples.push([ax,.10+j*.54+.059/2-.0001,w,c,l,wood]);continue;
+       }
+       if(houseStorageSamples&&type==='shop'&&info.tenant.items[i]===catalogueGoods.get('house-2')){
+        houseStorageSamples.push([ax,.10+j*.54+.059/2-.0001+.16,w,.45,.32,.22,c]);continue;
+       }
        if(info.tenant.front!=null&&merchandise(k,display,ax,y,w,c,l,wood))continue;
        if(display==='cup'||display==='vase'){
-        cyl(ax,y+.14,w,.18,.28,.18,c);
-        if(display==='vase')k.leaves(ax,y+.34,w,.24,.19,.22);
-        else cyl(ax,y+.29,w,.21,.03,.21,'#fef5dd');
-       }else if(display==='ball'||display==='bread')ball(ax,y+.11,w,.24,display==='ball'?.24:.15,.24,display==='bread'?'#d69b57':c);
-       else box(ax,y+.16,w,.45,.32,display==='book'?.13:.22,c);
+        if(beverageSamples&&type==='shop'&&display==='cup'&&info.tenant.items[i].id===(beverageKind==='drink'?'tea-0':'coffee-1')&&j===2&&l===0)beverageSamples.push([ax,w]);
+        else{
+         cyl(ax,y+.14,w,.18,.28,.18,c);
+         if(display==='vase')k.leaves(ax,y+.34,w,.24,.19,.22);
+         else cyl(ax,y+.29,w,.21,.03,.21,'#fef5dd');
+        }
+       }else if(display==='ball'||display==='bread'){
+        if(foodSoupSamples&&type==='shop'&&info.tenant.items[i].id==='food-2'&&j===2&&l===0)foodSoupSamples.push([ax,w]);
+        else ball(ax,y+.11,w,.24,display==='ball'?.24:.15,.24,display==='bread'?'#d69b57':c);
+       }
+       else{
+        box(ax,y+.16,w,.45,.32,display==='book'?.13:.22,c);
+        if(dailyPackageLabels&&type==='shop'&&(j===1||j===2))
+         dailyShelfPackageLabels(dailyPackageLabels,ax,y,w,s,c,info.tenant.items[i].id,packageLabelSKUs);
+       }
       }
      }else for(let l=-2;l<=2;l++)box(ax,.32+j*.54,az+l*.269,.57,.36,.23,covers[(i+j+l+variant+5)%5]);
     }
@@ -466,6 +605,13 @@ export function furnishSuite(ctx,plan,info){
    }
   }
  }
+ // Keep every original instance in its original order within the room kit.
+ if(dailyPackageLabels)for(const row of dailyPackageLabels)box(...row);
+ // Append the samples only after all surviving original stock and fixtures.
+ if(foodSoupSamples)for(const row of foodSoupSamples)foodSoupTray(k,...row);
+ if(beverageSamples)for(const row of beverageSamples)beverageSampleTray(k,...row,beverageKind);
+ if(modelPaintSamples)for(const row of modelPaintSamples)merchandise(k,'tin',...row);
+ if(houseStorageSamples)for(const row of houseStorageSamples)box(...row);
 }
 
 // Small props share the room kit's batches. Insist on one shelf envelope per unit.

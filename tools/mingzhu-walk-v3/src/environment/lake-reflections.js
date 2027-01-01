@@ -111,6 +111,7 @@ export function lakeReflections(T,sky,areas,features,levels,ground,sites,plantin
   const projection=new T.Matrix4(),forward=new T.Vector3(),up=new T.Vector3(),target=new T.Vector3();
   const previousPoint=new T.Vector3(),previousHeading=new T.Vector3();
   let texture,active,stamp=-1,previousDark=-1,previousRain=-1,views=0;
+  let lastViewRevision,lastUpdateX,lastUpdateY,lastUpdateZ,lastUpdateFX,lastUpdateFY,lastUpdateFZ;
   const groups=areas.map(({water,trees=[],mirrorObjects=[],skip})=>{
     const group=new T.Group(),bodies=water.surfaces;
     const bounds=bodies.reduce(([l,n,r,s],{bounds:[L,N,R,S]})=>[Math.min(l,L),Math.min(n,N),Math.max(r,R),Math.max(s,S)],
@@ -174,8 +175,23 @@ export function lakeReflections(T,sky,areas,features,levels,ground,sites,plantin
   }
   return {
     get views(){return views;},get active(){return active;},waters,
-    update(renderer,view,time,dark,wet,overview,smooth,constrained=false){
+    update(renderer,view,time,dark,wet,overview,smooth,constrained=false,viewRevision){
       view.updateMatrixWorld();view.getWorldDirection(forward);
+      // Only a discrete view reset with a real jump since the last update
+      // may bring the existing reflection render forward. Consume every
+      // observed edge, even when this view has no active reflection.
+      let discreteJump=false;
+      if(Number.isSafeInteger(viewRevision)&&viewRevision>=0){
+        const {x,y,z}=view.position;
+        if(lastViewRevision!==undefined&&viewRevision!==lastViewRevision){
+          const dx=x-lastUpdateX,dy=y-lastUpdateY,dz=z-lastUpdateZ;
+          discreteJump=dx*dx+dy*dy+dz*dz>.45||
+            forward.x*lastUpdateFX+forward.y*lastUpdateFY+forward.z*lastUpdateFZ<.9989;
+        }
+        lastViewRevision=viewRevision;
+        lastUpdateX=x;lastUpdateY=y;lastUpdateZ=z;
+        lastUpdateFX=forward.x;lastUpdateFY=forward.y;lastUpdateFZ=forward.z;
+      }else lastViewRevision=undefined;
       const next=overview?null:choose(view);
       const changed=next!==active;
       if(changed){
@@ -188,7 +204,13 @@ export function lakeReflections(T,sky,areas,features,levels,ground,sites,plantin
       const moved=view.position.distanceToSquared(previousPoint)>.45||forward.dot(previousHeading)<.9989;
       const weather=Math.abs(dark-previousDark)>.08||Math.abs(wet-previousRain)>.20;
       const interval=constrained?.43:smooth?.18:.11;
-      if(!changed&&!resize&&!weather&&time-stamp<interval)return;
+      if(!changed&&!resize&&!weather&&time-stamp<interval){
+        if(!discreteJump||!moved)return;
+        // Preserve the original first-night allocation frame. Only a
+        // repaint of already available resources may bypass cadence.
+        const row=groups.find(g=>g.group===active.group);
+        if(dark>.31&&!row.bulbs&&row.positions?.length)return;
+      }
       if(!changed&&!resize&&!weather&&!moved&&time-stamp<(constrained?.78:smooth?.48:.32))return;
       texture??=new T.RenderTarget(width,height);
       if(resize)texture.setSize(width,height);

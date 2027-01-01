@@ -93,8 +93,14 @@ async function tab(h,navOnly=false,feed=true) {
     body:{append:noop},createElement(tag){return tag==='a'?{click(){downloads.push(require('node:buffer').resolveObjectURL(this.href));URL.revokeObjectURL(this.href);}}:el('new:'+tag);}};
   if (h.local) delete win.BookStark;
   h.manual?.attach(win);
+  const cryptoPort=h.local?{
+    randomUUID:webcrypto.randomUUID.bind(webcrypto),getRandomValues:webcrypto.getRandomValues.bind(webcrypto),
+    subtle:{digest(...args){return opts.beforeDigest
+      ? Promise.resolve(opts.beforeDigest()).then(()=>webcrypto.subtle.digest(...args))
+      : webcrypto.subtle.digest(...args);}}
+  }:webcrypto;
   const cx=vm.createContext({confirm:message=>{(opts.confirmations??=[]).push(message);return opts.confirm?.(message)??true;},window:win,document:doc,navigator:h.local?{locks:require('./fixtures/local-lock.cjs').lockFor(h.local)}:{},localStorage:h.local||{getItem:k=>k.includes('view_prefs')?JSON.stringify({defaultView:navOnly?'nav':'notes'}):null,setItem:noop},
-    sessionStorage:{getItem:()=>null},structuredClone,crypto:webcrypto,TextEncoder,TextDecoder,Blob,File,URL:URLs,Uint8Array,Uint16Array,Uint32Array,Int32Array,ArrayBuffer,
+    sessionStorage:{getItem:()=>null},structuredClone,crypto:cryptoPort,TextEncoder,TextDecoder,Blob,File,URL:URLs,Uint8Array,Uint16Array,Uint32Array,Int32Array,ArrayBuffer,
     setTimeout:()=>0,clearTimeout:noop,console,Event:class{},CustomEvent:class{}});
   const stubs={
     'features/settings/sync.js':{bindSync:noop},'features/settings/drawer.js':{closeSettingsMenu:noop},
@@ -355,4 +361,95 @@ test('standalone clear retains its Web Lock and strict stale-view rejection, fre
   assert.match(b.last(),/另一窗口/);assert.deepEqual(JSON.parse(local.getItem(workspace)).notes.map(n=>n.id),['n1','n2']);
   const c=await tab(h);await c.el('clearSamplesBtn').onclick();
   assert.equal(c.last(),'已清空网址、速记和回收站');assert.equal(JSON.parse(local.getItem(workspace)).notes.length,0);
+});
+
+// Standalone export uses the actual production store/backup/archive handlers.
+// A shared synthetic Storage and its real lock contract let us test old tabs and
+// deterministic writes during crypto digest without touching a user's notebook.
+function standaloneBackupFixture() {
+  const workspace='bookstark_nav_notes_v1';
+  const original={...settings,links:[],notes:[note('n1','初始')],trash:[]};
+  const items=new Map([[workspace,JSON.stringify(original)],['separate-draft','未提交的独立草稿']]);
+  const writes=[];
+  const local={failRead:false,getItem(k){if(k===workspace&&this.failRead)throw Error('blocked storage read');return items.get(k)??null;},
+    setItem(k,v){writes.push([k,String(v)]);items.set(k,String(v));}};
+  return {workspace,original,items,writes,local};
+}
+
+test('standalone old window ZIP exports confirmed durable workspace without refreshing the live editor or writing storage',async()=>{
+  const f=standaloneBackupFixture(), h={local:f.local}, a=await tab(h),b=await tab(h);
+  const stale=b.store.data, before=plain(stale);
+  b.el('settingsMenu').open=true;b.el('noteInput').value='尚未提交的草稿';
+  assert(await a.store.commitData({notes:[...a.store.data.notes,note('n2','另窗已经保存')],
+    links:[{id:'l',title:'网址',defaultUrl:'https://example.test/'}],groupOrder:['工作'],
+    trash:[{id:'t',kind:'notes',item:note('removed','回收内容')}],envs:[...a.store.data.envs,{id:'qa',name:'合成环境'}],defaultEnv:'qa'},'fixture'));
+  const durable=JSON.parse(f.items.get(f.workspace)), entries=[...f.items], writes=f.writes.length;
+  const zip=await b.download();assert(zip);assert.equal(b.last(),'已导出 ZIP 备份');
+  assert.deepEqual(plain((await b.archive.unpack(zip)).data),durable);
+  assert.deepEqual(durable.notes.map(n=>n.id),['n1','n2']);
+  assert.equal(b.store.data,stale);assert.deepEqual(plain(b.store.data),before);
+  assert.equal(b.el('noteInput').value,'尚未提交的草稿');
+  assert.deepEqual([...f.items],entries);assert.equal(f.writes.length,writes);
+  const fresh=await tab(h), comparison=await fresh.download();assert(comparison);
+  assert.deepEqual(plain((await fresh.archive.unpack(comparison)).data),durable);
+  assert.deepEqual([...f.items],entries);assert.equal(f.writes.length,writes);
+});
+
+test('standalone ZIP fails closed after storage is removed, damaged, structurally invalid, duplicated or inaccessible',async()=>{
+  for(const fault of ['removed','json','shape','duplicate','read-denied']){
+    const f=standaloneBackupFixture(),b=await tab({local:f.local}), old=b.store.data, view=plain(old);
+    b.el('noteInput').value='仍在编辑';
+    if(fault==='removed')f.items.delete(f.workspace);
+    if(fault==='json')f.items.set(f.workspace,'{broken');
+    if(fault==='shape')f.items.set(f.workspace,JSON.stringify({...f.original,notes:null}));
+    if(fault==='duplicate')f.items.set(f.workspace,JSON.stringify({...f.original,notes:[note('n1','甲'),note('n1','乙')]}));
+    if(fault==='read-denied')f.local.failRead=true;
+    const entries=[...f.items], writes=f.writes.length;
+    assert.equal(await b.download(),undefined,fault);assert.match(b.last(),/^导出失败：无法读取本机已保存的完整数据/,fault);
+    assert.equal(b.el('exportZipBtn').disabled,false);assert.equal(b.store.data,old);assert.deepEqual(plain(old),view);
+    assert.equal(b.el('noteInput').value,'仍在编辑');assert.deepEqual([...f.items],entries);assert.equal(f.writes.length,writes);
+  }
+});
+
+test('standalone ZIP never waits for a pending write lock or includes uncommitted notes; later export sees the commit',async()=>{
+  const f=standaloneBackupFixture(),h={local:f.local},a=await tab(h),b=await tab(h),start=latch(),release=latch();
+  const lock=require('./fixtures/local-lock.cjs').lockFor(f.local);
+  const held=lock.request(f.workspace+':write',async()=>{start.go();await release.wait;});
+  await start.wait;
+  const edit=a.store.commitData({notes:[...a.store.data.notes,note('pending','尚未提交')]},'fixture');
+  try {
+    const entries=[...f.items], writes=f.writes.length;
+    const zip=await b.download();assert(zip);assert.equal(b.last(),'已导出 ZIP 备份');
+    assert.deepEqual(plain((await b.archive.unpack(zip)).data.notes),f.original.notes);
+    assert.deepEqual([...f.items],entries);assert.equal(f.writes.length,writes);
+  } finally { release.go();await held;await edit; }
+  const durable=JSON.parse(f.items.get(f.workspace));assert.deepEqual(durable.notes.map(n=>n.id),['n1','pending']);
+  const entries=[...f.items], writes=f.writes.length;
+  const zip=await b.download();assert(zip);assert.deepEqual(plain((await b.archive.unpack(zip)).data),durable);
+  assert.deepEqual([...f.items],entries);assert.equal(f.writes.length,writes);
+});
+
+test('standalone ZIP rejects a commit, removal, damage or read denial during actual packing rather than announcing stale success',async()=>{
+  for(const fault of ['commit','removed','damaged','read-denied']){
+    const f=standaloneBackupFixture(),h={local:f.local},a=await tab(h),b=await tab(h),old=b.store.data,view=plain(old);
+    b.el('noteInput').value='未提交';
+    const entered=latch(),release=latch();b.opts.beforeDigest=()=>{entered.go();return release.wait;};
+    const exporting=b.download();await entered.wait;
+    try {
+      if(fault==='commit')assert(await a.store.commitData({notes:[...a.store.data.notes,note('later','打包中已保存')]},'fixture'));
+      if(fault==='removed')f.items.delete(f.workspace);
+      if(fault==='damaged')f.items.set(f.workspace,'{broken');
+      if(fault==='read-denied')f.local.failRead=true;
+    } finally {release.go();}
+    const entries=[...f.items], writes=f.writes.length;
+    assert.equal(await exporting,undefined,fault);delete b.opts.beforeDigest;
+    assert.match(b.last(),/^导出失败：本机数据在导出期间已变化或无法确认，请重新导出/,fault);
+    assert.equal(b.el('exportZipBtn').disabled,false);assert.equal(b.store.data,old);assert.deepEqual(plain(old),view);
+    assert.equal(b.el('noteInput').value,'未提交');assert.deepEqual([...f.items],entries);assert.equal(f.writes.length,writes);
+    if(fault==='commit'){
+      const durable=JSON.parse(f.items.get(f.workspace)),zip=await b.download();assert(zip);
+      assert.deepEqual(plain((await b.archive.unpack(zip)).data),durable);
+      assert.deepEqual([...f.items],entries);assert.equal(f.writes.length,writes);
+    }
+  }
 });

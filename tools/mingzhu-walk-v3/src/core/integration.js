@@ -850,7 +850,7 @@ async function __mzPrepareDistrict(features,ecology,runyuanBlocks,roadDetails,sw
   };
   // These packed survey outlines are fixed for the lifetime of this world.
   __mzAtlas=areaAtlas(zones,true);
-  __mzShore=shoreline(__mzTHREE,U,zones,K,(x,z)=>cityBounds(x,z,-145));
+  __mzShore=shoreline(__mzTHREE,U,zones,K,(x,z)=>cityBounds(x,z,-145),{reuseRetainedRushMatrices:true});
   __mzDistrict = createDistrict({
     THREE: __mzTHREE, scene: U, places: e9, ground: K, loadModel: __mzLoadAsset,
     makeWalker: index => ip(index),
@@ -887,7 +887,7 @@ async function __mzPrepareDistrict(features,ecology,runyuanBlocks,roadDetails,sw
   e9.samsNorthPlaza=__mzSamsNorth.pose;
   const plan=swanMobility(lakeRoads,roadDetails,swanMap.street);
   __mzSwan=swanLake(ctx,U,{...swanMap,features:lakeRoads,shoreParks},K,
-    {mapFill:R,solid:(...box)=>G.push(box),serviceStops:new Set(plan.bus?.stops.map(s=>s.id)),roadDetails,
+    {mapFill:R,solid:(...box)=>G.push(box),serviceStops:new Set(plan.bus?.stops.map(s=>s.id)),roadDetails,mediaArt:__mzMedia?.art,
       bridgeSpans(row){
         if(roadDetails[row[1]]?.bridge!=='yes')return null;
         // Ml/Ol are the same deck vertices and widths used by the existing
@@ -2512,7 +2512,7 @@ function __mzRenderStreet(dt,braking){
     __mzSunOffset,__mzSunShade,!v7.shadowMap.enabled);
   const lights=__mzStreetLighting.update(dt,_7,o9,K(o9,s9)+a9,s9,__mzU.dark.value,atmosphere.wet.value,
     f9,x7,player,dxt,__mzTraffic.visible,__mzBus.lines);
-  __mzLakeReflections.update(v7,_7,atmosphere.time.value,__mzU.dark.value,atmosphere.wet.value,f9,x7,__mzLowDetail());
+  __mzLakeReflections.update(v7,_7,atmosphere.time.value,__mzU.dark.value,atmosphere.wet.value,f9,x7,__mzLowDetail(),__mzViewResetRevision);
   if(x7||f9||fullResolution||__mzHitch||(__mzCabinOn&&__mzDrivingCar()))__mzStreetPass?.release();
   if(!f9&&__mzHitch&&__mzFirstPerson&&!__mzHitch.line&&__mzHitch.model!=='taxi'&&!__mzHitch.openSeat){
     // Hide only this frame's occupied mesh, keeping nearby cars and foliage.

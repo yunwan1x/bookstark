@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {readFileSync} from 'node:fs';
+import {readBeforeHouseStorage as readFileSync} from './generic-house-storage-legacy-inverse.mjs';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import * as T from '../../../static/vendor/three/0.185.1/three.module.min.js';
-import {landmarkKit} from '../src/landmarks/landmark-kit.js';
+import {landmarkKit,printBoard} from '../src/landmarks/landmark-kit.js';
 import {stockHanger} from '../src/buildings/home-furniture.js';
 import {fashionRack} from '../src/buildings/facility-parts.js';
-import {retailRecipe} from '../src/commerce/tenants.js';
+import {retailRecipe,goods as catalogueGoods} from '../src/commerce/tenants.js';
+import {packageDisplay,bakeryLoaf} from '../src/commerce/shop-layout.js';
+import {toyParts} from '../src/gameplay/toy-models.js';
+import {mealTray} from '../src/commerce/meal-service.js';
 import {suitePlan} from '../src/buildings/building-plan.js';
 const dir=fileURLToPath(new URL('../',import.meta.url));
 const files=['src/buildings/home-furniture.js','src/buildings/facility-parts.js','src/buildings/room-furniture.js'];
@@ -96,8 +99,14 @@ test('actual stock Float32 rows, two mirror back-panel gaps and existing bottom 
  }
 });
 test('same generic brand and face but SKU-only substitution keeps every old room emitter and interaction',()=>{
- const compile=(s)=>new Function('facilityPart','facilityFinish','interiorParts','prop','climate','heldPlot','household','householdAt','fashionRack','stockHanger',s.replace(/^import .*;\n/gm,'').replace('export function furnishSuite','function furnishSuite')+'return furnishSuite;')(()=>false,()=>{},()=>null,(k,...a)=>k.prop(...a),{},()=>false,()=>null,()=>null,fashionRack,stockHanger);
- const old=compile(oldRoom),now=compile(room);
+ // The historical inverse above must stay byte-exact for its BASE assertion.
+ // For the runtime-only old emitter, retain the real later stock helpers that
+ // the older apparel block boundary would otherwise remove.
+ const furnitureMarker='// Furniture is placed in the coordinates of its room.';
+ const laterHelpers=slice(room,'// These two existing box-stock families use the same middle-shelf labels.',furnitureMarker);
+ const runtimeOld=once(oldRoom,furnitureMarker,laterHelpers+furnitureMarker);
+ const compile=(s)=>new Function('facilityPart','facilityFinish','interiorParts','prop','climate','heldPlot','household','householdAt','fashionRack','stockHanger','packageDisplay','bakeryLoaf','retailRecipe','catalogueGoods','toyParts','printBoard','mealTray',s.replace(/^import .*;\n/gm,'').replace('export function furnishSuite','function furnishSuite')+'return furnishSuite;')(()=>false,()=>{},()=>null,(k,...a)=>k.prop(...a),{},()=>false,()=>null,()=>null,fashionRack,stockHanger,packageDisplay,bakeryLoaf,retailRecipe,catalogueGoods,toyParts,printBoard,mealTray);
+ const old=compile(runtimeOld),now=compile(room);
  function run(fn,e){
   const info={tenant:e.tenant,kind:1,variant:1,wood:'#856449',color:e.tenant.tone,staff:91,id:'scope',name:'匿名虚构成衣',address:'虚拟陈列房',mirror:1};
   const plan=suitePlan(e,info),rows=[],k={};
