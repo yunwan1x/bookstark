@@ -3,6 +3,7 @@ import {worldLight} from './world-light.js'
 import {streetSunReceiver} from './street-sun.js'
 import {cabinExposure,tunnelMix} from '../scenes/free/valley.js'
 import {surfaceWater,finishWaterGLSL} from './vehicle-rain.js'
+import {coverReflection} from './cover-reflection.js'
 import {floorY} from '../scenes/free/network.js'
 
 function uniforms(){
@@ -12,21 +13,25 @@ function uniforms(){
 
 // The bus and its driver can leave the personal car in a different
 // lighting zone. Keep their exposure, location and probe independent.
-export function journeyCoat(scene,layout){
+export function journeyCoat(scene,layout,type){
   const body=uniforms(),deck=uniforms(),parked=new T.Vector3()
   const water=surfaceWater(layout)
   Object.assign(body,water.uniforms)
   body.doorFilm={value:new T.Vector3()}
   const local={day:1,info:null}
   deck.coatLight.value.set(0,cabinExposure(parked,local,floorY).y)
-  let previous,streetLampLight,streetSun
+  let previous,streetLampLight,streetSun,sky
+  const covers=[]
   // The fleet already indexed every fitting when the world was built.
   // Retain that query for this scene only, never traverse per frame.
   scene.traverse(o=>{
     if(o.userData.streetLampLight)streetLampLight=o.userData.streetLampLight
     if(o.userData.freeSun)streetSun=streetSunReceiver(o.userData.freeSun)
+    if(o.userData.reflectedSky)sky=o.userData.reflectedSky
+    for(const box of o.userData.reflectionCovers??[])covers.push({root:o,box})
   })
-  return {body,deck,streetSun,update(p,light,cloud,blades){
+  const cover=coverReflection(covers,sky,type)
+  return {body,deck,streetSun,cover,update(p,light,cloud,blades){
     const q=layout.session,own=q.bus?.personal?.pose
     if(own){
       // A new handover gets a new parked body, even if both vehicle
@@ -38,6 +43,7 @@ export function journeyCoat(scene,layout){
       light=cabinExposure(parked,local,p.y??0,cloud,worldLight.sunDirW.value)
     }else previous=null
     const air=q.air
+    cover?.update(p)
     body.doorFilm.value.set(air?.opening||0,air?.beads||0,air?.condensation||0)
     water.update(p,own?local.info:q.info,blades)
     body.sunlight.value=light.x

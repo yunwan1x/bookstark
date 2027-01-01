@@ -1,29 +1,50 @@
 import {roadFeatures} from '../scenes/free/road-features.js'
 import {crown,hump,humpLift} from './speed-hump.js'
 import {weatherFor,sheltered} from '../scenes/free/weather.js'
-import {roadWater} from '../scenes/free/road-water.js'
+import {roadWater,wheelWater} from '../scenes/free/road-water.js'
 import {suspensionFor} from './suspension.js'
 import {roadLoads,roadSuspension} from './road-suspension.js'
 import {wheelLoad} from './tire-load.js'
-import {tireWidth} from './footprint.js'
+import {axleStation,axleTrack,tireWidth} from './footprint.js'
 import {angles} from './physics.js'
 
 const clamp=x=>Math.min(1,Math.max(0,x))
 const noRoofs={express:{sites:[]}}
 export const roadUnder=(layout,p)=>layout.net?.nearest?.(p.x,p.z,p.y)
 
+// Sum mu_i * Fz_i before applying the shared friction circle. Use the
+// previous completed suspension step to avoid feeding brake demand back
+// into its own limit. A twin pair shares one hub load.
+function loadedWater(s,net,car,info,weather){
+  const forces=s.support?.force
+  const levels=wheelWater(net,s.pose,car,info,weather,0,forces)
+  if(!forces&&levels.length===4){
+    const t=car.tireLoad
+    const front=t?t.frontKg/(t.frontKg+t.rearKg):suspensionFor(car)?.front??.5
+    return .5*(front*(levels[0]+levels[1])+(1-front)*(levels[2]+levels[3]))
+  }
+  // Equal hub loads for vehicles without a corner force model.
+  let total=0,water=0
+  for(let i=0;i<levels.length;i++){
+    const force=Math.max(0,forces?.[i]??1)
+    total+=force
+    water+=levels[i]*force
+  }
+  return total?water/total:0
+}
+
 // Training envelope, not a tyre test. Water lowers peak tyre force most
 // at speed. Light pedal demands and parking creep below that peak keep
 // their calibration. The same limit feeds drive, brakes and lateral force.
-export function setRoadGrip(s,layout,profile,dry,info){
+export function setRoadGrip(s,layout,profile,dry,info,car=layout.session?.car){
   const weather=layout.session?.weather
   const film=weather&&weather!=='clear'?weatherFor(weather).film:0
+  const u=clamp((Math.abs(s.v)-2)/20),speed=u*u*(3-2*u)
   let wet=0,water=0
   if(film&&info&&!sheltered(layout.net?.express?layout.net:noRoofs,s.pose,info)){
-    water=roadWater(info,weather)
+    if(speed)water=car?loadedWater(s,layout.net,car,info,weather):roadWater(info,weather)
     wet=film
   }
-  const u=clamp((Math.abs(s.v)-2)/20),speed=u*u*(3-2*u)
   s.roadWet=wet
   profile.grip=dry*(1-wet*(.155+.215*speed)-water*(weather==='storm'?.151:.084)*speed)
 }
@@ -54,7 +75,6 @@ function contacts(p,car,info,ds,steering,model){
   }
   if(a===list.length||list[a].s>info.s+reach)return
   const sn=Math.sin(p.yaw),cs=Math.cos(p.yaw),grade=Math.cos(p.gradeAngle||0)
-  const rear=car.rear-car.l/2,track=car.track??car.w-.25
   const hubs=car.heavy?2*car.axles.length:4
   let sample
   for(let j=a;j<list.length&&list[j].s<=info.s+reach;j++){
@@ -64,8 +84,8 @@ function contacts(p,car,info,ds,steering,model){
     const tread=model&&f.kind==='hump'&&angles(car,steering||0)
     for(let i=0;i<hubs;i++){
       const row=i>>1,dual=car.heavy&&row>=car.steering
-      const side=(i%2-.5)*(dual||!car.heavy&&i>=2?car.rearTrack??track:track)
-      const axle=(car.heavy?-car.axles[row]:rear+(i<2?car.wb:0))*grade
+      const side=(i%2-.5)*axleTrack(car,row)
+      const axle=axleStation(car,row)*grade
       const x=across+side*c+axle*t,d=along+axle*c-side*t
       // A twin pair runs on one hub. A raised edge under either tyre
       // moves both. On a diagonal crossing the patches are offset in s.

@@ -1,4 +1,5 @@
 import {capturePair} from './cube-pair.js'
+import {coverShader} from './cover-reflection.js'
 import * as T from 'three'
 import {cabinExposure} from '../scenes/free/valley.js'
 import {floorY} from '../scenes/free/network.js'
@@ -51,11 +52,19 @@ vec3 depthRay(samplerCube depths,vec3 offset,vec3 beam,vec3 distant){
 // A hard-coded sky on the glass is conspicuous in an alley. Capture the
 // buildings and lamps without the cars first. The moving car can then see
 // the parked row, which in turn samples only the first, independent cube.
-const sampleSource=`
+function sampleSource(close,covered){
+  const channels=covered?'vec4':'vec3'
+  function read(image,depth,eye,frame){
+    let ray='lookupRay(p,beam,'+eye+','+frame+')'
+    if(close)ray='depthRay('+depth+',p-'+eye+',beam,'+ray+')'
+    return covered?'underCover('+image+','+ray+',m,'+eye+',hit)':'textureLod('+image+','+ray+',m).rgb'
+  }
+  return (close?doorReflections:'')+(covered?coverShader:'')+`
 uniform samplerCube lotImage,previousLot;
 uniform vec3 lotEye,previousEye;
 uniform vec4 lotFrame,previousFrame;
-uniform float ready,progress,sunlight,room;
+uniform float ready,progress,sunlight;
+${covered?'const float room=0.;':'uniform float room;'}
 vec3 lookupRay(vec3 p,vec3 beam,vec3 centre,vec4 frame){
   // The deck has fixed walls. On a street, each capture has its own
   // horizontal centre and road elevation, including during crossfades.
@@ -81,11 +90,13 @@ vec3 lookupRay(vec3 p,vec3 beam,vec3 centre,vec4 frame){
 vec3 reflectedLot(vec3 p,vec3 beam,float rough,vec3 fallback){
   if(ready<.5)return fallback;
   float m=clamp(.19+rough*14.,.32,4.);
-  vec3 rgb=textureLod(lotImage,lookupRay(p,beam,lotEye,lotFrame),m).rgb;
+  ${covered?'RoofHit hit=projectRoof(p,beam,exp2(m)/float(textureSize(lotImage,0).x));':''}
+  ${channels} light=${read('lotImage','lotDepth','lotEye','lotFrame')};
   if(progress<.999){
-    vec3 prior=textureLod(previousLot,lookupRay(p,beam,previousEye,previousFrame),m).rgb;
-    rgb=mix(prior,rgb,progress);
+    ${channels} prior=${read('previousLot','previousDepth','previousEye','previousFrame')};
+    light=mix(prior,light,progress);
   }
+  vec3 rgb=${covered?'uncoverSky(light,beam,hit.spread)':'light'};
   if(room>.5){
     vec3 reflected=max(vec3(0.),rgb)*.94;
     // Thin strip lights can fall between texels of the room capture.
@@ -94,6 +105,7 @@ vec3 reflectedLot(vec3 p,vec3 beam,float rough,vec3 fallback){
   }
   return mix(rgb,fallback,.038);
 }`
+}
 
 function samples(room){
   const frame=new T.Vector4(0,0,0,room?1:-1)
@@ -101,11 +113,21 @@ function samples(room){
     lotFrame:{value:frame},previousFrame:{value:frame.clone()},
     room:{value:+room},ready:{value:0},progress:{value:1},sunlight:{value:1}}
 }
+
+// Unlike a fleet material, the player's exterior and mirror copy never
+// switch models or lighting rigs. Let the shader discard the other lamp
+// families, wheel designs and indoor studio. The moving light and both
+// rolling probes (including the trip through B2) remain live.
+function journeyFinish(material){
+  const {lampFamily,style}=material.uniforms
+  if(!lampFamily||!style)return
+  material.fragmentShader=material.fragmentShader
+    .replace('uniform float lampFamily;','const float lampFamily='+lampFamily.value+'.;')
+    .replace('uniform float style;','const float style='+style.value+'.;')
+    .replace('uniform float outdoorEnv;','const float outdoorEnv=1.;')
+}
 function attachCoat(root,uniforms,probe,close=false){
-  const lot=close?doorReflections+sampleSource
-    .replace('lookupRay(p,beam,lotEye,lotFrame)','depthRay(lotDepth,p-lotEye,beam,$&)')
-    .replace('lookupRay(p,beam,previousEye,previousFrame)','depthRay(previousDepth,p-previousEye,beam,$&)')
-    :sampleSource
+  const lot=sampleSource(close,uniforms.coverCentre)
   const done=new Set()
   root.traverse(obj=>{
     const m=obj.material
@@ -154,6 +176,7 @@ function attachCoat(root,uniforms,probe,close=false){
         c*=vec3(.935,.97,1.); `)
     if(uniforms.coatLight)m.fragmentShader=illuminateCoat(m.fragmentShader)
     if(uniforms.doorFilm)exteriorWindow(m)
+    if(uniforms.coverCentre)journeyFinish(m)
     m.needsUpdate=true
   })
 }
@@ -196,7 +219,8 @@ export function parkingLight(renderer,scene,layout,car,traffic,player,sideCar,ca
   const stage=cube(layout.freeDrive?192:384,type),rolling=[cube(size,type,true),cube(size,type,true)]
   const camera=new T.CubeCamera(near,far,stage)
   const fixed=samples(room),moving=samples(room)
-  const lighting=layout.freeDrive?journeyCoat(scene,layout):null
+  const lighting=layout.freeDrive?journeyCoat(scene,layout,type):null
+  if(lighting?.cover)Object.assign(moving,lighting.cover.uniforms)
   if(lighting)fixed.lotFrame.value.set(0,floorY,0,1)
   const lotDepth={value:null},previousDepth={value:null}
   const buildings=[...(layout.outdoorSpec?.buildings??[]),...(layout.walls??[])]
@@ -286,6 +310,7 @@ export function parkingLight(renderer,scene,layout,car,traffic,player,sideCar,ca
       // Also after context restoration, allocate all mip levels before
       // CubeCamera temporarily disables them for its first five faces.
       for(const rt of [stage,...rolling])renderer.initRenderTarget(rt)
+      if(lighting?.cover)renderer.initRenderTarget(lighting.cover.target)
       // A restored journey may start kilometres away from the parked
       // row in B2. Their single static capture belongs to the deck.
       if(layout.freeDrive)fixed.lotEye.value.set(0,floorY+1.31,0)
@@ -294,6 +319,7 @@ export function parkingLight(renderer,scene,layout,car,traffic,player,sideCar,ca
       fixed.lotImage.value=fixed.previousLot.value=stage.texture
       fixed.ready.value=1
     }
+    lighting?.cover?.capture(renderer,scene,layout.session,journeyFog)
     // Blend once per sample, in distance travelled. Reversing in a bay
     // must never fade the previously discarded street view back in.
     const distance=Math.hypot(p.x-moving.lotEye.value.x,p.z-moving.lotEye.value.z)
@@ -356,6 +382,7 @@ export function parkingLight(renderer,scene,layout,car,traffic,player,sideCar,ca
     moving.progress.value=T.MathUtils.smoothstep(travel,.01,.86)
     return !room&&first // the empty-street probe wrote a different shadow map
   },dispose(){
+    lighting?.cover?.dispose()
     stage.dispose()
     for(const rt of rolling)releaseProbe(renderer,rt)
     lens.dispose();probe.dispose()

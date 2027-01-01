@@ -161,12 +161,21 @@ function portico(b){
   // Dedicated batch so the overhead camera can see under the canopy.
   const roof=new Batch(b.m)
   const cap=(x,y,z,w,h,d,c,id)=>box(roof,x,y,z,w,h,d,c,id)
-  cap(102,4.58,0,7.28,.87,14.84,metal,'stone')
-  cap(shelter.x,5.045,shelter.z,shelter.length,.086,15.12,bronze,'metal')
-  cap(102,5.12,0,7.28,.092,14.88,metal)
-  cap(102,4.15,0,7.43,.088,15.06,0x372f26)
-  cap(102,4.09,0,7.2,.046,14.65,0x463529,'teak')
-  for(let j=-19;j<=19;j++)cap(102+j*.184,4.066,0,.161,.04,14.67,[0x9a6a48,0xa57251,0x935e3b,0x956544,0x8b5736][(j+20)%5],'teak')
+  // Bound the opaque roof layers for reflections. The signs hanging
+  // below them and the ramp behind them are separate occluders.
+  const cover=new T.Box3()
+  roof.root.userData.reflectionCovers=[cover]
+  function layer(x,y,z,w,h,d,c,id){
+    cover.expandByPoint(new T.Vector3(x-w/2,y-h/2,z-d/2))
+    cover.expandByPoint(new T.Vector3(x+w/2,y+h/2,z+d/2))
+    cap(x,y,z,w,h,d,c,id)
+  }
+  layer(102,4.58,0,7.28,.87,14.84,metal,'stone')
+  layer(shelter.x,5.045,shelter.z,shelter.length,.086,15.12,bronze,'metal')
+  layer(102,5.12,0,7.28,.092,14.88,metal)
+  layer(102,4.15,0,7.43,.088,15.06,0x372f26)
+  layer(102,4.09,0,7.2,.046,14.65,0x463529,'teak')
+  for(let j=-19;j<=19;j++)layer(102+j*.184,4.066,0,.161,.04,14.67,[0x9a6a48,0xa57251,0x935e3b,0x956544,0x8b5736][(j+20)%5],'teak')
   for(const dir of sides){
     const x=gateX-dir*3.66
     cap(x,4.62,0,.085,.83,14.91,0x342f29)

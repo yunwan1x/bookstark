@@ -679,7 +679,7 @@ export function step(s, layout, car, input, dt) {
   delete s.contact;
   for (let i = 0; i < count; i++) {
     const startSpeed=s.v,substepPose=s.pose
-    if(road)setRoadGrip(s,layout,road,dryGrip,survey)
+    if(road)setRoadGrip(s,layout,road,dryGrip,survey,car)
     if(road&&input.steering&&!input.center)wheelTarget=keyWheel(car,s.v,input.steering)
     // Presets, wheel dragging and the timed centring aid retain their
     // calibrated rate. Only sustained directional input changes with load.

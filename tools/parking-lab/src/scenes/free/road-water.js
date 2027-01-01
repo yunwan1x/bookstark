@@ -4,6 +4,7 @@
 // same survey drives braking, wheel noise, spray and the asphalt shader.
 import {roadCover,raining} from './weather.js'
 import {atJunction} from './districts.js'
+import {axleStation,axleTrack} from '../../physics/footprint.js'
 
 function hollow(width,s,x,storm){
   const lane=Math.floor(x/width),cell=Math.floor(s/43)
@@ -37,6 +38,42 @@ export function roadWater(info,weather){
   if(!info||weather==='clear')return 0
   const {road,s,offset}=info
   return Math.max(waterAt(road,s,offset-.8,weather),waterAt(road,s,offset+.8,weather))
+}
+
+// FL, FR, then successive pairs towards the tail. A live vehicle may
+// have moved since the centre survey, or span two different road chords.
+// Route-only traffic can also provide just a station and its tangent.
+export function wheelWater(net,p,car,info,weather,trail=0,forces){
+  const world=net?.nearest
+  const a=(p.yaw||0)-(world?0:info?.yaw||0),sn=Math.sin(a),cs=Math.cos(a)
+  const grade=p.gradeAngle||0,bank=p.bankAngle||0
+  const sg=Math.sin(grade),cg=Math.cos(grade),sb=Math.sin(bank),cb=Math.cos(bank)
+  function depth(x,z){
+    // YXZ, matching groundPose and the hub transforms on a crossfall.
+    const side=x*cb,ahead=z*cg-x*sg*sb
+    const dx=side*cs+ahead*sn,ds=ahead*cs-side*sn
+    if(!world)return waterAt(info?.road,info?.s+ds,info?.offset+dx,weather)
+    const q=net.nearest(p.x+dx,p.z-ds,(p.y||0)+z*sg+x*sb*cg)
+    return q?waterAt(q.road,q.s,q.offset,weather):0
+  }
+  function sample(x,z){
+    const now=depth(x,z)
+    // Only spray lingers behind the tyre. Use signed distances in R.
+    if(now>.92||Math.abs(trail)<.25)return now
+    return Math.max(now,.67*depth(x,z-trail),.28*depth(x,z-2*trail))
+  }
+  const levels=[],rows=car.axles?.length??2
+  for(let i=0;i<rows;i++){
+    const z=axleStation(car,i),half=axleTrack(car,i)*.5
+    const twin=car.heavy&&i>=car.steering
+    for(let j=0;j<2;j++){
+      // A suspended wheel cannot throw water or generate impact noise.
+      if(forces?.[2*i+j]<=0){levels.push(0);continue}
+      const x=j?half:-half
+      levels.push(twin?(sample(x-.153,z)+sample(x+.153,z))*.5:sample(x,z))
+    }
+  }
+  return levels
 }
 
 // Keep hollow() in sync with this evaluation. Only asphalt inside a

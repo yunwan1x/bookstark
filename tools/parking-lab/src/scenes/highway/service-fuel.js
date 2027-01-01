@@ -183,9 +183,9 @@ function island(t,x,i){
   for(const k of [-1,1])line(x,92+k*11.02,x,92+k*15.83,.139,white,.037)
   t.arrow(x+2.66,74.5)
 }
-function canopy({box,sign,detail,site,b,point}){
+function canopy({box,roofBox,sign,detail,site,b,point}){
   const fascia=site.levelCourt?'enamel':'solid'
-  box(57,6.891,92,24.24,1.053,27.676,0x9c9f9c,'alloy')
+  roofBox(57,6.891,92,24.24,1.053,27.676,0x9c9f9c)
   // Fine longitudinal soffit joints are strips, not closed boxes.
   for(let i=0;i<37;i++){
     const x=45.12+i*.66

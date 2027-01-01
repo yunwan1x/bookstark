@@ -3,12 +3,14 @@ import {freightSize,trafficModel} from '../highway/highway-sim.js'
 import {freightAxles} from '../highway/highway-traffic.js'
 import {coachSpec} from './bus-duty.js'
 import {weatherFor,roadCover,sheltered} from './weather.js'
-import {waterAt} from './road-water.js'
+import {wheelWater} from './road-water.js'
+import {axleStation,axleTrack} from '../../physics/footprint.js'
 import {largeBody} from '../../vehicles/heavy-spec.js'
 
 // Two shared batches, independent of traffic density. The camera, mirrors
 // and reversing display see the same footprints and wheel positions.
 const limit=24
+const freight={...freightSize,axles:freightAxles}
 function batch(group,name,geometry,attributes,shader){
   for(const key of attributes){
     const field=new T.InstancedBufferAttribute(new Float32Array(limit*4),4)
@@ -119,55 +121,86 @@ function wheelMist(group,clock,day){
       const target=axle===0?indices:bursts
       target.push(j,j+1,j+2,j+2,j+1,j+3)
     }
+    // One low sheet of displaced water on the outside of each tyre.
+    // Its centreline and both edges travel in world space, so a mirror
+    // and the main view see the same arc from opposite angles.
+    for(const axle of [3,4])for(let i=0;i<=4;i++)for(let j=0;j<=4;j++){
+      const k=vertices.length/3
+      vertices.push(j*.5-1,i*.25,side)
+      seed.push(0,0,0,axle)
+      if(i&&j)bursts.push(k-6,k-5,k,k-6,k,k-1)
+    }
   }
   geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
   geometry.setAttribute('seed',new T.Float32BufferAttribute(seed,4))
-  // Draw only the rear mist when all tyres are between pools.
+  // Draw only the wake when all tyres are between pools.
   geometry.setIndex(indices.concat(bursts))
   geometry.userData.mistIndices=indices.length
-  return batch(group,'Traffic · tyre spray',geometry,['hub','motion','wheel','splash'],{
+  return batch(group,'Traffic · tyre spray',geometry,['hub','motion','wheel','contact','splash'],{
     uniforms:{clock,day},
     vertexShader:`
       uniform float clock,day;
-      attribute vec4 seed,hub,motion,wheel,splash;
+      attribute vec4 seed,hub,motion,wheel,contact,splash;
       varying vec2 disc;
       varying vec4 droplet;
       void main(){
         bool mist=seed.w<.5;
-        bool front=seed.w>1.5;
+        bool front=mist?motion.w<0.:seed.w==2.||seed.w==4.;
         float side=position.z;
         float hit=front?(side<0.?splash.z:splash.w):(side<0.?splash.x:splash.y);
-        if(!mist&&hit<.005){gl_Position=vec4(2.,2.,2.,1.);return;}
+        if(mist?wheel.w<0.:hit<.005){gl_Position=vec4(2.,2.,2.,1.);return;}
         vec2 right=motion.xy,forward=vec2(right.y,-right.x);
-        float speed=motion.w;
+        vec3 travel=vec3(forward.x*contact.y,motion.z,forward.y*contact.y);
+        vec2 crossfall=right*contact.w-forward*(motion.z*contact.z);
+        vec3 across=vec3(crossfall.x,contact.z*contact.y,crossfall.y);
+        float speed=abs(motion.w);
         float rate=clamp(speed*.045,0.,1.);
         float heavy=smoothstep(2.5,4.25,wheel.y);
+        float axle=front?wheel.y:wheel.x;
+        float halfTrack=front?contact.x:wheel.z;
+        vec3 tint=mix(vec3(.073,.087,.11),vec3(.57,.64,.71),day);
+        if(seed.w>2.5){
+          float u=position.x,t=position.y;
+          float phase=clock*(8.+speed)+hub.w*53.+side*2.+axle*4.;
+          float wave=sin(phase+6.*u-4.*t);
+          float life=(.115+.25*rate)*(.75+.25*hit);
+          float width=(.29+rate*.97)*(1.+.24*heavy)*(.69+.31*hit);
+          float lateral=halfTrack+.075+t*width*(1.+.12*u+.04*wave);
+          // Keep the leading and trailing edges in order through a reversal.
+          float back=motion.w*life*t*(.34+.22*u)+sign(motion.w)*.08*u;
+          vec3 p=hub.xyz+travel*(axle-back)+across*(side*lateral);
+          p.y+=.024+4.905*life*life*t*(1.-t)*(1.+.22*wave);
+          disc=vec2(u,t);
+          droplet=vec4(tint,.64*abs(wheel.w)*hit*(.81+.19*wave));
+          gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+          return;
+        }
         // The wake of the box body keeps the two tyre plumes suspended
         // for longer behind a moving truck. Avoid a screen-wide veil.
         float life=mist?.22+seed.x*.26:.085+(.098+.24*rate)*seed.x;
         float t=fract(clock/life+seed.y+hub.w);
-        float trail=speed*life*t*(mist?.19+.40*seed.z:.085+.245*seed.z);
-        float station=(front?wheel.y:wheel.x)-trail;
+        float trail=motion.w*life*(mist?.19+.40*seed.z:.085+.42*seed.z);
+        float station=axle-trail*t;
         float h=.045+4.905*life*life*t*(1.-t);
         if(mist)h+=rate*(.28+.41*heavy)*t;
-        float spread=mist?(seed.z-.16)*(.17+rate*.63):(.24+seed.y)*(.46+rate*.77);
-        float track=side*(wheel.z+spread*t*(1.+.44*heavy));
-        vec3 p=hub.xyz;
-        p.xz+=forward*station+right*track;
-        p.y+=h+station*motion.z;
+        float spread=(mist?(seed.z-.16)*(.17+rate*.63):(.24+seed.y)*(.46+rate*.77))*(1.+.44*heavy);
+        float track=side*(halfTrack+spread*t);
+        vec3 p=hub.xyz+travel*station+across*track;
+        p.y+=h;
         vec4 view=viewMatrix*vec4(p,1.);
         // Elongate droplets along their projected velocity. The broad mist
         // is advected along the tyre track closer to the ground.
-        vec2 dx=side*right*spread-forward*speed*life*(mist?.54:.29);
-        vec2 dv=(mat3(viewMatrix)*vec3(dx.x,4.905*life*life*(1.-2.*t),dx.y)).xy;
+        vec3 velocity=side*across*spread-travel*trail;
+        velocity.y+=4.905*life*life*(1.-2.*t);
+        vec2 dv=(mat3(viewMatrix)*velocity).xy;
         vec2 axis=dv*inversesqrt(max(dot(dv,dv),.00001));
-        float radius=mist?.077+t*(.24+.39*rate)*(.67+.54*seed.x):.005+.016*seed.z;
+        float radius=mist?.077+t*(.24+.39*rate)*(.67+.54*seed.x):.009+.022*seed.z;
         if(mist)radius*=1.+.44*heavy;
         float lengthwise=mist?radius*(1.28+seed.y)+.16:radius+min(.064,length(dv)*.029);
         view.xy+=axis*position.x*lengthwise+vec2(-axis.y,axis.x)*position.y*radius*.71;
-        vec3 tint=mix(vec3(.073,.087,.11),vec3(.57,.61,.63),day);
-        float alpha=mist?(.05+.065*rate)*(.69+.82*hit):.57*hit;
-        alpha*=wheel.w*(1.+.42*heavy)*smoothstep(.0,.19,t)*(1.-smoothstep(.25,1.,t));
+        float film=smoothstep(5.35,10.55,speed);
+        float alpha=mist?(.05+.065*rate)*(.69*film+.82*hit):.69*hit;
+        alpha*=abs(wheel.w)*(1.+.42*heavy)*smoothstep(.0,.19,t)*(1.-smoothstep(.25,1.,t));
         disc=position.xy;
         droplet=vec4(tint*(mist?.85:1.16),alpha);
         gl_Position=projectionMatrix*view;
@@ -187,13 +220,6 @@ function wheelMist(group,clock,day){
 function smooth(x){
   x=Math.max(0,Math.min(1,x))
   return x*x*(3-2*x)
-}
-function strike(road,s,x,weather,trail){
-  const pool=waterAt(road,s,x,weather)
-  // A high-speed wheel leaves the short depression before the droplets
-  // land. Sample its path behind the hub to let that plume fall away.
-  if(pool>.92||Math.abs(trail)<.25)return pool
-  return Math.max(pool,.67*waterAt(road,s-trail,x,weather),.28*waterAt(road,s-trail*2,x,weather))
 }
 
 // Reuse traffic's small collision neighbourhood to stop a low beam at the
@@ -220,7 +246,7 @@ export function trafficWeather(net,exposureAt){
   function add(v,d2,driver){
     if(d2>94*94||v.parked||v.type==='cycle')return
     const player=!!driver,vehicle=driver?.vehicle
-    const speed=player?(vehicle.gear==='R'?0:vehicle.v):v.v
+    const velocity=player?vehicle.v:v.v,speed=Math.abs(velocity)
     const road=player?driver.info?.road:v.road
     if(road?.kind==='garage'||(!film&&day.value>=.72&&road?.kind!=='highway'))return
     const exposure=player?1:exposureAt(v,day.value)
@@ -230,7 +256,7 @@ export function trafficWeather(net,exposureAt){
     const lit=player?(brake?1-day.value:0):night
     const moving=film>0&&speed>1.6&&d2<67*67&&nMist<limit
     if(!(lit>.001&&nLights<limit)&&!moving)return
-    const shape=player?driver.car:v.type==='truck'?(largeBody(v.heavy)||freightSize):v.type==='bus'?coachSpec:v.body||trafficModel(v.id)
+    const shape=player?driver.car:v.type==='truck'?(largeBody(v.heavy)||freight):v.type==='bus'?coachSpec:trafficModel(v.id)??v.body
     const c=Math.cos(v.yaw),t=Math.sin(v.yaw)
     const s=player?driver.info?.s:v.local
     const slope=Math.tan(v.gradeAngle||0)
@@ -252,34 +278,32 @@ export function trafficWeather(net,exposureAt){
       nLights++
     }
     if(!moving||wet<.01)return
-    // The truck's handling model uses the tandem bogie centre. Spray
-    // leaves the last tyre, behind that centre and beside the flap.
-    const truck=v.type==='truck'
-    const rear=truck?-(shape.axles||freightAxles).at(-1):shape.rear-shape.l*.5
-    const front=truck?-(shape.axles||freightAxles)[0]:rear+shape.wb,track=.5*shape.track
-    const a=player?v.yaw-driver.info.yaw:0
-    const dir=player?Math.cos(a):v.leg?.dir||1
-    const shift=player?Math.sin(a):0
-    const x=player?driver.info.offset:v.offset*dir
-    const along=s+dir*rear,across=x+shift*rear
-    const ahead=s+dir*front,cross=x+shift*front
-    const trail=speed*.047*dir
-    const rl=strike(road,along+shift*track,across-dir*track,weather,trail)
-    const rr=strike(road,along-shift*track,across+dir*track,weather,trail)
-    const fl=strike(road,ahead+shift*track,cross-dir*track,weather,trail)
-    const fr=strike(road,ahead-shift*track,cross+dir*track,weather,trail)
+    const dir=v.leg?.dir||1
+    const info=player?driver.info:{road,s,offset:v.offset*dir,yaw:v.yaw-(dir<0?Math.PI:0)}
+    // World coordinates include the real heading during lane changes.
+    const live=player?info?.dist!=null:v.route
+    const levels=wheelWater(live?net:null,v,shape,info,weather,velocity*.047,vehicle?.support?.force)
     // Crawling through a puddle throws a small fan; a thin film alone
     // does not form a suspended wake at parking speeds.
-    const hit=Math.max(rl,rr,fl,fr)
+    const hit=Math.max(...levels)
     const lift=Math.max(smooth((speed-5.35)/5.2),hit*smooth((speed-1.6)/4.8))
     const opacity=wet*lift*(1-smooth((distance-39)/28))
     if(opacity<.015)return
     if(hit>.004)burst=true
-    spray.hub.setXYZW(nMist,v.x,v.y||0,v.z,player?.403:(v.id*.314159)%1)
-    spray.motion.setXYZW(nMist,c,t,slope,speed)
-    spray.wheel.setXYZW(nMist,rear,front,track,opacity)
-    spray.splash.setXYZW(nMist,rl,rr,fl,fr)
-    nMist++
+    const last=levels.length/2-1,grade=v.gradeAngle||0,bank=v.bankAngle||0
+    function emit(front,rear){
+      const i=2*front,j=2*rear
+      spray.hub.setXYZW(nMist,v.x,v.y||0,v.z,player?.403:(v.id*.314159)%1)
+      spray.motion.setXYZW(nMist,c,t,Math.sin(grade),velocity)
+      spray.contact.setXYZW(nMist,.5*axleTrack(shape,front),Math.cos(grade),Math.sin(bank),Math.cos(bank))
+      // Negative opacity flags the extra rows on a truck. Emit a wake
+      // only once per vehicle, even if all the axles are displacing water.
+      spray.wheel.setXYZW(nMist,axleStation(shape,rear),axleStation(shape,front),.5*axleTrack(shape,rear),front?-opacity:opacity)
+      spray.splash.setXYZW(nMist,levels[j],levels[j+1],i===j?0:levels[i],i===j?0:levels[i+1])
+      nMist++
+    }
+    emit(0,last)
+    if(last>1&&nMist<limit&&levels.some((v,i)=>i>=2&&i<last*2&&v>.004))emit(1,last-1)
   }
   return {group,begin(p,state){
     nLights=nMist=0

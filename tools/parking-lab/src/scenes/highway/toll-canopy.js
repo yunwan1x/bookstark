@@ -16,7 +16,7 @@ export function canopy(tools){
   const plate=(x,y,d,w,h,l,tint=alloy,id='alloy')=>box(x,y,d,w,h,l,tint,id,flat)
   const bar=(x,y,d,X,Y,D,r,c=steel,n=6)=>tube(b,flat(x,y,d),flat(X,Y,D),r,c,n,r,'alloy')
   const length=71.85
-  plate(middle,-.098,0,length,1.64,21.44,0xb8bec2)
+  tools.roofBox(middle,-.098,0,length,1.64,21.44,0xb8bec2,flat)
   plate(middle,.77,0,length,.18,21.46,0xd0d4d5)
   plate(middle,-.946,0,length-.19,.124,21.47,0x545f65)
   // Rounded aluminium leading edge. Fine standing seams break up the

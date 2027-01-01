@@ -187,15 +187,10 @@ export function buildJourney(scene,layout,textures,hdr){
   const fog=new T.FogExp2(0xc4d5e2,.0078)
   const vault=skyVault(textures.sky,Math.atan2(dir.x,-dir.z),fog.color)
   const skyMat=vault.sky.material,skyColor=new T.Color()
+  skyMat.defines.JOURNEY_WEATHER=1
   skyMat.uniforms.skyColor={value:skyColor}
   skyMat.uniforms.cloud=worldLight.cloudCover
-  // Reduce the contrast of the photographed clouds above a rain front.
-  // Apply exposure before the horizon blend. Fog is already in scene light.
-  skyMat.fragmentShader='uniform vec3 skyColor; uniform float cloud;\n'+skyMat.fragmentShader.replace('col=mix(haze,col',`
-    float light=dot(col,vec3(.21,.72,.07));
-    vec3 overcast=vec3(.66,.73,.79)*(.37+.47*min(light,1.));
-    col=mix(col,overcast,cloud)*skyColor;
-    col=mix(haze,col`)
+  root.userData.reflectedSky=skyMat.uniforms
   root.add(vault.sky)
   const service=buildExpress(root,textures,net,materials,vault.map)
   const actors=buildTraffic(root,textures,net,layout.session.traffic,service.prepareTraffic,vault,materials.paint)

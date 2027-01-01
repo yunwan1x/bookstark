@@ -93,6 +93,29 @@ function fittingDetails(group,site){
     for(const {mesh,bounds} of items)mesh.visible=bounds.distanceToPoint(eye)<39
   }
 }
+// The large steel batch includes hundreds of fittings and trim strips.
+// Put structural faces first once, before upload. The colour, reflection
+// and picking passes keep every face, as do visits inside the building.
+function structuralShade(steel){
+  const g=steel.geometry,idx=g.index.array,p=g.attributes.position
+  const a=new T.Vector3(),u=new T.Vector3(),v=new T.Vector3()
+  const small=[]
+  let n=0
+  for(let i=0;i<idx.length;i+=6){
+    a.fromBufferAttribute(p,idx[i])
+    u.fromBufferAttribute(p,idx[i+1]).sub(a)
+    v.fromBufferAttribute(p,idx[i+5]).sub(a)
+    // Keep deck, beams and columns including the caps of 67 cm posts.
+    if(u.cross(v).lengthSq()>=.36**2){
+      for(let j=0;j<6;j++)idx[n++]=idx[i+j]
+    }else for(let j=0;j<6;j++)small.push(idx[i+j])
+  }
+  idx.set(small,n)
+  let partial=false
+  steel.onBeforeShadow=()=>{if(partial)g.setDrawRange(0,n)}
+  steel.onAfterShadow=()=>g.setDrawRange(0,Infinity)
+  return enabled=>{partial=enabled}
+}
 export function expressCourts(root,textures,shared,sites){
   // The four fixed courts use the same stock buildings, glazed chambers,
   // glTF actors, fuel and charging props as the individual motorway drills.
@@ -111,6 +134,9 @@ export function expressCourts(root,textures,shared,sites){
     const indoor=parts.filter(m=>interior.has(m.name))
     const close=parts.filter(m=>nearStuff.has(m.name))
     const casters=parts.filter(m=>m.castShadow)
+    const roofs=building.group.userData.reflectionCovers,point=new T.Vector3()
+    const steel=roofs&&casters.find(mesh=>mesh.name==='alloy')
+    const structural=steel&&structuralShade(steel)
     group.visible=false
     let actors,updated=-Infinity
     return {group,update(p){
@@ -132,7 +158,15 @@ export function expressCourts(root,textures,shared,sites){
         const nearFuel=site.kind==='service'&&(l-57)**2+(s-92)**2<49**2
         for(const mesh of indoor)mesh.visible=inside
         if(distance>121)for(const mesh of close)if(!nearFuel||mesh.name==='sliding')mesh.visible=false
-        if(!inside)for(const mesh of casters)mesh.castShadow=false
+        structural?.(!inside)
+        if(!inside){
+          // The forecourt can be far from the station origin. Keep its
+          // actual deck and steel supports in the sun pass whenever the
+          // light frustum can reach them, including from the exit road.
+          point.set(p.x,p.y||0,p.z)
+          const shade=roofs?.some(box=>box.distanceToPoint(point)<60)
+          for(const mesh of casters)mesh.castShadow=mesh===steel&&!!shade
+        }
         // Interior props are attached lazily and removed at departure.
         // Do not keep references to these in the fixed lists.
         for(let i=fixed;i<parts.length;i++){

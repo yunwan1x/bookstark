@@ -147,7 +147,7 @@ export function charging(t,mid){
   for(const z of [-8.19,8.19])box(44.943,3.499,mid+z,.841,.082,.11,dark)
   box(39.914,4.102,mid,.198,.066,17.316,0xc2c5bc,'alloy')
   box(39.921,3.492,mid,.154,.069,17.288,dark)
-  box(43.2,3.85,mid,6.416,.318,17.24,steel,'alloy')
+  t.roofBox(43.2,3.85,mid,6.416,.318,17.24,steel)
   box(39.964,3.806,mid,.194,.57,17.32,green)
   for(let i=-2;i<=2;i++){
     box(43.226,3.634,mid+i*3.28,5.9,.125,.134,0xc3cdce)

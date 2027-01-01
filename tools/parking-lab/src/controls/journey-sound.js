@@ -1,5 +1,5 @@
 import {tunnelMix} from '../scenes/free/valley.js'
-import {roadWater} from '../scenes/free/road-water.js'
+import {roadWater,wheelWater} from '../scenes/free/road-water.js'
 import {sheltered,raining} from '../scenes/free/weather.js'
 
 const sat=x=>Math.min(1,Math.max(0,x))
@@ -36,8 +36,12 @@ export function acousticFrame(net,q,exterior=false,look=0){
   const fires=nearby*(diesel?diesel.engine?(diesel.heavy==='stake'?1.2:.78):0:petrol?1:hybrid?sat((drive-.55)*3+(speed-16)*.09):0)
   const [left,right]=passBy(q,look)
   const sweep=s.wiperActive?Math.sin(Math.PI*sat(s.wiperStroke||0)):0
+  let water=0
+  if(wet&&speed)water=q.car.wb
+    ?Math.max(...wheelWater(net,s.pose,q.car,q.info,q.weather,0,s.support?.force))
+    :roadWater(info,q.weather)
   return {open,wet,roll,speed,throttle,fires,left,right,rain:rain&&q.weather==='storm'?1.42:+rain,
-    space:garage?.63:tunnel,splash:wet*sat(speed/9)*roadWater(info,q.weather),
+    space:garage?.63:tunnel,splash:wet*sat(speed/9)*water,
     // Six cylinders, four strokes. Firing rate follows gear changes even
     // when road speed stays almost constant.
     engineHz:diesel?Math.max(30,(diesel.rpm||600)/20):petrol?28+throttle*46+Math.min(1,speed/18)*30:44+drive*40+roll*26,

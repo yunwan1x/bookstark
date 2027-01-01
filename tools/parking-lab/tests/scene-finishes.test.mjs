@@ -15,7 +15,9 @@ const hooks=registerHooks({resolve(name,ctx,next){
   if(name==='three'||ctx.parentURL===vendor)result.format='module'
   return result
 }})
-const {Raycaster,Vector3,Scene}=await import('three')
+const {Raycaster,Vector3,Scene,MeshLambertMaterial,Texture,HalfFloatType}=await import('three')
+const {worldLight}=await import('../src/rendering/world-light.js')
+const {coverReflection}=await import('../src/rendering/cover-reflection.js')
 const {Batch}=await import('../src/scenes/city/geom.js')
 const {streetLot}=await import('../src/scenes/city/building-plan.js')
 const {tree}=await import('../src/scenes/city/greenery.js')
@@ -188,6 +190,10 @@ test('绕过西郊最外侧泵岛时仪表与接地阴影连续可见，雨棚�
   const court=expressCourts(new Scene(),{},{},[site])
   t.after(()=>court.dispose())
   const root=court.groups[0],mesh=name=>root.getObjectByName(name)
+  const [cover]=mesh('alloy').parent.userData.reflectionCovers
+  const p=site.world(57,92)
+  assert.ok(cover.getCenter(new Vector3()).distanceTo(new Vector3(p.x,p.y+6.891,p.z))<1e-6)
+  assert.ok(cover.getSize(new Vector3()).distanceTo(new Vector3(27.676,1.053,24.24))<1e-6)
   for(const d of [95.49,99,100.8,102.5,110,150,103]){
     court.update(site.world(67.4,d))
     for(const name of ['readings','shade'])assert.equal(mesh(name).visible,d!==150,name+' '+d)
@@ -199,7 +205,89 @@ test('绕过西郊最外侧泵岛时仪表与接地阴影连续可见，雨棚�
     const lamp=ray.intersectObject(mesh('canopyLight'))[0]
     const [bottom,top]=ray.intersectObject(mesh('solid'))
     const roof=ray.intersectObject(mesh('alloy'))[0]
+    assert.ok(Math.abs(roof.point.y+p.y-cover.min.y)<1e-5)
     assert.ok(lamp.distance<bottom.distance&&bottom.distance<roof.distance)
     assert.ok(top.distance>=roof.distance)
   }
+})
+
+test('仰视投影只准备覆盖屋顶的批次，两个充电棚、油站与收费站保留各自的灯具和钢材',t=>{
+  canvas(t)
+  const net=makeNetwork(addExpress),scene=new Scene()
+  const steel={map:new Texture(),roughnessMap:new Texture()},foliage=new MeshLambertMaterial()
+  const sites=[net.pumps,...net.express.sites.filter(s=>!s.refuge)]
+  const courts=expressCourts(scene,{},{steel,foliage},sites)
+  t.after(()=>{
+    courts.dispose()
+    for(const item of [steel.map,steel.roughnessMap,foliage])item.dispose()
+  })
+  scene.environment=steel.map
+  const roofs=[]
+  for(const site of courts.groups){
+    const root=site.getObjectByName('alloy').parent
+    for(const box of root.userData.reflectionCovers)roofs.push({root,box})
+  }
+  const cover=coverReflection(roofs,{},HalfFloatType)
+  t.after(()=>cover.dispose())
+  let captured=0
+  for(const {root,box} of roofs){
+    const p=box.getCenter(new Vector3())
+    p.y=0
+    courts.update(p)
+    const originals=root.children.map(o=>[o,o.geometry,o.material,o.layers.mask,o.visible])
+    const renderer={autoClear:false,xr:{enabled:false},shadowMap:{},
+      getRenderTarget(){},getActiveCubeFace(){},getActiveMipmapLevel(){},setRenderTarget(){},
+      render(s,eye){
+        const visible=root.children.filter(o=>o.layers.test(eye.layers)).map(o=>o.name)
+        const toll=!!root.getObjectByName('led')
+        assert.ok(visible.includes(toll?'led':'canopyLight'))
+        if(toll){
+          assert.equal(visible.includes('收费栏杆'),false)
+          assert.equal(visible.includes('放行灯'),false)
+          assert.equal(visible.includes(root.name),false)
+        }
+        for(const name of ['solid','alloy'])assert.ok(visible.includes(name))
+        for(const name of ['paint','paving','masonry','letters','shop','tile'])assert.ok(!visible.includes(name))
+        const metal=root.getObjectByName('alloy').material
+        assert.ok(metal.isShaderMaterial)
+        assert.equal(metal.uniforms.sampleTone.value,steel.map)
+        assert.ok(metal.uniforms.fill.value.r>0)
+        captured++
+      }}
+    cover.update(p)
+    cover.capture(renderer,scene,{day:1,dusk:0,weather:'clear'})
+    for(const [o,g,m,mask,visible] of originals){
+      assert.equal(o.geometry,g)
+      assert.equal(o.material,m)
+      assert.equal(o.layers.mask,mask)
+      assert.equal(o.visible,visible)
+    }
+  }
+  assert.equal(captured,6)
+})
+
+test('西郊油岛的钢棚遮挡直射光，随车驶离恢复，投影不因越过站点绘制半径而提前消失',t=>{
+  canvas(t)
+  const site=makeNetwork(addExpress).pumps
+  const court=expressCourts(new Scene(),{},{},[site])
+  t.after(()=>court.dispose())
+  const root=court.groups[0],steel=root.getObjectByName('alloy')
+  const ray=new Raycaster(new Vector3(),worldLight.sunDirW.value,0,18)
+  for(const [d,shaded] of [[100,true],[100.9,true],[103.4,false],[111,false],[100,true]]){
+    const p=site.world(56.9,d)
+    court.update(p)
+    root.updateMatrixWorld(true)
+    assert.ok(root.visible&&steel.visible&&steel.castShadow)
+    assert.equal(root.getObjectByName('solid').castShadow,false)
+    ray.ray.origin.set(p.x,p.y+1.42,p.z)
+    steel.onBeforeShadow()
+    const g=steel.geometry
+    assert.ok(g.drawRange.count>0&&g.drawRange.count<g.index.count/2)
+    assert.equal(ray.intersectObject(steel,false).length>0,shaded)
+    steel.onAfterShadow()
+    assert.deepEqual(g.drawRange,{start:0,count:Infinity})
+    assert.equal(ray.intersectObject(steel,false).length>0,shaded)
+  }
+  court.update(site.world(56.9,199))
+  assert.equal(steel.castShadow,false)
 })

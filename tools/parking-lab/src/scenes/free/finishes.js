@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {Batch,tex} from '../city/geom.js'
 import {photo,surfaceMap,relief} from '../highway/highway-texture.js'
+import {roofFinish} from '../../rendering/roof-finish.js'
 
 // A single opaque draw per cell, including the moving barrier. The scalar
 // stays on the face rather than overloading the colour or the road UVs.
@@ -68,6 +69,16 @@ export class StreetBatch extends Batch{
     }
   }
 }
+// Ceiling boards run along Z. The fronts and the small slats on the
+// booth run upwards. Keep the joints at the same UV in reflections.
+const teakTone=`
+  st=vec2(uvw.y*.695,uvw.x*2.09+floor(uvw.x/.184)*.47);
+  vec3 g=texture2D(grain,st).rgb;
+  float figure=clamp((g.g-.548)*2.28,-.42,.29);
+  float longGrain=texture2D(grain,st*vec2(.41,1.43)).g-.548;
+  diffuseColor.rgb*=vec3(1.,.972,.923)*(.95+figure+.78*longGrain-.12*grit);
+`
+
 export function physicalTrim(images){
   const mat=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide})
   const zinc=photo(images.zinc),zincData=surfaceMap(images.zincSurface)
@@ -77,6 +88,15 @@ export function physicalTrim(images){
   // in their own sloped coordinate system, not in the street frame.
   mat.userData.steel={map:zinc,roughnessMap:zincData}
   mat.userData.stone={map:concrete,roughnessMap:stoneData}
+  roofFinish(mat,()=>({
+    maps:{grain:{value:grain}},declare:'uniform sampler2D grain;\n',
+    tone:`
+      if(finishId==${coats.get('teak')}.){
+        vec2 uvw=point.xz,st;
+        float grit=0.;
+        ${teakTone}
+      }`
+  }))
   mat.addEventListener('dispose',()=>{
     for(const t of [zinc,zincData,concrete,stoneData,grain])t.dispose()
   })
@@ -120,13 +140,7 @@ export function physicalTrim(images){
           rough=clamp(.34+.31*(packData.b-.48)+.18*grit+.12*streak,.23,.71);
           metal=.56;bumpXY=packData.rg;power=.225;
         }else if(finishId<1.5){
-          // Ceiling boards run along Z. The fronts and the small slats
-          // on the booth run upwards. Offset neighbouring boards.
-          st=vec2(uvw.y*.695,uvw.x*2.09+floor(uvw.x/.184)*.47);
-          vec3 g=texture2D(grain,st).rgb;
-          float figure=clamp((g.g-.548)*2.28,-.42,.29);
-          float longGrain=texture2D(grain,st*vec2(.41,1.43)).g-.548;
-          diffuseColor.rgb*=vec3(1.,.972,.923)*(.95+figure+.78*longGrain-.12*grit);
+          ${teakTone}
           rough=clamp(.53-figure*.36,.35,.77);bumpXY=g.rb;power=.41;
         }else if(finishId<2.5){
           st*=.44;

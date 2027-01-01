@@ -2,6 +2,9 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {registerHooks} from 'node:module'
 import {roadWater,waterAt} from '../src/scenes/free/road-water.js'
+import {driverCars} from '../src/controls/drivers.js'
+import {acousticFrame} from '../src/controls/journey-sound.js'
+import {heavySpec} from '../src/vehicles/heavy-spec.js'
 import {trafficModel} from '../src/scenes/highway/highway-sim.js'
 import {makeNetwork} from '../src/scenes/free/network.js'
 import {configureStreets} from '../src/scenes/free/streets.js'
@@ -31,7 +34,8 @@ function frame(t){
   t.after(()=>{for(const m of f.group.children){m.material.dispose();m.geometry.dispose()}})
   const update=(vehicles=[],settings={})=>{
     f.begin(settings.vehicle?.pose??{x:0,z:0},{weather:'rain',time:4,day:.12,...settings})
-    for(const v of vehicles)f.add(v,v.x*v.x+v.z*v.z)
+    const p=settings.vehicle?.pose??{x:0,z:0}
+    for(const v of vehicles)f.add(v,(v.x-p.x)**2+(v.z-p.z)**2)
     f.finish()
     return [light,spray].map(m=>m.geometry.instanceCount)
   }
@@ -124,6 +128,64 @@ test('驾驶车辆按转向后的左右轮位取水，不叠加原车前灯，�
   assert.equal(w.splash.getY(0),0)
   driver.vehicle.v=0
   assert.deepEqual(update([],driver),[1,0])
+})
+
+test('车流变道时按车身方向和该车型的后轮距取水',t=>{
+  const {update,w}=frame(t),id=8,shape=trafficModel(id)
+  const pose=school.pose(72,1.875)
+  const v=car({...pose,yaw:.16,id,route:{},v:4,body:{...shape,rearTrack:undefined}})
+  const q={day:1,vehicle:{pose:school.pose(62,1.875)}}
+  const c=Math.cos(v.yaw),s=Math.sin(v.yaw),a=shape.rear-shape.l/2
+  let strikes=0
+  for(let i=0;i<40;i++){
+    v.z=pose.z+i*.08
+    v.local=72-i*.08
+    const side=shape.rearTrack*.5
+    const patch=net.nearest(v.x+side*c+a*s,v.z+side*s-a*c,0)
+    const level=waterAt(patch.road,patch.s,patch.offset,'rain')
+    if(level<.1)continue
+    assert.deepEqual(update([v],q),[0,1])
+    assert.ok(Math.abs(w.splash.getY(0)-level)<1e-6)
+    assert.ok(Math.abs(w.wheel.getZ(0)-side)<1e-6)
+    strikes++
+  }
+  assert.ok(strikes>3)
+})
+
+test('倒车时左后轮的水花和水声跟随当前轮位，使用实际前后轮距',t=>{
+  const {update,w}=frame(t)
+  const car=driverCars.find(c=>c.id==='sealdmi')
+  const pose=school.pose(157.72,1.85),previous=school.pose(158.18,1.85)
+  const vehicle={pose,gear:'R',v:-4.6,roadWet:1}
+  const q={car,vehicle,info:net.nearest(previous.x,previous.z,0),day:1,weather:'storm',
+    traffic:{obstacles:[]},rain:1,air:{opening:0,fan:0,ac:0}}
+  const level=waterAt(school,157.72+car.rear-car.l*.5,1.85-car.rearTrack*.5,q.weather)
+  assert.ok(level>.95&&roadWater(q.info,q.weather)===0)
+  assert.deepEqual(update([],q),[0,1])
+  assert.ok(Math.abs(w.splash.getX(0)-level)<1e-6)
+  assert.equal(w.splash.getY(0)+w.splash.getZ(0)+w.splash.getW(0),0)
+  assert.ok(Math.abs(w.motion.getW(0)+4.6)<1e-6)
+  assert.ok(Math.abs(w.wheel.getZ(0)-car.rearTrack*.5)<1e-6)
+  assert.ok(Math.abs(w.contact.getX(0)-car.track*.5)<1e-6)
+  assert.ok(Math.abs(acousticFrame(net,q).splash-level*4.6/9)<1e-6)
+  vehicle.support={force:[4500,4700,0,4900]}
+  assert.deepEqual(update([],q),[0,0])
+  assert.equal(acousticFrame(net,q).splash,0)
+  delete vehicle.support
+  vehicle.pose=school.pose(162,1.85)
+  assert.deepEqual(update([],q),[0,0])
+  assert.equal(acousticFrame(net,q).splash,0)
+})
+
+test('四轴车中间两轴经过水坑时在各自轮位溅起水花，尾部水雾只生成一次',t=>{
+  const {update,w}=frame(t)
+  const car=heavySpec('stake'),pose=school.pose(152.5,1.85)
+  const q={car,vehicle:{pose,gear:'D',v:8},weather:'rain',day:1,info:net.nearest(pose.x,pose.z,0)}
+  assert.deepEqual(update([],q),[0,2])
+  assert.equal(w.wheel.getY(1),-car.axles[1])
+  assert.equal(w.wheel.getX(1),-car.axles[2])
+  assert.ok(w.splash.getZ(1)>.6)
+  assert.ok(w.wheel.getW(0)>0&&w.wheel.getW(1)<0)
 })
 
 test('货车喷雾从最后一组轮胎起，车辆再多也只提交两批，原路面湿度通道不被覆盖',t=>{

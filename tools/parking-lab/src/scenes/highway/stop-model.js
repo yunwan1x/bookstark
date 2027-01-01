@@ -117,6 +117,19 @@ export function stopModel(site,textures){
     b.quad(mat,E,F,G,H,color,mat==='paving'?[a,u,c,u,c,v,a,v]:undefined)
     if(r>.001)b.quad(mat,D,C,B,A,color)
   }
+  // Only fixed, level courts have a stationary world frame. The same
+  // deck in a motorway drill bends and moves with the road.
+  function roofBox(x,y,d,w,h,l,color,project=point){
+    box(x,y,d,w,h,l,color,'alloy',project)
+    if(!site.levelCourt||!site.world)return
+    const bounds=new T.Box3(),height=project(x,y,d)[1]
+    for(const u of [x-w/2,x+w/2])for(const v of [d-l/2,d+l/2]){
+      const p=site.world(u,v)
+      bounds.expandByPoint(new T.Vector3(p.x,p.y+height-h/2,p.z))
+      bounds.expandByPoint(new T.Vector3(p.x,p.y+height+h/2,p.z))
+    }
+    ;(b.root.userData.reflectionCovers??=[]).push(bounds)
+  }
   function panel(x,y,d,w,h,color,id,uv,side=0){
     const dx=side?0:w/2,dz=-side*w/2
     b.quad(id,point(x-dx,y-h/2,d-dz),point(x+dx,y-h/2,d+dz),point(x+dx,y+h/2,d+dz),
@@ -195,7 +208,7 @@ export function stopModel(site,textures){
     }
   }
   const greenHex=0x166350
-  const tools={point,basis,origin,box,surface,panel,sign,board,line,arrow,bollard,lamp,buffer,b,site,materials}
+  const tools={point,basis,origin,box,roofBox,surface,panel,sign,board,line,arrow,bollard,lamp,buffer,b,site,materials}
   // A full-width plaza has no parallel express lane or right shoulder.
   if(site.levelCourt&&site.toll)return tools
   // Highway shoulder separation and deceleration lane guidance.

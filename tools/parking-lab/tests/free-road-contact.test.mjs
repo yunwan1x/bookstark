@@ -5,7 +5,8 @@ import {driverCars} from '../src/controls/drivers.js'
 import {freeLayout} from '../src/scenes/free/journey.js'
 import {coachSpec} from '../src/scenes/free/bus-duty.js'
 import {roadFeatures,gateHumps,hump} from '../src/scenes/free/road-features.js'
-import {roadWater} from '../src/scenes/free/road-water.js'
+import {roadWater,waterAt,wheelWater} from '../src/scenes/free/road-water.js'
+import {heavySpec} from '../src/vehicles/heavy-spec.js'
 import {createState,step,shiftGear} from '../src/physics/motor.js'
 import {parkingBodyPose} from '../src/physics/parking-drive.js'
 import {setRoadGrip} from '../src/physics/road-contact.js'
@@ -340,6 +341,64 @@ test('a puddle takes a little more wet grip. Grade, shelter and a change back to
   l.session.weather='clear'
   close(contact(street,125,1.85),.9)
   assert.equal(s.roadWet,0)
+})
+
+test('only loaded contact patches reduce grip while the front left tyre crosses a pool',()=>{
+  const l=layout('school',152.7,1.85,'rain')
+  const pose=l.start,info=net.nearest(pose.x,pose.z,pose.y)
+  assert.equal(roadWater(info,'rain'),0)
+  assert.deepEqual(wheelWater(net,pose,car,info,'rain'),[1,0,0,0])
+  function grip(force,body=car,v=23){
+    const p={}
+    setRoadGrip({pose,v,support:force&&{force}},l,p,1,info,body)
+    return p.grip
+  }
+  const wet=.63
+  close(grip([0,5400,4000,4000]),wet)
+  close(grip([6000,4000,3000,2000]),wet-.084*.4)
+  close(grip(),wet-.084*.55/2)
+  close(grip(null,{...car,tireLoad:{frontKg:710,rearKg:290}}),wet-.084*.71/2)
+  close(grip([6000,4000,3000,2000],car,-23),wet-.084*.4)
+  close(grip([6000,4000,3000,2000],car,2),1-.155)
+  // Exercise the motor with the brake demand already saturated.
+  const state={...createState(l,car),gear:'D',hold:false,v:23,axleThrust:-9,
+    support:{force:[6000,4000,3000,2000]}}
+  const p=freeProfile(l,car).road
+  step(state,l,car,{brake:1,realistic:true,creep:true},1/120)
+  close(state.v,23-(9.80665*p.grip*(wet-.084*.4)+p.aero*23*23)/120)
+})
+
+test('on a curved bridge water follows pitch, crossfall, twin tyres and both steering axles',()=>{
+  const bridge=net.get('bridge')
+  for(const body of [car,coachSpec,heavySpec('stake')]){
+    let hits=0,uneven=0,turns=0
+    for(let s=223;s<443;s+=.7){
+      const p=bridge.pose(s,1.93)
+      p.yaw+=.19
+      Object.assign(p,surface(p.x,p.z,p.yaw,p.y))
+      const info=net.nearest(p.x,p.z,p.y)
+      const angles=new Euler(p.gradeAngle,-p.yaw,p.bankAngle,'YXZ')
+      const z=body.axles??[body.l/2-body.rear-body.wb,body.l/2-body.rear]
+      const depths=wheelWater(net,p,body,info,'storm')
+      assert.equal(depths.length,2*z.length)
+      for(const [i,station]of z.entries())for(let j=0;j<2;j++){
+        const rear=i>=(body.steering??1)
+        const x=(j-.5)*(rear?body.rearTrack:body.track)
+        function sample(x){
+          const d=new Vector3(x,0,station).applyEuler(angles)
+          const w=net.nearest(p.x+d.x,p.z+d.z,p.y+d.y)
+          if(w.yaw!==info.yaw)turns++
+          return waterAt(w.road,w.s,w.offset,'storm')
+        }
+        const twin=body.heavy&&rear
+        const a=sample(twin?x-.153:x),b=twin?sample(x+.153):a
+        if(a!==b)uneven++
+        if(a+b>.1)hits++
+        close(depths[2*i+j],(a+b)*.5)
+      }
+    }
+    assert.ok(turns>0&&hits>0&&(!body.heavy||uneven>0))
+  }
 })
 
 test('water softens a road-speed turn, limits the saturated arc in either direction and preserves parking geometry',()=>{

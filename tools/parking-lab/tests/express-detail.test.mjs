@@ -169,6 +169,11 @@ test('人工和 ETC 车道的检测线圈贴地，识别相机退入收费岛边
     box(x,y,d,w,...rest)
   }
   tollCourt(tools)
+  const [deck]=tools.b.root.userData.reflectionCovers
+  const middle=site.world(44.75,0)
+  assert.ok(Math.abs(deck.min.x-middle.x+35.925)<1e-6)
+  assert.ok(Math.abs(deck.max.z-middle.z-10.72)<1e-6)
+  assert.ok(Math.abs(deck.min.y-middle.y-7.712)<1e-6)
   const shadow=tools.b.parts.get('canopyShade').p
   assert.ok(shadow.length>48)
   // Skip the roof's ground quad. The rest must sit on the island caps.
@@ -203,6 +208,14 @@ test('两排充电雨棚和地面充电机编号一致，灯色与实际接线�
     box(x,y,d,w,h,l,tint,mat)
   }
   for(const mid of chargers)charging(tools,mid)
+  const roofs=tools.b.root.userData.reflectionCovers
+  assert.equal(roofs.length,chargers.length)
+  for(const [i,d] of chargers.entries()){
+    const {min,max}=roofs[i],p=site.world(43.2,d)
+    assert.ok(Math.abs(min.x+max.x-2*p.x)<1e-6&&Math.abs(min.z+max.z-2*p.z)<1e-6)
+    assert.ok(Math.abs(min.y-p.y-3.691)<1e-6)
+    assert.ok(Math.abs((max.x-min.x)*(max.z-min.z)-6.416*17.24)<1e-6)
+  }
   for(const [row,mid] of chargers.entries())for(let j=-2;j<=2;j++){
     const d=mid+j*3.28
     const id=row*5+j+2

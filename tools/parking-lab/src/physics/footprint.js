@@ -87,6 +87,14 @@ export function mirrors(pose,car=pose) {
 }
 
 export const tireRadius = car => car.tireRadius || (car.suv?.355:.32)
+// Rows run from nose to tail. The kinematic rear axle can be midway
+// between the two real contacts on a tandem truck.
+export const axleStation=(car,row)=>car.axles?-car.axles[row]:car.rear-car.l*.5+(row?0:car.wb)
+export function axleTrack(car,row){
+  const track=car.track??car.w-.25
+  return row<(car.steering??1)?track:car.rearTrack??track
+}
+
 export function tireWidth(car,rear=false) {
   const size = rear ? car.rearTyre || car.tyre : car.tyre
   return size ? parseFloat(size)/1000 : tireRadius(car)*.67

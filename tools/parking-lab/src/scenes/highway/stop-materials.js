@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {chargers} from './service-plan.js'
 import {surfaceMap,relief} from './highway-texture.js'
+import {roofFinish} from '../../rendering/roof-finish.js'
 
 // Project in the stationary road frame. A 40 cm window sill, a whole
 // canopy and an angled brace then get the same scale. World positions
@@ -167,6 +168,16 @@ function finish(kind,source,axis,wood){
   const mat=new T.MeshStandardMaterial({vertexColors:true,metalness:metal?.269:0,side:T.DoubleSide,
     polygonOffset:ground,polygonOffsetFactor:ground?-1:0,polygonOffsetUnits:ground?-2:0})
   mat.customProgramCacheKey=()=>'forecourt-'+kind
+  if(metal)roofFinish(mat,()=>({
+    maps:{sampleTone:{value:source.map},sampleSurface:{value:source.roughnessMap}},
+    declare:'uniform sampler2D sampleTone,sampleSurface;\n',
+    // Fixed level courts bake X across the bays and -Z along them.
+    tone:`
+      vec3 metre=vec3(point.xy,-point.z);
+      vec2 st=metre.xz;
+      float foot=1.-smoothstep(.02,.73,metre.y);
+      ${effects[kind]}`
+  }))
   mat.onBeforeCompile=shader=>{
     shader.uniforms.courtAxis={value:axis}
     shader.uniforms.sampleTone={value:wood||source.map}
