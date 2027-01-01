@@ -73,7 +73,7 @@ import {HalfFloatType as reviewHalfFloat,RGFormat as reviewRG} from 'three'
     }
     if(action==='boarding'){
       await window.boardingScene(options.model,'circuit','day')
-      app.classList.add('clean')
+      if(!window.reviewPlayerUI)app.classList.add('clean')
     }
     if(!['gate','boarding','curb'].includes(action))throw Error('Unknown memory review action '+action)
     await window.walkFrame(action==='gate'?'gate':'curb',0,{first:true,time:4.25})
@@ -86,10 +86,31 @@ import {HalfFloatType as reviewHalfFloat,RGFormat as reviewRG} from 'three'
       return
     }
     const device=renderer
-    let copies=0
+    let copies=0,deckPasses=0
+    const station=deck?.draw
     const info=device?.info,reset=info?.autoReset,start=info?.render.frame
     const bind=device?.setRenderTarget,copy=device?.copyFramebufferToTexture
+    const direct=device?.renderBufferDirect
+    // Identify the material that first needs each program on the return
+    // from the HDR lens. Never keep a mesh, material, program or GL handle.
+    const existing=options?.traceReturn&&new Set(info.programs.map(p=>p.id))
+    const linked=[]
     if(device){
+      if(existing)device.renderBufferDirect=function(...args){
+        const result=direct.apply(this,args)
+        const [,,geometry,material,object]=args
+        const program=device.properties.get(material).currentProgram
+        if(program&&!existing.has(program.id)){
+          existing.add(program.id)
+          linked.push({id:program.id,pass:deckPasses?'deck':'exterior',
+            type:material.type,material:material.name||material.id,
+            object:object.name||object.id,geometry:geometry.type,vertices:geometry.attributes.position?.count,
+            texture:material.map?.name||material.map?.id,shader:program.cacheKey?.slice(-80),
+            attributes:Object.keys(geometry.attributes),target:device.getRenderTarget()?'offscreen':'screen'})
+        }
+        return result
+      }
+      deck.draw=function(...args){deckPasses++;return station.apply(this,args)}
       info.autoReset=false
       info.reset()
       device.setRenderTarget=function(target,...args){
@@ -102,7 +123,10 @@ import {HalfFloatType as reviewHalfFloat,RGFormat as reviewRG} from 'three'
         return bind.call(this,target,...args)
       }
       device.copyFramebufferToTexture=function(texture,...args){
-        if(texture.isFramebufferTexture){copies++;watch(texture,'pane')}
+        if(texture.isFramebufferTexture){
+          copies++
+          watch(texture,texture.name==='Windshield refraction'?'windshield':'pane')
+        }
         return copy.call(this,texture,...args)
       }
     }
@@ -115,17 +139,22 @@ import {HalfFloatType as reviewHalfFloat,RGFormat as reviewRG} from 'three'
         action,page,model:a.model,quality:config.quality,region:a.region.id,
         camera:active?renderer.domElement.dataset.camera:null,zone:walk?.zone,guest:deck.guest,
         globe:active&&renderer.domElement.dataset.globe==='true',orbit:!!world?.orbit,
+        rainFilm:active?a.system.instruments.rainFilm:0,
         water:film?Math.max(film.left,film.right):0,
         buffer:[gl.drawingBufferWidth,gl.drawingBufferHeight],error:gl.getError(),lost:gl.isContextLost(),
         hdr:renderer.extensions.has('EXT_color_buffer_float'),maxSamples:renderer.capabilities.maxSamples,
-        externalTarget:!!renderer.getRenderTarget(),targets:[...live.values()],copies,
+        externalTarget:!!renderer.getRenderTarget(),targets:[...live.values()],copies,deckPasses,
         ...stats.memory,programs:stats.programs.length,
+        ...(options?.auditPrograms?{programIds:stats.programs.map(p=>p.id)}:{}),
+        ...(existing?{linked}:{}),
         // The first frame acquired the renderer after the outside scene.
         // Avoid reporting just the final cockpit pass as a full frame.
         ...(device===renderer?{passes:stats.render.frame-start,calls:stats.render.calls,triangles:stats.render.triangles}:{})
       }
     }finally{
       if(device){
+        if(existing)device.renderBufferDirect=direct
+        deck.draw=station
         device.setRenderTarget=bind
         device.copyFramebufferToTexture=copy
         info.autoReset=reset

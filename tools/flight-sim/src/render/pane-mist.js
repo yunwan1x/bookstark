@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {sideLight as pane} from './deck-framing.js'
 
 const unit=x=>Number.isFinite(x)?T.MathUtils.clamp(x,0,1):0
 const deficit=(dew,glass)=>Number.isFinite(dew-glass)?T.MathUtils.clamp(dew-glass,-12,12):0
@@ -79,10 +80,41 @@ const pilotFragment=mistOptics+`
   varying vec2 framePx;
   uniform float mistOverview,mistPortrait;
   uniform vec3 mistSky,mistCabin;
+  vec3 captainGlass(float x,float y,float side){
+    float post=mix(1434.-.60*y,1703.-.87*y,side);
+    float outer=mix(45.+.265*y,2300.-.4*y,side);
+    float u=(x-post)/(outer-post);
+    float head=.094*(x-675.)+4.*smoothstep(770.,1160.,x);
+    float sill=443.+40.*(1.-smoothstep(214.,393.,x))-20.*smoothstep(842.,1024.,x);
+    return vec3(u,head,sill);
+  }
   void main(){
     float x=framePx.x,y=framePx.y;
     float side,u,head,sill;
-    if(mistOverview>.5){
+    if(x<0.||x>1672.||(mistOverview>.5&&(x<60.||x>1585.))){
+      // Adjacent un-wiped side lights use the same inner laminate state.
+      // Match the sloping header and sill of the outboard window reveals.
+      side=step(836.,x);
+      float d=abs(x-836.)-836.;
+      float corner=min(${pane.head}.,${pane.rightHead}.+max(0.,d)*${pane.cornerSlope});
+      head=mix(mix(${pane.head}.,corner,side),${pane.wideHead}.,mistOverview)+${pane.headSlope}*d;
+      sill=mix(mix(${pane.left}.,${pane.right}.,side),mix(${pane.wideLeft}.,${pane.wideRight}.,side),mistOverview)+${pane.sillSlope}*d;
+      if(mistOverview>.5){
+        head=max(head,mix(${pane.leftPost}.-d*${pane.leftSlope},${pane.rightPost}.-d*${pane.rightSlope},side));
+        float jamb=mix(-54.,-75.,side);
+        u=(d-jamb)/(${pane.to}.-jamb);
+      }else if(side>.5){
+        // The right pane continues past the plate. Avoid a false cold
+        // margin and a jump in the fog texture along the former edge.
+        vec3 seam=captainGlass(1672.,y,side);
+        u=mix(seam.x,1.,d/${pane.to}.);
+        head=mix(seam.y,head,smoothstep(0.,64.,d));
+        sill=mix(seam.z,sill,smoothstep(0.,64.,d));
+      }else{
+        float jamb=${pane.from}.+${pane.jambSlope}*(sill-y);
+        u=(d-jamb)/(${pane.to}.-jamb);
+      }
+    }else if(mistOverview>.5){
       side=step(830.,x);
       float post=mix(787.+.077*(y-162.),868.-.11*(y-163.),side);
       float outer=mix(71.+.452*(y-138.),1542.-.358*(y-145.),side);
@@ -90,19 +122,11 @@ const pilotFragment=mistOptics+`
       u=(x-post)/(outer-post);
       sill=318.+5.*smoothstep(.08,.33,u)+26.*smoothstep(.33,.45,u)
            +7.*smoothstep(.51,.82,u)+53.*smoothstep(.83,1.02,u);
-      // Small visible wedges of the two adjacent side panes.
-      if(x<60.||x>1585.){
-        u=mix(.65*(y-320.)-x,x-1672.+.586*(y-275.),side)/376.;
-        sill=mix(416.,422.,side);
-      }
     }else{
       side=step(1570.-.744*y,x);
-      float post=mix(1434.-.60*y,1703.-.87*y,side);
-      float outer=mix(45.+.265*y,2300.-.4*y,side);
-      u=(x-post)/(outer-post);
-      head=.094*(x-675.)+4.*smoothstep(770.,1160.,x);
+      vec3 glass=captainGlass(x,y,side);
+      u=glass.x;head=glass.y;sill=glass.z;
       if(mistPortrait>.5)head=max(0.,head);
-      sill=443.+40.*(1.-smoothstep(214.,393.,x))-20.*smoothstep(842.,1024.,x);
     }
     vec2 uv=vec2(u,(sill-y)/(sill-head));
     vec2 edge=min(uv,1.-uv)*dewSize;
@@ -117,14 +141,15 @@ const pilotFragment=mistOptics+`
 
 export function cockpitMist(base,lining){
   const mist=paneMist(),sky=new T.Vector3(),cabin=new T.Vector3(),overview={value:0}
-  const portrait={value:0}
+  const portrait={value:0},extended={value:0}
   const z=-86,k=1-z/base,top=-76,bottom=505
   const plane=new T.PlaneGeometry(1672*k,(bottom-top)*k)
   const glass=new T.Mesh(plane,new T.ShaderMaterial({
     transparent:true,depthWrite:false,toneMapped:false,
-    uniforms:{...mist.uniforms,mistSky:{value:sky},mistCabin:{value:cabin},mistOverview:overview,mistPortrait:portrait},
+    uniforms:{...mist.uniforms,mistSky:{value:sky},mistCabin:{value:cabin},mistOverview:overview,
+      mistPortrait:portrait,mistSides:extended},
     vertexShader:`varying vec2 framePx;
-      uniform float mistPortrait;
+      uniform float mistPortrait,mistSides;
       void main(){
         vec3 p=position;
         framePx=vec2(1672.*uv.x,mix(${bottom}.,${top}.,uv.y));
@@ -135,6 +160,14 @@ export function cockpitMist(base,lining){
           framePx.y=941.*(1.-uv.y);
           p.xy*=${k}/(1.-p.z/${base.toFixed(1)});
           p.z=0.;
+        }else if(mistSides>.5){
+          p.x*=1.8;
+          framePx.x=836.+(framePx.x-836.)*1.8;
+          // At the back of the left window the sill slopes below the
+          // central plane. Extend down without stretching the front pane.
+          float extra=(1.-uv.y)*${(pane.left+pane.sillSlope*pane.to+12-bottom).toFixed(2)};
+          p.y-=extra*${k};
+          framePx.y+=extra;
         }
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
@@ -145,11 +178,12 @@ export function cockpitMist(base,lining){
   glass.name='Inner windshield condensation'
   glass.visible=false
   glass.renderOrder=1.5
-  return {glass,update(a,wide,daylight,dusk,tall=false){
+  return {glass,update(a,wide,daylight,dusk,tall=false,sides=false){
     const s=a.system,d=s.instruments
     overview.value=+wide
     const follow=!!lining&&!wide&&tall
     portrait.value=+follow
+    extended.value=+(sides&&!follow)
     glass.geometry=follow?lining:plane
     glass.position.y=follow?0:offset
     glass.visible=mist.sync(d,a.model==='a380')

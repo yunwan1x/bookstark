@@ -14,7 +14,8 @@ function verify(samples,model,other){
     const pane=action==='left'||action==='right'
     const photo=action==='engine'||action==='terminal'
     const hdr=s.hdr&&quality>=1&&(photo||indoor)
-    const capture=pane&&quality>=1&&w*h<=4194304
+    const pilot=(action==='pilot'||action==='flight'&&name!=='start')&&s.rainFilm>.001
+    const capture=(pane||pilot)&&quality>=1&&w*h<=4194304
     if(action==='home'){
       assert.equal(s.page,'home',name)
       assert.equal(s.passes,0,name)
@@ -30,8 +31,13 @@ function verify(samples,model,other){
     }
     assert.equal(s.globe,action==='earth',name)
     if(action!=='airport')assert.equal(s.orbit,action==='earth',name)
-    assert.equal(s.copies,+capture,name)
-    const kinds=hdr?(indoor?['hdr','ao','glare']:['hdr']):capture?['pane']:[]
+    if(action==='flight'&&capture){
+      // An aircraft swap includes the first real flight draw plus the
+      // explicit warm-up. At most one colour copy per cockpit draw.
+      assert.ok(s.deckPasses>=1&&s.deckPasses<=s.passes,name)
+      assert.equal(s.copies,s.deckPasses,name)
+    }else assert.equal(s.copies,+capture,name)
+    const kinds=hdr?(indoor?['hdr','ao','glare']:['hdr']):capture?[pilot?'windshield':'pane']:[]
     assert.deepEqual(s.targets.map(t=>t.kind),kinds,name)
     for(const t of s.targets){
       const scale=t.kind==='ao'?2:t.kind==='glare'?4:1
@@ -41,6 +47,19 @@ function verify(samples,model,other){
   }
   assert.equal(samples.left.targets[0]?.id,samples.right.targets[0]?.id,'same pane texture after swapping sides')
   if(samples.platform)assert.equal(samples.platform.targets[0]?.id,samples['earth-engine'].targets[0]?.id,'reuse HDR on viewing platform')
+  // The program list is global to the renderer. Allow the first cockpit
+  // draw after HDR to initialise its own shaders, never another switch.
+  // A shader discarded and rebuilt under a new id must also be caught.
+  const warm=new Set(samples['pilot-warm'].programIds)
+  for(const name of ['engine','pilot','engine-repeat','pilot-repeat']){
+    const s=samples[name]
+    assert.equal(s.programIds.length,s.programs,name)
+    assert.deepEqual(s.programIds.filter(id=>!warm.has(id)),[],name+' linked a new program after warm-up')
+    for(const key of ['textures','geometries']){
+      const cold=samples[s.action+'-warm']
+      assert.ok(s[key]<=cold[key],name+' '+key+' grew from '+cold[key]+' to '+s[key])
+    }
+  }
   for(const name of ['engine','pilot','earth-return']){
     const first=samples[name],again=samples[name+'-repeat']
     if(!again)continue
@@ -69,10 +88,16 @@ export async function memoryReview(page,id,records,snap,viewport){
   try{
     await page.setViewportSize(phone?{width:390,height:844}:viewport)
     await sample('start','flight',false,{model,phone,quality:1})
-    await sample('engine','engine',true)
-    await sample('pilot','pilot',true)
-    await sample('engine-repeat','engine')
-    await sample('pilot-repeat','pilot')
+    // Keep the cold HDR and cockpit samples in the report. Both are needed
+    // before comparing renderer-wide program counts in like-for-like frames.
+    const audit={auditPrograms:true}
+    await sample('engine-warm','engine',false,audit)
+    await sample('pilot-warm','pilot',false,{...audit,traceReturn:true})
+    console.log(id+' first return',JSON.stringify(samples['pilot-warm'].linked))
+    await sample('engine','engine',true,audit)
+    await sample('pilot','pilot',true,audit)
+    await sample('engine-repeat','engine',false,audit)
+    await sample('pilot-repeat','pilot',false,audit)
     await sample('left','left',true)
     await sample('right')
     // Exercise both exits into the globe's early return. On mobile go
@@ -163,7 +188,9 @@ export async function cabinMemoryReview(page,id,records,snap,viewport){
         const windowSeat=await sample('window-'+tag,'left')
         assert.equal(windowSeat.copies,phone?0:1)
         const pilot=await sample('pilot-'+tag,'pilot')
-        assert.equal(pilot.targets.length,0)
+        assert.equal(pilot.copies,phone?0:1)
+        assert.deepEqual(pilot.targets.map(t=>t.kind),phone?[]:['windshield'])
+        if(!phone)assert.notEqual(windowSeat.targets[0].id,pilot.targets[0].id)
         if(warm)stable(warm,pilot)
         warm=pilot
       }

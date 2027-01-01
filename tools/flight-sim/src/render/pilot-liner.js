@@ -24,7 +24,14 @@ function headliner(root){
     })
     mesh(cap,geo,material)
   }
-  section(lining,[[12,14],[30,24],[97,51],[240,118],[368,189],[480,259]])
+  section(lining,[[12,14],[30,24],[97,51],[240,118],[368,189],[480,259],
+    [505,269],[665,334],[900,426],[1130,492],[1390,550],[1560,585]])
+  // Continue the moulded roof up to the overhead service duct. The seams
+  // and retaining strip stay attached at every intermediate screen aspect.
+  section(seal,[[471,256],[478,266],[490,270],[497,267]])
+  section(trim,[[480,267],[484,271],[490,272],[496,269]])
+  section(seal,[[887,423],[893,429],[901,432],[907,429]])
+  section(metal,[[892,430],[895,432],[898,433],[900,432]])
   section(trim,[[54,38],[62,52],[65,53],[70,49],[77,46]])
   section(seal,[[-9,-6],[-8,13],[-5,19],[2,21],[14,18],[19,15]])
   section(metal,[[5,21],[7,24],[10,24],[12,21]])
@@ -61,9 +68,11 @@ function headliner(root){
     bake(shoe)
   }
   for(const x of [319,1112]){
-    const seam=patch(2,4,(u,v)=>{
-      const h=77+365*v,at=x+(u-.5)*4+(x<500?-1:1)*v*66
-      return [...location(at,arch(at)-h,linerDepth(at,0)+19+.41*h+.00026*h*h),u,v]
+    const topology=[[77,48],[97,53],[240,120],[368,191],[480,261],[505,271],
+      [665,336],[900,428],[1130,494],[1390,552],[1560,587]]
+    const seam=patch(2,topology.length-1,(u,v,i,j)=>{
+      const [h,d]=topology[j],at=x+(u-.5)*4+(x<500?-1:1)*(h-77)*.18
+      return [...location(at,arch(at)-h,linerDepth(at,0)+d),u,v]
     })
     mesh(cap,seam,seal)
   }
@@ -108,10 +117,29 @@ export function pilotLiner(root,geometry){
     const edge=T.MathUtils.smoothstep(Math.min(x,1672-x),0,65)
     portrait[3*i]+=k*slope*shift*(f-linear)/(1-shift/297)*edge
   }
-  return tall=>{
-    if(tall===cap.visible)return
-    cap.visible=tall
-    position.array.set(tall?portrait:original)
+  // A nearly square tablet can expose only part of the bow. Keep the
+  // glass and the rubber edge joined during a resize. Caching the offsets
+  // avoids rebuilding geometry or uploading vertices on normal frames.
+  const profiles=cap.children.map(part=>{
+    const pos=part.geometry.attributes.position,delta=new Float32Array(pos.count)
+    for(let i=0;i<pos.count;i++){
+      const k=1-pos.getZ(i)/base
+      delta[i]=k*arch(836+pos.getX(i)/k)
+    }
+    return {pos,part,delta,full:pos.array.slice()}
+  })
+  let previous=0
+  return strength=>{
+    if(strength===previous)return
+    previous=strength
+    cap.visible=strength>0
+    if(strength===0||strength===1)position.array.set(strength?portrait:original)
+    else for(let i=0;i<original.length;i++)position.array[i]=original[i]+strength*(portrait[i]-original[i])
+    if(cap.visible)for(const {pos,part,delta,full} of profiles){
+      for(let i=0;i<pos.count;i++)pos.setY(i,full[3*i+1]+(1-strength)*delta[i])
+      pos.needsUpdate=true
+      part.geometry.computeBoundingSphere()
+    }
     position.needsUpdate=true
     geometry.computeBoundingSphere()
   }

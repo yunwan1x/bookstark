@@ -65,13 +65,13 @@ export function airfieldChart(c,r,a) {
 }
 
 export function planner(el) {
-  let revision=0,region,photo,departure,zoom=1
+  let revision=0,region,photo,departure,zoom=1,wake,readingLocal=false
   let globe,frame,drag,manual,moved=false
   el.tabIndex=0
   const controller=new AbortController()
   const on=(type,fn,options)=>el.addEventListener(type,fn,{...options,signal:controller.signal})
   function draw(){
-    if(!departure?.route&&!photo||!el.clientWidth||!el.clientHeight)return
+    if(!departure||!el.clientWidth||!el.clientHeight)return
     const density=Math.max(1.5,Math.min(3,window.devicePixelRatio))
     const width=el.clientWidth,height=el.clientHeight
     el.width=width*density;el.height=height*density
@@ -107,7 +107,7 @@ export function planner(el) {
     c.translate(width/2,height*.52)
     c.scale(scale,scale)
     c.imageSmoothingQuality='high'
-    c.drawImage(photo,-u*proj.width,-v*proj.height,proj.width,proj.height)
+    if(photo)c.drawImage(photo,-u*proj.width,-v*proj.height,proj.width,proj.height)
     c.fillStyle='rgba(10,24,37,.22)'
     c.fillRect(-width/scale,-height/scale,2*width/scale,2*height/scale)
     c.rotate(rotation);c.translate(-s,-x)
@@ -178,11 +178,22 @@ export function planner(el) {
     draw()
   })
   on('lostpointercapture',e=>{if(drag?.id===e.pointerId)drag=null})
-  const observer=new ResizeObserver(draw)
+  const visible=()=>el.clientWidth>0&&el.clientHeight>0
+  const observer=new ResizeObserver(()=>{
+    if(wake&&visible()){wake();wake=null}
+    draw()
+  })
   observer.observe(el)
   function dispose(){
     revision++
+    wake?.()
+    wake=null
+    readingLocal=false
+    el.setAttribute('aria-busy','false')
     globe?.dispose()
+    if(photo)photo.width=photo.height=1
+    // Free the backing store even if the next planner is hidden on a phone.
+    if(el.width!==1||el.height!==1)el.width=el.height=1
     globe=photo=departure=drag=frame=null
     zoom=1;manual=null;moved=false
   }
@@ -192,24 +203,47 @@ export function planner(el) {
     if(start.route?.lat!=null)start={...start,route:{...start.route}}
     if(start.route&&departure?.route){departure=start;return draw()}
     const r=start.region
-    if(!start.route&&region===r&&photo){departure=start;zoom=1;return draw()}
+    if(!start.route&&region===r&&(photo||readingLocal)){departure=start;zoom=1;return draw()}
     dispose()
     departure=start;region=r
     const id=revision
     const title=start.route?'香港至羽田航线图，放大后拖动平移':'机场卫星底图与跑道、滑行道示意'
     el.setAttribute('aria-label',title+'，按加减键缩放，按 0 复位')
     if(el.style)el.style.touchAction=start.route?'none':''
-    if(start.route){
+    // Replace the old bitmap immediately. The current chart remains usable
+    // while its matching satellite layer decodes, even if that layer fails.
+    el.setAttribute('aria-busy','true')
+    try{
       draw()
-      const atlas=await routeTiles()
-      if(id!==revision)return atlas.dispose()
-      globe=atlas
-    }else{
-      const tiles=await readTiles(r)
-      if(id!==revision)return
-      photo=tiles.photo
+      if(start.route){
+        const atlas=await routeTiles()
+        if(id!==revision)return atlas.dispose()
+        globe=atlas
+      }else{
+        // Phones hide the local map until rotation. Do not unpack a
+        // 3072 × 2048 Hong Kong photo for a zero-sized scroll page.
+        readingLocal=true
+        if(!visible()){
+          await new Promise(resolve=>{wake=resolve})
+          if(id!==revision)return
+        }
+        const tiles=await readTiles(r,'plan')
+        if(id!==revision){
+          tiles.photo.width=tiles.photo.height=1
+          return
+        }
+        photo=tiles.photo
+      }
+      draw()
+    }catch(error){
+      // A cancelled selection must not surface an error over the next map.
+      if(id===revision)throw error
+    }finally{
+      if(id===revision){
+        readingLocal=false
+        el.setAttribute('aria-busy','false')
+      }
     }
-    draw()
   }
   show.clear=dispose
   show.dispose=()=>{dispose();observer.disconnect();controller.abort()}

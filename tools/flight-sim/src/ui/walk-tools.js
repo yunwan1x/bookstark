@@ -11,21 +11,57 @@ export function walkTools($){
     next?.setAttribute('aria-current','location')
     current=next
   }
-  function measure(){
-    if(!bar.clientWidth||bar.classList.contains('expanded'))return
-    // Include the space reclaimed by hiding the trigger.
-    const space=bar.clientWidth-8
-    more.hidden=row.offsetWidth<=space
+  // Keep the original buttons in DOM/tab order. Each native swipe lands
+  // on a group of whole labels, including the shorter last group.
+  const buttons=[...row.children]
+  let pages=[],stride=1
+  function reveal(button){
+    const index=pages.findIndex(page=>page.includes(button))
+    if(index>=0)list.scrollLeft=index*stride
   }
-  const size=new ResizeObserver(measure)
+  function measure(anchor){
+    if(!bar.clientWidth||bar.classList.contains('expanded'))return
+    const prior=pages[Math.round(list.scrollLeft/stride)]
+    const keep=anchor||(row.contains(document.activeElement)?document.activeElement:
+      prior?.find(b=>b.classList.contains('current'))||prior?.[0])
+    pages=[]
+    for(const button of buttons){
+      button.removeAttribute('data-start')
+      button.style.removeProperty('--walk-gap')
+    }
+    // Include the space reclaimed by hiding the trigger.
+    more.hidden=row.offsetWidth<=bar.clientWidth-8
+    if(more.hidden)return
+    stride=list.getBoundingClientRect().width
+    const gap=parseFloat(getComputedStyle(row).columnGap)
+    const widths=buttons.map(b=>b.getBoundingClientRect().width)
+    let page,used=0
+    buttons.forEach((button,i)=>{
+      const width=widths[i]
+      if(!width)return
+      if(!page||used+width>stride){
+        if(page)page.at(-1).style.setProperty('--walk-gap',stride-used+'px')
+        pages.push(page=[])
+        button.setAttribute('data-start','')
+        used=0
+      }
+      page.push(button)
+      used+=width+gap
+    })
+    if(page)page.at(-1).style.setProperty('--walk-gap',stride-used+gap+'px')
+    reveal(keep)
+  }
+  const size=new ResizeObserver(()=>measure())
   size.observe(bar)
-  size.observe(row)
+  // A label or its visibility can change while the outer width stays
+  // fixed. Observe button boxes, not the margins we just assigned.
+  for(const button of buttons)size.observe(button)
   function toggle(open){
     bar.classList.toggle('expanded',open)
     more.setAttribute('aria-expanded',String(open))
     more.textContent=open?'收起':'全部'
     list.scrollLeft=list.scrollTop=0
-    if(!open)measure()
+    if(!open)measure(row.querySelector('.current:not([hidden])')||buttons.find(b=>b.offsetWidth))
   }
   function close(){
     if(!bar.classList.contains('expanded'))return false
@@ -33,6 +69,9 @@ export function walkTools($){
     return true
   }
   more.onclick=()=>toggle(!bar.classList.contains('expanded'))
+  row.addEventListener('focusin',e=>{
+    if(!bar.classList.contains('expanded'))reveal(e.target)
+  })
   row.addEventListener('click',e=>{
     if(e.target.closest('button')&&close()&&row.contains(document.activeElement))more.focus({preventScroll:true})
   })

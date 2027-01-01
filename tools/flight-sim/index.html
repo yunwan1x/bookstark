@@ -14,7 +14,7 @@
       <button data-page="record">飞行记录</button><button data-page="settings">设置</button>
     </nav>
     <div class="utilities">
-      <button id="sound" aria-label="开关声音" title="开关声音"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3Z"/><path class="on" d="M16 8q4 4 0 8m3-11q7 7 0 14"/><path class="off" d="m16 9 6 6m0-6-6 6"/></svg></button>
+      <button id="sound" aria-label="开关声音" aria-pressed="true" title="开关声音"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3Z"/><path class="on" d="M16 8q4 4 0 8m3-11q7 7 0 14"/><path class="off" d="m16 9 6 6m0-6-6 6"/></svg></button>
       <button id="expand" aria-label="切换全屏" title="切换全屏"><svg viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5m0 8v5h-5M3 16v5h5"/></svg></button>
     </div>
   </header>
@@ -22,51 +22,61 @@
     <button id="routeLink" title="打开香港至东京羽田的飞行计划"><span>跨场航线</span><b>香港　→　东京羽田</b><small>VHHH　 /　 RJTT　　 2,904 km　 ›</small></button>
     <div class="type"><small id="maker">BOEING</small><h1 id="typeName">747-8</h1><button id="homePaint" type="button" title="进入机库更换机型和涂装"></button></div>
     <div class="depart">
-      <div class="places"><div><b>VHHH</b><span>香港国际</span></div><span class="route"><i>✈︎</i></span><div><b>07R</b><span>本场跑道</span></div></div>
-      <div class="weather"><svg viewBox="0 0 36 28"><path d="M8 25a6 6 0 0 1 0-12 9 9 0 0 1 17 2 5 5 0 0 1 0 10Z"/><path stroke="var(--gold)" d="M20 7a6 6 0 0 1 10 6M25 1v2m7 2 2-2M32 11h3"/></svg><span id="skyName"></span><span id="clockName"></span></div>
+      <div class="places"><div><b>VHHH</b><span>香港国际</span></div><span class="route" aria-hidden="true"><i>✈︎</i><svg viewBox="0 0 28 28"><path d="m6 24 5-20h6l5 20M14 6v3m0 4v3m0 4v4"/></svg></span><div><b>07R</b><span>本场跑道</span></div></div>
+      <div class="weather">
+        <svg viewBox="0 0 36 28" aria-hidden="true">
+          <g data-sky="day"><path d="M8 25a6 6 0 0 1 0-12 9 9 0 0 1 17 2 5 5 0 0 1 0 10Z"/><path stroke="var(--gold)" d="M20 7a6 6 0 0 1 10 6M25 1v2m7 2-2 2m5 5h-2"/></g>
+          <g data-sky="sunset"><path d="M3 19h30M8 23h20M15 27h6"/><path stroke="var(--gold)" d="M10 16a8 8 0 0 1 16 0M18 1v3M7 5l2 2m18 0 2-2M2 14h3m26 0h3"/></g>
+          <g data-sky="night"><path d="M8 18a5 5 0 0 1 0-10 8 8 0 0 1 15 1 4.5 4.5 0 0 1 0 9Z"/><path stroke="#9dd8ff" d="m10 21-2 4m9-4-3 6m10-6-2 4"/><path stroke="#ffe4ac" d="M23 5q1-3 5-4-2 7 6 8-1 4-4 4"/></g>
+        </svg>
+        <span id="skyName"></span><span id="clockName"></span></div>
     </div>
     <div class="launch"><div id="selected"></div><button id="start" class="primary">开始飞行 <span>→</span></button><button id="taxiStart" class="outline" title="发动机已启动，解除驻车后可在机场自由滑行">自由滑行</button><button id="circuit" class="outline">全程飞行</button><button data-page="plan" class="outline">飞行计划</button><button id="practice" class="outline">降落练习</button><button id="terminalStart" class="outline">航站楼</button><button id="boarding" class="outline">廊桥登机</button><button id="explore" class="outline">机场漫步</button></div>
   </section>
   <section id="plan" class="page" hidden>
     <canvas id="map" aria-label="机场卫星图"></canvas>
-    <div class="sidebar">
-      <button class="back" data-page="home">‹　飞行计划</button>
-      <label class="flight-name" for="planModel"><small>机型</small><span id="planPaint"></span></label>
-      <select id="planModel"><option value="b748">波音 747-8</option><option value="a380">空客 A380-800</option></select>
-      <div class="itinerary"><div>VHHH <small>香港国际</small></div><div>07R <small>本场跑道</small></div></div>
-      <label for="stage">开始位置</label><select id="stage"></select>
-      <div id="routePlan" hidden>
-        <small>07R 出发　 ·　34L 进近　 ·　约 3 小时 50 分</small>
-        <label for="routeStart">出发方式</label>
-        <select id="routeStart"><option value="auto">驾驶舱 · 全程辅助</option><option value="manual">驾驶舱 · 手动飞行</option><option value="walk">机位 · 步行登机</option></select>
-        <small>全程辅助可加速至 128×，按 X 接管。<br>设置中可选在线精细地景。</small>
+    <div class="plan-sheet">
+      <div class="sidebar">
+        <button class="back" data-page="home">‹　飞行计划</button>
+        <label class="flight-name" for="planModel"><small>机型</small><span id="planPaint"></span></label>
+        <select id="planModel"><option value="b748">波音 747-8</option><option value="a380">空客 A380-800</option></select>
+        <div class="itinerary"><div>VHHH <small>香港国际</small></div><div>07R <small>本场跑道</small></div></div>
+        <label for="stage">开始位置</label><select id="stage"></select>
+        <div id="routePlan" hidden>
+          <small>07R 出发　 ·　34L 进近　 ·　约 3 小时 50 分</small>
+          <label for="routeStart">出发方式</label>
+          <select id="routeStart"><option value="auto">驾驶舱 · 全程辅助</option><option value="manual">驾驶舱 · 手动飞行</option><option value="walk">机位 · 步行登机</option></select>
+          <small>全程辅助可加速至 128×，按 X 接管。<br>设置中可选在线精细地景。</small>
+        </div>
+        <label id="standLabel" for="standChoice" hidden>出发机位</label>
+        <select id="standChoice" hidden></select>
+        <label id="lessonLabel" for="lesson" hidden>降落方式</label>
+        <select id="lesson" hidden><option value="manual">手动练习 · 已对正</option><option value="challenge">偏航挑战 · 修正中线偏差</option><option value="auto">辅助着陆 · 随时接管</option></select>
+        <label for="weather">光照与天气</label>
+        <select id="weather"><option value="day">下午多云</option><option value="sunset">黄昏</option><option value="night">雨夜</option></select>
+        <div id="fieldAtmosphere">
+          <label for="qnh">当地气压 QNH <output id="qnhValue">1013 hPa</output></label>
+          <input type="range" min="970" max="1040" step="1" id="qnh" value="1013">
+          <label for="isaOffset">机场温差 ΔISA <output id="isaValue">0 °C</output></label>
+          <input type="range" min="-25" max="25" step="1" id="isaOffset" value="0">
+          <div id="fieldConditions" aria-live="polite">
+            <span>机场气温 <b id="fieldTemp"></b></span>
+            <span>气压高度 <b id="fieldPA"></b></span>
+            <span>密度高度 <b id="fieldDA"></b></span>
+          </div>
+        </div>
+        <label for="wind">跑道纵向风 <output id="windSpeed"></output></label>
+        <input type="range" min="-10" max="20" step="1" id="wind" value="0">
+        <label for="crosswind">跑道侧风 <output id="crossSpeed"></output></label>
+        <input type="range" min="-10" max="10" step="1" id="crosswind" value="0">
+        <label for="shear">300 米纵向风差 <output id="shearValue">0 kt</output></label>
+        <input type="range" min="-15" max="15" step="1" id="shear" value="0">
+        <label for="crossShear">300 米侧风差 <output id="crossShearValue">无风差</output></label>
+        <input type="range" min="-12" max="12" step="1" id="crossShear" value="0">
+        <label for="gust">低空阵风增量 <output id="gustValue">关闭</output></label>
+        <input type="range" min="0" max="12" step="1" id="gust" value="0">
+        <canvas id="windProfile" width="600" height="214" role="img"></canvas>
       </div>
-      <label id="standLabel" for="standChoice" hidden>出发机位</label>
-      <select id="standChoice" hidden></select>
-      <label id="lessonLabel" for="lesson" hidden>降落方式</label>
-      <select id="lesson" hidden><option value="manual">手动练习 · 已对正</option><option value="challenge">偏航挑战 · 修正中线偏差</option><option value="auto">辅助着陆 · 随时接管</option></select>
-      <label for="weather">光照与天气</label>
-      <select id="weather"><option value="day">下午多云</option><option value="sunset">黄昏</option><option value="night">雨夜</option></select>
-      <label for="qnh">当地气压 QNH <output id="qnhValue">1013 hPa</output></label>
-      <input type="range" min="970" max="1040" step="1" id="qnh" value="1013">
-      <label for="isaOffset">机场温差 ΔISA <output id="isaValue">0 °C</output></label>
-      <input type="range" min="-25" max="25" step="1" id="isaOffset" value="0">
-      <div id="fieldConditions" aria-live="polite">
-        <span>机场气温 <b id="fieldTemp"></b></span>
-        <span>气压高度 <b id="fieldPA"></b></span>
-        <span>密度高度 <b id="fieldDA"></b></span>
-      </div>
-      <label for="wind">跑道纵向风 <output id="windSpeed"></output></label>
-      <input type="range" min="-10" max="20" step="1" id="wind" value="0">
-      <label for="crosswind">跑道侧风 <output id="crossSpeed"></output></label>
-      <input type="range" min="-10" max="10" step="1" id="crosswind" value="0">
-      <label for="shear">300 米纵向风差 <output id="shearValue">0 kt</output></label>
-      <input type="range" min="-15" max="15" step="1" id="shear" value="0">
-      <label for="crossShear">300 米侧风差 <output id="crossShearValue">无风差</output></label>
-      <input type="range" min="-12" max="12" step="1" id="crossShear" value="0">
-      <label for="gust">低空阵风增量 <output id="gustValue">关闭</output></label>
-      <input type="range" min="0" max="12" step="1" id="gust" value="0">
-      <canvas id="windProfile" width="600" height="214" role="img"></canvas>
       <button id="accept" class="primary">确认计划　✓</button>
     </div>
   </section>
@@ -126,7 +136,7 @@
     <label><input type="checkbox" id="mobile"> 显示触控按键</label>
     <label><input type="checkbox" id="onlineTerrain"> 跨场航线与世界视角 · 在线精细地景</label>
     <small>默认使用内置底图。开启后按模拟飞行位置或观察区域向 EOX 和 AWS 请求影像及高程，浏览器允许时缓存到本地。网络不可用时自动回退。不会请求设备定位。</small>
-    <p>模拟飞行 0.6.4 · 实验版<br>本场与跨场飞行，气动系数为估算。仅供体验，不用于实际驾驶或导航。</p>
+    <p>模拟飞行 0.6.5 · 实验版<br>本场与跨场飞行，气动系数为估算。仅供体验，不用于实际驾驶或导航。</p>
     <small id="credits"></small>
   </section>
   <div id="rain" hidden></div>
@@ -141,8 +151,13 @@
       <button id="leave" hidden>离座</button><button id="gear">轮 ↓</button><button id="flaps">襟翼 20</button><button id="reset">重来</button><button id="exit">退出</button>
     </div>
     <div class="bar" id="seats" hidden>
-      <button data-seat="pilot">前视</button><button data-seat="wide">全舱</button><button data-seat="modes">自动驾驶</button>
-      <button data-seat="power">油门台</button><button data-seat="ceiling">顶板</button><button data-seat="fmc">飞管</button><button data-seat="radios">通信</button><button data-seat="left">机长侧</button><button data-seat="right">副驾侧</button><button data-seat="passenger">客舱</button><button id="inspectDeck" aria-pressed="false">说明</button>
+      <button id="seatPrev" aria-label="上一组视角" aria-controls="seatChoices" hidden></button>
+      <div id="seatChoices" role="group" aria-label="驾驶舱和客舱视角">
+        <button data-seat="pilot">前视</button><button data-seat="wide">全舱</button><button data-seat="modes">自动驾驶</button>
+        <button data-seat="power">油门台</button><button data-seat="ceiling">顶板</button><button data-seat="fmc">飞管</button><button data-seat="radios">通信</button><button data-seat="left">机长侧</button><button data-seat="right">副驾侧</button><button data-seat="passenger">客舱</button>
+      </div>
+      <button id="seatNext" aria-label="下一组视角" aria-controls="seatChoices" hidden></button>
+      <button id="inspectDeck" aria-pressed="false">说明</button>
     </div>
     <aside id="servicePanel" aria-label="客舱控制" hidden></aside>
     <div id="modeLine" hidden></div>
@@ -260,19 +275,75 @@
       <span class="worldPin" id="worldPerson" hidden>我的位置</span><span class="worldPin" id="worldJet" hidden>本机</span>
       <div class="bar" id="worldHint"><span id="worldDrag">拖动平移 · 右键环绕 · 滚轮缩放</span><span>WASD 移动 · Q / E 升降 · H 隐藏</span></div>
     </section>
-    <div id="overlay" hidden><div class="window">
-      <h2 id="status"></h2><p id="event"></p><div id="landingStats" hidden></div>
-      <div id="keys"><p id="a380Note" hidden>空客 A380-800 · 拖动侧杆控制俯仰与横滚。反推只在 2、3 号内侧发动机工作。驾驶舱保留本模拟器通用的飞管和自动驾驶操作。</p><p>空中按 J 站到驾驶舱门内。自动驾驶或全程辅助会继续，手动飞行时由模拟副驾驶临时代飞。步行时恢复 1× 速度，按 J 随时回座。</p><p>W / S　加减油门　　 空格　刹车<br>↓ / ↑　拉杆 / 推杆　 ← / →　左右转向<br>逗号 / 句号　左右独立刹车<br>Q / E　方向舵　　　 G　起落架　 F　襟翼<br>V　切换人称　 C　轮换机位　 O　世界视角<br>A　气动分析　　 P　暂停<br>H　隐藏界面　 Shift + V　全舱 / 前视<br>L　辅助着陆　 R　反推　 B　自动刹车<br>U　起飞 / 复飞　 X　断开自动驾驶<br>T　<span data-label>自动油门</span>　 I　慢车　 K　驻车制动<br>J　离座 / 空中回座　 E　步行交互<br>M　切换操纵方式　 [ / ]　调配平</p><p>默认松杆保持俯仰目标并逐渐平翼。手动配平模式下，升降舵和副翼受动压与阻尼影响，平翼需要反向压杆。点仪表屏放大，再点返回。滚轮调节旋钮，按住脚蹬刹车，上推脚蹬转向。「通信」可收听离线通报，「机长侧」和「副驾侧」可调气压、导航与雨刷。点击飞管数字、行选键和 <span data-label>EXEC</span> 改目标值。</p>
-      <p>全程飞行从停机位登机，按 E 依次登机、上楼、就座。可用全程辅助，按 X 接管。跨场飞行中稳定姿态后可点「恢复全程辅助」。推出后用手轮转向，Q / E 微调。接地后可选自动脱离，滑回机位关车再按 J 下机。</p>
-      <p>从飞行计划选择「香港 · 启动与滑行」。电瓶供电后启动 APU，等转速到 100% 后逐台启动发动机。可用辅助启动及滑行。对正后检查襟翼，解除驻车，预位 RTO 和自动推力，按 <span data-label>TO/GA</span>。速度标记是本模拟的估算值。</p>
-      <p>降落练习已预设起落架和襟翼。保持对正，提示拉平时按 S 收油、短按 ↓ 抬头，提示松杆时松开。接地后按住空格，或点「保持刹车」，可用 R 开反推。</p></div>
-      <p id="walkHelp" hidden>WASD 行走，方向键转向，按住 Shift 加速。拖动环顾，滚轮调整跟随距离，V 或 C 切换人称，O 开关世界视角，H 隐藏界面。按 E 回到客梯、登机或沿内梯前往上层驾驶位。选择廊桥登机时，可从航站楼经闸机和玻璃廊桥进入前舱。顶部地点按钮可以快速移动。</p>
-      <div><button id="continueTaxi" hidden>继续滑行</button><button class="primary" id="leaveAfter" hidden>停机下机</button><button class="primary" id="resume">继续飞行</button><button id="restart">重新开始</button><button id="restartFinal">降落练习</button><button id="quit">返回菜单</button></div>
-    </div></div>
+    <dialog id="overlay" aria-labelledby="status" aria-describedby="event" hidden>
+      <div class="window">
+        <div id="pauseHeading">
+          <h2 id="status" tabindex="-1" autofocus></h2>
+          <p id="event"></p>
+        </div>
+        <div id="pauseBody" tabindex="0" aria-label="操作说明与航段记录">
+          <div id="landingStats" hidden></div>
+          <details id="keys">
+            <summary>操纵说明与快捷键</summary>
+            <p id="a380Note" hidden>空客 A380-800 · 拖动侧杆控制俯仰与横滚。反推只在 2、3 号内侧发动机工作。飞管与自动驾驶沿用本模拟器的通用操作。</p>
+            <p>拖动窗外区域平移视线，用双指或滚轮缩放。点仪表屏放大，再点返回。切到「机长侧」或「副驾侧」可以调气压、导航和雨刷。点「说明」开启只读，可在按键上直接用双指放大。再次点当前机位复位视角。</p>
+            <dl>
+              <div><dt>W / S</dt><dd>加减油门</dd></div>
+              <div><dt>空格</dt><dd>刹车</dd></div>
+              <div><dt>↓ / ↑</dt><dd>拉杆 / 推杆</dd></div>
+              <div><dt>← / →</dt><dd>左右转向</dd></div>
+              <div><dt>逗号 / 句号</dt><dd>左右独立刹车</dd></div>
+              <div><dt>Q / E</dt><dd>方向舵</dd></div>
+              <div><dt>G</dt><dd>起落架</dd></div>
+              <div><dt>F</dt><dd>襟翼</dd></div>
+              <div><dt>D</dt><dd>减速板</dd></div>
+              <div><dt>R</dt><dd>反推</dd></div>
+              <div><dt>B</dt><dd>自动刹车</dd></div>
+              <div><dt>K</dt><dd>驻车制动</dd></div>
+              <div><dt>U</dt><dd>起飞 / 复飞</dd></div>
+              <div><dt>X</dt><dd>断开自动驾驶</dd></div>
+              <div><dt>T</dt><dd data-label>自动油门</dd></div>
+              <div><dt>I</dt><dd>慢车</dd></div>
+              <div><dt>L</dt><dd>辅助着陆</dd></div>
+              <div><dt>M</dt><dd>切换操纵方式</dd></div>
+              <div><dt>[ / ]</dt><dd>调配平</dd></div>
+              <div><dt>V</dt><dd>切换人称</dd></div>
+              <div><dt>C</dt><dd>轮换机位</dd></div>
+              <div><dt>Shift + V</dt><dd>全舱 / 前视</dd></div>
+              <div><dt>O</dt><dd>世界视角</dd></div>
+              <div><dt>A</dt><dd>气动分析</dd></div>
+              <div><dt>P</dt><dd>暂停</dd></div>
+              <div><dt>H</dt><dd>隐藏界面</dd></div>
+              <div><dt>J</dt><dd>离座 / 空中回座</dd></div>
+              <div><dt>E</dt><dd>步行交互</dd></div>
+            </dl>
+            <h3>驾驶舱</h3>
+            <p>默认松杆保持俯仰目标并逐渐平翼。手动配平模式下，升降舵和副翼受动压与阻尼影响，平翼需要反向压杆。滚轮调节旋钮，按住脚蹬刹车，上推脚蹬转向。「通信」可收听离线通报。点击飞管数字、行选键和 <span data-label>EXEC</span> 改目标值。</p>
+            <h3>登机与离座</h3>
+            <p>全程飞行从停机位登机，按 E 依次登机、上楼、就座。可用全程辅助，按 X 接管。跨场飞行中稳定姿态后可点「恢复全程辅助」。</p>
+            <p>空中按 J 站到驾驶舱门内。自动驾驶或全程辅助会继续，手动飞行时由模拟副驾驶临时代飞。步行时恢复 1× 速度，按 J 随时回座。</p>
+            <h3>启动与滑行</h3>
+            <p>从飞行计划选择「香港 · 启动与滑行」。电瓶供电后启动 APU，等转速到 100% 后逐台启动发动机。可用辅助启动及滑行。推出后用手轮转向，Q / E 微调。对正后检查襟翼，解除驻车，预位 RTO 和自动推力，按 <span data-label>TO/GA</span>。速度标记是本模拟的估算值。</p>
+            <h3>降落练习</h3>
+            <p>已预设起落架和襟翼。保持对正，提示拉平时按 S 收油、短按 ↓ 抬头，提示松杆时松开。接地后按住空格，或点「保持刹车」，可用 R 开反推。接地后可选自动脱离，滑回机位关车再按 J 下机。</p>
+          </details>
+          <p id="walkHelp" hidden>WASD 行走，方向键转向，按住 Shift 加速。拖动环顾，滚轮调整跟随距离，V 或 C 切换人称，O 开关世界视角，H 隐藏界面。按 E 回到客梯、登机或沿内梯前往上层驾驶位。选择廊桥登机时，可从航站楼经闸机和玻璃廊桥进入前舱。顶部地点按钮可以快速移动。</p>
+        </div>
+        <div id="pauseActions">
+          <button class="primary" id="resume">继续飞行</button>
+          <button class="primary" id="continueTaxi" hidden>继续滑行</button>
+          <button id="leaveAfter" hidden>停机下机</button>
+          <button id="restart">重新开始</button>
+          <button id="restartFinal">降落练习</button>
+          <button id="quit">返回菜单</button>
+        </div>
+      </div>
+    </dialog>
   </section>
   <div id="paCaption" role="status" hidden></div>
   <div id="deckTip" role="tooltip" hidden></div>
-  <footer id="source" hidden></footer>
+  <footer id="source" hidden><span id="mapCredit"><a href="https://cloudless.eox.at" target="_blank" rel="noopener">EOxCloudless</a> · EOX IT Services GmbH · Copernicus 2016 · USGS</span><span id="spaceCredit" hidden> · NASA</span></footer>
+  <div id="graphicsStatus" role="status" hidden></div>
   <div id="loading" hidden>准备地景…</div>
   <div id="notice" role="status" hidden></div>
 </main>

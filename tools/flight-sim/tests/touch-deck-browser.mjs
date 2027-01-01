@@ -35,7 +35,8 @@ async function redraw(){
   const n=await page.evaluate(()=>window.submissions)
   await page.waitForFunction(n=>{
     const c=document.getElementById('scene')
-    return window.submissions>n&&c.dataset.camera==='cockpit'&&c.width===c.clientWidth&&c.height===c.clientHeight
+    // A new picking map becomes interactive when its camera fence retires.
+    return !document.getElementById('deckHits').inert&&window.submissions>n&&c.dataset.camera==='cockpit'&&c.width===c.clientWidth&&c.height===c.clientHeight
   },n)
 }
 function measure(){
@@ -49,6 +50,18 @@ function measure(){
   const screens=[],keys={},blocked=[]
   const bars=['seats','source','departurePanel','landingCoach','trimBar','advice','journeyPanel','controls','actions']
     .map(el).filter(b=>b.getClientRects().length)
+  const cue=el('cueLine'),throttle=cue.textContent.indexOf('油门＋')
+  let throttleLines
+  if(throttle>=0&&cue.offsetWidth){
+    const span=document.createRange()
+    // Measure the glyphs, including when the label is inside a keycap.
+    const walker=document.createTreeWalker(cue,NodeFilter.SHOW_TEXT)
+    let offset=throttle,node=walker.nextNode()
+    while(node&&offset>=node.length){offset-=node.length;node=walker.nextNode()}
+    span.setStart(node,offset)
+    span.setEnd(node,offset+3)
+    throttleLines=span.getClientRects().length
+  }
   const message=el('notice'),visible=!!message.getClientRects().length
   const notice=visible?{text:message.textContent,rect:rect(message),blocks:bars.filter(e=>
     !e.contains(message)&&overlap(rect(e),rect(message))).map(e=>e.id),
@@ -71,7 +84,7 @@ function measure(){
       covered:bars.reduce((n,e)=>n+overlap(rect(e),[x,y,r,b]),0)})
   }
   const gl=el('scene').getContext('webgl2')
-  return {mode:el('app').dataset.seat,keys,blocked,screens,notice,viewport:[innerWidth,innerHeight],
+  return {mode:el('app').dataset.seat,keys,blocked,screens,notice,throttleLines,viewport:[innerWidth,innerHeight],
     buffer:[gl.drawingBufferWidth,gl.drawingBufferHeight],lost:gl.isContextLost(),error:gl.getError(),
     clean:el('app').classList.contains('clean'),ground:el('groundMode').textContent}
 }
@@ -81,6 +94,7 @@ async function shot(key){
   assert.equal(row.clean,false)
   assert.equal(row.error,0)
   assert.equal(row.lost,false)
+  if(row.throttleLines>1)defects.push(key+' throttle control name split over lines')
   if(row.blocked.length)defects.push(key+' inaccessible touch keys '+row.blocked.join(','))
   if(row.notice&&(row.notice.blocks.length||row.notice.catches))defects.push(key+' overlapping or interactive message')
   for(const [id,{size,overlap}] of Object.entries(row.keys)){

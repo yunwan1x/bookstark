@@ -15,13 +15,14 @@ export function deckTransmission(wide,crew=false){
   uniform vec3 crewEye;
   uniform float crewMix;`:''}
   uniform vec3 glassCabin;
+  uniform vec2 legendOutput;
   varying vec3 paneSight,paneNormal;
   float padContour(vec2 p,vec2 size,float radius){
     vec2 q=abs(p)-size+radius;
     return length(max(q,0.))+min(max(q.x,q.y),0.)-radius;
   }
   ${oppositeWindows(wide)}
-  vec3 behindPane(vec3 look,float ct,float pixel){
+  vec3 behindPane(vec3 look,float ct,float pixel,vec3 apronSpill){
     vec3 travel=normalize(paneSight);
     vec3 start=panePoint+.023*refract(travel,normalize(paneNormal),1./1.5)/ct;
     start-=vec3(0.,${height},${z});
@@ -31,7 +32,7 @@ export function deckTransmission(wide,crew=false){
     vec3 sun=glassLight*vec3(.94,.968,1.);
     vec3 lamp=glassCabin.x*vec3(.27,.182,.095);
     vec3 bounce=glassCabin.y*vec3(.052,.022,.009)+glassCabin.z*vec3(.006,.015,.022);
-    vec3 light=sun*.114+lamp;
+    vec3 light=sun*.114+lamp+apronSpill;
     // A diagonal view can see daylight through the far side windows.
     // The narrow gap between the two appears behind the moving headrest.
     vec2 farSide=farWindow(start,travel,width);
@@ -39,7 +40,17 @@ export function deckTransmission(wide,crew=false){
     float depth=farSide.y;
     vec3 across=inverseTransformDirection(-look,viewMatrix);
     vec3 exterior=glassScene(across);
-    vec3 rear=light*trim*.078;
+    // Secondary light on the rear liner from the instrument units and
+    // engraved legends. Trace it to the bulkhead instead of tinting an
+    // entire pane. The dash shades the upper part of the partition.
+    vec3 wall=start+travel*((-.67-start.z)*inv.z);
+    float span=abs(wall.x);
+    float lateral=1.-smoothstep(.91,1.54,span);
+    float pool=1./(1.+1.9*dot(wall.xy-vec2(0.,.97),wall.xy-vec2(0.,.97)));
+    float row=lateral*(1.-smoothstep(1.29,1.93,wall.y));
+    vec3 engraving=vec3(.0088,.0052,.0027)*legendOutput.x;
+    vec3 spill=(bounce*(.24+.3*pool)+engraving)*(.39+.61*row);
+    vec3 rear=light*trim*.078+spill*trim;
     rear+=light*.13*(1.-smoothstep(.0,.21,abs(aperture-.109)));
     rear*=.62+.38*smoothstep(-.031,.025,aperture);
     rear=mix(rear,exterior*vec3(.38,.48,.50),1.-smoothstep(-width,width,aperture));
@@ -84,7 +95,9 @@ export function deckTransmission(wide,crew=false){
     float edge=1.-smoothstep(.012,.069+width,abs(aft+.044));
     float vent=(1.-smoothstep(.013,.018+width,abs(fore-.213)))*
       smoothstep(.039,.084,side)*(1.-smoothstep(.917,1.085,side));
-    vec3 pad=(sun*.021+lamp*.082+bounce*.048)*(.89-.68*vent+.48*edge);
+    // The rolled edge catches more of the legends than the matt top.
+    vec3 pad=(sun*.021+lamp*.082+bounce*.074+apronSpill*.092+
+              engraving*(.24+.48*edge))*(.89-.68*vent+.48*edge);
     pad*=.4+.6*smoothstep(-.011,.17,fore);
     // In a steep downward view the centre pedestal and carpet receive
     // indirect instrument light, never a second reflection of the sky.
@@ -92,8 +105,8 @@ export function deckTransmission(wide,crew=false){
       float well=(.647-start.y)*inv.y;
       vec3 consolePoint=start+travel*well;
       float aisle=padContour(consolePoint.xz-vec2(0.,-2.618),vec2(.29,.45),.041);
-      vec3 carpet=.036*light+.045*bounce;
-      vec3 centre=light*trim*(.19+.07*cos(61.*consolePoint.z))+bounce*.59;
+      vec3 carpet=.036*light+.074*bounce+.18*engraving;
+      vec3 centre=light*trim*(.19+.07*cos(61.*consolePoint.z))+bounce*.59+engraving*.72;
       vec3 bottom=mix(centre,carpet,smoothstep(-width,width,aisle));
       rear=mix(rear,bottom,smoothstep(.31,.71,-travel.y));
       rear=mix(rear,pad,1.-smoothstep(-width,width,hood));
@@ -102,8 +115,8 @@ export function deckTransmission(wide,crew=false){
     if(up>0.&&up<depth&&travel.y>0.){
       vec3 roof=start+travel*up;
       float visor=padContour(roof.xz-vec2(0.,-2.04),vec2(.457,.928),.08);
-      vec3 ceiling=.15*trim*light;
-      rear=mix(.048*light+.08*bounce,ceiling,smoothstep(-width,width,visor));
+      vec3 ceiling=.15*trim*light+vec3(.003,.0021,.0011)*legendOutput.y;
+      rear=mix(.048*light+.08*bounce+vec3(.0055,.0032,.0017)*legendOutput.y,ceiling,smoothstep(-width,width,visor));
     }
     return mix(rear,(light+lamp*.08)*.105,.78*smoothstep(.019,.108,pixel));
   }`

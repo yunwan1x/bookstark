@@ -20,6 +20,7 @@ export function floorReflection(floor,software,wet=false) {
   const rainTime={value:0},clip={value:new T.Vector2()}
   const lastEye=new T.Vector3(),lastPose=new T.Quaternion(),lastProjection=new T.Matrix4()
   let lastService=-Infinity
+  buffer.addEventListener('dispose',()=>{lastService=-Infinity})
   // An inactive shader branch alone cannot prevent a WebGL feedback loop
   // if a receiver is accidentally included in the reflected camera's layer.
   function bind(visible){
@@ -111,6 +112,7 @@ export function floorReflection(floor,software,wet=false) {
     pendingCamera=pendingAircraft=null
   }
   const mirror={
+    uploadTarget:buffer,
     // Evaluate the active model after its suspension and attitude update.
     // Cached airports must not hold references to a previous aircraft.
     beacon(lamp){

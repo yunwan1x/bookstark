@@ -1,9 +1,13 @@
 import * as T from 'three'
 import {strut,weld} from './airframe-geometry.js'
 import {motion,park,travel} from './wiper-drive.js'
+import {rainExposure} from '../sim/rain.js'
 
 const vec=()=>new T.Vector3()
 const stripCount=16
+// Lower seal run-out, as a fraction of the glass height. The spring
+// settles here on the outward stroke and lifts here on the return.
+export const sillSeat=.031
 
 // A fixed-axis crank swings over a curved pane. Project the actual triangles
 // onto its plane, then lift each blade station back to the glass. The arm
@@ -16,28 +20,30 @@ function fitPane(geometry,wide,side,coords,offset){
   const last=points.length-row
   const along=points[row-1].clone().sub(points[0]).normalize()
   const up=points[last].clone().sub(points[0]).projectOnPlane(along).normalize()
-  // Inboard mounting on the sill. The shaft offsets, sweep stops and arm
-  // dimensions are visual estimates fitted to the two model apertures.
+  // A380 and 747-8 nose photos show the parked rubber below the lower
+  // retainer. The offsets, clearances and linkage dimensions are model
+  // fits. Treat the A380 lifting roller as a cam profile at the seal.
   const anchor=(wide?.186:.157)*(row-1),i=Math.floor(anchor)
   const axle=vec().lerpVectors(normals[i],normals[i+1],anchor-i).normalize()
-  const hinge=vec().lerpVectors(points[i],points[i+1],anchor-i).addScaledVector(up,wide?-.047:-.064)
+  const hinge=vec().lerpVectors(points[i],points[i+1],anchor-i).addScaledVector(up,wide?-.191:-.17)
+  const axis=vec().crossVectors(along,up)
   const flat=points.map((point,k)=>{
     const p=point.clone().sub(hinge)
     const q=new T.Vector2(p.dot(along),p.dot(up))
     coords.setXYZ(offset+k,q.x,q.y,side)
     return q
   })
-  const border=flat.slice(0,row)
-  const crank=Math.max(...border.map(q=>q.y))+.024
+  // Extend only the lower edge of the search polygon down to the
+  // spindle. A blade may leave the glass at the sill, never at a post.
+  const border=[new T.Vector2(flat[0].x,0),new T.Vector2(flat[row-1].x,0),flat[row-1]]
+  const crank=wide?.022:.019
   for(let k=row*2-1;k<last;k+=row)border.push(flat[k])
   for(let k=points.length-1;k>=last;k--)border.push(flat[k])
-  for(let k=last-row;k>0;k-=row)border.push(flat[k])
+  for(let k=last-row;k>=0;k-=row)border.push(flat[k])
 
   // Intersect a rotating line, offset by the crank, with the perimeter.
-  // Pick the largest wiped area that fits the aperture for the entire
-  // stroke. A few extra degrees near the upper post may require a much
-  // shorter blade. The offset cancels out of the annular sector's area.
-  let start=.119,end=Infinity,area=0,inner,outer,stop
+  // Maximise the swept sector. The offset cancels out of its area.
+  let start=wide?.30:.265,end=Infinity,area=0,inner,outer,stop
   for(let j=0;j<=48;j++){
     const angle=travel*j/48,c=Math.cos(angle),s=Math.sin(angle)
     let low=Infinity,high=-Infinity
@@ -47,11 +53,15 @@ function fitPane(geometry,wide,side,coords,offset){
       if((u>0)===(v>0))continue
       const t=u/(u-v)
       const r=c*(a.x+(b.x-a.x)*t)+s*(a.y+(b.y-a.y)*t)
-      low=Math.min(low,r)
-      high=Math.max(high,r)
+      // Near the A380 centre post the blade and edge are almost parallel.
+      // A fixed inset along the rubber would leave its end on the seal.
+      // Keep 18 mm measured perpendicular to the edge as well.
+      const inset=Math.max(.026,.018*a.distanceTo(b)/Math.abs(u-v))
+      if(u>v)low=Math.min(low,r+inset)
+      else high=Math.max(high,r-inset)
     }
-    start=Math.max(start,low+.026)
-    end=Math.min(end,high-.026)
+    start=Math.max(start,low)
+    end=Math.min(end,high)
     if(end<=start)break
     const swept=.5*angle*(end*end-start*start)
     if(swept>area){
@@ -69,6 +79,21 @@ function fitPane(geometry,wide,side,coords,offset){
     if(Math.abs(det)>1.e-10)faces.push({a,b,d,p,e,f,inv:1/det})
   }
   function contact(x,y,point,n){
+    // Below the aperture continue the curved sill along its local
+    // tangent. Extrapolating whichever glass triangle was closest made
+    // a returning tip jump between adjacent facets on the nose.
+    if(x>=flat[0].x&&x<=flat[row-1].x){
+      let k=1
+      while(k<row-1&&flat[k].x<x)k++
+      const a=flat[k-1],b=flat[k],t=(x-a.x)/(b.x-a.x)
+      const dy=y-T.MathUtils.lerp(a.y,b.y,t)
+      if(dy<0){
+        n.lerpVectors(normals[k-1],normals[k],t).normalize()
+        point.lerpVectors(points[k-1],points[k],t).addScaledVector(up,dy)
+        point.addScaledVector(axis,-dy*n.dot(up)/n.dot(axis))
+        return 0
+      }
+    }
     let best=-Infinity,selected,w1,w2
     for(const face of faces){
       const {p,e,f,inv}=face,dx=x-p.x,dy=y-p.y
@@ -81,8 +106,41 @@ function fitPane(geometry,wide,side,coords,offset){
     const {a,b,d}=selected
     point.copy(points[a]).multiplyScalar(1-w1-w2).addScaledVector(points[b],w1).addScaledVector(points[d],w2)
     n.copy(normals[a]).multiplyScalar(1-w1-w2).addScaledVector(normals[b],w1).addScaledVector(normals[d],w2).normalize()
+    return uv.getY(a)*(1-w1-w2)+uv.getY(b)*w1+uv.getY(d)*w2
   }
+  contact(0,0,hinge,axle)
   return {hinge,axle,along,inner,outer,crank,stop,contact}
+}
+
+// Each assembly shares a mesh, even where spring steel meets the rubber.
+// An 8-bit triplet records dry roughness, wet roughness and metal fraction
+// per link. Powder coating stays dielectric, including over metal. These
+// are visual fits. The rain film is the same deposit as the outside glass.
+const rubber={paint:0x111519,dry:.82,wet:.4,metal:0}
+const alloy={paint:0x38434d,dry:.53,wet:.255,metal:.045}
+const brushed={paint:0x929ba3,dry:.39,wet:.23,metal:.87}
+function bladeFinish(gear,parts){
+  const film={value:0}
+  const packed=new T.InstancedBufferAttribute(new Uint8Array(3*parts.length),3,true)
+  const color=new T.Color()
+  for(const [k,{finish}] of parts.entries()){
+    gear.setColorAt(k,color.setHex(finish.paint))
+    packed.setXYZ(k,finish.dry,finish.wet,finish.metal)
+  }
+  gear.geometry.setAttribute('bladeFinish',packed)
+  gear.material.customProgramCacheKey=()=>'exterior-wiper-coatings'
+  gear.material.onBeforeCompile=shader=>{
+    shader.uniforms.bladeFilm=film
+    shader.vertexShader='attribute vec3 bladeFinish; uniform float bladeFilm; varying vec2 bladeSurface;\n'+
+      shader.vertexShader.replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        bladeSurface=vec2(mix(bladeFinish.x,bladeFinish.y,bladeFilm),bladeFinish.z);
+      `)
+    shader.fragmentShader='varying vec2 bladeSurface;\n'+shader.fragmentShader
+      .replace('#include <roughnessmap_fragment>','float roughnessFactor=bladeSurface.x;')
+      .replace('#include <metalnessmap_fragment>','float metalnessFactor=bladeSurface.y;')
+  }
+  return film
 }
 
 function mechanism(body,m,profile,parts){
@@ -93,8 +151,7 @@ function mechanism(body,m,profile,parts){
   strut(body,m.titanium,shaft(.013).toArray(),shaft(.039).toArray(),.03,.026,12)
   strut(body,m.steel,shaft(.039).toArray(),shaft(.059).toArray(),.016,.016,6)
 
-  const rubber=0x111519,alloy=0x343e47,brushed=0x7a828a
-  const rail=(a,b,n,w,h,color)=>parts.push({a,b,n,w,h,color})
+  const rail=(a,b,n,w,h,finish)=>parts.push({a,b,n,w,h,finish})
   const stations=Array.from({length:stripCount+1},()=>({
     point:vec(),n:vec(),blade:vec(),back:vec(),joint:vec(),cap:vec()
   }))
@@ -131,9 +188,11 @@ function mechanism(body,m,profile,parts){
     for(let k=0;k<=stripCount;k++){
       const r=inner+(outer-inner)*k/stripCount
       const {point,n,blade,back,joint,cap}=stations[k]
-      contact(c*r-s*crank,s*r+c*crank,point,n)
-      blade.copy(point).addScaledVector(n,.007)
-      back.copy(point).addScaledVector(n,.015)
+      const v=contact(c*r-s*crank,s*r+c*crank,point,n)
+      const lift=(1-T.MathUtils.smoothstep(v,0,sillSeat))*.014
+      point.addScaledVector(n,lift)
+      blade.copy(point).addScaledVector(n,.0053)
+      back.copy(point).addScaledVector(n,.013)
       joint.copy(point).addScaledVector(n,k===8?.058:.038)
       cap.copy(point).addScaledVector(n,k===8?.072:k===4||k===12?.046:.022)
     }
@@ -167,13 +226,13 @@ export function weldNose(body,m,wide){
   const glass=body.children.find(o=>o.material===m.glass)
   glass.geometry.setAttribute('wiperPlane',coords)
   const gear=new T.InstancedMesh(new T.CylinderGeometry(1,1,1,8),
-    new T.MeshStandardMaterial({roughness:.49,metalness:.34}),parts.length)
+    new T.MeshStandardMaterial(),parts.length)
   gear.name='Exterior windshield wipers'
   gear.userData.stripCount=stripCount
   gear.instanceMatrix.setUsage(T.DynamicDrawUsage)
   gear.boundingBox=new T.Box3().setFromBufferAttribute(glass.geometry.attributes.position).expandByScalar(.25)
   gear.boundingSphere=gear.boundingBox.getBoundingSphere(new T.Sphere())
-  for(let k=0;k<parts.length;k++)gear.setColorAt(k,new T.Color(parts[k].color))
+  const film=bladeFinish(gear,parts)
   const x=vec(),y=vec(),z=vec(),centre=vec(),transform=new T.Matrix4()
   function pose(motors){
     const left=arms[0](motors?.[0].angle??park)
@@ -192,6 +251,9 @@ export function weldNose(body,m,wide){
   }
   pose()
   body.add(gear)
-  body.userData.wipers=a=>pose(motion(a))
+  body.userData.wipers=a=>{
+    film.value=a.system?.instruments?.rainFilm??rainExposure(a)
+    pose(motion(a))
+  }
   return body
 }

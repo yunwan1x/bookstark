@@ -7,18 +7,18 @@ import {stands} from '../src/sim/taxiways.js'
 
 const result=await build({
   entryPoints:['src/ui/map.js'],bundle:true,write:false,format:'esm',
-  banner:{js:'const window={devicePixelRatio:2},ResizeObserver=class {observe(){} disconnect(){}}'},
+  banner:{js:'const window={devicePixelRatio:2},ResizeObserver=class {constructor(callback){this.callback=callback} observe(el){el.resize=this.callback} disconnect(){}}'},
   plugins:[{name:'mock-satellite',setup(build){
     build.onLoad({filter:/geo-tiles\.js$/},()=>({contents:'export async function openTiles(){return {tiles:new Set([{x:0,y:0,z:0,image:{}}]),dispose(){}}}'}))
-    build.onLoad({filter:/terrain\.js$/},()=>({contents:'export async function readTiles(){return {photo:{}}}'}))
+    build.onLoad({filter:/terrain\.js$/},()=>({contents:'export async function readTiles(r,kind){if(kind!=="plan")throw Error("Unnecessary map layers");r.onRead?.();if(r.offlineFailure)throw Error("No tiles");return {photo:{width:32,height:32}}}'}))
   }}]
 })
 const {planner}=await import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].contents).toString('base64'))
 
 // The chart uses uniform scaling, so track one angle and a scale per state.
 function chart(clientWidth,clientHeight){
-  const events={},stack=[],labels=new Map(),dashes=[]
-  let state,photo
+  const events={},stack=[],labels=new Map(),dashes=[],dots=[],attrs={}
+  let state,photo,source
   const point=(x,y)=>{
     const {u,v,angle,k}=state,c=k*Math.cos(angle),s=k*Math.sin(angle)
     return {u:u+x*c-y*s,v:v+x*s+y*c,angle,k}
@@ -29,15 +29,37 @@ function chart(clientWidth,clientHeight){
     scale(n){state={...state,k:state.k*n}},
     translate(x,y){state=point(x,y)},rotate(n){state={...state,angle:state.angle+n}},
     measureText(){return {width:140}},
-    drawImage(_,x,y){photo=point(x,y)},
+    drawImage(img,x,y){photo=point(x,y);source=img},
+    arc(x,y,r){if(r===6)dots.push(point(x,y))},
     fillText(text,x,y){labels.set(text,point(x,y))}
   },{get:(target,key)=>target[key]??(()=>{})})
-  const show=planner({clientWidth,clientHeight,setAttribute(){},setPointerCapture(){},
+  const canvas={clientWidth,clientHeight,setAttribute(k,v){attrs[k]=v},setPointerCapture(){},
     addEventListener(key,fn){events[key]=fn},
-    getContext(){dashes.length=0;state={u:0,v:0,k:.5,angle:0};labels.clear();return c}
-  })
-  return {show,events,dashes,press:key=>events.keydown({key}),labels,photo:()=>photo}
+    getContext(){dashes.length=dots.length=0;state={u:0,v:0,k:.5,angle:0};photo=null;labels.clear();return c}
+  }
+  return {show:planner(canvas),canvas,dots,attrs,events,dashes,press:key=>events.keydown({key}),labels,photo:()=>photo,source:()=>source}
 }
+
+test('a new plan owns map readiness even when the previous atlas resolves late',async()=>{
+  const map=chart(320,171)
+  const first=map.show(scenarios.final)
+  assert.ok(map.labels.has(scenarios.final.name)&&!map.photo(),'airport diagram precedes the photo')
+  const route=map.show({...scenarios.circuit,route:true})
+  assert.equal(map.attrs['aria-busy'],'true')
+  await first
+  assert.equal(map.attrs['aria-busy'],'true')
+  await route
+  assert.equal(map.attrs['aria-busy'],'false')
+  assert.ok(map.photo())
+  const back=map.show(scenarios.final)
+  assert.equal(map.attrs['aria-busy'],'true')
+  assert.ok(map.labels.has(scenarios.final.name)&&!map.photo(),'previous route bitmap replaced')
+  map.show.clear()
+  assert.equal(map.canvas.width*map.canvas.height,1)
+  await back
+  assert.equal(map.attrs['aria-busy'],'false')
+  map.show.dispose()
+})
 
 test('airport charts keep labels upright and aircraft aligned with imagery across zoom and stand changes',async()=>{
   for(const [width,height] of [[640,840],[970,420]]){
@@ -59,6 +81,80 @@ test('airport charts keep labels upright and aircraft aligned with imagery acros
         assert.ok(label.u>=81&&label.u<=width-81&&label.v>18&&py<height-12,scenario.name)
       }
     }
+  }
+})
+
+test('the hidden local planner reads once on rotation, shares pending work and frees both canvases',async()=>{
+  const map=chart(0,0)
+  let reads=0
+  const region={...scenarios.circuit.region,onRead(){reads++}}
+  const hidden=map.show({...scenarios.circuit,region})
+  assert.equal(reads,0)
+  map.show.clear()
+  await hidden
+  assert.equal(reads,0)
+  const visible=map.show({...scenarios.circuit,region})
+  await map.show({...scenarios.takeoff,region})
+  assert.equal(reads,0)
+  Object.assign(map.canvas,{clientWidth:524,clientHeight:348})
+  map.canvas.resize()
+  await visible
+  assert.equal(reads,1)
+  assert.ok(map.photo()&&map.source().width===32)
+  const image=map.source()
+  map.show.clear()
+  assert.equal(image.width*image.height,1)
+  assert.equal(map.canvas.width*map.canvas.height,1)
+})
+
+test('abandoned tile failures are silent and current failures keep the selected runway diagram',async()=>{
+  const map=chart(640,540)
+  const missing={...scenarios.final,region:{...scenarios.final.region,offlineFailure:true}}
+  const stale=map.show(missing)
+  await map.show(scenarios.takeoff)
+  await stale
+  assert.ok(map.labels.has('VHHH · 07R')&&map.photo())
+  await assert.rejects(map.show(missing),/No tiles/)
+  assert.equal(map.attrs['aria-busy'],'false')
+  assert.ok(map.labels.has(scenarios.final.name)&&!map.photo())
+  await map.show(scenarios.final)
+  assert.ok(map.photo())
+})
+
+test('flight plan overview keeps both airport rings out of the zoom controls',async()=>{
+  for(const [width,height] of [[248,278],[270,278],[320,154],[320,171],[524,344]]){
+    const map=chart(width,height)
+    await map.show({...scenarios.circuit,route:true})
+    const [start,end]=map.dots
+    assert.equal(map.dots.length,2)
+    assert.ok(start.u>=12&&end.u>start.u&&end.u<=width-70,'airport obscured at '+width)
+    assert.ok(start.v<height-10&&end.v>10)
+  }
+})
+
+test('first zoom on a compact plan keeps both endpoints clear of the rail, title and credits',async()=>{
+  for(const [width,height] of [[240,278],[248,278],[270,278],[320,154],[320,171],[390,211],[524,344]]){
+    const map=chart(width,height)
+    await map.show({...scenarios.circuit,route:true})
+    const initial=map.photo(),distances=[]
+    for(let i=0;i<2;i++){
+      if(i)map.press('+')
+      assert.equal(map.dots.length,2)
+      const [origin,end]=map.dots
+      distances.push(Math.hypot(end.u-origin.u,origin.v-end.v))
+      for(const {u,v} of map.dots){
+        assert.ok(u>=12&&u<=width-69&&v>=12&&v<=height-28,'ring clearance at '+width+'x'+height)
+      }
+      for(const id of ['VHHH','RJTT']){
+        const {u,v}=map.labels.get(id)
+        assert.ok(u-28>=0&&u+28<=width-(height<170?42:58),id+' under buttons at '+width)
+        assert.ok(u-28>=178||v-19>=50,id+' under distance at '+width+'x'+height)
+      }
+    }
+    assert.ok(Math.abs(distances[1]/distances[0]-1.6)<1e-6,'geography moved independently of the chart')
+    map.press('0')
+    assert.deepEqual(map.photo(),initial)
+    map.show.dispose()
   }
 })
 

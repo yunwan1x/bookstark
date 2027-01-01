@@ -48,11 +48,26 @@ export function routeMap(c,w,h,tiles,{flight,pts,zoom=1,manual}){
   const bounds=track||[xy(start),xy(end),...(live?[xy(live)]:[])]
   const x=bounds.map(p=>p[0]),y=bounds.map(p=>p[1])
   const left=Math.min(...x),right=Math.max(...x),top=Math.min(...y),bottom=Math.max(...y)
-  const fit=manual?.fit??Math.min(Math.max(w*.55,w-(pts?140:190))/Math.max(.003,right-left),
-    Math.max(h*.55,h-124)/Math.max(.002,bottom-top))
+  // Preserve the first zoom step on the compact planning chart. Leave room
+  // for the north rail, 6px airport rings, distance title and attribution.
+  // Only the automatic framing changes. Dragging and wheel zoom still pin
+  // the selected geographical point and live flights follow the aircraft.
+  const compact=!live&&!pts&&!manual&&(w<540||h<240)
+  const span=Math.max(w*.55,w-(pts?140:190))
+  const fitWidth=compact?Math.min(span,Math.max(1,w-84)/1.6):span
+  const fitHeight=Math.max(h*.55,h-124)
+  const usable=compact?Math.min(fitHeight,Math.max(1,h-(h>=240&&w<320?134:44))/1.6):fitHeight
+  const fit=manual?.fit??Math.min(fitWidth/Math.max(.003,right-left),usable/Math.max(.002,bottom-top))
   const scale=Math.max(1,zoom*fit),mid=[(left+right)/2,(top+bottom)/2]
   const focus=live?xy(live,manual?.centre[0]):mid
   const centre=manual?.centre||mid.map((d,i)=>focus[i]+(d-focus[i])/zoom)
+  if(compact){
+    const size=fit*Math.min(zoom,1.6)
+    const dx=(w-size*(right-left))/2,dy=(h-size*(bottom-top))/2
+    centre[0]+=Math.max(0,70-dx)/scale
+    const minTop=h>=240&&w<320?104:12
+    centre[1]-=clamp(0,minTop-dy,dy-30)/scale
+  }
   const u=w/2-scale*centre[0],v=h/2-scale*centre[1]
   const pixel=([x,y])=>[x*scale+u,y*scale+v]
   c.fillStyle='#183d54';c.fillRect(0,0,w,h)
@@ -123,7 +138,7 @@ export function routeMap(c,w,h,tiles,{flight,pts,zoom=1,manual}){
     const [x,y]=pixel(xy(airport,centre[0])),origin=airport===start
     if(x<0||y<0||x>w||y>h)continue
     const width=small?56:114
-    const cy=clamp(y+(origin||y>54?-34:34),18,h-32)
+    const cy=clamp(y+(origin||y>(compact?101:54)?-34:34),18,h-32)
     const space=pts||cy>160?6:h<170?48:65
     const cx=clamp(x+(origin?-1:1)*(small?0:19),width/2+6,w-width/2-space)
     c.fillStyle=ink;c.beginPath();c.arc(x,y,6,0,Math.PI*2);c.fill()

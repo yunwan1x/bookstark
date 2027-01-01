@@ -107,6 +107,7 @@ export function cloudPass(scene,weather,quality,software,light,{name,integrate,p
   let valid=false,canvas,frame
   const invalidate=()=>{valid=false}
   return {
+    uploadRoot:pass,
     get visible(){return veil.visible},
     get erosion(){return turbulence().image},
     attach:scattering?.attach,

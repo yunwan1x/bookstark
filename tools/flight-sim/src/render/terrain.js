@@ -44,8 +44,10 @@ const bytes=data=>typeof data==='function'?data():data
 export async function readTiles(r,chart=false) {
   const layer=rasterReader(r,await bytes(r.id==='hk'?hk:tokyo))
   if(chart){
-    // For playback, skip the elevation payload and decode only imagery.
+    // Both charts skip the elevation grid. Planning needs only the local
+    // photo, while track playback also covers the surrounding coastline.
     await layer(r.demScale,true)
+    if(chart==='plan')return {photo:await layer(1)}
     const wide=rasterReader(chartRegion(r),await bytes(r.id==='hk'?coastHK:coastJP))
     const [photo,overview]=await Promise.all([layer(1),wide(1)])
     return {photo,overview}

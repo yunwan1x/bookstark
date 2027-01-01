@@ -48,6 +48,45 @@ function resourcesOf(root,visit){
   })
 }
 
+// A restored WebGL context has a new buffer and VAO cache. Retire the old
+// per-object listeners while their context is still lost, including objects
+// in inactive stations and offscreen passes. Keep CPU owners (materials,
+// skeletons, object trees, canvas images and their callbacks) alive.
+export function releaseUploads(device,roots,extra=[]){
+  const uploads=new Set(),materials=new Set()
+  function texture(t){
+    if(t?.isTexture)uploads.add(t.renderTarget||t)
+    else if(t?.isRenderTarget)uploads.add(t)
+  }
+  function samplers(uniforms){
+    if(!uniforms)return
+    for(const {value} of Object.values(uniforms)){
+      if(Array.isArray(value))value.forEach(texture)
+      else texture(value)
+    }
+  }
+  function visit(item){
+    if(item.isMaterial){
+      if(materials.has(item))return
+      materials.add(item)
+      samplers(item.uniforms)
+      // Standard materials can acquire extra samplers in onBeforeCompile.
+      if(device.properties.has(item))samplers(device.properties.get(item).uniforms)
+    }else if(item.isBufferGeometry||item.isInstancedMesh){
+      uploads.add(item)
+      texture(item.morphTexture)
+    }else if(item.isTexture)texture(item)
+    else texture(item.boneTexture)
+  }
+  for(const root of roots)if(root){
+    texture(root.environment)
+    texture(root.background)
+    resourcesOf(root,visit)
+  }
+  extra.forEach(texture)
+  for(const resource of uploads)resource.dispatchEvent({type:'dispose'})
+}
+
 export function dispose(root){
   const resources=new Set()
   resourcesOf(root,r=>resources.add(r))

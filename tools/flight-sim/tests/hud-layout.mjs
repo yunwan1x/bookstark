@@ -26,7 +26,12 @@ const bundle=await build({
   $('scene').hidden=$('flight').hidden=false
   app.dataset.page='flight'
   const a=createFlight('final',{model:'a380',auto:true,wet:true})
-  const states={start:createFlight('takeoff'),short:structuredClone(a)}
+  const states={start:createFlight('takeoff'),parked:createFlight('takeoff',{model:'a380',wet:true}),short:structuredClone(a)}
+  if(!states.parked.system.parking)command(states.parked,'parking')
+  states.gate=createFlight('circuit')
+  command(states.gate,'battery')
+  command(states.gate,'apu')
+  for(let i=0;i<120;i++)step(states.gate)
   const trimMessage=command(createFlight('takeoff'),'control','touch')
   for(let i=0;i<120*60&&!a.touch;i++)step(a)
   for(let i=0;i<120;i++)step(a)
@@ -56,8 +61,10 @@ const bundle=await build({
     journeyHUD(flight,false)
     const cue=$('cueLine')||$('advice')
     cue.hidden=false
-    cue.textContent=flight.ground.guide?'沿黄线滑往机位 P1 · 余 '+Math.round(flight.ground.remaining)+' m':
+    const text=flight.ground.guide?'沿黄线滑往机位 P1 · 余 '+Math.round(flight.ground.remaining)+' m':
       departureCue(flight,touch)||cues(flight,touch)
+    if(departure.setCueLine)departure.setCueLine(cue,text)
+    else cue.textContent=text
     const message=$('notice')
     message.hidden=!(view==='trim'&&touch&&phase==='start')
     if(!message.hidden){
@@ -71,7 +78,7 @@ const html=(await readFile(resolve(src,'index.html'),'utf8')).replace('/* bundle
   await readFile(resolve(src,'style.css'),'utf8'))
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM,args:['--no-sandbox']})
 const sizes=[[320,568],[320,690],[360,640],[390,844],[430,932],[568,320],[640,360],[690,320],[768,1024],
-  [844,390],[916,484],[960,540],[961,540],[1024,768],[1220,686],[1280,720],[1366,768],[1440,810],[1920,1080]]
+  [844,390],[916,484],[960,540],[961,540],[1000,563],[1024,768],[1120,630],[1220,686],[1280,720],[1366,768],[1440,810],[1920,1080]]
 const results=[],errors=[]
 try{
   const page=await browser.newPage({offline:true})
@@ -89,18 +96,29 @@ try{
         return [b.left,b.top,b.right,b.bottom].map(v=>+v.toFixed(2))
       }
       const touch=innerWidth<900
-      for(const phase of ['start','short','roll','link'])for(const view of ['pilot','wide','tail','trim','side']){
+      for(const phase of ['start','parked','short','roll','link','gate'])for(const view of ['pilot','wide','tail','trim','side']){
+        if(phase==='gate'&&(!['pilot','tail'].includes(view)||touch))continue
         window.arrange(phase,view,touch)
         const issues=[],bounds={},row={phase,view,w:innerWidth,h:innerHeight,bounds,issues}
         rows.push(row)
+        if(phase==='gate'&&(!$('push').offsetHeight||!$('engineControls').offsetHeight))issues.push('missing cold-start controls')
         const scene=$('scene').clientHeight
         const dual=view==='wide'&&innerWidth>innerHeight
         // In the wide deck the principal point is offset towards the
         // captain. Use the normal 1672-pixel projection and 305px shift.
         const axis=dual?[.289*innerWidth,.162*scene,.346*innerWidth,.35*scene]:
           [.46*innerWidth,scene*(view==='tail'||view==='side'?.39:.42),.54*innerWidth,scene*.62]
+        const cue=$('cueLine')
+        if(cue?.offsetWidth&&cue.textContent.includes('油门＋')){
+          const range=document.createRange(),label=cue.querySelector('kbd')||cue
+          const offset=label.textContent.indexOf('油门＋')
+          range.setStart(label.firstChild,offset)
+          range.setEnd(label.firstChild,offset+3)
+          row.throttle=frame(range)
+          if(range.getClientRects().length!==1)issues.push('throttle name split over lines')
+        }
         const speeds=$('groundData')
-        if(phase==='start'){
+        if(phase==='start'||phase==='parked'){
           const text=document.createRange()
           text.selectNodeContents(speeds)
           row.reference={width:speeds.clientWidth,needed:speeds.scrollWidth,line:frame(text),
@@ -110,6 +128,19 @@ try{
           if(text.getBoundingClientRect().height>1.5*parseFloat(getComputedStyle(speeds).lineHeight))
             issues.push('V speeds on separate lines')
           if(speeds.scrollWidth>speeds.clientWidth+1)issues.push('V speeds overflow')
+          const mode=frame($('groundMode'))
+          if(overlap(row.reference.line,mode))issues.push('V speeds on mode label')
+          // Check clearance of both projected overhead plates, then verify
+          // actual button reachability with wiper-browser.
+          if(dual&&innerWidth>=808&&innerHeight>=372){
+            const scale=Math.min(innerWidth/1672,scene/940)
+            const left=innerWidth*.5+295*scale,right=innerWidth*.5+451*scale
+            for(const rect of [[left,right],[innerWidth-right,innerWidth-left]]){
+              const area=[rect[0],scene-795*scale,rect[1],scene-708*scale]
+              for(const id of ['advice','departurePanel'])if(overlap(area,frame($(id))))
+                issues.push(id+' on overhead wiper plate')
+            }
+          }
         }
         for(const id of ['controls','actions','advice','landingCoach','departurePanel','journeyPanel','modeLine','readout','seats','trimBar','notice']){
           const el=$(id)

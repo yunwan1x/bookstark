@@ -49,7 +49,8 @@ function observe(selector){
     if(!r?.width||!r.height)return null
     return [r.left,r.top,r.right,r.bottom].map(n=>+n.toFixed(2))
   }
-  // Independent centreline and flare region from the player captures.
+  // Retain the original player-capture bounds and also protect the same
+  // centreline and flare region when rotation shifts the pilot station.
   const canvas=el('scene').getBoundingClientRect()
   const runway=(canvas.width<canvas.height?[.34,.50,.66,.66]:[.40,.21,.60,.45])
     .map((n,i)=>i%2?canvas.top+n*canvas.height:canvas.left+n*canvas.width)
@@ -58,12 +59,19 @@ function observe(selector){
     const screen=document.querySelector('#deckHits [data-control="screen:'+key+'"]:not([hidden])')
     screens[key]=box(screen)
   }
+  const [left,top,right,bottom]=screens.pfd
+  const x=n=>left+(n-574)*(right-left)/222,y=n=>top+(n-620)*(bottom-top)/202
+  runway[0]=Math.min(runway[0],x(668));runway[1]=Math.min(runway[1],y(178))
+  runway[2]=Math.max(runway[2],x(1004));runway[3]=Math.max(runway[3],y(429))
   for(const [key,[x,y,r,b]] of Object.entries({...screens,runway})){
     const width=rect?Math.max(0,Math.min(r,rect[2])-Math.max(x,rect[0])):0
     const height=rect?Math.max(0,Math.min(b,rect[3])-Math.max(y,rect[1])):0
     covered[key]=+(100*width*height/((r-x)*(b-y))).toFixed(4)
   }
-  return {at:Math.round(performance.now()),camera:el('scene').dataset.camera,seat:el('app').dataset.seat,
+  const notice=box(el('notice'))
+  const blocked=notice?Object.entries({...screens,runway}).filter(([,r])=>
+    Math.min(r[2],notice[2])>Math.max(r[0],notice[0])&&Math.min(r[3],notice[3])>Math.max(r[1],notice[1])).map(([id])=>id):[]
+  return {notice,blocked,at:Math.round(performance.now()),camera:el('scene').dataset.camera,seat:el('app').dataset.seat,
     scroll:[el('app').scrollLeft,el('app').scrollTop],
     clean:el('app').classList.contains('clean'),touch:!!box(el('touch').firstElementChild),
     readout:el('readout').textContent,visible:!!rect,rect,screens,canvas:box(el('scene')),runway,covered,knob:box(knob),
@@ -103,6 +111,7 @@ async function shot(name,level,locked=false,meter=false){
   assert.equal(s.touch,phone)
   check(!s.scroll.some(Boolean)&&!s.canvas[0]&&!s.canvas[1],name+' viewport moved '+s.canvas.slice(0,2).join(','))
   check(s.locked===locked,name+' read-only toggle')
+  if(name==='inspect-on')check(s.notice&&s.blocked.length===0,'read-only notice missing or covering '+s.blocked.join(', '))
   check(!s.covered.pfd&&!s.covered.nd,name+' tip covers a flight display')
   check(!s.covered.runway,name+' tip covers the runway centre')
   if(s.rect){

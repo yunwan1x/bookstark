@@ -1,6 +1,8 @@
 import {paintFor,byId,liveries,categories,customLivery,designs} from '../sim/brands.js'
 import {marks} from '../render/brand-marks.js'
 import sky from '../../assets/coastal-sky.webp'
+import apron from '../../assets/apron.webp'
+import airbus from '../../assets/home-a380.webp'
 
 const $=id=>document.getElementById(id)
 const normalize=s=>s.toLowerCase().replace(/[\s_.-]/g,'')
@@ -47,9 +49,10 @@ export function fleetPanel(fleet,{persist,model,paint,resize,notice,active}){
   const editor=$('customPaint')
   let badge='',draft=0,revision=0
   const entries=()=>fleet.custom?[fleet.custom,...liveries]:liveries
-  const original=$('landing').style.getPropertyValue('--apron')
+  let previewSource=''
   const previewKey=()=>JSON.stringify([fleet.model,paintFor(fleet).id])
   const standard=()=>fleet.model==='b748'&&fleet.b748==='cola'
+  const factoryAirbus=()=>fleet.model==='a380'&&fleet.a380==='chinasouthernairlines'
   const previews={}
   for(const model of ['a380','b748']){
     try{
@@ -58,7 +61,7 @@ export function fleetPanel(fleet,{persist,model,paint,resize,notice,active}){
     }catch{}
   }
   function snapshot(canvas,view='external'){
-    if(standard()||!canvas.width||!canvas.height)return
+    if(standard()||factoryAirbus()||!canvas.width||!canvas.height)return
     const current=previews[fleet.model],key=previewKey()
     // Keep a full-aircraft view over a detail, and a wider photo over
     // the narrow portrait or open-drawer preview. Never stretch a frame.
@@ -69,7 +72,7 @@ export function fleetPanel(fleet,{persist,model,paint,resize,notice,active}){
     c.height=Math.round(c.width*canvas.height/canvas.width)
     c.getContext('2d').drawImage(canvas,0,0,c.width,c.height)
     try{
-      const next={key,score,url:c.toDataURL('image/webp',.89)}
+      const next={key,score,aspect:c.width/c.height,url:c.toDataURL('image/webp',.89)}
       previews[fleet.model]=next
       localStorage.setItem('flightSim.preview.'+fleet.model,JSON.stringify(next))
     }catch{}
@@ -83,14 +86,45 @@ export function fleetPanel(fleet,{persist,model,paint,resize,notice,active}){
     }
     $('maker').textContent=fleet.model==='a380'?'AIRBUS':'BOEING'
     $('typeName').textContent=fleet.model==='a380'?'A380-800':'747-8'
-    $('homePaint').replaceChildren(swatch(d),d.name+' · 换机换装 ›')
+    const name=document.createElement('span'),change=document.createElement('span')
+    name.textContent=d.name
+    change.textContent='换机换装 ›'
+    $('homePaint').replaceChildren(swatch(d),name,change)
     $('paintName').textContent=d.name
     $('openPaint').querySelector('i').replaceWith(swatch(d))
-    $('planModel').value=fleet.model
-    $('planPaint').textContent=d.name
     $('app').dataset.aircraft=fleet.model
-    $('landing').classList.toggle('customFleet',!standard())
-    $('landing').style.setProperty('--apron',standard()?original:'url("'+(preview?.key===previewKey()?preview.url:sky)+'")')
+    // The two factory presets are available on the first visit, even
+    // without WebGL. Never create a hangar or read back a frame on Home.
+    const landing=$('landing'),cached=preview?.key===previewKey()
+    const stock=factoryAirbus()
+    const url=standard()?apron:stock?airbus:cached?preview.url:sky
+    const aspect=!stock&&cached&&Number.isFinite(preview.aspect)?preview.aspect:16/9
+    landing.classList.toggle('customFleet',!standard())
+    landing.classList.toggle('factoryA380',stock)
+    landing.style.setProperty('--photo-aspect',String(standard()?16/9:Math.min(4,Math.max(.25,aspect))))
+    if(previewSource!==url){
+      landing.style.setProperty('--apron','url("'+url+'")')
+      previewSource=url
+    }
+  }
+  async function prepareHome(){
+    const src=previewSource
+    try{
+      const photo=await image(src)
+      // Portrait snapshots made before aspect was persisted.
+      if(src===previewSource)$('landing').style.setProperty('--photo-aspect',String(photo.width/photo.height))
+    }catch{
+      if(src!==previewSource)return
+      // Drop a damaged local thumbnail. A later summary must not pick it
+      // up again, and the next visit to the hangar should replace it.
+      if(previews[fleet.model]?.url===src){
+        delete previews[fleet.model]
+        try{localStorage.removeItem('flightSim.preview.'+fleet.model)}catch{}
+      }
+      $('landing').style.setProperty('--apron','url("'+sky+'")')
+      $('landing').style.setProperty('--photo-aspect','1.7778')
+      previewSource=sky
+    }
   }
   function filtered(){
     const query=normalize(search.value)
@@ -254,7 +288,7 @@ export function fleetPanel(fleet,{persist,model,paint,resize,notice,active}){
     if(!active()||fleet.model===b.dataset.model)return
     model(b.dataset.model)
   }
-  return {summary,snapshot,ready,toggle,show(on){
+  return {summary,snapshot,ready,toggle,prepareHome,show(on){
     ++revision
     $('fleetDock').hidden=!on
     if(!on&&!panel.hidden)toggle(false)

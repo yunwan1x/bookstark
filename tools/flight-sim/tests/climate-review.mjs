@@ -9,12 +9,28 @@ function sampleDeposit(){
   const gl=document.querySelector('#scene').getContext('webgl2')
   const {time,system}=window.simulate(0,false)
   const d=system.instruments,{glassClimate:g,mist}=d
-  const regions={roof:[60,109],head:[177,204],upper:[221,254],former:[330,355],middle:[370,416],panel:[655,720]}
+  // Same physical rows on the cockpit as the original tall-frame test.
+  // A resized projection moves the aperture, so use the measured pilot
+  // PFD cutout rather than percentages of a particular phone screen.
+  let regions,L,W
   function frame(){
     window.simulate(0)
+    // A resize deliberately hides the previous hit map. Register only
+    // after the first draw at the new dimensions has installed the new one.
+    if(!regions){
+      const cut=document.querySelector('#deckHits [data-control="screen:pfd"]:not([hidden])').getBoundingClientRect()
+      const sx=cut.width/222,sy=cut.height/202
+      L=Math.round(cut.x+(672-574)*sx)
+      W=Math.round(328*sx)
+      const rows={roof:[-471,-383],head:[-260,-212],upper:[-181,-122],former:[15,60],middle:[87,171],panel:[601,718]}
+      regions=Object.fromEntries(Object.entries(rows).map(([key,pair])=>
+        [key,pair.map(y=>Math.round(cut.y+(y-620)*sy))]))
+      if(L<0||W<=0||L+W>gl.drawingBufferWidth||regions.roof[0]<0||regions.panel[1]>gl.drawingBufferHeight)
+        throw Error('Probe outside tall cockpit')
+    }
     return Object.entries(regions).map(([key,[top,bottom]])=>{
-      const values=new Uint8Array(4*130*(bottom-top))
-      gl.readPixels(130,844-bottom,130,bottom-top,gl.RGBA,gl.UNSIGNED_BYTE,values)
+      const values=new Uint8Array(4*W*(bottom-top))
+      gl.readPixels(L,gl.drawingBufferHeight-bottom,W,bottom-top,gl.RGBA,gl.UNSIGNED_BYTE,values)
       return [key,values]
     })
   }
@@ -33,7 +49,7 @@ function sampleDeposit(){
     for(let i=0;i<wet.length;i++)if(i%4!==3)sum+=Math.abs(wet[i]-dry[key][i])
     change[key]=+(sum*4/(3*wet.length)).toFixed(3)
   }
-  return {time,change,regions,mist,climate:{...g},film:d.rainFilm,buffer:[gl.drawingBufferWidth,gl.drawingBufferHeight],error:gl.getError()}
+  return {time,change,regions,span:[L,L+W],mist,climate:{...g},film:d.rainFilm,buffer:[gl.drawingBufferWidth,gl.drawingBufferHeight],error:gl.getError()}
 }
 
 export async function portraitClimate(page,id,records,snap,viewport){

@@ -10,6 +10,7 @@ const source=await build({
   stdin:{contents:`
     export * as T from 'three'
     export {exteriorWindshield} from './src/render/windshield-finish.js'
+    export {sillSeat} from './src/render/exterior-wipers.js'
     export {wipers,rainSweepFilm} from './src/render/wipers.js'
     export {park,travel} from './src/render/wiper-drive.js'
     export {dispose} from './src/render/primitives.js'
@@ -18,7 +19,7 @@ const source=await build({
   alias:{three:resolve('../../static/vendor/three/0.185.1/three.module.min.js')},
   bundle:true,write:false,format:'esm',platform:'node',loader:{'.webp':'empty','.glb':'empty'}
 })
-const {T,exteriorWindshield,fuselage,doubleDeck,wipers,rainSweepFilm,park,travel,dispose}=await import('data:text/javascript;base64,'+
+const {T,exteriorWindshield,sillSeat,fuselage,doubleDeck,wipers,rainSweepFilm,park,travel,dispose}=await import('data:text/javascript;base64,'+
   Buffer.from(source.outputFiles[0].contents).toString('base64'))
 
 function prepare(mode){
@@ -57,6 +58,16 @@ test('laminate follows the live sky and runway frame, while the bay keeps its ow
       assert.equal(shader.fragmentShader.includes('sunsetLight(ray,glassSun)'),mode==='sunset')
     }
     assert.equal(!!u.faceWater,mode==='rain')
+    assert.equal(shader.fragmentShader.includes('localGlints=reflectedLight.directSpecular'),mode==='rain')
+    assert.equal(shader.fragmentShader.includes('RECIPROCAL_PI*irradiance'),mode==='rain')
+    if(mode==='rain'){
+      const source=shader.fragmentShader
+      assert.ok(source.includes('vec3 light=sun*.114+lamp+apronSpill;'))
+      assert.ok(source.includes('behindPane(look,ct,pixel,apronSpill)'))
+      assert.ok(source.indexOf('returned+=localGlints')<source.indexOf('outgoingLight=mix(seal,backing'))
+      assert.ok(source.indexOf('outgoingLight=mix(seal,backing')<source.indexOf('float swept=forwardPane'))
+      assert.ok(source.includes('clearcoatSpecularIndirect'))
+    }
     assert.equal(shader.vertexShader.includes('attribute vec3 wiperPlane'),mode==='rain')
     assert.equal(!!u.wiperHistory,mode==='rain')
     glass.dispose()
@@ -90,6 +101,18 @@ test('front water, residual mist, side runoff and ceiling are sampled without ad
   assert.deepEqual(u.paneFlow.value.toArray(),[0,0,0,0])
 })
 
+test('only seated rubber clears water, and the dry laminate stays visible between beads',()=>{
+  const {shader,glass}=prepare('rain')
+  const code=shader.fragmentShader
+  assert.ok(code.includes('smoothstep('+sillSeat+','+sillSeat+'+.011,paneUV.y)'))
+  assert.match(code,/swept=forwardPane\*seated\*/)
+  const wet=code.slice(code.indexOf('float forwardPane='),code.indexOf('#include <opaque_fragment>'))
+  const writes=wet.match(/outgoingLight\s*=[^;]+/g)
+  assert.equal(writes.length,1)
+  assert.match(writes[0],/gasket\*drop\.x/)
+  glass.dispose()
+})
+
 for(const [model,hull] of [['b748',fuselage],['a380',doubleDeck]]){
   test(model+' keeps six independent UV rectangles for the recessed laminate on one hull material',()=>{
     const {glass}=prepare('day')
@@ -119,8 +142,10 @@ function contact(gear,pane,k){
   const origin=new T.Vector3().setFromMatrixPosition(matrix)
   const direction=new T.Vector3().setFromMatrixColumn(matrix,2).normalize().negate()
   const hit=new T.Raycaster(origin,direction).intersectObject(pane)[0]
-  assert.ok(hit,'rubber must face the front glass')
-  assert.ok(hit.distance>0&&hit.distance<.018,'blade must follow the curved pane')
+  if(!hit)return
+  assert.ok(hit.distance>0&&hit.distance<.024,'blade must follow the curved pane')
+  if(hit.uv.y>sillSeat+.022)assert.ok(hit.distance<.009,'rubber raised over the clear area')
+  if(hit.uv.y<.006)assert.ok(hit.distance>.01,'rubber lowered onto the seal')
   const ids=[hit.face.a,hit.face.b,hit.face.c]
   const {position,wiperPlane}=pane.geometry.attributes
   const triangle=new T.Triangle(...ids.map(i=>new T.Vector3().fromBufferAttribute(position,i)))
@@ -184,14 +209,21 @@ for(const wide of [false,true]){
       for(let side=0;side<2;side++){
         const drive=deck.children[side].children[0].rotation.z
         const phase=(drive-park)/travel
+        let glassHits=0
         for(let k=0;k<gear.userData.stripCount;k++){
-          const {x,y,z}=contact(gear,pane,side*gear.count/2+k)
+          const p=contact(gear,pane,side*gear.count/2+k)
+          if(!p)continue
+          glassHits++
+          const {x,y,z}=p
           assert.ok(Math.abs(z-(side?1:-1))<.0001)
           const radius=Math.sqrt(x*x+y*y-crank*crank)
           assert.ok(radius>=inner-.004&&radius<=outer+.004)
           const swept=(Math.atan2(y,x)-Math.atan2(crank,radius))/stop
           assert.ok(Math.abs(swept-phase)<.04,'the motor and swept glass must agree')
         }
+        if(phase<.08)assert.equal(glassHits,0)
+        else if(phase>=.5)assert.equal(glassHits,gear.userData.stripCount)
+        else if(phase>=.2)assert.ok(glassHits>0)
       }
     }
   })
@@ -227,7 +259,8 @@ test('exterior transmission follows the actual flight deck lights, dimmers and b
   for(const mode of ['day','sunset','rain','bay']){
     const {sync,shader,u}=prepare(mode)
     assert.match(shader.vertexShader,/paneSight=.*cameraPosition/)
-    assert.match(shader.fragmentShader,/behindPane\(look,ct,pixel\)/)
+    assert.match(shader.fragmentShader,/behindPane\(look,ct,pixel,apronSpill\)/)
+    assert.match(shader.fragmentShader,/vec3 light=sun\*\.114\+lamp\+apronSpill;/)
     assert.doesNotMatch(shader.fragmentShader,/seatShade=outgoingLight/)
     const a=createFlight('takeoff')
     const s=a.system
@@ -235,8 +268,17 @@ test('exterior transmission follows the actual flight deck lights, dimmers and b
     Object.assign(s.instruments,{dome:.48,flood:.26,dimPfd:.25,dimNd:.5,dimSys:.75})
     sync(a)
     assert.deepEqual(u.glassCabin.value.toArray(),[.48,.26,.5])
+    assert.match(shader.fragmentShader,/rear=light\*trim\*\.078\+spill\*trim/)
+    assert.match(shader.fragmentShader,/engraving=vec3\(.+\)\*legendOutput\.x/)
+    assert.deepEqual(u.legendOutput.value.toArray(),[1,1])
+    Object.assign(s.instruments,{backlight:.5,overhead:.25})
+    s.lamps=.75
+    sync(a)
+    assert.deepEqual(u.legendOutput.value.toArray(),[.375,.09375])
+    assert.deepEqual(u.glassCabin.value.toArray(),[.48,.26,.5])
     s.bus=false
     sync(a)
+    assert.deepEqual(u.legendOutput.value.toArray(),[0,0])
     assert.deepEqual(u.glassCabin.value.toArray(),[0,0,0])
     assert.equal(s.instruments.dome,.48)
   }

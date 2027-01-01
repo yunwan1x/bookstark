@@ -123,6 +123,57 @@ test('active station alone participates in matrix updates, and all screens share
     assert.equal(failed.autoClear,true)
     assert.deepEqual(events.at(-1),[0,1])
   }
+  // A second mask must never leak into the colour pass. Check the real
+  // camera rays, including the extreme seat offsets, against both the
+  // blocked pixels and the conservative bounds of the glass openings.
+  const ray=new T.Raycaster()
+  for(const mode of ['pilot','wide']){
+    const wide=mode==='wide'
+    deck.select(mode)
+    deck.lighting('night','b748')
+    for(const [w,h] of [[1366,768],[390,778],[320,508],[844,373]]){
+      for(const d of [-1,0,1]){
+        renderer.domElement={clientWidth:w,clientHeight:h}
+        const f=deck.optics(renderer.domElement,{x:.035*d,y:.093*d,forward:.059*d})
+        const portrait=w<h
+        let mask,lens
+        const pass={...outside,render(root,camera){
+          if(root===world)return
+          lens=camera
+          mask=root.getObjectByName('Cockpit margin depth mask')
+          assert.equal(mask.visible,portrait)
+          assert.equal(mask.geometry.index.count,12)
+          assert.ok(!mask.material.colorWrite&&mask.material.depthWrite&&!mask.material.transparent)
+        }}
+        deck.outside(pass,world,eye)
+        assert.equal(mask.visible,false)
+        if(!portrait)continue
+        lens.updateMatrixWorld(true)
+        mask.updateWorldMatrix(true,true)
+        for(const z of [-120,0,130])for(const y of [wide?92:-334,590])for(const x of [-622,836,2294]){
+          const at=1-z/1150
+          const p=new T.Vector3((x-836)*at,(470.5-y)*at,z).project(lens)
+          ray.setFromCamera(p,lens)
+          assert.equal(ray.intersectObject(mask,false).length,0,mode+' blocked glass at '+[x,y,z])
+        }
+        let hits=0
+        for(let i=0;i<100;i++){
+          ray.setFromCamera({x:0,y:1-(i+.5)/50},lens)
+          if(ray.intersectObject(mask,false).length)hits++
+        }
+        if(!d){
+          const area=(Math.max(0,(wide?-72:-392)-f.oy)+Math.max(0,f.oy+f.h-980))/f.h
+          assert.ok(Math.abs(area-hits/100)<.011)
+          assert.ok(area>(wide?.47:.02))
+          t.diagnostic(mode+' '+w+'x'+h+' blocked exterior area '+(area*100).toFixed(1)+'%')
+        }
+        const failed={...pass,render(){throw Error('interrupted prepass')}}
+        assert.throws(()=>deck.outside(failed,world,eye),/interrupted prepass/)
+        assert.equal(mask.visible,false)
+      }
+    }
+  }
+  renderer.domElement={clientWidth:1920,clientHeight:1080}
   const first=frame('pilot')
   assert.equal(metrics.faces,4)
   assert.equal(metrics.visible,4)

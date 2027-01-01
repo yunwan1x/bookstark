@@ -39,10 +39,23 @@ window.cloudFlightFrame=seconds=>{
   const {alpha,beta,airspeed}=a.air
   return {time,x,s,h,yaw,pitch,vs,vx,vh,trim,throttle,alpha,beta,airspeed,ended,model,seat,error:gl.getError(),lost:gl.isContextLost()}
 }
+// The review clock is stopped. Retire the submitted seat projection just
+// as tick() would, without drawing an extra frame or advancing the flight.
+window.finishReviewSeat=async ()=>{
+  const hits=$('deckHits')
+  if(!hits.inert||page!=='flight'||paused)return
+  station.afterFrame(render.framePending)
+  const deadline=performance.now()+90000
+  while(hits.inert){
+    if(performance.now()>deadline)throw Error('Seat projection timed out: '+seat)
+    await new Promise(resolve=>requestAnimationFrame(resolve))
+    if(render.available())station.beforeFrame(render.framePending)
+  }
+}
 window.review=async (camera,action)=>{
   if(!camera)return
-  const station=camera.startsWith('seat-')?camera.slice(5):null
-  if(station)camera='cockpit'
+  const seatId=camera.startsWith('seat-')?camera.slice(5):null
+  if(seatId)camera='cockpit'
   const until=(predicate,axes={})=>{
     for(let i=0;i<120*120&&!predicate();i++) {
       if(a.ended)throw Error(a.ended)
@@ -80,14 +93,15 @@ window.review=async (camera,action)=>{
       if(i%12===0)stats(a)
     }
   }
-  if(station){chooseSeat(station);config.assist=true}
+  if(seatId){chooseSeat(seatId);config.assist=true}
   // Optical tests can request a clean canvas. During player acceptance,
   // keep the real cards and controls even when reusing those same views.
-  const wantClean=!window.reviewPlayerUI&&!analysis&&(!station||action==='clean')
+  const wantClean=!window.reviewPlayerUI&&!analysis&&(!seatId||action==='clean')
   if(page==='flight' && app.classList.contains('clean')!==wantClean)onAction('KeyH')
   if(page==='flight')hud()
   if(view==='cockpit')display(a)
   render.frame(a,view,analysis,page==='hangar',false)
+  await window.finishReviewSeat()
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
   return {view,time:+a.time.toFixed(2),ias:Math.round(a.air.ias),feet:Math.round(a.h*feet),bank:Math.round(a.bank*180/Math.PI),station:Math.round(a.s)}
 }
@@ -96,7 +110,7 @@ window.review=async (camera,action)=>{
 // observed by the flight deck so windscreen motion can be checked in isolation.
 window.glassFrame=offset=>{
   const draw=deck.draw
-  deck.draw=(renderer,state)=>draw(renderer,{...state,time:state.time+offset})
+  deck.draw=(renderer,state,...args)=>draw(renderer,{...state,time:state.time+offset},...args)
   try{render.frame(a,view,false,false,false)}
   finally{deck.draw=draw}
 }
@@ -138,6 +152,7 @@ window.walkFrame=async (place='',seconds=0,options={})=>{
   hud()
   if(view==='cockpit')display(a)
   render.frame(a,view,false,false,false,walk)
+  await window.finishReviewSeat()
   await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))
   return {walk,view,s:a.s,throttle:a.throttle}
 }
@@ -606,18 +621,28 @@ window.baySample=pose=>{
 
 // Move the actual detents and power switches. The drive must advance even
 // when neither the exterior nor the cockpit is drawn between observations.
-window.wipeReview=({frames=0,speed,cut=false,restore=false,params})=>{
+window.wipeReview=({frames=0,speed,cut=false,restore=false,params,dimmers})=>{
   if(cut){command(a,'gen');command(a,'battery')}
   if(restore)command(a,'battery')
   const {system:s}=a,panel=s.instruments
   if(speed)for(const [i,key] of ['wiperL','wiperR'].entries()){
-    const amount=speed[i]-panel[key]
-    if(amount)reviewMovePanel(a,key,amount)
+    // Work in physical detents even on older builds which had four
+    // positions on both aircraft. Reject unavailable settings explicitly.
+    const delta=Math.sign(speed[i]-panel[key])
+    for(let n=0;n<3&&speed[i]!==panel[key];n++)reviewMovePanel(a,key,delta)
+    if(speed[i]!==panel[key])throw Error('Cannot select '+key+' mode '+speed[i])
   }
   for(let i=0;i<frames&&!a.ended;i++)step(a,{brake:true},world.surface)
-  if(params)window.paneView(...params)
+  const keys=['dimPfd','dimNd','dimSys','backlight','overhead']
+  if(dimmers)for(const [i,k] of keys.entries())reviewMovePanel(a,k,Math.round((dimmers[i]-panel[k])*20))
+  if(params){
+    if(view!=='external')setView('external')
+    if(page==='flight')hud()
+    window.paneView(...params)
+  }
   const motors=s.wiperDrive?.motors
   return {model:a.model,time:a.time,bus:s.bus,film:panel.rainFilm,ended:a.ended,
+    ...(params?{dimmers:keys.map(k=>panel[k]),view,cue:$('cueLine').textContent,visible:!$('cueLine').hidden}:{}),
     detents:[panel.wiperL,panel.wiperR],angles:motors?.map(m=>m.angle),
     lastSweep:motors?.map(m=>m.lastSweep)}
 }
@@ -707,6 +732,12 @@ window.captureDevice=()=>{
     const drain=()=>gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel)
     drain()
     const log={},methods=['drawArrays','drawElements','drawElementsInstanced','drawArraysInstanced']
+    let copies=0
+    const reset=device.info.autoReset
+    device.info.autoReset=false
+    device.info.reset()
+    const copy=gl.copyTexSubImage2D
+    gl.copyTexSubImage2D=function(...args){copies++;return copy.apply(this,args)}
     const original=methods.map(name=>gl[name])
     for(const [i,name] of methods.entries())gl[name]=function(...params){
       const target=device.getRenderTarget()
@@ -719,10 +750,15 @@ window.captureDevice=()=>{
       window.simulate(0)
       drain()
       const ms=Math.round(10*(performance.now()-start))/10
-      return {t:a.time,ms,log,calls:Object.values(log).reduce((sum,v)=>sum+v,0),error:gl.getError(),
+      return {t:a.time,ms,log,copies,triangles:device.info.render.triangles,submissions:device.info.render.calls,
+        calls:Object.values(log).reduce((sum,v)=>sum+v,0),error:gl.getError(),
         buffer:[gl.drawingBufferWidth,gl.drawingBufferHeight],lost:gl.isContextLost(),
         ...device.info.memory,programs:device.info.programs.length}
-    }finally{methods.forEach((key,i)=>gl[key]=original[i])}
+    }finally{
+      gl.copyTexSubImage2D=copy
+      device.info.autoReset=reset
+      methods.forEach((key,i)=>gl[key]=original[i])
+    }
   }
 }
 

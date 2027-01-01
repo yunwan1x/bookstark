@@ -5,6 +5,7 @@ import {skySampling} from './sky-sampling.js'
 import {rainCeiling} from './shower.js'
 import {paneRain,windowRain} from './window-rain.js'
 import {sweepHistory} from './wiper-drive.js'
+import {sillSeat} from './exterior-wipers.js'
 import {mistOptics,paneMist} from './pane-mist.js'
 
 // The exterior glass and paint see the same diffuse surroundings when
@@ -73,7 +74,25 @@ const indoors=`
     return roof*.74+skylight*(.24+.76*post)*vec3(.91,.875,.807);
   }`
 
-const laminate=`
+// The night panorama contains the sky and moving cloud base. Local lights
+// only exist in the renderer's physical pass. Preserve their directional
+// highlights and the broad environment response in the main and mirror
+// views. Diffuse spill reaches the deck through the laminate. Specular
+// returns sit ahead of the inner fog and are independent of wipe history.
+const nightReturn=`
+  vec3 localGlints=reflectedLight.directSpecular;
+  vec3 broadLight=reflectedLight.indirectSpecular;
+  #ifdef USE_CLEARCOAT
+    localGlints+=material.clearcoat*clearcoatSpecularDirect;
+    broadLight+=material.clearcoat*clearcoatSpecularIndirect;
+  #endif
+  returned+=localGlints+broadLight*(1.-reflection);
+  // A small wet-surface scatter is still visible in front of the
+  // occupants. Keep its brightness tied to the apron and clear sky.
+  returned+=.08*reflectedLight.directDiffuse;
+`
+
+const laminate=rain=>`
   vec3 look=normalize(vViewPosition);
   vec3 ray=inverseTransformDirection(reflect(-look,normal),viewMatrix);
   vec3 outside=glassScene(ray);
@@ -105,7 +124,12 @@ const laminate=`
   float gasket=smoothstep(.002-pixel,.007+pixel,front);
   float trace=1.-smoothstep(.001,.0026+pixel,abs(back-.012));
   trace*=1.-smoothstep(.003,.018,pixel);
-  vec3 backing=behindPane(look,ct,pixel);
+  // Exterior irradiance on the opening reaches the interior through
+  // the tinted pane. Do not multiply by the dark paint of the glass.
+  // Allow for the deck's limited solid angle and a second pass of the
+  // laminate when the cabin is seen from outside.
+  vec3 apronSpill=${rain?'(.75*RECIPROCAL_PI*irradiance+.11*reflectedLight.directDiffuse)*transmit':'vec3(0.)'};
+  vec3 backing=behindPane(look,ct,pixel,apronSpill);
   vec3 seal=vec3(.006,.008,.009)+vec3(.093,.054,.021)*trace*glassLight;
   // Inboard droplets obscure the transmitted flight deck once and the
   // inner reflection twice. The air/outer ply reflection stays sharp.
@@ -119,6 +143,7 @@ const laminate=`
     backing=mix(fogReturn,backing,clearFraction);
   }
   vec3 returned=outside*reflection*(1.+transmit*transmit*opening*clearFraction*clearFraction);
+  ${rain?nightReturn:''}
   outgoingLight=mix(seal,backing,opening)*transmit+returned;
   outgoingLight=mix(seal*.66,outgoingLight,gasket);
 `
@@ -134,10 +159,17 @@ const moisture=`
   float distanceToEnd=min(radius-wiperArc.x,wiperArc.y-radius);
   float distanceToStop=min(theta,wiperArc.w-theta)*radius;
   float feather=clamp(pixel,.002,.017);
-  float swept=forwardPane*smoothstep(-feather,feather,min(distanceToEnd,distanceToStop));
+  // The heel crosses the lower seal later than the tip. At a given
+  // station pressure begins only once that section of rubber has seated.
+  float seated=smoothstep(${sillSeat},${sillSeat}+.011,paneUV.y);
+  float swept=forwardPane*seated*smoothstep(-feather,feather,min(distanceToEnd,distanceToStop));
   float recovery=texture2D(wiperHistory,vec2(clamp(phase,0.,1.),sweepPoint.z<0.?.25:.75)).r;
-  float ribs=.47*sin(178.*radius+sin(7.*theta))+.31*sin(371.*radius);
-  float clearBand=swept*(1.-recovery)*(1.-recovery*ribs);
+  float wiped=swept*(1.-recovery);
+  // Coalesced water collects at the blade tips. Only locally resolved
+  // beads carry this return, never a continuous strip of paint.
+  float bank=1.-smoothstep(.003,.016+pixel,abs(distanceToEnd));
+  float ribs=.29*sin(178.*radius+sin(7.*theta))+.18*sin(371.*radius);
+  float clearBand=wiped*(1.-.75*bank)*(1.-recovery*ribs);
   // Side windows and unswept corners stay wet. On the forward panes,
   // air carries the water up and out. Half-speed keeps the wrap seamless.
   float amount=mix(panePoint.x<0.?paneLoad.x:paneLoad.y,faceWater,forwardPane);
@@ -150,9 +182,13 @@ const moisture=`
   vec2 pin=paneDrops(m*54.,dir,0.,wet,pixel*54.,supply);
   vec2 run=paneDrops((m-drift.xy)*16.,dir,.15+.76*smoothstep(.015,.19,speed),wet,pixel*16.,0.);
   vec2 drop=run.x>pin.x?run:pin;
-  vec3 water=mix(vec3(.002,.006,.012),outside*1.58+vec3(.051,.067,.085)*glassLight+.085*glassCabin.x,drop.y);
-  outgoingLight=mix(outgoingLight,outside*.20+vec3(.009,.016,.029),wet*.31*gasket);
-  outgoingLight=mix(outgoingLight,water,gasket*drop.x*.72);
+  // Preserve the same glass and cabin transmission between droplets.
+  // A uniform haze elsewhere turns a perfectly clear wipe into a black
+  // fan against a dark sky. The meniscus catches sky and cabin light.
+  vec3 gleam=outside*1.58+vec3(.13,.19,.28)*glassLight+
+             vec3(1.,.85,.69)*(.085*glassCabin.x+.023*glassCabin.y);
+  vec3 water=mix(outgoingLight*.55,gleam,drop.y);
+  outgoingLight=mix(outgoingLight,water,gasket*drop.x*.84);
 `
 
 export function exteriorWindshield(glass,lighting){
@@ -161,8 +197,8 @@ export function exteriorWindshield(glass,lighting){
   const rain=!!(!hangar&&dusk&&control?.ceilingMap?.value)
   const mist=paneMist(),flow=rain?windowRain():null
   const history=rain?sweepHistory(glass):null
-  const wide=lighting.model==='a380',cabin=new T.Vector3()
-  const uniforms={...mist.uniforms,glassCabin:{value:cabin},glassSky:{value:hangar?environment:sky},glassLight:{value:hangar?1:dusk?.13:sunset?.67:.91}}
+  const wide=lighting.model==='a380',cabin=new T.Vector3(),legends=new T.Vector2()
+  const uniforms={...mist.uniforms,glassCabin:{value:cabin},legendOutput:{value:legends},glassSky:{value:hangar?environment:sky},glassLight:{value:hangar?1:dusk?.13:sunset?.67:.91}}
   if(hangar)uniforms.glassStation={value:station||0}
   else Object.assign(uniforms,{
     glassNorth:control?.north||{value:0},
@@ -194,13 +230,19 @@ export function exteriorWindshield(glass,lighting){
       ${mistOptics}
       ${rain?'uniform float faceWater;uniform vec4 wiperArc;uniform sampler2D wiperHistory;'+paneRain:''}
       void main() {`).replace('#include <opaque_fragment>',
-        laminate+(rain?moisture:'')+'\n#include <opaque_fragment>')
+        laminate(rain)+(rain?moisture:'')+'\n#include <opaque_fragment>')
   }
   return a=>{
     const state=a.system.instruments
     mist.sync(state,wide)
-    if(a.system.bus&&state)cabin.set(state.dome,state.flood,(state.dimPfd+state.dimNd+state.dimSys)/3)
-    else cabin.set(0,0,0)
+    if(a.system.bus&&state){
+      cabin.set(state.dome,state.flood,(state.dimPfd+state.dimNd+state.dimSys)/3)
+      const output=Math.min(1.3,(a.system.lamps??1)*(state.backlight??1))
+      legends.set(output,output*(state.overhead??1))
+    }else{
+      cabin.set(0,0,0)
+      legends.set(0,0)
+    }
     if(!rain)return
     uniforms.faceWater.value=state?.rainFilm??rainExposure(a)
     flow.sync(a.system.cabin?.windowWater)

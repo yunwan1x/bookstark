@@ -84,7 +84,7 @@ function controlText(a,code){
   const dark=!s.bus?'航电断电':''
   if(key==='dial'){
     const [name,detail,unit]=knobs[part]
-    return paired(name,detail+' 滚轮、拖动或点击左右两侧微调。',part==='brightness'?percent(s.lamps):dark||p[part]+unit)
+    return paired(name,detail,part==='brightness'?percent(s.lamps):dark||p[part]+unit)
   }
   if(key==='feed')return paired((i+1)+' 号供油泵 · PUMP '+(i+1),'控制对应发动机的供油。',on(s.feed[i])+' · '+(s.tank[i]/1000).toFixed(1)+' 吨')
   if(key==='power')return paired((i+1)+' 号发动机油门','向前推增加推力，向后拉减小推力。',percent(s.levers[i])+(s.linked?' · 联动':' · 独立'))

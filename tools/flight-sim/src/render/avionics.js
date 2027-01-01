@@ -3,6 +3,7 @@ import {rounded} from './interior-materials.js'
 import {mesh,group} from './primitives.js'
 import {attach,location,contact,mat,tan,surface,label,plate,keycap,dial,line,green,cyan,amber} from './deck-parts.js'
 import {masterLamps,timerText,tuning} from '../sim/panel.js'
+import {wiperPanel,wiperShaft,wiperScale,setWiperShaft} from './wiper-selectors.js'
 
 // The wide station, the forward view and the close-ups refer to the same
 // controls. Each projected rectangle belongs to its physical control.
@@ -11,8 +12,10 @@ function strip(parent,bind,w,h,fields,scale=1) {
   const cell=w/fields.length
   const controls=fields.map(([key,legend,title,style='rot'],i)=>{
     const x=(i+.5)*cell,button=style!=='rot'
-    const radius=Math.min(12,h*.194,cell*.231)
-    const wheel=button?null:dial(parent,x-w/2,-h*.064,radius,mat(tan,.44,.26))
+    const rain=key.startsWith('wiper')
+    const radius=Math.min(12,h*.194,cell*(rain?.166:.231))
+    const wheel=button?null:rain?wiperShaft(parent,x-w/2,-h*.064,radius,key.at(-1)):
+      dial(parent,x-w/2,-h*.064,radius,mat(tan,.44,.26))
     bind(parent,x-w/2,0,button?3.15:5+radius*.66,cell-1.8,h-2.7,
       style==='command'?key:style+':'+key,title)
     return {key,legend,x,wheel,radius}
@@ -34,8 +37,12 @@ function strip(parent,bind,w,h,fields,scale=1) {
     for(const [i,{key,wheel}] of controls.entries()){
       if(!wheel)continue
       const v=values[i]
+      if(key.startsWith('wiper')){
+        setWiperShaft(wheel,a.model,v)
+        continue
+      }
       const normalized=key==='trim'?(v+6)/18:key==='baro'?(v-950)/100:key==='range'?v/5:key==='nd'||key==='source'?v/2:
-        key.startsWith('wiper')?v/3:key.startsWith('dim')||['backlight','overhead'].includes(key)?v/1.25:v
+        key.startsWith('dim')||['backlight','overhead'].includes(key)?v/1.25:v
       wheel.rotation.z=2.29-4.58*normalized
     }
     draw([a.model,s.bus,a.grounded,d.running,...values].join(),c=>{
@@ -49,12 +56,13 @@ function strip(parent,bind,w,h,fields,scale=1) {
           if(tall&&s.bus)label(c,v,x,h*.818,Math.min(10,cell*.17),v==='START'?amber:green,'center','monospace')
           return
         }
+        if(key.startsWith('wiper'))return wiperScale(c,a.model,x,h*.564,radius,cell,h,true)
         label(c,key==='dimSys'&&a.model==='a380'?'ECAM':legend,x,h*.151,Math.min(cell/7.4,h*.159,9.8))
         for(let j=-3;j<=3;j++){
           const dx=Math.sin(j*.75),dy=Math.cos(j*.75),y=h*.564
           line(c,x+dx*radius*1.25,y-dy*radius*1.25,x+dx*radius*1.47,y-dy*radius*1.47,'#eee0ccae',.82)
         }
-        const caption=key==='trim'?v.toFixed(1)+'°':key.startsWith('wiper')?['OFF','INT','LOW','HI'][v]:
+        const caption=key==='trim'?v.toFixed(1)+'°':
           key==='baro'?v:key==='nd'?['MAP','ROSE','ILS'][v]:key==='source'?['VHF1','VHF2','INT'][v]:
           key==='range'?v?a.grounded&&!d.nd?100*2**(v-1)+'M':[0,3,6,10,20,40][v]+'NM':'AUTO':Math.round(100*v)+'%'
         plate(c,x-cell*.32,h*.811,cell*.64,h*.16)
@@ -160,7 +168,8 @@ export function auxiliary(root,wide,bind){
       effects.push(strip(trim,bind,119,72,[['control','MODE','配平模式','command'],['trim','TRIM','俯仰配平']]))
       const x=836+side*583
       row(x,457,79,165,59,heat(j))
-      row(x,518,79,165,58,lighting(j))
+      row(x,518,79,165,58,lighting(j).slice(0,2))
+      effects.push(wiperPanel(attach(root,836+side*370,184,112),bind,j))
       row(836+side*432,388,66,231,58,nav)
       effects.push(master(attach(root,836+side*261,365,45),bind))
       const wx=836+side*581

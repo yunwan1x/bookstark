@@ -7,18 +7,18 @@ const row=(...parts)=>'<div class="serviceRow">'+parts.join('')+'</div>'
 const lampRow=(name,i)=>row('<span>'+name+'</span>',buttons('cabin',lights,j=>'lighting:'+(i*4+j)))
 
 export function servicePanel(el,operate,observe){
-  let zone=0,station='pilot',aircraft,previous
+  let zone=0,station='',aircraft,previous
   el.innerHTML=
     '<div class="serviceTitle"><strong>客舱观察</strong><small></small><button id="swapWindow" hidden>换侧</button><button id="foldService" aria-expanded="true">收起</button></div>'+
     row(buttons('zone',[...zones,'上层','头等','左窗','右窗']))+
     '<div class="cabinState"></div>'+
     '<div class="serviceWarning" role="status" hidden></div>'+
     row(buttons('station',['驾驶舱','乘务面板'],i=>i?'crew':'pilot'))+
-    '<section class="pilotService">'+
+    '<section class="pilotService" id="pilotService" hidden>'+
     row('<button data-cabin="belts"></button><button data-cabin="emergency"></button>')+
     '<h4>呼叫乘务员</h4>'+row(buttons('cabin',[...zones,'全舱'],i=>'call:'+i))+
     '<h4>全舱广播</h4>'+row(buttons('cabin',announcementNames.slice(0,4),i=>'pa:'+i))+
-    '</section><section class="crewService"><h4>分区照明</h4>'+zones.map(lampRow).join('')+
+    '</section><section class="crewService" id="crewService" hidden><h4>分区照明</h4>'+zones.map(lampRow).join('')+
     row('<span>上层</span>',buttons('cabin',lights,j=>'upperLight:'+j))+
     '<h4>乘务应答</h4>'+row(buttons('cabin',zones,i=>'ack:'+i),'<button data-cabin="crewEmergency">应急灯</button>')+
     '</section>'
@@ -35,7 +35,7 @@ export function servicePanel(el,operate,observe){
     el.classList.toggle('folded',value)
   }
   function draw(a){
-    if(aircraft!==a){aircraft=a;station='pilot';zone=0;previous=null;fold(false)}
+    if(aircraft!==a){aircraft=a;station='';zone=0;previous=null;fold(false)}
     const c=a.system.cabin,power=servicePower(a),lit=seatBelts(a),emergency=emergencyOn(a)
     const seat=cabinView(a.model,zone),i=zone===3?3:seat.zone
     const setting=i===3?c.upperLight:c.levels[i]
@@ -62,7 +62,10 @@ export function servicePanel(el,operate,observe){
     for(const button of all){
       const d=button.dataset
       if(d.zone)select(button,+d.zone===zone)
-      if(d.station)select(button,d.station===station)
+      if(d.station){
+        button.setAttribute('aria-controls',d.station+'Service')
+        button.setAttribute('aria-expanded',String(d.station===station))
+      }
       if(!d.cabin)continue
       const [key,index]=d.cabin.split(':'),n=Number(index)
       if(key==='upperLight')select(button,power&&c.upperLight===n)
@@ -85,7 +88,7 @@ export function servicePanel(el,operate,observe){
         query('#swapWindow').focus({preventScroll:true})
       }
     }
-    if(d.station)station=d.station
+    if(d.station)station=d.station===station?'':d.station
     if(d.cabin){
       const [key,value]=d.cabin.split(':')
       operate(key,value===undefined?undefined:Number(value))

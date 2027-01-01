@@ -1,6 +1,7 @@
 import {trackedJet,trafficCamera} from '../sim/departure-traffic.js'
 import {fanN1} from '../sim/fan.js'
 import {nearestTug} from '../sim/service-road.js'
+import {wiperSound} from './wiper-sound.js'
 import {rainExposure} from '../sim/rain.js'
 import {worldPoint,floorHeight,upperRise,doorZ} from '../sim/walk.js'
 import {noseArmFor} from '../sim/taxiways.js'
@@ -51,6 +52,7 @@ export function walkMix(w){
 }
 
 export function sound() {
+  const blades=wiperSound()
   let vehicle
   let jetNoise,buffet,audio,bus,wind,engine,reverse,rolling,rubber,strut
   let samplesBuffer,walker,lastStep,history,nextShoe=0,vent,apu,apuPitch,apuAir,rain
@@ -193,6 +195,7 @@ export function sound() {
     const changed=cabin!==a?.system.cabin
     const starting=changed||!playing
     playing=!!(play&&a)
+    blades(audio,samplesBuffer,bus,playing&&view==='cockpit'&&a.system.bus?a.system:null,changed)
     terrainTone(playing&&view==='cockpit'&&a.system.bus?a.terrainRisk:null,changed)
     if(!playing||changed||walker!==w||w?.follow||history!==w?.previousSteps){
       for(const src of shoes)src.stop()

@@ -104,7 +104,10 @@ function apronReflection(bus,scene,mat){
     if(eye.position.z>=z||eye.position.distanceToSquared(origin)>22**2)return
     const stamp=[...eye.position.toArray(),...eye.quaternion.toArray(),eye.aspect,eye.fov,z].join('/')
     if(stamp!==key){
-      target??=new T.WebGLRenderTarget(640,320,{generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
+      if(!target){
+        target=new T.WebGLRenderTarget(640,320,{generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
+        target.addEventListener('dispose',()=>{key=undefined})
+      }
       camera.copy(eye,false)
       camera.position.z=2*z-eye.position.z
       eye.getWorldDirection(aim)

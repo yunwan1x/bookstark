@@ -16,8 +16,12 @@ import {wipers,clearParkedWipers,sweepRain,rainSweepFilm} from './wipers.js'
 import { rainPaths, dropVertex, dropFragment } from './rain.js'
 import {cockpitMist} from './pane-mist.js'
 import {linerDepth,pilotLiner} from './pilot-liner.js'
+import {deckFrame,deckPinch} from './deck-framing.js'
+import {exteriorFraction,glassClip} from './deck-coverage.js'
+import {deckSurround} from './deck-surround.js'
+import {paneCapture} from './pane-capture.js'
 
-function slidingRain(glass){
+function slidingRain(glass,source){
   const paths=rainPaths()
   const geo=new T.InstancedBufferGeometry()
   geo.setIndex([0,1,2,0,2,3])
@@ -29,12 +33,14 @@ function slidingRain(glass){
   geo.instanceCount=beads.count
   const film=mesh(glass,geo,new T.ShaderMaterial({
     transparent:true,depthWrite:false,toneMapped:false,
-    vertexShader:dropVertex,fragmentShader:dropFragment
+    uniforms:source.uniforms,vertexShader:dropVertex,fragmentShader:dropFragment
   }))
   film.frustumCulled=false
   return (a,wide)=>{
-    const changed=paths.update(a.time,a.air.q,a.system.bus&&a.system.landing?1:0,a.system.instruments.rainFilm,glassDrift(a))
-    if(sweepRain(a,wide,paths)||changed)beads.needsUpdate=axes.needsUpdate=true
+    const d=a.system.instruments
+    const changed=paths.update(a.time,a.air.q,a.system.bus&&a.system.landing?1:0,d.rainFilm,glassDrift(a),d.rainGap)
+    if(sweepRain(a,wide,paths))beads.needsUpdate=true
+    if(changed)axes.needsUpdate=true
   }
 }
 
@@ -68,6 +74,25 @@ function lining(root,atlas,wide) {
     return [...location(x,y,z),u,v]
   })
   return mesh(root,geo,material)
+}
+
+// A tall viewport sees past the original plate. Cull the exterior behind
+// the closed roof and footwells as well. The central opening deliberately
+// includes the frame lips, both side windows and room for head travel.
+// Two opaque rectangles share one draw in the existing hardware pre-pass.
+function marginMask(cover,wide){
+  const top=wide?-72:-392,bottom=980
+  const xyz=[]
+  for(const [a,b] of [[-3250,top],[bottom,2800]]){
+    xyz.push(...location(-1450,a),...location(-1450,b),...location(3122,b),...location(3122,a))
+  }
+  const geometry=new T.BufferGeometry()
+  geometry.setAttribute('position',new T.Float32BufferAttribute(xyz,3))
+  geometry.setIndex([0,1,2,0,2,3,4,5,6,4,6,7])
+  const mask=mesh(cover,geometry,new T.MeshBasicMaterial({colorWrite:false,toneMapped:false}))
+  mask.name='Cockpit margin depth mask'
+  mask.visible=false
+  return {mask,needed:({oy,h})=>oy<top||oy+h>bottom}
 }
 
 // All instruments in a station share aircraft-local light directions. Keep
@@ -202,8 +227,13 @@ function panelScreens(parent,{map,prepare},wide,bind,lighting){
     const kind=({574:'pfd',814:'nd',1185:'engines',1443:'status'})[s]
     const material=channels[kind==='pfd'?'dimPfd':kind==='nd'?'dimNd':'dimSys']
     bind(panel,0,0,0,w,h,'screen:'+kind,({pfd:'主飞行仪表',nd:'导航显示器',engines:'发动机显示器',status:'系统显示器'})[kind])
-    const zone=(l,t,r,b,id)=>bind(panel,((l+r)/2-s-sw/2)*w/sw,(620+sh/2-(t+b)/2)*h/sh,0,
-      (r-l)*w/sw,(b-t)*h/sh,'info:'+id)
+    // The two-seat apertures have slightly different bezel dimensions.
+    // A uniform fit preserves the horizon circle, engine arcs and glyphs.
+    // The whole glass still opens the close-up, while the individual
+    // read-only hot spots follow the actual lit area inside the bezel.
+    const fit=Math.min(w/sw,h/sh)
+    const zone=(l,t,r,b,id)=>bind(panel,((l+r)/2-s-sw/2)*fit,(620+sh/2-(t+b)/2)*fit,0,
+      (r-l)*fit,(b-t)*fit,'info:'+id)
     if(kind==='pfd'){
       zone(574,620,796,651,'fma')
       zone(574,651,626,796,'ias')
@@ -220,7 +250,8 @@ function panelScreens(parent,{map,prepare},wide,bind,lighting){
     mesh(panel,rounded(w+b*2.8,h+b*2.8,3.8,1.8),edge,0,0,-2.67)
     mesh(panel,rounded(w+b*1.85,h+b*1.85,2.42,1.17),lip,0,0,-1.48)
     box(panel,mat(0x030507),0,0,-.16,w+.3,h+.3,.22)
-    const face=mesh(panel,patch(1,1,(u,v)=>[(u-.5)*w,(v-.5)*h,0,(s-574+sw*u)/1065,1-(t-620+sh*(1-v))/202]),material)
+    const face=mesh(panel,patch(1,1,(u,v)=>[(u-.5)*sw*fit,(v-.5)*sh*fit,0,
+      (s-574+sw*u)/1065,1-(t-620+sh*(1-v))/202]),material)
     face.onBeforeRender=prepare
     const pane=mesh(panel,new T.PlaneGeometry(w,h),glass,0,0,.12)
     pane.renderOrder=2
@@ -407,7 +438,9 @@ function station(scene,wide,bind,gauges,background,finish,airbus){
   root.userData.airbus=airbus
   root.userData.deckSun={value:new T.Vector2()}
   const cover=lining(root,background,wide),shell=cover.material
+  const margin=marginMask(cover,wide)
   const header=wide?null:pilotLiner(root,cover.geometry)
+  const surround=deckSurround(root,wide,shell)
   const lighting=stationLight()
   const screens=panelScreens(root,gauges,wide,bind,lighting)
   clearParkedWipers(shell,wide)
@@ -439,7 +472,10 @@ function station(scene,wide,bind,gauges,background,finish,airbus){
     const labelEdge=attach(root,700,535,23)
     surface(labelEdge,51,21,4,-24,1)('placard',c=>label(c,'STANDBY',25.5,10.5,6.65))
     effects.push(modePanel(attach(root,834,366,0,1),bind))
-    const crown=attach(root,836,-245,112)
+    // Keep the lower mounting edge above the forward switches. A wider
+    // rack gives the electrical and bleed panels the full overhead rail
+    // span without cropping the outboard reading lamps or windshield heat.
+    const crown=attach(root,836,-297,112,1.215)
     const extension=expandedOverhead(crown,bind)
     effects.push((a,light,up)=>{
       crown.visible=up
@@ -483,7 +519,10 @@ function station(scene,wide,bind,gauges,background,finish,airbus){
     const knob=dial(brightness,0,0,18,mat(0xbca681))
     bind(brightness,0,0,20,65,75,'dial:brightness','仪表亮度 · 滚轮或拖动调整')
     effects.push(a=>knob.rotation.z=2.6-a.system.lamps*3.9)
-    controls(attach(root,699,966,266,2.53),-1)
+    // At the pilot eye point the raised 747 hub crossed the last row of
+    // the PFD. Seat the complete column slightly lower. Keep the grips,
+    // hub and both pick surfaces on their original common pivot.
+    controls(attach(root,699,983,266,2.53),-1)
   }
   const desks=(wide?[-1,1]:[-1]).map(side=>worktable(root,wide,side))
   desks.forEach((desk,i)=>{
@@ -497,7 +536,7 @@ function station(scene,wide,bind,gauges,background,finish,airbus){
   effects.push(hardwarePalette(root))
   coatHardware(root,finish)
   if(wide)overheadLight(root,lighting)
-  return {root,cover,header,refresh(a,light,up,reference,daylight,incident){
+  return {root,cover,header,surround,margin,refresh(a,light,up,reference,daylight,incident){
     lighting.update(a.system,daylight,incident)
     root.userData.glass.value=light
     const lateral=daylight ? .39*daylight.side/Math.max(.001,light) : 0
@@ -509,14 +548,6 @@ function station(scene,wide,bind,gauges,background,finish,airbus){
   }}
 }
 
-const frames={
-  pilot:[836,470.5,1672,941],wide:[836,470.5,1672,941],
-  modes:[834,399,596,277],power:[836,714,688,412],ceiling:[836,-96,1612,930],
-  fmc:[623,714,290,416],progress:[1050,714,300,416],
-  radios:[836,810,680,345],left:[302,469,571,452],right:[1370,469,571,452],
-  pfd:[489,486,261,239],nd:[611,486,261,239],engines:[801,496,342,238],
-  status:[909,496,342,238],standby:[700,478,245,232]
-}
 export function flightdeck(gaugeCanvas,pilot,overview,input,finish) {
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(45,1672/941,10,2500)
   const map=new T.CanvasTexture(gaugeCanvas)
@@ -547,54 +578,60 @@ export function flightdeck(gaugeCanvas,pilot,overview,input,finish) {
   let active=captain
   full.root.visible=false
   full.root.removeFromParent()
-  const drops=mesh(scene,new T.PlaneGeometry(2090,1930),new T.MeshBasicMaterial({
+  // Extend the static film to the side panes without rescaling a single
+  // drop in the swept area. Wiper recovery reads these same plate UVs.
+  const film=new T.PlaneGeometry(3540,1930)
+  const uv=film.attributes.uv
+  for(let i=0;i<uv.count;i++)uv.setX(i,.5+(uv.getX(i)-.5)*3540/2090)
+  const drops=mesh(scene,film,new T.MeshBasicMaterial({
     transparent:true,depthWrite:false,toneMapped:false,opacity:.52
   }),0,215,-120)
-  const slide=slidingRain(drops),wipeFilm=rainSweepFilm(drops.material)
+  const outsideRain=paneCapture('Windshield refraction')
+  const slide=slidingRain(drops,outsideRain),wipeFilm=rainSweepFilm(drops.material,outsideRain.uniforms)
   const mist=cockpitMist(base,captain.cover.geometry)
   scene.add(mist.glass)
+  const glass=glassClip(new T.Vector4(),drops,...drops.children,mist.glass)
   const lamps=[-1,1].map(sign=>{
     const light=new T.PointLight(0xffcf89,0,631)
     scene.add(light);light.position.set(sign*521,47,186);return light
   })
   let dusk=false
-  let mode='pilot',zoom=1,panX=0,panY=0
+  let mode='pilot',zoom=1,panX=0,panY=0,pinch
   function select(id){
     mode=id;zoom=1;panX=panY=0
     input.hide()
   }
-  let screenW=1672,screenH=941
-  return {select,
+  let screenW=1672,screenH=941,liner=0,upper=false,margins=false,sideGlass=false
+  return {select,uploadRoots:[scene,captain.root,full.root,captain.cover,full.cover],
     lighting(weather,model){dusk=weather==='sunset';airbus.value=+(model==='a380')},
     rain(canvas){
       const map=new T.CanvasTexture(canvas)
+      map.wrapS=T.MirroredRepeatWrapping
       map.colorSpace=T.SRGBColorSpace
       drops.material.map=map
       drops.material.needsUpdate=true
     },
     pan(dx,dy){panX-=dx*screenW;panY-=dy*screenH},
     zoom(f){zoom=clamp(zoom*f,1,2.85)},
+    pinch(change){
+      if(change.begin||!pinch)pinch={zoom,panX,panY}
+      const next=deckPinch(mode,airbus.value,pinch.zoom,pinch.panX,pinch.panY,change)
+      zoom=next.zoom
+      panX=next.frame.panX;panY=next.frame.panY
+      screenW=next.frame.w;screenH=next.frame.h
+    },
     optics(el,motion){
-      const wide=mode!=='pilot'
-      const {clientWidth:width,clientHeight:height}=el
-      const aspect=width/height
-      const [x,y,fw,fh]=frames[mode]
-      const focused=mode!=='pilot'&&mode!=='wide'
-      const portrait=aspect<1
-      if(!wide)captain.header(portrait)
-      let h=focused?Math.max(fh,fw/aspect):941
-      let w=focused?Math.max(fw,h*aspect):1672
-      if(portrait){
-        // The A380 disconnects sit outboard of the 747 wheel grips.
-        if(!focused){w=wide?(airbus.value?1530:1400):985;h=wide?1400:1520}
-        else if(mode==='ceiling'){w=1612;h=936}
-        else {w=Math.max(fw,350);h=Math.min(1000,w/aspect)}
-      }
-      screenW=Math.min(1672,w)/zoom;screenH=Math.min(focused?941:1550,h)/zoom
-      const ox=clamp(x+panX-screenW*.5,0,1672-screenW)
-      const oy=clamp(y+panY-screenH*.5,mode==='ceiling'?-635:Math.min(0,941-screenH),(mode==='radios'?1018:941)-screenH)
-      panX=ox+screenW*.5-x;panY=oy+screenH*.5-y
-      const shift=wide?clamp((ox+screenW/2-836)*.065,-26,26):0
+      const frame=deckFrame(mode,el.clientWidth,el.clientHeight,airbus.value,zoom,panX,panY)
+      const {wide,focused,ox,oy,shift}=frame
+      screenW=frame.w;screenH=frame.h
+      panX=frame.panX;panY=frame.panY
+      liner=frame.liner
+      upper=mode==='ceiling'||wide&&oy<0
+      if(!wide)captain.header(liner)
+      const station=wide?full:captain
+      station.surround(frame)
+      sideGlass=ox<0||ox+screenW>1672
+      margins=station.margin.needed(frame)
       // The same camera drives the lining, the depth mask and hit projection.
       // Keep magnified instruments still and retain the edge of the panel.
       const moving=motion&&!focused&&zoom===1
@@ -605,28 +642,37 @@ export function flightdeck(gaugeCanvas,pilot,overview,input,finish) {
       camera.position.set(shift+dx,dy,base+dz)
       camera.fov=Math.atan(470.5/(base*crop))*360/Math.PI
       camera.setViewOffset(1672,941,ox-shift,oy,screenW,screenH)
-      return {wide,ox,oy,w:screenW,h:screenH,moving:!!moving}
+      const exterior=exteriorFraction(frame,base,dx,dy,dz,crop,el.height)
+      return {wide,ox,oy,w:screenW,h:screenH,moving:!!moving,exterior}
     },
     outside(renderer,world,eye){
       // Reuse the actual lining, including its alpha cutouts and wiper mask.
       // Depth zero rejects hidden scenery without changing projection or
       // depth precision in the windows. The final deck pass clears depth.
-      const cover=(mode==='pilot'?captain:full).cover
+      const {cover,margin:{mask}}=mode==='pilot'?captain:full
       const gl=renderer.getContext(),clear=renderer.autoClear
       gl.depthRange(0,0)
+      mask.visible=margins
       try{renderer.render(cover,camera)}
-      finally{gl.depthRange(0,1)}
+      finally{mask.visible=false;gl.depthRange(0,1)}
       renderer.autoClear=false
       try{renderer.render(world,eye)}
       finally{renderer.autoClear=clear}
     },
-    draw(renderer,a,daylight=null){
+    releaseRain:outsideRain.release,
+    draw(renderer,a,daylight=null,refract=false,exterior=1){
       const wide=mode!=='pilot'
       const {clientWidth:width,clientHeight:height}=renderer.domElement
       const s=a.system,d=s.instruments
-      drops.visible=d.rainFilm>.001
-      drops.material.opacity=.52*d.rainFilm
-      mist.update(a,wide,daylight,dusk,width<height)
+      // Only the render is skipped. The motors, climate and rainfall
+      // integrate on the flight clock even with a completely closed view.
+      glass.set(exterior)
+      drops.visible=exterior>0&&d.rainFilm>.001
+      if(refract&&drops.visible)outsideRain.capture(renderer)
+      else outsideRain.release()
+      drops.material.opacity=.77*d.rainFilm
+      if(exterior>0)mist.update(a,wide,daylight,dusk,liner>0,sideGlass)
+      else mist.glass.visible=false
       if(drops.visible){slide(a,wide);wipeFilm(a,wide)}
       lamps.forEach((lamp,i)=>{
         const k=i?'R':'L'
@@ -646,7 +692,6 @@ export function flightdeck(gaugeCanvas,pilot,overview,input,finish) {
       const base=a.wet?.44:dusk?.78:1
       const natural=daylight?.forward??base
       const ratio=natural/base
-      const up=mode==='ceiling'||mode==='wide'&&screenH>941
       if(!paint)map.needsUpdate=true
       const airframe=a.model==='a380'
       key.color.setHex(dusk&&!daylight?0xffb173:airframe?0xfff6eb:0xffe1bf)
@@ -661,7 +706,7 @@ export function flightdeck(gaugeCanvas,pilot,overview,input,finish) {
         incident=daylight.through*Math.min(1,Math.max(0,-z)+.9*Math.abs(x))
         fill.position.copy(daylight.direction)
       }else fill.position.set(4,3,2)
-      active.refresh(a,Math.min(1.3,natural+lit),up,Math.min(1.3,base+lit),daylight,incident)
+      active.refresh(a,Math.min(1.3,natural+lit),upper,Math.min(1.3,base+lit),daylight,incident)
       fill.color.setHex(daylight?.warm?0xffb173:daylight?.day?0xfff1dc:0xc5deff)
       fill.intensity=(a.wet?.69:dusk?.86:1.24)*incident
       scene.environmentIntensity=(a.wet?.46:dusk?.77:1.12)*ratio
@@ -674,6 +719,9 @@ export function flightdeck(gaugeCanvas,pilot,overview,input,finish) {
         renderer.clearDepth()
         renderer.render(scene,camera)
         input.project(camera,wide,width,height)
-      }finally{renderer.autoClear=clear}
+      }finally{
+        glass.restore()
+        renderer.autoClear=clear
+      }
     }}
 }

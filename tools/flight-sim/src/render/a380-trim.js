@@ -45,37 +45,55 @@ export function displayFrames(parent,layout,wide){
 // A low-intensity reflection of the current display is projected only into
 // the transparent windscreen apertures. Leave the depth pre-pass unchanged.
 export function windscreen(root,cover,gauges,wide){
-  const level={value:1}
+  const levels=new T.Vector3()
   const film=mesh(root,cover.geometry,new T.ShaderMaterial({
     depthWrite:false,transparent:true,toneMapped:false,side:T.DoubleSide,forceSinglePass:true,
-    uniforms:{lining:{value:cover.material.map},screens:{value:gauges.map},level},
+    uniforms:{lining:{value:cover.material.map},screens:{value:gauges.map},levels:{value:levels},
+      airbus:root.userData.airbus,deckSun:root.userData.deckSun},
     vertexShader:`varying vec2 p;
       void main(){
         p=uv;
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        // Extend only the two outside columns, on the same projected
+        // sheet. The roof warp and pixel registration of the PFD stay put.
+        vec3 place=position;
+        float extension=.42*(step(.999,uv.x)-step(uv.x,.001));
+        p.x+=extension;
+        place.x+=extension*1672.*(1.-position.z/${base.toFixed(1)});
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(place,1.);
       }`,
     fragmentShader:`varying vec2 p;
       uniform sampler2D lining,screens;
-      uniform float level;
+      uniform vec3 levels;
+      uniform float airbus;
+      uniform vec2 deckSun;
       void main(){
-        if(texture2D(lining,p).a>.45)discard;
+        // Outside the lining, the real window reveals clip the glass by depth.
+        if(texture2D(lining,p).a>.45&&p.x>=0.&&p.x<=1.)discard;
         vec2 uv=vec2(p.x,1.-p.y);
         vec2 ghost=vec2(${wide?'(uv.x-.252)*2.27':'(uv.x-.281)*1.69'},
           ${wide?'(uv.y-.249)*8.4':'(uv.y-.269)*6.1'}+.16*uv.x);
         vec3 display=vec3(0.);
         if(all(greaterThan(ghost,vec2(0.)))&&all(lessThan(ghost,vec2(1.)))){
+          // The 1065-unit atlas follows PFD, ND and two system screens.
+          float level=ghost.x<231./1065.?levels.x:ghost.x<535./1065.?levels.y:levels.z;
           display=texture2D(screens,ghost,1.75).rgb*level;
         }
         float t=uv.x+.28*uv.y;
         float edge=smoothstep(.28,.48,abs(t-.57));
         float grazing=.022+.045*edge+.025*(1.-smoothstep(.02,.19,uv.y));
         float bloom=min(.064,dot(display,vec3(.042,.091,.063)));
+        float side=clamp(deckSun.x,-.6,.6)*(2.*smoothstep(.08,.92,uv.x)-1.);
         vec3 glass=mix(vec3(.041,.085,.116),vec3(.37,.49,.64),edge);
+        glass*=mix(vec3(1.,.94,.84),vec3(.93,1.,1.),airbus);
+        glass*=1.+side*mix(vec3(.58,.8,1.),vec3(1.,.67,.33),deckSun.y);
         gl_FragColor=vec4(mix(glass,display,bloom/(grazing+bloom)),grazing+bloom);
         #include <colorspace_fragment>
       }`
   }))
-  film.userData.model='a380'
+  film.name='Flight deck laminated glass'
   film.renderOrder=1
-  return a=>{level.value=a.system.bus?a.system.lamps:0}
+  return a=>{
+    const s=a.system,d=s.instruments
+    levels.set(d.dimPfd,d.dimNd,d.dimSys).multiplyScalar(s.bus?s.lamps:0)
+  }
 }

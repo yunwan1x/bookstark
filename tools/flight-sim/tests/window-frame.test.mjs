@@ -77,17 +77,35 @@ for(const [model,make,cols,rows] of [['b748',fuselage,6,4],['a380',doubleDeck,10
     }
   })
 
-  test(model+' parked, mid-stroke and fully raised blades touch the pane clear of the new lip',()=>{
+  test(model+' blades park below the glass, cross the retainer and seat progressively on both panes',()=>{
     const gear=hull.getObjectByName('Exterior windshield wipers'),matrix=new T.Matrix4()
-    for(const phase of [0,.5,1]){
+    const skin=part('body'),frames=new Map()
+    for(const phase of [0,.04,.08,.11,.14,.2,.25,.34,.5,.75,1,.5,.2,0]){
       const angle=park+phase*travel
       hull.userData.wipers({system:{wiperDrive:{motors:[{angle},{angle}]}}})
-      for(const first of [0,gear.count/2])for(let i=0;i<gear.userData.stripCount;i++){
-        gear.getMatrixAt(first+i,matrix)
-        const axis=new T.Vector3().setFromMatrixColumn(matrix,2).normalize()
-        const eye=new T.Vector3().setFromMatrixPosition(matrix).addScaledVector(axis,.04)
-        const hit=new T.Raycaster(eye,axis.negate(),0,.07).intersectObjects([frame,seal,glass])[0]
-        assert.ok(hit?.object===glass,model+' phase '+phase+' blade '+(first+i))
+      if(frames.has(phase))assert.deepEqual(gear.instanceMatrix.array,frames.get(phase))
+      else frames.set(phase,gear.instanceMatrix.array.slice())
+      for(const first of [0,gear.count/2]){
+        let touching=0
+        for(let i=0;i<gear.userData.stripCount;i++){
+          gear.getMatrixAt(first+i,matrix)
+          const axis=new T.Vector3().setFromMatrixColumn(matrix,2).normalize().negate()
+          // A centre ray alone missed the A380 tip grazing the post
+          // while the centre of the final strip was clear of it.
+          for(const end of [-.5,0,.5]){
+            const eye=new T.Vector3(0,end,0).applyMatrix4(matrix).addScaledVector(axis,-.08)
+            const ray=new T.Raycaster(eye,axis,0,.24)
+            const hit=ray.intersectObjects([frame,seal,glass])[0]??ray.intersectObject(skin)[0]
+            const label=model+' phase '+phase+' strip '+(first+i)+' at '+end
+            assert.ok(hit,label+' misses the nose')
+            const gap=hit.distance-.08
+            assert.ok(gap>(hit.object===glass?.004:.0055)&&gap<.09,label+' clearance '+gap)
+            if(phase===0)assert.ok(hit.object!==glass&&gap>.008,label+' parked on glass or inside skin')
+            if(hit.object===glass&&gap<.009)touching++
+          }
+        }
+        if(phase===.2)assert.ok(touching>0&&touching<3*gear.userData.stripCount)
+        if(phase>=.5)assert.equal(touching,3*gear.userData.stripCount)
       }
     }
   })

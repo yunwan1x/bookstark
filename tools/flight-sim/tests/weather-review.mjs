@@ -364,6 +364,8 @@ export async function sweepReview(page,id,records,snap,viewport){
     assert.ok(!result.ended)
     assert.ok(result.film>.98)
     if(params){
+      assert.equal(result.view,'external')
+      if(opts?.cut)assert.doesNotMatch(result.cue,/按住.*加速/)
       records[id+'-'+key]=result
       await snap(id+'-'+key)
     }
@@ -371,6 +373,14 @@ export async function sweepReview(page,id,records,snap,viewport){
   }
   const parked=await inspect('parked',right,{frames:1})
   assert.deepEqual(parked.detents,[0,0])
+  if(process.env.GLASS_LAMPS==='1'){
+    const dim=await inspect('dim',right,{dimmers:[.15,.15,.15,.15,.15]})
+    assert.deepEqual(dim.dimmers,[.15,.15,.15,.15,.15])
+    const restored=await inspect('relit',right,{dimmers:parked.dimmers})
+    assert.deepEqual(restored.dimmers,parked.dimmers)
+    assert.equal(dim.time,restored.time)
+    assert.equal(parked.time,restored.time)
+  }
   const out=await inspect('out',right,{speed:[2,3],frames:25})
   assert.deepEqual(out.detents,[2,3])
   out.performance=await renderSample(page,false,right)

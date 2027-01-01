@@ -23,6 +23,16 @@ const app=await build({
     add(root,150,0,0,100,160,'yoke','驾驶盘')
     add(root,300,0,0,100,100,'spoilers','减速板')
     window.cleanCruise=()=>Object.assign(a,createFlight('cruise'))
+    window.rainSetup=()=>{
+      add(root,-276,170,0,60,62,'rot:wiperL','机长雨刷')
+      window.rain=(model,mode=0,bus=true)=>{
+        Object.assign(a,createFlight('takeoff',{model,wet:true}))
+        a.system.instruments.wiperL=mode
+        a.system.bus=bus
+        window.project()
+      }
+      window.knob=()=>[a.system.instruments.wiperL,a.system.instruments.wiperR]
+    }
     window.detent=()=>a.system.flightBrake
     window.project=()=>keys.project(new T.OrthographicCamera(-400,400,300,-300,-1,1),false,innerWidth,innerHeight)
     window.project()
@@ -57,7 +67,15 @@ try{
   await page.keyboard.up('w')
   await page.keyboard.down('w')
   assert.equal((await axes()).power,1)
+  await page.evaluate(()=>{window.input.suspend(true);window.input.set(true)})
+  assert.equal((await axes()).power,0,'context loss clears a live axis')
+  await page.keyboard.down('Space')
+  assert.equal((await axes()).brake,0,'pause and resume cannot bypass the device wait')
+  await page.evaluate(()=>window.input.suspend(false))
+  await page.keyboard.down('w')
+  assert.equal((await axes()).power,0,'holding through recovery cannot reapply power')
   await page.keyboard.up('w')
+  await page.keyboard.up('Space')
   await page.keyboard.down('Space')
   assert.equal((await axes()).brake,1)
   await page.evaluate(()=>window.dispatchEvent(new Event('blur')))
@@ -158,6 +176,37 @@ try{
     await touch('End')
     assert.equal(await page.evaluate(()=>window.detent()),value)
   }
+  await page.evaluate(()=>window.rainSetup())
+  async function rain(model,mode,sequence,bus=true){
+    await page.evaluate(args=>window.rain(...args),[model,mode,bus])
+    const shaft=()=>page.evaluate(()=>window.knob())
+    const drag=dy=>touch('Move',[12,124,130-dy])
+    await touch('Start',[12,124,130])
+    for(const [dy,value] of sequence){
+      await drag(dy)
+      await state()
+      assert.deepEqual(await shaft(),[value,0],model+' offset '+dy)
+    }
+    await touch('End')
+    await state()
+    assert.deepEqual(await shaft(),[sequence.at(-1)[1],0],model+' released')
+  }
+  for(const model of ['b748','a380']){
+    const first=model==='a380'?2:1,second=model==='a380'?3:2
+    await rain(model,0,[[6,0],[10,first],[9,first],[15,first],[30,second],[80,3],[62,3],[30,second],[18,first],[0,0],[-17,0]])
+    await rain(model,3,[[-10,2],[-63,0],[-60,0],[-16,2],[0,3]])
+    await rain(model,0,[[24,0]],false)
+    await page.evaluate(model=>window.rain(model),model)
+    await page.mouse.move(124,130)
+    await page.mouse.down()
+    await page.mouse.move(124,122)
+    assert.deepEqual(await page.evaluate(()=>window.knob()),[first,0])
+    await page.mouse.up()
+    await page.mouse.click(106,130)
+    assert.deepEqual(await page.evaluate(()=>window.knob()),[0,0])
+  }
+  await rain('a380',1,[[10,2],[0,2],[-11,0],[0,0],[12,2]])
+  console.log('Rain selectors first detent, hysteresis, hard stops, old INT, reverse drag and power loss passed')
   assert.deepEqual(errors,[])
   console.log('APP interlock, throttle and yoke touch ownership, two controls and focus release passed')
 }finally{await browser.close()}

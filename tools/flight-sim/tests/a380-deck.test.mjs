@@ -15,6 +15,7 @@ const result=await build({
     export {airbusGlare} from './src/render/a380-shell.js'
     export * from './src/render/deck-parts.js'
     export * from './src/render/deck-equipment.js'
+    export {auxiliary} from './src/render/avionics.js'
     export * from './src/render/cdu.js'
     export * from './src/ui/deck-input.js'`,resolveDir:resolve('.')},
   alias:{three:resolve('../../static/vendor/three/0.185.1/three.module.min.js')},
@@ -38,6 +39,38 @@ function fixture(){
   return {root,input,bind:(...args)=>input.push(args)}
 }
 const wide=(id='bay')=>createFlight(id,{model:'a380'})
+test('overhead rain selectors share the shaft command with the compact captain plate, including loss of power',()=>{
+  const {root,bind,input}=fixture()
+  const full=deck.auxiliary(root,true,bind),front=fixture()
+  const compact=deck.auxiliary(front.root,false,front.bind)
+  const switches=input.filter(t=>t[6].startsWith('rot:wiper'))
+  assert.deepEqual(switches.map(t=>t[6]),['rot:wiperL','rot:wiperR'])
+  for(const [i,t] of switches.entries()){
+    assert.ok(t[0].position.y>200&&Math.sign(t[0].position.x)===(i?1:-1))
+    assert.ok(t[4]>=140&&t[5]>=68)
+    assert.ok(t[0].name.startsWith('Overhead windshield'))
+  }
+  const parts=['L','R'].map(side=>root.getObjectByName('Wiper selector '+side))
+  const alias=front.root.getObjectByName('Wiper selector L')
+  const expected={b748:[1.13,1.13/3,-1.13/3,-1.13],a380:[0,-.51,-1.02,-2.04]}
+  for(const model of ['b748','a380','b748']){
+    const a=createFlight('takeoff',{model})
+    for(let k=0;k<=3;k++)for(const bus of [true,false]){
+      Object.assign(a.system.instruments,{wiperL:k,wiperR:3-k})
+      a.system.bus=bus
+      full(a,.8)
+      compact(a,.8)
+      for(const [i,shaft] of [...parts,alias].entries()){
+        const grip=shaft.children.filter(o=>o.visible)
+        assert.equal(grip.length,1)
+        assert.equal(grip[0].userData.profile,model)
+        assert.equal(grip[0].children.length,2,'one welded grip and a contrasting index')
+        assert.ok(Math.abs(shaft.rotation.z-expected[model][i===1?3-k:k])<1e-9)
+      }
+    }
+  }
+})
+
 test('both flight stations reuse an independent A380 paint selector without changing alpha',()=>{
   const selector={value:1}
   const shader={fragmentShader:'#include <map_fragment>',uniforms:{}}
@@ -357,7 +390,7 @@ test('portrait header joins the captain lining without moving controls or duplic
   assert.deepEqual(dewWater.value.toArray(),[.4,.8,0,0])
   const ray=new T.Raycaster()
   header.updateWorldMatrix(true,true)
-  for(let x=0;x<=1672;x+=38)for(const y of [-579,-390,-335]){
+  for(let x=0;x<=1672;x+=38)for(const y of [optical.oy,-783,-579,-390,-335]){
     const direction=new T.Vector3(x-836,470.5-y,-deck.base).normalize()
     ray.set(new T.Vector3(0,0,deck.base),direction)
     assert.ok(ray.intersectObject(header,true).length,'uncovered roof at '+x+','+y)
@@ -404,6 +437,190 @@ test('portrait header joins the captain lining without moving controls or duplic
   assert.equal(header.visible,false)
   assert.equal(position.version,version+2)
   assert.deepEqual(position.array,initial)
+})
+
+test('projection follows the real canvas and remains enclosed at the seat-motion and pan stops',t=>{
+  const {root}=fixture(),input={hide(){},register:()=>()=>{},project(){}}
+  const panel=deck.flightdeck({}, {}, {},input,root.userData.finish)
+  const ray=new T.Raycaster(),view={clientWidth:390,clientHeight:778}
+  let scene,camera
+  const renderer={domElement:view,clearDepth(){},render(world,eye){
+    scene=world
+    camera=eye
+    world.updateMatrixWorld(true)
+    eye.updateMatrixWorld(true)
+  }}
+  const hit=(target,x,y,why,edge)=>{
+    assert.ok(target?.visible,why+' hidden')
+    ray.setFromCamera({x,y},camera)
+    const shells=edge?.visible?[target,edge]:[target]
+    assert.ok(ray.intersectObjects(shells,true).length,why+' open at '+[x,y])
+  }
+  for(const model of ['b748','a380']){
+    const a=createFlight('takeoff',{model})
+    a.system.instruments.glassClimate={fogEdge:.8,fogCentre:.4}
+    panel.lighting('day',model)
+    for(const [w,h] of [[390,778],[320,508],[390,844],[320,844],[960,720],[1366,768],[844,373],[1280,540]]){
+      view.clientWidth=w;view.clientHeight=h
+      for(const mode of ['pilot','wide','ceiling']){
+        for(const d of [-1,0,1]){
+          panel.select(mode)
+          panel.optics(view)
+          panel.pan(3*d,3*d)
+          const f=panel.optics(view,{x:d*.035,y:d*.093,forward:d*.059})
+          panel.draw(renderer,a)
+          const name=model+' '+mode+' '+w+'x'+h+' '+d
+          const proj=camera.projectionMatrix.elements
+          assert.ok(Math.abs(proj[0]*w-proj[5]*h)<1e-7,name+' squashed')
+          const glass=scene.getObjectByName('Inner windshield condensation')
+          assert.ok(glass.visible)
+          const uniforms=glass.material.uniforms
+          assert.equal(uniforms.mistSides.value,+(f.ox<0||f.ox+f.w>1672))
+          assert.equal(uniforms.mistPortrait.value,+(mode==='pilot'&&f.oy<0))
+          assert.deepEqual(uniforms.dewWater.value.toArray(),[.4,.8,0,0])
+          const top=scene.getObjectByName(mode==='pilot'?'Captain windshield header':'Overhead crown liner')
+          const bottom=scene.getObjectByName(mode==='pilot'?'Captain lower sill':'Crew footwells and seat tracks')
+          const walls=scene.getObjectByName('Outboard window reveals')
+          if(w===1366&&mode!=='ceiling'){
+            assert.equal(walls.visible,!!d,name+' should only expose the side when dragged')
+            assert.equal(bottom.visible,false)
+            assert.equal(top.visible,false)
+          }
+          if(!d&&mode==='wide'&&w===390&&h===778){
+            const floor=bottom.children.find(n=>n.material?.vertexColors)
+            const occlusion=floor.geometry.attributes.color
+            assert.ok(occlusion.normalized&&Math.min(...occlusion.array)<120&&Math.max(...occlusion.array)>230)
+            assert.ok(!floor.material.transparent&&floor.material.depthWrite)
+            if(model==='b748')for(const batch of [top,bottom,walls]){
+              let meshes=0,triangles=0,bytes=0
+              batch.traverse(n=>{
+                if(!n.isMesh)return
+                meshes++
+                const g=n.geometry
+                triangles+=(g.index?.count??g.attributes.position.count)/3
+                for(const a of Object.values(g.attributes))bytes+=a.array.byteLength
+                bytes+=g.index?.array.byteLength??0
+              })
+              assert.ok(meshes<=8&&triangles<20000&&bytes<1024*1024,batch.name+' batch budget')
+              t.diagnostic(batch.name+' '+meshes+' batches, '+triangles+' triangles, '+bytes+' geometry bytes')
+            }
+          }
+          for(let i=-8;i<=8;i++){
+            const x=i*.1248
+            // Outside the front plate the ceiling and carpet terminate
+            // against the side walls. The seam itself must be closed.
+            if(f.oy< -680)hit(top,x,.999,name+' roof',walls)
+            if(f.oy+f.h>1110)hit(bottom,x,-.999,name+' footwell',walls)
+            if(!d&&mode==='pilot'&&f.oy+f.h>=950)hit(bottom,x,-.999,name+' sill')
+          }
+          for(const side of [-1,1]){
+            const reach=side<0?-f.ox:f.ox+f.w-1672
+            if(reach<130)continue
+            assert.ok(walls.visible,name+' missing lateral wall')
+            assert.ok(reach<=1084,name+' moved past the return panel')
+            hit(walls,side*.999,.97,name+' side header')
+            // The ceiling close-up deliberately stops in the glass.
+            if(f.oy+f.h>740)hit(walls,side*.999,-.98,name+' side shelf')
+            const aperture=new T.Vector3(...deck.location(836+side*974,284,24)).project(camera)
+            ray.setFromCamera(aperture,camera)
+            assert.equal(ray.intersectObject(walls,true).length,0,name+' opaque side window')
+            if(!d){
+              // The triangular side lights continue past the edge of
+              // the lining. A vertical wall here used to split the glass.
+              const sideHit=(distance,y)=>{
+                const point=new T.Vector3(...deck.location(836+side*(836+distance),y,0))
+                ray.setFromCamera(point.project(camera),camera)
+                return ray.intersectObject(walls,true)[0]?.object
+              }
+              assert.equal(!!sideHit(11,371),mode==='pilot'&&side<0,name+' wrong side jamb')
+              if(mode==='wide'){
+                const trim=sideHit(27,492),roll=sideHit(32,819)
+                assert.ok(trim?.material.map&&roll?.material===trim.material,name+' detached sill or bolster')
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+})
+
+test('each display stays aligned to its lit face after rotation, including the old frame before redraw',t=>{
+  const {root}=fixture(),gauge={},buttons=[],listeners={}
+  const original=globalThis.document,previous=globalThis.window
+  const node=()=>({getContext:context,dataset:{},style:{},setAttribute(k,v){this[k]=v}})
+  globalThis.window={addEventListener(event,fn){listeners[event]=fn},innerHeight:844}
+  globalThis.document={createElement:node,addEventListener(){},getElementById:node}
+  t.after(()=>{
+    globalThis.document=original
+    if(previous)globalThis.window=previous
+    else delete globalThis.window
+  })
+  let a,focus
+  const input=deck.deckInput({append:b=>buttons.push(b),classList:{contains:()=>false}},
+    {append(){}},()=>a,()=>{},()=>{},()=>true,id=>{focus=id})
+  const register=input.register
+  input.register=wide=>{
+    const bind=register(wide)
+    return (...args)=>{
+      bind(...args)
+      if(/^screen:(pfd|nd|engines|status)$/.test(args[6]))buttons.at(-1).panel=args[0]
+    }
+  }
+  const panel=deck.flightdeck(gauge,{}, {},input,root.userData.finish)
+  const ray=new T.Raycaster()
+  let camera,rayTargets
+  const renderer={clearDepth(){},render(scene,eye){
+    scene.updateMatrixWorld(true)
+    eye.updateMatrixWorld(true)
+    camera=eye
+    rayTargets=[]
+    scene.traverseVisible(n=>{
+      if(n.isMesh&&(!n.material.transparent||n.material.map?.image===gauge))rayTargets.push(n)
+    })
+  }}
+  for(const model of ['b748','a380'])for(const mode of ['pilot','wide','pfd']){
+    a=createFlight('takeoff',{model})
+    panel.lighting('night',model)
+    panel.select(mode)
+    let first
+    for(const [width,height] of [[390,778],[320,508],[844,373],[1366,768],[390,778]]){
+      if(first){
+        listeners.resize()
+        assert.ok(buttons.every(b=>b.hidden),'stale targets before replacement frame')
+      }
+      renderer.domElement={clientWidth:width,clientHeight:height}
+      panel.optics(renderer.domElement)
+      panel.draw(renderer,a)
+      const screens=buttons.filter(b=>b.panel&&!b.hidden)
+      assert.equal(screens.filter(b=>b.dataset.control==='screen:pfd').length,mode==='wide'?2:1)
+      if(first&&width===390)assert.deepEqual(screens.map(b=>b.style.cssText),first)
+      first??=screens.map(b=>b.style.cssText)
+      for(const b of screens){
+        const [left,top,w,h]=b.style.cssText.match(/-?[\d.]+(?=px)/g).map(Number)
+        const surface=b.panel.children.find(o=>o.material?.map?.image===gauge)
+        const at=(u,v)=>surface.localToWorld(new T.Vector3(u,v,0)).project(camera)
+        const p=at(0,0),name=[model,mode,width,b.dataset.control].join(' ')
+        assert.ok(Math.abs((p.x+1)*width/2-left-w/2)<.1,name+' horizontal offset')
+        assert.ok(Math.abs((1-p.y)*height/2-top-h/2)<.1,name+' vertical offset')
+        focus=null
+        b.onclick({detail:0})
+        assert.equal(focus,b.dataset.control.slice(7))
+        // Sample the upper mode annunciations, centre and lower readout.
+        // Include the lit atlas itself (transparent for power-off), plus
+        // every opaque surface that could occlude it in the depth pass.
+        surface.geometry.computeBoundingBox()
+        const {max}=surface.geometry.boundingBox
+        for(const [column,row] of [[0,-.985],[.12,-.985],[0,-.91],[0,0],[0,.91],[0,.985]]){
+          const q=at(max.x*column,max.y*row)
+          if(Math.abs(q.x)>=1||Math.abs(q.y)>=1)continue
+          ray.setFromCamera(q,camera)
+          const front=ray.intersectObjects(rayTargets,false)[0]?.object
+          assert.ok(front===surface,name+' occluded at '+[column,row]+' by '+front?.geometry?.type)
+        }
+      }
+    }
+  }
 })
 
 test('full flight deck sightlines cover the old columns and preserve station controls',()=>{

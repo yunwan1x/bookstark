@@ -1,8 +1,9 @@
 import * as T from 'three'
 import { clamp } from '../sim/aero.js'
 import { cockpitText, command, setThrottle, setTarget, ranges } from '../sim/systems.js'
-import { deckTips, forwardPane } from './deck-tips.js'
+import { deckTips, forwardPane, positionDeckMessages } from './deck-tips.js'
 import {movePanel} from '../sim/panel.js'
+import {wiperIndex,turnWiper} from '../sim/wipers.js'
 import { enter } from '../sim/fmc.js'
 
 export function deckInput(layer,tip,get,notify,refresh,inDeck,focusDisplay){
@@ -47,6 +48,7 @@ export function deckInput(layer,tip,get,notify,refresh,inDeck,focusDisplay){
       button.setAttribute('aria-label',title)
       layer.append(button)
       const [action,key]=code.split(':')
+      const wiper=action==='rot'&&(key==='wiperL'||key==='wiperR')
       let drag
       item.cancel=()=>{
         if(drag&&button.hasPointerCapture(drag.id))button.releasePointerCapture(drag.id)
@@ -66,6 +68,7 @@ export function deckInput(layer,tip,get,notify,refresh,inDeck,focusDisplay){
         const rect=button.getBoundingClientRect()
         drag={id:e.pointerId,room:Math.max(16,(window.innerHeight-e.clientY)*.84),threshold:e.pointerType==='touch'?10:3,x:e.clientX,y:e.clientY,d:0,step:0,scale:rect.width/w,half:e.clientX<rect.left+rect.width/2?-1:1,
           power:a.system.levers[key],flaps:a.flapTarget,speedBrake:a.system.flightBrake}
+        if(wiper)drag.startMode=a.system.instruments[key]
         button.setPointerCapture(e.pointerId)
         if(action==='pedal')pedals.set(item,{side:Number(key),rudder:0,toe:true})
         if(e.pointerType==='touch')tips.inspect(e)
@@ -104,6 +107,25 @@ export function deckInput(layer,tip,get,notify,refresh,inDeck,focusDisplay){
         }else if(action==='pedal'){
           const r=clamp(-dy/Math.max(22,62*drag.scale),-1,1)
           pedals.set(item,{side:Number(key),rudder:(Number(key)?1:-1)*r,toe:Math.abs(dy)<drag.threshold})
+        }else if(wiper){
+          // The two- and three-step rain selectors have stops. Reference
+          // the shaft at pointerdown, so reversing after an overshoot keeps
+          // it against its stop until the finger re-enters the active arc.
+          const pitch=e.pointerType==='touch'?18:13
+          const offset=(dx-dy)/pitch
+          if(Math.abs(offset-drag.step)>.6||!drag.step&&Math.abs(offset)>=.5){
+            const step=Math.sign(offset)*Math.round(Math.abs(offset))
+            const to=turnWiper(a.model,drag.startMode,step)
+            const delta=wiperIndex(a.model,to)-wiperIndex(a.model,a.system.instruments[key])
+            // A saved Airbus INT is between detents. It can be left in
+            // either direction but never reselected by returning to centre.
+            if(delta&&!(a.model==='a380'&&to===1)){
+              const message=movePanel(a,key,Math.sign(delta)*Math.ceil(Math.abs(delta)))
+              if(message&&message!==drag.message)notify(message)
+              drag.message=message
+            }
+            drag.step=step
+          }
         }else if(action==='dial'||action==='rot'){
           const step=Math.trunc((dx-dy)/5)
           if(step!==drag.step){
@@ -183,7 +205,7 @@ export function deckInput(layer,tip,get,notify,refresh,inDeck,focusDisplay){
     return true
   }
   function project(camera,wide,width,height){
-    windshield=wide?null:forwardPane(camera.view,width,height)
+    windshield=forwardPane(camera.view,width,height,wide)
     const live=get()
     if(live?.model!==model){
       hide()
@@ -238,5 +260,8 @@ export function deckInput(layer,tip,get,notify,refresh,inDeck,focusDisplay){
     }
     return active
   }
-  return {hide,cancelDrags,project,register,update:tips.draw,axes}
+  function messages(app,notice,caption,active){
+    positionDeckMessages(app,windshield,notice,caption,active)
+  }
+  return {hide,cancelDrags,project,register,update:tips.draw,axes,messages}
 }

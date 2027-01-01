@@ -444,3 +444,41 @@ test('spotter hears thrust rise and returns to the original listener on exit',t=
   audio.walk(a,true,w,60)
   assert.equal(level.target,0)
 })
+
+test('wiper voices use actual motion, release during intermittent dwell and stop before leaving the seat',t=>{
+  const {audio,ctx}=audioMock(t)
+  const a=createFlight('takeoff',{model:'b748',wet:true}),s=a.system
+  const sources=[],create=ctx.createBufferSource.bind(ctx)
+  ctx.createBufferSource=()=>{
+    const node=create()
+    sources.push(node)
+    return node
+  }
+  audio.update(a,true)
+  movePanel(a,'wiperL')
+  audio.update(a,true)
+  assert.equal(sources.length,0,'a command alone cannot make a sound')
+  function frames(n){
+    for(let k=0;k<n;k++){
+      step(a,{brake:true})
+      ctx.currentTime=a.time
+      audio.update(a,true)
+    }
+  }
+  frames(80)
+  assert.equal(sources.length,1)
+  frames(98)
+  assert.ok(s.wiperDrive.motors[0].wait>0)
+  assert.ok(sources[0].until<a.time)
+  frames(432)
+  assert.equal(sources.length,2)
+  movePanel(a,'wiperR',3)
+  frames(3)
+  assert.equal(sources.length,3)
+  audio.update(a,true,'external')
+  assert.ok(sources.slice(1).every(src=>src.until<a.time+.1))
+  audio.update(a,true)
+  assert.equal(sources.length,5)
+  audio.update(null,false)
+  assert.ok(sources.slice(3).every(src=>src.until<a.time+.1))
+})

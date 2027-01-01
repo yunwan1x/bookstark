@@ -144,7 +144,7 @@ export function crewPass(wide,level){
       device.autoClear=auto
     }
   }
-  return {uniforms,draw,setCrew,dispose(){
+  return {uniforms,draw,setCrew,uploadRoot:scene,get uploadTarget(){return buffer},dispose(){
     if(ended)return
     ended=true
     release()

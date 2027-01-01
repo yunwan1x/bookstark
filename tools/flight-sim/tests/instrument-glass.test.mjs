@@ -44,6 +44,14 @@ function fixture(t,model){
     deck.select(mode)
     deck.optics(renderer.domElement,motion)
     deck.draw(renderer,a,sky)
+    const windscreen=scene.getObjectByName('Flight deck laminated glass')
+    assert.ok(windscreen.visible&&!windscreen.material.depthWrite)
+    const values=windscreen.material.uniforms
+    assert.equal(values.screens.value.image,gauge)
+    assert.equal(values.airbus.value,+(model==='a380'))
+    for(const [i,key] of ['dimPfd','dimNd','dimSys'].entries()){
+      near(values.levels.value.getComponent(i),s.bus?s.lamps*d[key]:0)
+    }
     const wide=mode!=='pilot',panes=[]
     for(const group of panels.filter(p=>p.wide===wide)){
       const face=group.parent.children.find(o=>o.material?.map?.image===gauge)
@@ -51,6 +59,13 @@ function fixture(t,model){
       const channel=group.key==='screen:pfd'?'dimPfd':group.key==='screen:nd'?'dimNd':'dimSys'
       assert.ok(face&&pane,group.key)
       near(face.material.color.r,s.bus?s.lamps*d[channel]:0)
+      // Check the rendered atlas cutout independently from the button.
+      // Fitting only the glass would still stretch the PFD in full-deck
+      // and magnified views with their narrower shared bezels.
+      const {position,uv}=face.geometry.attributes
+      const sx=(position.getX(1)-position.getX(0))/(uv.getX(1)-uv.getX(0))/2130
+      const sy=(position.getY(2)-position.getY(0))/(uv.getY(2)-uv.getY(0))/404
+      assert.ok(Math.abs(sx/sy-1)<1e-5,group.key+' gauge aspect')
       assert.ok(pane.renderOrder>face.renderOrder&&!pane.material.depthWrite)
       panes.push(pane)
     }

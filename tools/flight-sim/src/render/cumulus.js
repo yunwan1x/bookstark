@@ -293,7 +293,7 @@ export function cumulusVolume(scene,quality,software,light,sunset,world=false){
   const offset=new T.Vector2(),still=new T.Vector2()
   const point=new T.Vector3(),source=new T.Vector3()
   return {
-    weather,offset,
+    weather,offset,uploadRoot:layer.uploadRoot,
     prepare(camera,flow,time,aircraft,drift,basis,airMass=basis){
       const displacement=drift??airMass?.offset
       if(displacement)offset.copy(displacement)

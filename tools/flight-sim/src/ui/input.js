@@ -9,7 +9,7 @@ export function controls(container,onAction) {
   const hold=new Set(['Comma','Period','KeyW','KeyS','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyQ','KeyE','Space','BracketLeft','BracketRight'])
   const stride=new Set(['KeyW','KeyS','KeyA','KeyD','ShiftLeft','ShiftRight','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'])
   const survey=new Set([...stride,'KeyQ','KeyE'])
-  let enabled=false,walking=false,observing=false
+  let enabled=false,walking=false,observing=false,suspended=false
   const buttons=[...container.querySelectorAll('[data-code]')]
   const held=code=>+(active.has(code)||[...pointers.values()].includes(code))
   function releaseButtons(){
@@ -23,7 +23,7 @@ export function controls(container,onAction) {
   }
   window.addEventListener('keydown',e=>{
     if(e.altKey||e.metaKey||e.ctrlKey||observing&&e.target.id==='worldPlace'&&!['KeyO','Escape','KeyV'].includes(e.code))return
-    if(!enabled){
+    if(!enabled||suspended){
       if(!e.repeat && (e.code==='KeyP'||e.code==='Escape')&&onAction(e.code))e.preventDefault()
       return
     }
@@ -41,7 +41,7 @@ export function controls(container,onAction) {
   window.addEventListener('resize',releaseButtons)
   for (const el of buttons) {
     el.onpointerdown=e=>{
-      if(!enabled||e.button!==0)return
+      if(!enabled||suspended||e.button!==0)return
       e.preventDefault()
       el.setPointerCapture(e.pointerId)
       pointers.set(e.pointerId,el.dataset.code)
@@ -55,6 +55,8 @@ export function controls(container,onAction) {
   }
   return {
     releaseButtons,
+    // Preserve flight/walk mode if pause or seat changes interrupt recovery.
+    suspend(value){clear();suspended=value},
     set(on,onFoot=false,inWorld=false){clear();enabled=on;walking=onFoot;observing=inWorld},
     survey(){return {ahead:held('KeyW')-held('KeyS'),across:held('KeyD')-held('KeyA'),
       turn:held('ArrowRight')-held('ArrowLeft'),tilt:held('ArrowDown')-held('ArrowUp'),

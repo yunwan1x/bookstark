@@ -9,14 +9,15 @@ const root=fileURLToPath(new URL('..',import.meta.url))
 const bundle=await build({stdin:{resolveDir:root,contents:`
   import {serviceRoad} from './src/sim/service-road.js'
   import {sound} from './src/ui/sound.js'
+  import {stepGlass} from './src/sim/rain.js'
   import {movePanel} from './src/sim/panel.js'
   import {command} from './src/sim/systems.js'
   import {createFlight,step} from './src/sim/flight.js'
   import {cabinView} from './src/sim/cabin-views.js'
   import {walkState,walkStep} from './src/sim/walk.js'
   // Schedule the same event stream as the HUD on a virtual audio clock.
-  function timeline(seconds){
-    const ctx=new OfflineAudioContext(1,24000*seconds,24000)
+  function timeline(seconds,channels=1){
+    const ctx=new OfflineAudioContext(channels,24000*seconds,24000)
     let time=0
     const clock=new Proxy(ctx,{get(target,key){
       if(key==='currentTime')return time
@@ -30,6 +31,37 @@ const bundle=await build({stdin:{resolveDir:root,contents:`
     const random=Math.random
     Math.random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
     try{audio.unlock()}finally{Math.random=random}
+  }
+  window.sweepAudio=async model=>{
+    // Subtract two phase-identical real mixes with and without the wipers.
+    // This preserves fan, ventilation and rainfall paths through the bus.
+    async function render(enabled){
+      const {ctx,seek}=timeline(6,2),audio=sound()
+      unlock(audio,47)
+      const a=createFlight('takeoff',{model,wet:true})
+      for(let i=0;i<720;i++){
+        seek(i/120)
+        if(i===300||i===372){if(i===300)command(a,'gen');command(a,'battery')}
+        if(enabled){
+          if(i===0)movePanel(a,'wiperL',model==='a380'?1:2)
+          if(i===108)movePanel(a,'wiperL',-3)
+          if(i===228)movePanel(a,'wiperR',3)
+          if(i===408)movePanel(a,'wiperR',-3)
+          if(i===552)movePanel(a,'wiperL',3)
+        }
+        stepGlass(a,1/120)
+        if(i%3===0)audio.update(a,i<672,i>=552&&i<612?'cabin':'cockpit')
+      }
+      return ctx.startRendering()
+    }
+    const control=await render(false),active=await render(true)
+    return [[.19,.79],[1,1.33],[1.72,1.86],[2.05,2.47],[2.75,3.01],
+      [3.16,3.36],[3.45,3.74],[4.32,4.54],[4.84,5.04],[5.17,5.48],[5.81,6]].map(([lo,hi])=>[0,1].map(channel=>{
+      const x=control.getChannelData(channel),y=active.getChannelData(channel)
+      let sum=0
+      for(let i=Math.round(lo*24000);i<Math.round(hi*24000);i++)sum+=(x[i]-y[i])**2
+      return +Math.sqrt(sum/((hi-lo)*24000)).toFixed(7)
+    }))
   }
   window.terrainSound=async()=>{
     const {ctx,seek}=timeline(5)
@@ -149,6 +181,11 @@ try{
   console.log('terrain caution, warning, cabin, bus loss, clear',terrain)
   assert.ok(terrain[1]>terrain[0]&&terrain[0]>.001&&terrain.slice(2).every(x=>x<.0001))
   for(const model of ['b748','a380']){
+    const sweep=await page.evaluate(m=>window.sweepAudio(m),model)
+    console.log(model,'wipers L, park, rest, R, cut, restore, park, rest, cabin, cockpit, paused RMS',JSON.stringify(sweep))
+    for(const i of [0,1,9])assert.ok(sweep[i][0]>.0003&&sweep[i][0]>1.8*sweep[i][1])
+    for(const i of [3,5,6])assert.ok(sweep[i][1]>.0003&&sweep[i][1]>1.8*sweep[i][0])
+    for(const i of [2,4,7,8,10])assert.ok(sweep[i].every(x=>x<.00001))
     const pass=await page.evaluate(m=>window.tugPass(m),model)
     console.log(model,'service drive, idle, away',pass)
     assert.ok(pass[0]>pass[1]&&pass[1]>.001&&pass[2]<.0001)

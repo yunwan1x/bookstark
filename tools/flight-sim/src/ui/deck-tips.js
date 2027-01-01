@@ -1,13 +1,16 @@
 import {describeControl,describeDisplay} from './explain.js'
 import {panelInfo} from '../sim/panel.js'
+import {fmcField} from '../sim/fmc.js'
+import {cockpitText} from '../sim/systems.js'
 import {clamp} from '../sim/aero.js'
+import {captainOffset} from '../render/deck-framing.js'
 
 const views={
   pilot:'机长前视，查看跑道、主飞行仪表和自动驾驶面板。',
   wide:'双座驾驶舱全景。可操作飞行操纵器、顶板、油门杆和飞管。',
   modes:'放大自动驾驶面板，调整空速、航向、高度及升降率。',
   power:'放大中央操纵台，控制推力、扰流板、襟翼和制动。',
-  ceiling:'抬头查看顶板。上部控制供电、引气、空调和增压，下部操作液压、供油、灯光与客舱信号。',
+  ceiling:'抬头查看顶板。上部控制供电、引气、空调和增压，下部操作液压、供油、灯光、左右雨刷与客舱信号。',
   fmc:'放大飞管计算机，输入目标数值或查看航程。',
   radios:'放大双无线电、音频、内话与通讯测试面板。',
   left:'放大机长侧仪表、照明、通风、温控与雨刷。',
@@ -51,7 +54,7 @@ export function tipFor(a,code){
 function buttonHelp(a,button){
   const d=button.dataset,id=button.id
   if(id==='inspectDeck'&&button.getAttribute('aria-pressed')==='true')
-    return ['驾驶舱只读说明','点击驾驶舱部件只查看说明。再次按「只读」恢复操作。','已开启']
+    return ['驾驶舱只读说明','点部件查看状态，单指拖动平移，双指缩放。再按「只读」恢复操作。','已开启']
   if(d.seat)return [button.textContent,views[d.seat]]
   if(button.id==='swapWindow')return [button.textContent,'切换至同一排另一侧的靠窗座位，并回正视线。']
   if(+d.zone>=5)return [button.textContent,'主舱靠窗座位。拖动环顾，展开面板可切换座位。']
@@ -67,15 +70,15 @@ function buttonHelp(a,button){
 // Projected controls move with the eye, so a fixed tooltip corner can
 // cover the PFD in one view and the landing guidance in another. Try the
 // nearest clear space bounded by the actual controls and HUD panels.
-export function tipPosition(target,w,h,width,height,obstacles){
+export function tipPosition(target,w,h,width,height,obstacles,gap=8){
   const pad=8,limitX=Math.max(pad,width-w-pad),limitY=Math.max(pad,height-h-pad)
   const x=(target.left+target.right-w)/2,y=(target.top+target.bottom-h)/2
   const xs=new Set([pad,limitX,clamp(x,pad,limitX)])
   const ys=new Set([pad,limitY,clamp(y,pad,limitY)])
   const blocks=[{rect:target,priority:12},...obstacles]
   for(const {rect:r} of blocks){
-    xs.add(clamp(r.left-w-pad,pad,limitX)).add(clamp(r.right+pad,pad,limitX))
-    ys.add(clamp(r.top-h-pad,pad,limitY)).add(clamp(r.bottom+pad,pad,limitY))
+    xs.add(clamp(r.left-w-gap,pad,limitX)).add(clamp(r.right+gap,pad,limitX))
+    ys.add(clamp(r.top-h-gap,pad,limitY)).add(clamp(r.bottom+gap,pad,limitY))
   }
   let best=Infinity,position
   for(const left of xs)for(const top of ys){
@@ -93,17 +96,22 @@ export function tipPosition(target,w,h,width,height,obstacles){
 
 // Follow the same crop, pan and zoom as the cockpit camera. In portrait
 // the ceiling occupies much of the upper view and the runway is lower.
-export function forwardPane(view,width,height){
+export function forwardPane(view,width,height,wide=false){
   if(!view?.enabled)return null
   const x=u=>clamp((u*view.fullWidth-view.offsetX)*width/view.width,0,width)
   const y=v=>clamp((v*view.fullHeight-view.offsetY)*height/view.height,0,height)
-  const left=x(.35),right=x(.65),top=y(.16),bottom=y(.47)
+  // The two-seat and close station views share the same exterior. The
+  // runway is offset to the left of centre and can be entirely offscreen.
+  const center=wide?.5-captainOffset/view.fullWidth:.5
+  const span=wide?.125:.15
+  const left=x(center-span),right=x(center+span),top=y(wide?.135:.16),bottom=y(wide?.383:.47)
   return right>left&&bottom>top?{left,right,top,bottom}:null
 }
 
-function obstacles(app,pane){
+function obstacles(app,pane,placingMessages=false){
   const blocks=[]
   for(const el of app.querySelectorAll('#deckHits [data-control^="screen:"]:not([hidden]),#flight>.bar,#touch>div,#landingCoach,#departurePanel,#routeHud,#modeLine,#notice,#advice,#paCaption,#servicePanel')){
+    if(placingMessages&&(el.id==='paCaption'||el.id==='notice'))continue
     const rect=el.getBoundingClientRect()
     if(!rect.width||!rect.height)continue
     const code=el.dataset.control
@@ -111,23 +119,81 @@ function obstacles(app,pane){
       code||el.id==='landingCoach'||el.id==='departurePanel'||el.id==='notice'?8:3
     blocks.push({rect,priority})
   }
+  // During a sequence like 2-4-0-0, keeping only the current key clear
+  // leaves the next one hidden. Treat the projected key bank as a single
+  // panel. Refit it when panning or magnifying the computer.
+  if(app.dataset.seat==='fmc'){
+    const keys={left:Infinity,right:-Infinity,top:Infinity,bottom:-Infinity}
+    for(const button of app.querySelectorAll('#deckHits [data-control^="fmc:"]:not([hidden])')){
+      const r=button.getBoundingClientRect()
+      if(!r.width||!r.height)continue
+      keys.left=Math.min(keys.left,r.left)
+      keys.right=Math.max(keys.right,r.right)
+      keys.top=Math.min(keys.top,r.top)
+      keys.bottom=Math.max(keys.bottom,r.bottom)
+    }
+    if(keys.left<keys.right)blocks.push({priority:2,rect:keys})
+  }
   if(pane)blocks.push({priority:12,rect:pane})
   return blocks
 }
 
-export function controlHint([name,detail,value],code,source,mode){
+// Standalone notices and the PA caption can outlive a seat change. Give
+// both the same sightline and instrument protection as the control tip.
+// Touch guidance already stacks notices in its own reserved HUD area.
+export function positionDeckMessages(app,pane,notice,caption,active){
+  let blocks
+  // Outside the flight deck leave the PA in its normal position. Only
+  // a concurrent, standalone notice needs to move out of its way.
+  for(const box of [caption,notice]){
+    const separate=!active&&box===notice&&!caption.hidden
+    if((!active&&!separate)||box.hidden||box.parentElement!==app){
+      if(box.hasAttribute('data-deck-message'))box.removeAttribute('data-deck-message')
+      continue
+    }
+    if(!blocks)blocks=obstacles(app,active?pane:null,true)
+    if(separate)blocks.push({priority:12,rect:caption.getBoundingClientRect()})
+    if(!box.hasAttribute('data-deck-message'))box.setAttribute('data-deck-message','')
+    const w=box.offsetWidth,h=box.offsetHeight
+    if(!w||!h)continue
+    // Prefer the outer windshield post. Recalculate with the live panel
+    // rectangles, including the second display bank in a two-seat view.
+    const anchor={left:innerWidth-8,right:innerWidth,top:innerHeight*.3,bottom:innerHeight*.3}
+    const {left,top}=tipPosition(anchor,w,h,innerWidth,innerHeight,blocks)
+    box.style.setProperty('--message-x',left+'px')
+    box.style.setProperty('--message-y',top+'px')
+    blocks.push({priority:12,rect:{left,top,right:left+w,bottom:top+h}})
+  }
+}
+
+// A magnified CDU can fill the entire phone below the toolbars. Keep
+// the line and current field together in a one-line readout, with the
+// correct next action for the actual scratchpad and aircraft.
+export function lineReading(a,key,inspect){
+  if(!a.system.bus)return '等待供电'
+  const f=a.fmc,field=fmcField(f.page,key)
+  if(!field)return '此行仅供查看'
+  if(inspect)return cockpitText(a,'暂存后按 EXEC 确认')
+  if(f.error)return '请核对输入行'
+  if(f.pending?.[0]===field)return cockpitText(a,'已暂存，按 EXEC 确认')
+  return f.input?'输入行 · '+f.input:'点按复制当前值'
+}
+
+export function controlHint([name,detail,value,reading],code,source,mode){
   const knob=code?.startsWith('dial:')||code?.startsWith('rot:')
-  if(code==='dial:brightness'&&(mode||source==='keyboard'))detail='调节驾驶舱显示器和面板亮度。'
   if(mode){
     detail=detail.replace(' 点击切换近景。','')
     if(value==='放大')value=''
     if(mode==='机库预览')return [name,code?.startsWith('info:')?detail:detail+' 开始飞行后可操作。',mode]
     return [name,detail+' 按「只读」恢复操作。',value?mode+' · '+value:mode]
   }
+  if(reading&&source!=='keyboard')detail=reading
   if(knob&&source==='keyboard'){
     detail+=' Enter 向右转一档，Shift + Enter 向左转一档。'
   }else if(source==='touch'&&code==='dial:brightness'){
     detail='上下拖动或点按旋钮左右两侧，调节显示器和面板亮度。'
+  }else if(code?.startsWith('dial:')){
+    detail+=source==='touch'?' 拖动或点按旋钮左右两侧微调。':' 滚轮、拖动或点击左右两侧微调。'
   }
   return [name,detail,value]
 }
@@ -162,17 +228,23 @@ export function deckTips(tip,app,get,locate,windshield){
     }else info=tipFor(a,item.code)
     if(!info)return clear()
     const mode=app.dataset.page==='hangar'?'机库预览':button?.closest('#deckHits.inspecting')?'只读':''
-    const [name,detail,status='']=controlHint(info,button?.dataset.control||item?.code,source,mode)
-    const key=name+status+detail
+    const target=button?.getBoundingClientRect()||item
+    const code=button?.dataset.control||item?.code
+    const [name,body,status='']=controlHint(info,code,source,mode)
+    const line=source==='touch'&&innerWidth<=440&&target.height>24&&app.dataset.seat==='fmc'&&/^fmc:L[123]$/.test(code)
+    const detail=line?lineReading(a,code.slice(4),mode):body
+    const compact=line||!mode&&!keyboard&&!!info[3]
+    const key=name+status+detail+compact
     if(signature!==key){
       signature=key
       heading.textContent=name;badge.textContent=status;badge.hidden=!status;desc.textContent=detail
       tip.classList.toggle('readonly',!!mode)
+      tip.classList.toggle('reading',compact)
     }
     tip.hidden=false
     const w=tip.offsetWidth,h=tip.offsetHeight
-    const target=button?.getBoundingClientRect()||item
-    const {left,top}=tipPosition(target,w,h,innerWidth,innerHeight,obstacles(app,windshield()))
+    const gap=(mode||app.dataset.seat==='fmc')&&innerWidth<=440?2:8
+    const {left,top}=tipPosition(target,w,h,innerWidth,innerHeight,obstacles(app,windshield()),gap)
     tip.style.left=left+'px'
     tip.style.top=top+'px'
   }

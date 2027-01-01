@@ -4,6 +4,7 @@ import {radioHeight} from './radio-height.js'
 import {surfaceWind} from './wind.js'
 import {standbyState,updateStandby} from './standby.js'
 import {rainExposure,stepGlass,showerRange} from './rain.js'
+import {turnWiper,wiperMarks,wiperIndex} from './wipers.js'
 import {conditionAir,overheadInfo,moveOverhead} from './overhead.js'
 import {electrical} from './electrical.js'
 import {airColumn,clamp,feet} from './aero.js'
@@ -105,7 +106,14 @@ export function panelInfo(a,key){
     if(aux[part])return info(seat+aux[part][0],aux[part][1]+' 滚轮或拖动调整。',pct(d[key]))
     if(part==='taskLamp')return info(seat+'阅读灯开关','按灯罩切换，READ 旋钮可连续调节。',pct(d['read'+side]))
     if(part==='tray')return info(seat+'折叠桌','停稳后可拉出或收回。滑行前自动收起。',d[key]?'已展开':'已收起')
-    if(part==='wiper')return info(seat+'风挡雨刷','分侧调速。雨天刮除风挡上的水滴。',sweep[d[key]])
+    if(part==='wiper'){
+      const mode=d[key],motor=s.wiperDrive?.motors[side==='L'?0:1]
+      const status=!s.bus?'失电停转':!mode&&motor?.phase?'回位中':sweep[mode]
+      const marks=wiperMarks(a.model),detent=marks[wiperIndex(a.model,mode)]??'INT'
+      const selected='选定 '+detent+'。'
+      const detail=selected+marks.join(' · ')+'。上拖或点右侧加挡，下拖或点左侧减挡。'
+      return [seat+'风挡雨刷',detail,status,selected]
+    }
   }
   if(/^radio[12](MHz|KHz|Swap)$/.test(key)){
     const i=+key[5]-1,r=d.radio[i],mode=key.slice(6)
@@ -183,7 +191,11 @@ export function movePanel(a,key,amount=1){
     }else r.standby=lower+wrap(r.standby-lower+step*(key.endsWith('MHz')?1000:25),band)
     return
   }
-  const counts={nd:3,range:6,sysPage:pages.length,n1Page:2,wiperL:4,wiperR:4,source:3}
+  if(key==='wiperL'||key==='wiperR'){
+    d[key]=turnWiper(a.model,d[key],step)
+    return
+  }
+  const counts={nd:3,range:6,sysPage:pages.length,n1Page:2,source:3}
   if(Object.hasOwn(counts,key)){
     d[key]=wrap(d[key]+step,counts[key])
     if(key==='source'&&d.monitor){d.receive++;return receiveReport(a)}

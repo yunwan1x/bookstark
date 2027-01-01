@@ -1,48 +1,30 @@
 import * as T from 'three'
+import {paneCapture} from './pane-capture.js'
 
 // Both decks share the same water film. Scale each runback distance before
 // wrapping it. Each fast/slow field wraps at 16 m (256 cells), independent
 // of the original 32 m flow used by the smaller drops and the windshield.
 export function windowRain(){
   const load=new T.Vector4(),flow=new T.Vector4(),tracks=new T.Vector4()
-  const outside={value:null},size=new T.Vector2(),buffer=new T.Vector2()
+  const source=paneCapture()
   let enabled=false
-  function release(){
-    outside.value?.dispose()
-    outside.value=null
-    size.set(0,0)
-  }
   return {
-    uniforms:{paneLoad:{value:load},paneFlow:{value:flow},paneTracks:{value:tracks},paneOutside:outside,paneSize:{value:size}},
+    uniforms:{paneLoad:{value:load},paneFlow:{value:flow},paneTracks:{value:tracks},...source.uniforms},
     refraction(active){
       enabled=active
-      if(!enabled)release()
+      if(!enabled)source.release()
     },
-    // Copy the opaque scene and atmospheric veil once, immediately before
-    // drawing the main-deck glass. Do not render a second view of the scene.
     capture(renderer){
-      if(!enabled||Math.max(load.x,load.y)<.001||renderer.getRenderTarget()){
-        size.set(0,0)
-        return
-      }
-      const {x,y}=renderer.getDrawingBufferSize(buffer)
-      // Bound the transient colour attachment even on high-DPI monitors.
-      if(!x||!y||x*y>4194304){release();return}
-      if(outside.value?.image.width!==x||outside.value.image.height!==y){
-        release()
-        const colour=outside.value=new T.FramebufferTexture(x,y)
-        colour.magFilter=colour.minFilter=T.LinearFilter
-      }
-      renderer.copyFramebufferToTexture(outside.value)
-      size.set(x,y)
+      if(enabled&&Math.max(load.x,load.y)>=.001)source.capture(renderer)
+      else source.release()
     },
-    release,
+    release:source.release,
     sync(film){
       if(!film){
         load.set(0,0,0,0)
         flow.set(0,0,0,0)
         tracks.set(0,0,0,0)
-        release()
+        source.release()
         return
       }
       load.set(film.left,film.right,film.feedL%32/32,film.feedR%32/32)

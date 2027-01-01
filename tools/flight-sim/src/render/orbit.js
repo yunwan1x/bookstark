@@ -119,7 +119,7 @@ export function orbitRenderer(a,weather,software,field){
     quad.geometry.dispose()
   }
   return {
-    draw,dispose,
+    draw,dispose,uploadRoot:scene,
     get image(){return uniforms.coast.value?.image},
     get ready(){return loaded},
     get failed(){return failed},

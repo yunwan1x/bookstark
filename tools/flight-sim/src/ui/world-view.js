@@ -200,6 +200,7 @@ export function worldPanel($,close){
     touches.clear()
   }
   window.addEventListener('blur',reset)
+  stage.addEventListener('webglcontextlost',reset)
   function release(e){touches.delete(e.pointerId)}
   for(const name of ['pointerup','pointercancel','lostpointercapture'])stage.addEventListener(name,release)
   stage.addEventListener('contextmenu',e=>{if(cam)e.preventDefault()})

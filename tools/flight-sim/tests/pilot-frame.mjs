@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {join} from 'node:path'
 
-// The top edge of the original 1672 x 941 lining lies at 579/1520
-// of the portrait view. Inspect the glass across that old boundary
-// and retain the projected instruments when fitting the upper bow.
+// Locate the original upper edge of the lining from a projected screen,
+// independent of the camera fit. On close pans with no screen the scan
+// is only a viewport diagnostic, not a claim about the former edge.
 function inspect({framing,night}){
   const pose=window.cabinLightPose({height:night?1575:3900,yaw:147*Math.PI/180,framing})
   const controls={}
@@ -27,8 +27,12 @@ function inspect({framing,night}){
     }
     return [min,sum/count,max].map(n=>+n.toFixed(1))
   }
-  const rows=[.084,.25,.375,.388,.404,.47].map(strip)
-  return {...pose,controls,rows,buffer:[w,h],error:gl.getError()}
+  const display=controls['screen:pfd']??controls['screen:nd']
+  const panel=[-451,-199,-9,11,35,135]
+  const positions=display?panel.map(y=>(display[1]+(y-620)*display[3]/202)/gl.canvas.clientHeight):[]
+  const onPane=positions.length>0&&positions.every(v=>v>=0&&v<1)
+  const rows=(onPane?positions:[.084,.25,.375,.388,.404,.47]).map(strip)
+  return {...pose,controls,rows,onPane,positions,buffer:[w,h],error:gl.getError()}
 }
 
 export async function pilotFrame(page,id,records,snap,viewport){
@@ -65,6 +69,7 @@ export async function pilotFrame(page,id,records,snap,viewport){
       }
       const start=await capture('forward')
       assert.ok(start.controls['screen:pfd']&&start.controls['screen:nd'])
+      assert.ok(start.onPane)
       if(process.env.CHECK_PILOT_FRAME){
         const [roof,,above,below]=start.rows
         assert.ok(roof[1]<above[1]-10,id+' ceiling must cover the upper crop')

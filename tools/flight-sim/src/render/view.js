@@ -1,5 +1,7 @@
 import {crewPass} from './crew-pass.js'
 import {flightCrew} from './flight-crew.js'
+import {softwareFrames} from './software-frames.js'
+import {captainOffset} from './deck-framing.js'
 import {sceneLight,nearSun} from './scene-light.js'
 import {createWeatherFrame} from './weather-frame.js'
 import {turnCamera} from '../sim/player-turn.js'
@@ -14,6 +16,7 @@ import {runwayViews,runwayOrbit,runwayLens,runwaySmear,sidelineOffset,pavementNe
 import {cloudWind} from '../sim/wind.js'
 import {aircraftScatter} from './light-scatter.js'
 import {rainHaze,rainExposure} from '../sim/rain.js'
+import {drawExterior} from './deck-coverage.js'
 import {cabinReference,createCabinDaylight} from './cabin-daylight.js'
 import {cabinView} from '../sim/cabin-views.js'
 import {cabinRiders} from './cabin-riders.js'
@@ -40,7 +43,7 @@ import {walkScene} from './airport-walk.js'
 import {cityTextures} from './city.js'
 import {harbour} from './harbour.js'
 import {geography,canvas,partitionGround} from './terrain.js'
-import {mesh,dispose} from './primitives.js'
+import {mesh,dispose,releaseUploads} from './primitives.js'
 import {ocean} from './ocean.js'
 import {trucksFor} from '../sim/runway.js'
 import {wheelSpray,tyreSmoke} from './spray.js'
@@ -157,16 +160,14 @@ export function renderer(canvasEl,deck) {
   device.shadowMap.type=T.PCFShadowMap
   device.toneMapping=T.ACESFilmicToneMapping
   device.toneMappingExposure=1.01
-  // Keep at most one software-rendered frame in flight. Input and physics still
-  // run at the display cadence when the GPU is busy.
+  // Input and physics run independently of software rendering.
+  const submissions=software?softwareFrames(gl):null
   let sphere,fields,active,skyControl,storm,fairWeather,scatter,crew,showingGlobe=false
-  let tractor,fence,walkAssets,disc,cabin,cabinMaps,cabinMotion,overlook,look=0,elevation=0
+  let tractor,walkAssets,disc,cabin,cabinMaps,cabinMotion,overlook,look=0,elevation=0
   function available(){
-    if(!fence)return true
-    if(gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED)return false
-    gl.deleteSync(fence)
-    fence=null
-    return true
+    if(!submissions)return true
+    const resized=resizePending&&(canvasEl.clientWidth!==canvasWidth||canvasEl.clientHeight!==canvasHeight)
+    return submissions.ready(resized)
   }
   let inspectFlow=false,lens,indoor,mirror,spray,sea,sun,high,landing,world,scene,plane,shadow,clouds,dusk,level=1,orbit=0,tilt=.18,radius=112
   const reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
@@ -179,6 +180,7 @@ export function renderer(canvasEl,deck) {
     offset.forward=m.forward*strength
     return offset
   }
+  const scissor=new T.Vector4()
   const target=new T.Vector3(),eye=new T.Vector3(),local=new T.Vector3()
   // Changing the drawing buffer after a render clears that frame. Defer the
   // change until we can draw, even if a previous GPU fence is still pending.
@@ -188,10 +190,14 @@ export function renderer(canvasEl,deck) {
     const w=canvasEl.clientWidth, h=canvasEl.clientHeight
     if(!w||!h)return
     resizePending=false
-    canvasWidth=w
-    canvasHeight=h
-    device.setPixelRatio(Math.min(devicePixelRatio,level,(software ? 1360 : 2100)/w))
-    device.setSize(w,h,false)
+    const ratio=Math.min(devicePixelRatio,level,(software ? 1360 : 2100)/w)
+    // One allocation for a rotation. ResizeObserver and the window may
+    // both report it, even after an input event has drawn the new size.
+    if(w!==canvasWidth||h!==canvasHeight||ratio!==device.getPixelRatio()){
+      device.setDrawingBufferSize(w,h,ratio)
+      canvasWidth=w
+      canvasHeight=h
+    }
     camera.aspect=w/h
     camera.updateProjectionMatrix()
   }
@@ -213,10 +219,36 @@ export function renderer(canvasEl,deck) {
     radius=hangar?87:high?81:97
     tilt=view==='engine'?(hangar?-.078:-.195):hangar?.062:high?.133:.211
   }
+  function releaseLenses(){
+    post.release()
+    lens?.dispose()
+    lens=null
+    indoor?.dispose()
+    indoor=null
+  }
+  let repaintAfterLoss=false
+  canvasEl.addEventListener('webglcontextlost',()=>{
+    repaintAfterLoss=true
+    deck.releaseRain()
+    cabin?.userData.windowRain.refraction(false)
+    releaseLenses()
+    const roots=[scene,...deck.uploadRoots,crew?.uploadRoot,storm?.uploadRoot,
+      fairWeather?.uploadRoot,world?.orbit?.uploadRoot]
+    // A disabled reflection no longer has a sampler, but its pooled target
+    // can still own a framebuffer from the old context.
+    const extra=[scene?.userData.sky,scene?.userData.ridge,fairWeather?.weather,
+      sun?.shadow.map,sun?.shadow.mapPass,crew?.uploadTarget,mirror?.uploadTarget]
+    if(fields)for(const f of fields.values()){
+      if(!f.root.parent)roots.push(f.root)
+      extra.push(f.mirror?.uploadTarget)
+    }
+    releaseUploads(device,roots,extra)
+    device.renderLists.dispose()
+  })
   function clear() {
     if(!scene)return
-    if(fence)gl.deleteSync(fence)
-    fence=null
+    submissions?.clear()
+    deck.releaseRain()
     // An interrupted open may not have installed the lights or probe yet.
     scene.userData.sky?.dispose()
     scene.userData.ridge?.dispose()
@@ -229,11 +261,7 @@ export function renderer(canvasEl,deck) {
     crew?.dispose()
     crew=null
     sun?.shadow.dispose()
-    post.release()
-    lens?.dispose()
-    lens=null
-    indoor?.dispose()
-    indoor=null
+    releaseLenses()
     if(!fields)mirror?.dispose()
     mirror=spray=null
     world?.endObservation?.()
@@ -518,6 +546,7 @@ export function renderer(canvasEl,deck) {
     }
     if(observer?.mix===1&&world.orbit?.ready){
       post.release()
+      deck.releaseRain()
       cabin?.userData.windowRain.refraction(false)
       overlook?.(null)
       showingGlobe=true
@@ -546,6 +575,7 @@ export function renderer(canvasEl,deck) {
     if(walk?.follow)walk={...walk,...trackingView(walk.boardTime,walk.distance)}
     plane.update(a,analysis,vectors)
     tractor?.(a)
+    let exterior=1
     const guest=!!onboard||view==='cockpit'&&deck.guest!=null&&!!cabin
     if(!onboard)cabinMotion?.hide()
     walkAssets?.show(!!onFoot,guest,onFoot?.turn)
@@ -648,6 +678,7 @@ export function renderer(canvasEl,deck) {
     }else if(view==='cockpit') {
       const head=headOffset(a,-32.3)
       const framing=deck.optics(canvasEl,hangar?null:head)
+      if(!hangar&&!observer)exterior=framing.exterior??1
       const moving=framing.moving
       camera.position.set(moving?head.x:0,(a.model==='a380'?1.68:4.08)+(moving?head.y:0),
         -32.3-(moving?head.forward:0)).applyQuaternion(plane.root.quaternion).add(plane.root.position)
@@ -658,7 +689,7 @@ export function renderer(canvasEl,deck) {
       camera.rotateX(hangar?-.167:a.descent?(wide?-.256:-.211):-(wide?.302:.203)-.225*altitudeLook)
       if(moving)camera.rotateX(head.y*.14-head.forward*.16)
       camera.fov=hangar?48:a.descent?39:52
-      camera.setViewOffset(1672,941,framing.ox+(wide&&!hangar?305:0),framing.oy,framing.w,framing.h)
+      camera.setViewOffset(1672,941,framing.ox+(wide&&!hangar?captainOffset:0),framing.oy,framing.w,framing.h)
     } else if(view==='external'&&a.ground.tug&&!analysis){
       camera.position.set(-16,-.97,-45).applyQuaternion(plane.root.quaternion).add(plane.root.position)
       camera.lookAt(target.set(0,-2.725,-31).applyQuaternion(plane.root.quaternion).add(plane.root.position))
@@ -783,10 +814,15 @@ export function renderer(canvasEl,deck) {
     }
     camera.updateProjectionMatrix()
     overlook?.(view==='world'?observer:null,camera)
-    storm?.draw(device,camera)
-    fairWeather?.draw(device,camera)
+    // A closed panel still needs the current weather and cockpit light.
+    // Suppress only the hidden cloud image and outside colour pass.
+    if(exterior){
+      storm?.draw(device,camera)
+      fairWeather?.draw(device,camera)
+    }else camera.updateMatrixWorld()
     const natural=!hangar&&(cabin?.visible||view==='cockpit')
       ?cabinSun.sample(skyControl.ceilingMap.value?.image,skyControl.shower.value,plane.root,sun.userData.offset,exposure,!dusk&&skyControl.dusk.value===0):null
+    if(view!=='cockpit'||guest)deck.releaseRain()
     cabin?.userData.windowRain.refraction(level>=1&&guest&&!!cabinView(a.model,deck.guest).side)
     if(cabin?.visible){
       cabin.userData.daylight(natural)
@@ -825,24 +861,25 @@ export function renderer(canvasEl,deck) {
     else if(useLens&&lens){
       const focus=observing?350:closeUp?camera.position.distanceTo(target)-1.95:camera.position.distanceTo(plane.root.position)
       lens.draw(scene,camera,focus,telephoto?runwaySmear(camera,a,focus):0,closeUp,observing,telephoto||1)
-    }else if(view==='cockpit'&&!guest&&!software)deck.outside(device,scene,camera)
+    }else if(!exterior||software&&exterior<1)drawExterior(device,scene,camera,exterior,scissor)
+    else if(view==='cockpit'&&!guest&&!software)deck.outside(device,scene,camera)
     else device.render(scene,camera)
-    if(view==='cockpit'&&!guest)deck.draw(device,a,natural)
+    if(view==='cockpit'&&!guest)deck.draw(device,a,natural,level>=1&&exterior>0,software?exterior:1)
     if(observer)world.orbit?.draw(device,observer,camera.aspect)
     finishFrame(view,hangar)
   }
   function finishFrame(view,hangar){
+    repaintAfterLoss=false
     canvasEl.dataset.camera=view
-    if(software&&!hangar){
-      if(fence)gl.deleteSync(fence)
-      fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0)
-      gl.flush()
-    }
+    if(!hangar)submissions?.submit()
   }
   return {
+    get framePending(){return !!submissions?.pending},
+    get needsRepaint(){return repaintAfterLoss},
+    frameComplete(){return !submissions||submissions.ready(false)&&!submissions.pending},
     repaint(design){plane?.repaint(design)},
     open,frame,clear,prepareCabin,prepareWalk,prepareOnboard,resize:requestResize,resetOrbit,available,
-    terrainChanged(){return world?.orbit?.needsRefresh()||!showingGlobe&&sphere?.needsRefresh()},
+    terrainChanged(){return repaintAfterLoss||world?.orbit?.needsRefresh()||!showingGlobe&&sphere?.needsRefresh()},
     listenerDistance(){return plane?.root?camera.position.distanceTo(plane.root.position):undefined},
     centerCabin(){look=elevation=0},
     turnCabin(dx,dy){

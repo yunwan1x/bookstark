@@ -1,6 +1,7 @@
 import {clamp} from './aero.js'
 import {stepWipers} from './wipers.js'
 import {stepClimate} from './glass-climate.js'
+import {feedTracks} from './rain-supply.js'
 
 // Single low-level shower for the offline wet-night scenario. Heights
 // above the reference airfield are authored weather, not a freezing level.
@@ -13,16 +14,23 @@ export function rainExposure(a){
 // Residual liquid on the outside pane. Wiper coverage is local to each
 // blade and applied separately by the renderer. No ice accretion model.
 export function stepGlass(a,dt){
-  // A dry pane or a hidden cockpit does not disconnect the motor circuit.
-  stepWipers(a,dt)
   const s=a.system,d=s.instruments,exposure=rainExposure(a)
   stepClimate(a,exposure,dt)
   const current=d.rainFilm??exposure
-  if(!exposure&&!current){d.rainFilm=0;return}
-  const q=Math.max(0,a.air?.q??0)
-  const drain=.13+.54*q/(q+2200)+(s.bus&&d.windowHeat?.14:0)
-  const rate=exposure>current?1.35:drain
-  d.rainFilm=current+(exposure-current)*(-Math.expm1(-rate*dt))
+  if(!exposure&&!current)d.rainFilm=0
+  else{
+    const q=Math.max(0,a.air?.q??0)
+    const drain=.13+.54*q/(q+2200)+(s.bus&&d.windowHeat?.14:0)
+    const rate=exposure>current?1.35:drain
+    d.rainFilm=current+(exposure-current)*(-Math.expm1(-rate*dt))
+    // Apply the cockpit's visibility threshold to the exterior view too.
+    // Clear old sweep history only once the remaining film is gone.
+    if(dt>0&&!exposure&&d.rainFilm<=.001)d.rainFilm=0
+  }
+  feedTracks(d,dt,exposure,current)
+  // The remaining film drains even when the incident supply is zero.
+  // Neither dry glass nor a hidden cockpit disconnects the motor circuit.
+  stepWipers(a,dt,exposure)
 }
 
 // Positive when the airflow carries water towards the right seat.

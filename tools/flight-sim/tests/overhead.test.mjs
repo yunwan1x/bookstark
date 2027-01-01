@@ -113,7 +113,7 @@ test('each overhead control has a Chinese hint and clear sightline in each ceili
   globalThis.document={createElement:()=>({getContext:canvas})}
   try{
     const controls=[]
-    const input={hide(){},register:()=> (obj,x,y,z,w,h,key)=>controls.push({obj,x,y,z,key}),project(){}}
+    const input={hide(){},register:wide=> (obj,x,y,z,w,h,key)=>controls.push({obj,x,y,z,w,h,key,wide}),project(){}}
     const deck=flightdeck({}, {}, {},input,(_,opts)=>new T.MeshStandardMaterial(opts))
     const ray=new T.Raycaster()
     let camera,visible
@@ -148,11 +148,28 @@ test('each overhead control has a Chinese hint and clear sightline in each ceili
           const hit=ray.intersectObjects(visible,false)[0]?.object
           assert.ok(lineage(hit).includes(t.obj),t.key+' occluded')
         }
+        // Framing just the electrical rack can strand the outer lamps,
+        // engine start switches and windshield heat on a narrow phone.
+        const edges=controls.filter(t=>t.wide&&/^(aux:(taskLamp[LR]|windowHeat|defog)|engine:[03]|rot:dome|rot:wiper[LR])$/.test(t.key))
+        assert.equal(edges.length,9)
+        for(const t of edges){
+          assert.ok(lineage(t.obj).every(n=>n.visible),t.key+' hidden')
+          const p=t.obj.localToWorld(new T.Vector3(t.x,t.y,t.z)).project(camera)
+          assert.ok(Math.abs(p.x)<.97&&Math.abs(p.y)<.9,t.key+' outside overhead')
+          ray.setFromCamera(p,camera)
+          const hit=ray.intersectObjects(visible,false)[0]?.object
+          assert.ok(lineage(hit).includes(t.obj),t.key+' lower row obstructed')
+        }
         deck.pan(0,-1)
         assert.ok(deck.optics(renderer.domElement).oy>frame.oy)
         deck.select('wide')
         const wide=deck.optics(renderer.domElement)
-        assert.equal(wide.oy,clientHeight>clientWidth?-459:0)
+        const portrait=clientHeight>clientWidth
+        const h=portrait?(model==='a380'?1530:1400)*clientHeight/clientWidth:
+          Math.max(940,1672*clientHeight/clientWidth)
+        const y=h<941?(941-h)/2:941+.36*Math.max(0,h-1700)-h
+        assert.ok(Math.abs(wide.h-h)<1e-7&&Math.abs(wide.oy-y)<1e-7)
+        for(const f of [frame,wide])assert.ok(Math.abs(f.w/f.h-clientWidth/clientHeight)<1e-9)
         deck.draw(renderer,a)
         assert.ok(items.every(t=>lineage(t.obj).every(n=>n.visible)===(clientHeight>clientWidth)))
       }

@@ -2,6 +2,7 @@
 
 - `dusk-horizon.webp` 来自 Poly Haven [Industrial Sunset (Pure Sky)](https://polyhaven.com/a/industrial_sunset_puresky)，Sergej Majboroda 摄影，Jarod Guest 处理纯天空版本，依照 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) 使用。保留上半球，调整方位，分离日轮并将 4K 辐射度图转换为离线 WebP。天空和机场方位是场景设定。
 - Three.js 0.185.1，MIT。随包附完整许可。
+- `home-a380.webp` 是本项目机库内 A380-800 默认涂装的离线渲染图。首页用它预览机型和涂装，实际机场、时刻与天气由飞行计划决定。
 - `shuttle-detail.webp` 由内置 ImageGen 为远机位摆渡车原创生成并转换为 WebP。图集包含轮胎与钢轮圈、灯组、检修门和防滑踏板。车漆颜色、粗糙度、板缝和雨珠由程序生成。
 - 0.5.10 的 `landside-facades.webp` 是使用内置 ImageGen 原创的机场建筑立面图集，含酒店、办公楼、停车楼和玻璃幕墙。行李提取厅的梁、灯槽和地面分区参考[香港机场旅行实拍](https://note.com/ao_hauoli2525/n/nda4f81b8c32c)及[行李转盘照片](https://www.aeropuertos.net/aeropuerto-de-hong-kong/)，这两张照片未打包。航站楼为虚构布局。
 - 0.5.9 的 `vehicle-optics.webp` 与 `street-trees.webp` 由内置 ImageGen 生成，分别用于灯具、车轮与格栅，以及护墙外树带。车辆为程序建模，外观参考[香港的士照片](https://commons.wikimedia.org/wiki/File:HK_Toyota_Comfort_Red_Taxi.jpg)，未嵌入参考照片。车牌和线路为模拟数据。

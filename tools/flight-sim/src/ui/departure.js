@@ -16,6 +16,17 @@ export function guidanceOnRight(view,seat,region){
   return view==='cockpit'&&seat==='wide'||view==='side'&&sideOf(region)>0
 }
 
+// A full-width plus can wrap separately from its Chinese control name.
+// Keep that keycap intact, while the instruction may wrap on either side.
+export function setCueLine(node,text){
+  if(node.textContent===text)return
+  const name='油门＋',i=text.indexOf(name)
+  if(i<0){node.textContent=text;return}
+  const key=document.createElement('kbd')
+  key.textContent=name
+  node.replaceChildren(text.slice(0,i),key,text.slice(i+name.length))
+}
+
 export function departureCue(a,mobile){
   const s=a.system,g=a.ground
   if(!a.grounded||a.touch)return ''
@@ -56,7 +67,7 @@ export function departureCue(a,mobile){
   if(a.air.ias>=vr)return mobile?'到达 VR · 轻拉杆至 10°':'到达 VR · 按 ↓ 拉杆至 10°'
   if(a.air.ias>=v1)return 'V1 · 准备抬轮'
   if(a.ap.at&&a.ap.thrust==='ARM')return '自动油门预位 · 按 TO/GA 设置起飞推力'
-  if(a.throttle<.94&&a.ap.mode!=='TO')return mobile?'按住油门 ＋ 加速':'按住 W 加速，或预位自动推力后按 U'
+  if(a.throttle<.94&&a.ap.mode!=='TO')return mobile?'按住 油门＋ 加速':'按住 W 加速，或预位自动推力后按 U'
   return '沿中线加速 · 等待 VR '+vr+' kt'
 }
 

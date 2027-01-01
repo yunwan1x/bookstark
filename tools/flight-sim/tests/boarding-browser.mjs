@@ -1,3 +1,4 @@
+import {checkPause} from './pause-ui.mjs'
 import {chromium} from 'playwright-core'
 import assert from 'node:assert/strict'
 import {mkdir} from 'node:fs/promises'
@@ -17,12 +18,27 @@ try{
   page.on('console',m=>{if(m.type()==='error'||/GL_INVALID|GL_OUT_OF_MEMORY|FRAMEBUFFER_INCOMPLETE/.test(m.text()))errors.push(m.text())})
   page.setDefaultTimeout(Number(process.env.FLIGHT_TIMEOUT||150000))
   await page.goto(new URL('index.html',base).href)
+  await page.evaluate(()=>{
+    window.walkFrames=0
+    new MutationObserver(()=>window.walkFrames++)
+      .observe(document.querySelector('#scene'),{attributes:true,attributeFilter:['data-camera']})
+  })
   const click=async selector=>{
     const el=page.locator(selector)
-    await el.waitFor({state:'visible'})
-    await el.evaluate(node=>node.click())
+    const all=page.locator('#walkMore')
+    if(await el.evaluate(node=>!!node.closest('#walkRow'))&&await all.isVisible()&&
+      await all.getAttribute('aria-expanded')==='false')await all.click()
+    await el.click()
   }
-  const snap=name=>page.screenshot({path:dir+'/'+name+'.png'})
+  const snap=async(name,wait=false)=>{
+    if(wait){
+      const frame=await page.evaluate(()=>window.walkFrames)
+      await page.waitForFunction(n=>window.walkFrames>n&&document.getElementById('scene').dataset.camera==='walk',frame)
+      assert.ok(!await page.locator('#app').evaluate(el=>el.classList.contains('clean')))
+    }
+    await page.screenshot({path:dir+'/'+name+'.png'})
+    console.log(name,await page.locator('#where').textContent())
+  }
   for(const [width,height] of [[1366,768],[390,844],[320,690],[844,390]]){
     await page.setViewportSize({width,height})
     const bounds=await page.locator('.launch button').evaluateAll(els=>els.map(e=>e.getBoundingClientRect().toJSON()))
@@ -40,14 +56,19 @@ try{
     await check('登机口 G01')
     await click('#followGuest')
     await check('廊桥跟拍')
-    await snap('follow')
+    await snap('follow',true)
     await page.keyboard.press('e')
     await check('登机口 G01')
     await click('#walkPause')
     await page.locator('#resume').waitFor({state:'visible'})
+    await checkPause(page,{walk:true})
+    await snap('paused')
     await click('#resume')
+    await check('登机口 G01')
     for(const [place,name] of [['bridge','登机廊桥'],['cabin','主客舱'],['entrance','航站楼入口'],['gate','登机口 G01']]){
       await click('[data-place="'+place+'"]')
+      await check(name)
+      await snap(place,true)
       await check(name)
     }
     await click('#reboard')

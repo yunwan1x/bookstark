@@ -39,7 +39,6 @@ const code=deflateRawSync(result.outputFiles[0].contents,{level:9})
 const bootstrap=await build({stdin:{resolveDir:process.cwd(),contents:`
   import {mapArchive} from './asset-codec.mjs'
   const app=document.getElementById('app')
-  app.inert=true
   if(Object.keys(window.__flightPayload||{}).length!==${assets.size}){
     const loading=document.getElementById('loading')
     loading.hidden=false
@@ -50,7 +49,11 @@ const bootstrap=await build({stdin:{resolveDir:process.cwd(),contents:`
     tag.textContent=new TextDecoder().decode(data)
     document.body.appendChild(tag)
     tag.remove()
-    app.inert=false
+    // A script that fails before restoring preferences must not expose
+    // template aircraft or leave the loading indicator running forever.
+    if(app.inert&&!app.dataset.starting){
+      document.getElementById('loading').textContent='无法载入飞行程序，请重新打开完整的离线包'
+    }
   }).catch(()=>{
     document.getElementById('loading').hidden=false
     document.getElementById('loading').textContent='无法解压程序，请使用支持 DecompressionStream 的浏览器'
@@ -66,6 +69,8 @@ function page(split){
   const source=split?'':'window.__flightPayload='+data(entries)+';'
   const scripts=split?'<script src="earth-data.js"></script><script src="scene-data.js"></script>':''
   return html.replace('/* bundle */',()=>css)
+    .replace('<main id="app"','<main id="app" inert data-starting')
+    .replace('<div id="loading" hidden>准备地景…','<div id="loading" role="status">正在恢复飞行设置…')
     .replace('<script>/* application */</script>',()=>scripts+'<script>'+source+boot+'</script>')
     +'\n<!--\n'+license+'\n'+credit+'\n-->\n'
 }

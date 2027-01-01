@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
 
 export async function interactions(page,id,base){
-  const act=(seconds=0,paint=true)=>page.evaluate(([t,draw])=>window.simulate(t,draw),[seconds,paint])
+  const act=(seconds=0,paint=true)=>page.evaluate(async ([t,draw])=>{
+    const result=window.simulate(t,draw)
+    if(draw)await window.finishReviewSeat()
+    return result
+  },[seconds,paint])
   const status=()=>act(0,false)
   const photo=async name=>{
     await page.mouse.move(5,5)
@@ -45,7 +49,11 @@ export async function interactions(page,id,base){
       assert.equal((await act()).mode,'passenger')
       assert.equal(await page.locator('#deckHits button:visible').count(),0)
     }
-    const crew=()=>page.locator('[data-station="crew"]').click()
+    const crew=async()=>{
+      const open=page.locator('[data-station="crew"]')
+      if(await open.getAttribute('aria-expanded')!=='true')await open.click()
+      assert.ok(await page.locator('.crewService').isVisible())
+    }
     await page.evaluate(()=>window.setup('takeoff',true))
     if(id==='service-small'){
       for(const [width,height] of [[390,844],[844,390]]){
@@ -53,6 +61,19 @@ export async function interactions(page,id,base){
         await seat('ceiling')
         await hover(control('call:2'),/呼叫后舱/)
         await capture('ceiling-'+width)
+        const blocked=await page.evaluate(()=>{
+          const $=id=>document.getElementById(id)
+          const switches=['call:2','nav','rot:wiperL','rot:wiperR']
+          const keys=[...document.querySelectorAll('#controls button:not([hidden]),#actions button:not([hidden])'),
+            $('inspectDeck'),$('seatChoices').querySelector('.current'),
+            ...switches.map(id=>$('deckHits').querySelector('[data-control="'+id+'"]:not([hidden])'))]
+          return keys.filter(button=>{
+            if(!button)return true
+            const {x,y,width,height}=button.getBoundingClientRect()
+            return document.elementFromPoint(x+width/2,y+height/2)!==button
+          }).map(button=>button?.id||button?.dataset.control||button?.dataset.seat||'missing')
+        })
+        assert.deepEqual(blocked,[],'overhead controls unreachable at '+width+': '+blocked)
         await guest();await crew()
         const fits=()=>page.locator('#servicePanel').evaluate(el=>{
           const r=el.getBoundingClientRect()
@@ -95,6 +116,11 @@ export async function interactions(page,id,base){
     await page.locator('[data-zone="1"]').click()
     await act()
     await photo('passenger-pilot')
+    const pilot=page.locator('[data-station="pilot"]')
+    assert.equal(await pilot.getAttribute('aria-expanded'),'false')
+    assert.ok(await page.locator('.pilotService').isHidden())
+    await pilot.click()
+    assert.equal(await pilot.getAttribute('aria-expanded'),'true')
     await page.locator('[data-cabin="belts"]').focus()
     await page.keyboard.press('p')
     assert.ok(await page.locator('#overlay').isVisible())
@@ -128,11 +154,32 @@ export async function interactions(page,id,base){
     assert.ok(c.calls.every(v=>!v)&&!c.crewEmergency)
     assert.match(await page.locator('#paCaption').innerText(),/颠簸/)
     await photo('passenger-pa')
+    // The ground inhibit is displayed while the announcement continues.
+    // In the cabin both used to be anchored to the same bottom edge.
+    await page.keyboard.press('l')
+    const messages=await page.evaluate(()=>{
+      const box=id=>document.getElementById(id).getBoundingClientRect()
+      const a=box('paCaption'),b=box('notice')
+      return {visible:a.height>0&&b.height>0,
+        separate:a.bottom<=b.top||b.bottom<=a.top||a.right<=b.left||b.right<=a.left}
+    })
+    assert.deepEqual(messages,{visible:true,separate:true})
+    await capture('passenger-pa-inhibit')
     await seat('pilot')
     assert.equal((await status()).system.cabin.levels[1],2)
     const size=page.viewportSize()
     await page.mouse.move(size.width*.406,size.height*.757)
     assert.match(await page.locator('#deckTip').innerText(),/主飞行显示器/)
+    const blocked=await page.evaluate(()=>{
+      const r=document.getElementById('paCaption').getBoundingClientRect()
+      if(!r.width||!r.height)return ['caption missing']
+      return [...document.querySelectorAll('#deckHits [data-control="screen:pfd"],#deckHits [data-control="screen:nd"]')]
+        .filter(node=>{
+          const d=node.getBoundingClientRect()
+          return Math.min(d.right,r.right)>Math.max(d.left,r.left)&&Math.min(d.bottom,r.bottom)>Math.max(d.top,r.top)
+        }).map(node=>node.dataset.control)
+    })
+    assert.deepEqual(blocked,[],'PA caption overlaps a flight display')
     await capture('explain-pfd')
     for(const [x,y,title] of [[611,635,'飞行模式'],[602,730,'指示空速'],[757,720,'海拔高度'],[1214,726,'1 号发动机'],[1544,792,'飞机总质量']]){
       await page.mouse.move(size.width*x/1672,size.height*y/941)

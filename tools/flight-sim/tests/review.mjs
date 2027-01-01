@@ -1,6 +1,8 @@
+import {coverageScript,compareDeck} from './deck-coverage.mjs'
 import {shadowReviewPlugin} from './shadow-review.mjs'
 import {arrivalReview} from './arrival-review.mjs'
 import {cloudBands,cloudFlight,cloudReferencePlugin,cloudWing} from './cloud-bands.mjs'
+import {wiperReview} from './wiper-review.mjs'
 import {pilotFrame} from './pilot-frame.mjs'
 import {climateReview,portraitClimate} from './climate-review.mjs'
 import {holdReplay,holdReview} from './hold-review.mjs'
@@ -35,6 +37,7 @@ await mkdir(base,{recursive:true})
 const read=p=>readFile(p,'utf8')
 const scripts=await Promise.all([src+'/src/main.js','tests/replay.js','tests/memory-replay.js',
   'tests/survey-replay.js','tests/visit-replay.js'].map(read))
+if(process.argv.slice(2).some(id=>id.startsWith('deck-cost')))scripts.push(coverageScript)
 if(process.argv.slice(2).some(id=>id.startsWith('weather-frame')))scripts.push(weatherFrameReplay)
 if(process.argv.slice(2).some(id=>id.startsWith('route-sky')))scripts.push(await read('tests/route-replay.js'))
 if(process.argv.slice(2).some(id=>id.startsWith('hold-')))scripts.push(holdReplay)
@@ -76,6 +79,7 @@ try{
   }
   const ids=process.argv.slice(2)
   for(const id of ids.length?ids:['home','hangar','takeoff','cruise','final','bay','city']){
+    if(id.startsWith('deck-cost')){await compareDeck(p,id,records,base,viewport);continue}
     if(id==='terminal-review'){await terminalView(p,base,records);continue}
     if(id==='boarding-review'){await gateView(p,base,records);continue}
     const snap=async (name,view,action)=>{
@@ -114,6 +118,7 @@ try{
     }
     if(id.startsWith('pane-climate')){await climateReview(p,id,records,snap,viewport);continue}
     if(id.startsWith('pane-tall')){await portraitClimate(p,id,records,snap,viewport);continue}
+    if(id.startsWith('wet-seat')){await wiperReview(p,id,records,snap,viewport);continue}
     if(id.startsWith('wet-blade')){await sweepReview(p,id,records,snap,viewport);continue}
     if(id.startsWith('dusk-turn')){await hemisphereReview(p,id,records,snap,viewport);continue}
     if(id.startsWith('track-rain')){await wetTrackReview(p,id,records,snap,viewport);continue}

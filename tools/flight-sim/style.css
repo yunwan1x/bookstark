@@ -8,6 +8,8 @@ body{margin:0;user-select:none;overscroll-behavior:none}
    submission after a resize. Waiting for a GPU fence may span frames. */
 #scene{touch-action:none;display:block;cursor:grab;object-fit:contain}
 #scene:active{cursor:grabbing}
+#graphicsStatus{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;pointer-events:none;
+  white-space:nowrap;padding:.65em 1em;background:var(--glass);border:1px solid var(--line);border-radius:8px}
 #landing{background:linear-gradient(90deg,#05111bef 0%,#0b1c2b99 17%,transparent 43%),var(--apron) center center/cover no-repeat}
 button,select,input{color:inherit;font:inherit;cursor:pointer}
 button{background:transparent;border:0;padding:0;white-space:nowrap;touch-action:manipulation;transition:color .15s,background-color .15s}
@@ -58,12 +60,24 @@ select,input[type=range]{margin-top:calc(-.55 * var(--space))}
 input{accent-color:var(--gold)}
 input[type=checkbox]{width:1.22em;height:1.22em;vertical-align:middle}
 output{float:right}
+#fieldAtmosphere{display:flex;flex-direction:column;gap:inherit;scroll-margin-block:2px}
 #fieldConditions{display:flex;justify-content:space-between;background:#07142099;padding:.65em .9em;border-radius:6px;color:#bbcfde;font-size:.9em}
 #fieldConditions b{display:block;color:#8be2ee;margin-top:.25em;font-variant-numeric:tabular-nums}
 #windProfile{width:100%;height:auto;flex:none;border-radius:6px;background:#07142099}
-#accept{margin-top:auto;font-size:1.1em}
-#plan:has(#routePlan:not([hidden])) .sidebar{scroll-padding-bottom:5em}
-#routePlan:not([hidden])~#accept{position:sticky;z-index:1;bottom:0;box-shadow:0 10px 0 10px #0a1926,0 0 10px 7px #0a1926}
+/* Separate the form's scrollport from the action row. The last visible
+   field and the confirmation button must never share a touch target. */
+.plan-sheet{
+  position:absolute;inset:var(--nav) auto 0 0;width:clamp(320px,31vw,570px);
+  display:grid;grid-template-rows:minmax(0,1fr) auto;background:linear-gradient(145deg,#162838fc,#081520f4)
+}
+.plan-sheet .sidebar{
+  position:static;width:100%;min-height:0;background:none;
+  overscroll-behavior:contain;scroll-padding-block:12px
+}
+#accept{
+  margin:9px var(--edge) max(11px,env(safe-area-inset-bottom));
+  min-height:40px;font-size:1.1em
+}
 #history p{border-bottom:1px solid var(--line);padding-bottom:1em}
 #history b{color:white}
 #deck,#rain,#cabin{pointer-events:none}
@@ -84,6 +98,7 @@ output{float:right}
 #readout b{font:600 1.06em ui-monospace,monospace;color:white}
 #readout span{color:#c1c7cf}
 #readout span:first-child{color:var(--gold)}
+#cueLine kbd{display:inline-block;white-space:nowrap;font:inherit}
 #advice{top:10%;padding:.5em 1em;font-size:clamp(12px,1.02vw,18px);background:#071724af}
 #details{position:absolute;top:14%;left:2.4%;width:clamp(228px,21vw,360px);padding:1.1em 1.25em;overflow:auto;max-height:75%}
 #details strong{font-size:1.17em}
@@ -94,10 +109,58 @@ output{float:right}
 #trend{width:100%;height:42px}
 #details label{display:block;margin-top:.45em;font-size:.9em}
 #overlay,#loading{background:#07141daa;display:grid;place-items:center;z-index:6}
-.window{padding:clamp(18px,3vw,44px);width:min(90vw,570px);max-height:94%;overflow:auto}
+#app[data-starting] > :not(#loading){visibility:hidden}
+#app[data-starting] #loading{
+  background:radial-gradient(ellipse at 50% 22%,#18354b,#091725 74%);color:#cfe0ed;
+  font-variant-numeric:tabular-nums;letter-spacing:.07em
+}
+#loading[data-hangar]{
+  background:linear-gradient(#07182735,#07152440 60%,#071524ee 90%),var(--preview) center/contain no-repeat,#0a1b2a;
+  place-items:end center;padding:6dvh var(--edge);text-align:center;text-shadow:0 1px 4px #000
+}
+/* Only the report and instructions scroll, including after a rotation. */
+#overlay{grid-template:minmax(0,1fr)/minmax(0,1fr);max-width:none;max-height:none;border:0;margin:0;padding:0;overflow:hidden;color:inherit}
+#overlay::backdrop{background:transparent}
+.window{
+  --pad:clamp(14px,2.6vw,26px);min-height:0;display:flex;flex-direction:column;
+  width:min(calc(100vw - 20px),596px);max-height:calc(100dvh - 24px);overflow:hidden;
+  background:linear-gradient(145deg,#172b3bef,#0b1824fa);border-color:#bed4e54d;
+  box-shadow:0 16px 64px #030e19a6
+}
+#pauseHeading,#pauseActions{flex:none}
+#pauseHeading{display:flex;align-items:baseline;gap:.28em 1.1em;flex-wrap:wrap;padding:1.1em var(--pad) .94em}
+#pauseHeading h2{font-size:clamp(18px,1.45em,28px);outline:0;letter-spacing:.04em}
+#pauseHeading p{margin:0;line-height:1.5}
+#pauseBody{min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-color:#668196 transparent;padding-inline:var(--pad);scroll-padding:6px}
+#pauseBody:focus-visible{outline:1px solid #ffd88f;outline-offset:-2px}
+#keys{border-top:1px solid var(--line)}
+#keys summary{cursor:pointer;padding:.84em 0;color:#dcf0ff;font-weight:600}
+#keys summary:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
+#keys h3{font-size:1em;letter-spacing:.04em;margin:1.25em 0 .42em}
+#keys p,#walkHelp{font-size:max(13px,.92em);margin:.24em 0 1.1em}
+#keys dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:1.6em;margin:.4em 0 1em}
+#keys dl div{display:grid;grid-template-columns:6em 1fr;align-items:center;font-size:max(13px,.92em);padding:.44em 0;border-top:1px solid #a5cbec26}
+#keys dt{color:#ffda89}
+#keys dd{margin:0;color:#e3ecf4}
+#pauseActions{display:flex;gap:6px;flex-wrap:wrap;padding:1em var(--pad);border-top:1px solid var(--line);background:#09162373}
+#pauseActions button{font-size:clamp(13px,.94em,16px);letter-spacing:.02em;min-height:42px;flex:1 1 auto;padding:.58em .4em}
+#pauseActions button:not(.primary){background:#cfe5f410;border:1px solid #cfe5f426}
+#pauseActions button:not(.primary):hover{background:#cfe5f426}
+#pauseActions button:focus-visible{outline-offset:1px}
+@media (max-width:480px){
+  #pauseActions button{flex:1 0 40%}
+  #pauseActions:has(button:not([hidden]):nth-child(odd of button:not([hidden])):last-child) .primary{flex-basis:100%}
+  #keys dl{grid-template-columns:1fr}
+  #keys dl div{grid-template-columns:8em 1fr}
+}
+@media (max-height:450px){
+  #pauseHeading{padding-block:.64em}
+  #pauseActions{padding-block:.64em}
+  #pauseActions button{min-height:38px;padding-block:.43em}
+  .window{max-height:calc(100dvh - 16px)}
+}
 h2{margin:0;font-size:1.55em}
 .window p{line-height:1.72;color:#d8e0ea;font-size:.92em}
-.window button{font-size:.92em;padding:.85em 1em}
 #event{color:var(--gold)}
 #touch>div{position:absolute;bottom:10%;display:grid;gap:5px}
 #touch button{border:1px solid #ffffff59;background:#0c1826bf;padding:.92em;border-radius:8px;touch-action:none;min-width:3.7em}
@@ -137,6 +200,15 @@ h2{margin:0;font-size:1.55em}
   #readout{bottom:1%;font-size:11px}
   #source{bottom:auto;top:auto;bottom:1px;right:1px;font-size:8px}
 }
+@media(max-width:479px) and (orientation:landscape){
+  #plan:has(#routePlan:not([hidden])) #map{display:block;width:100%;height:154px}
+  #plan:has(#routePlan:not([hidden])) .plan-sheet{width:100%;top:calc(var(--nav) + 154px)}
+  #app[data-page=plan]:has(#routePlan:not([hidden])) #source{top:calc(var(--nav) + 136px);bottom:auto}
+}
+@media(min-width:480px) and (max-width:567px) and (orientation:landscape){
+  #plan:has(#routePlan:not([hidden])) .plan-sheet{width:min(55%,100% - 240px)}
+  #plan:has(#routePlan:not([hidden])) #map{width:max(45%,240px)}
+}
 @media(max-width:640px) and (orientation:portrait){
   #landing{background:linear-gradient(#06121f82,transparent 35%,transparent 56%,#081625 80%),var(--apron) 87% 40%/auto 54% no-repeat,#112335}
   header{gap:10px}.logo{width:25px}nav{gap:3.6vw}nav button{font-size:13px}.utilities{gap:3px}.utilities svg{width:17px}
@@ -144,14 +216,14 @@ h2{margin:0;font-size:1.55em}
   .depart{top:auto;bottom:20%;width:calc(100% - 2 * var(--edge))}
   .places{padding:1.9vh 0}.weather{padding:1.2vh 0}
   .launch{width:calc(100% - 2 * var(--edge));gap:12px}.launch button{flex:1;padding:1em .3em}
-  .sidebar{width:100%}#map{display:none}
+  .sidebar,.plan-sheet{width:100%}#map{display:none}
   #plan .sidebar{--space:11px}
   #plan .itinerary{padding:.45em 0;gap:.4em}
   #app[data-page=plan]:has(#routePlan[hidden]) #source{display:none}
   #app[data-page=plan]:has(#routePlan:not([hidden])){--preview:clamp(154px,25vh,260px)}
   #app[data-page=plan]:has(#routePlan:not([hidden])) #source{bottom:auto;top:calc(var(--nav) + var(--preview) - 18px)}
   #plan:has(#routePlan:not([hidden])) #map{display:block;width:100%;height:var(--preview)}
-  #plan:has(#routePlan:not([hidden])) .sidebar{top:calc(var(--nav) + var(--preview))}
+  #plan:has(#routePlan:not([hidden])) .plan-sheet{top:calc(var(--nav) + var(--preview))}
   #actions{top:50px;left:6px;right:auto}
   #advice{top:100px;white-space:normal;text-align:center;width:90%}
   #source{top:auto;bottom:2px}#readout{bottom:22px;gap:.5em;font-size:10px}
@@ -160,6 +232,12 @@ h2{margin:0;font-size:1.55em}
   #touch button{padding:.8em .55em}
   #details{top:20%}
   #hangar{font-size:12px}
+}
+/* The route chart leaves a short portrait scrollport. Keep the wind
+   readings and both full-width tracks below the field conditions. */
+@media(max-width:640px) and (orientation:portrait) and (max-height:600px){
+  #plan:has(#routePlan:not([hidden])) .sidebar{gap:9px}
+  #plan:has(#routePlan:not([hidden])) #fieldConditions{padding-block:.4em}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none}}
 
@@ -221,8 +299,6 @@ h2{margin:0;font-size:1.55em}
 #landingStats{display:grid;margin-bottom:1.4em}
 #landingStats>div{padding:.54em 0;border-top:1px solid #ffffff2a;color:#bdcee0}
 #landingStats b{font-weight:600;color:#fff}
-#overlay .window>div:last-child{display:flex;gap:.45em;flex-wrap:wrap}
-.window button{padding:.72em .79em}
 #practice{font-weight:550}
 #controls,#actions{z-index:1}
 #app[data-page=flight] #source{pointer-events:auto}
@@ -284,6 +360,13 @@ h2{margin:0;font-size:1.55em}
     top:128px;bottom:auto;max-width:45vw;left:auto;right:2%
   }
 }
+/* The tall overhead station has room for the normal two header bars.
+   Stacking them above the seat strip used to cover the lower switches. */
+@media (max-width:640px) and (orientation:portrait){
+  #app[data-seat="ceiling"] #controls{top:6px}
+  #app[data-seat="ceiling"] #actions{top:50px}
+}
+
 
 #app.walking #flight>:not(#walkPanel,#overlay,#worldPanel){display:none!important}
 #walkTools,#walkInfo{top:14px}
@@ -327,6 +410,20 @@ h2{margin:0;font-size:1.55em}
 #deckTip span{color:#a8f1cf;background:#76d4ab1c;padding:.16em .48em;font-size:.91em;border-radius:4px}
 #deckTip.readonly span{color:#ffda98;background:#ffb6171c}
 #deckTip div{grid-column:1/-1;color:#c7d6e4;line-height:1.56;font-size:.95em}
+/* Leave the narrow opening between the second command bar and the top
+   of the front window available for a full two-line inspection. */
+@media(max-width:440px){
+  #deckTip.readonly,#app[data-seat=fmc] #deckTip{row-gap:2px;line-height:1.1;padding:2px 7px}
+  #deckTip.readonly div,#app[data-seat=fmc] #deckTip div{line-height:1.2}
+  #deckTip.readonly span,#app[data-seat=fmc] #deckTip span{padding:.08em .32em}
+}
+#deckTip.reading{grid-template-columns:repeat(3,auto);gap:.48em;padding:.4em .64em}
+#deckTip.reading div{grid-column:2;grid-row:1;line-height:1.25}
+#app[data-seat=fmc] #deckTip.reading{padding:1px 6px;column-gap:6px}
+#app>:is(#notice,#paCaption)[data-deck-message]{
+  left:var(--message-x);top:var(--message-y);bottom:auto;transform:none;
+  max-width:min(328px,100vw - 16px);padding:.52em .8em;line-height:1.4
+}
 #app.clean :is(#deckTip,#paCaption),#app[data-seat=passenger] #modeLine{display:none}
 #servicePanel{position:absolute;top:74px;left:14px;max-height:calc(100% - 146px);overflow:auto;padding:1em 1.08em;width:min(23em,96vw);font-size:clamp(13px,1.04vw,17px);background:#0c1927ed;border:1px solid #a8c2d744;border-radius:12px;box-shadow:0 6px 24px #02080e42;scrollbar-width:thin}
 .serviceTitle,.serviceRow,.cabinState{display:flex;align-items:center;justify-content:space-between;gap:.4em}
@@ -338,7 +435,12 @@ h2{margin:0;font-size:1.55em}
 .serviceRow button[aria-pressed=true]{background:#8bd8b727;color:#a8f1cf;border-color:#80e3ba52}
 .serviceRow [data-zone][aria-pressed=true]{color:#0c1722;background:var(--gold)}
 .serviceRow [data-station]{background:none;border:none;border-bottom:2px solid transparent;border-radius:0;color:#b9cede}
-.serviceRow [data-station][aria-pressed=true]{background:none;border-color:var(--gold);color:#fff}
+.serviceRow [data-station]::after{
+  content:"";display:inline-block;vertical-align:.19em;margin-left:.6em;width:.38em;height:.38em;
+  border:solid currentColor;border-width:0 1px 1px 0;transform:rotate(45deg)
+}
+.serviceRow [data-station][aria-expanded=true]::after{transform:rotate(225deg);vertical-align:-.02em}
+.serviceRow [data-station][aria-expanded=true]{background:none;border-color:var(--gold);color:#fff}
 .cabinState{margin:.92em 0 .42em;color:#9baebb;font-size:.91em}
 .cabinState span:before{content:"";display:inline-block;vertical-align:.12em;width:.53em;height:.53em;border-radius:50%;margin-right:.42em;background:#62768b}
 .cabinState .lit{color:#ffe2a8}
@@ -364,15 +466,38 @@ h2{margin:0;font-size:1.55em}
 
 #foldService{color:#cadcea;padding:.23em .66em;border:1px solid #a6c3d549;border-radius:5px}
 #foldService:hover{color:var(--gold)}
-#servicePanel.folded>:not(.serviceTitle){display:none}
+#servicePanel.folded>:not(.serviceTitle,.serviceWarning){display:none}
 #servicePanel.folded{max-width:21em;padding:.66em .83em}
 #servicePanel .serviceWarning{font-size:.92em;color:#ffcc74}
 #app[data-seat=passenger] #scene{cursor:grab}
 #app[data-seat=passenger] #scene:active{cursor:grabbing}
-#seats{max-width:97%;overflow-x:auto;scrollbar-width:thin;justify-content:safe center;overscroll-behavior:contain}
-#seats button{flex:none;white-space:nowrap}
-#seats #inspectDeck{position:sticky;right:0;background-color:#1d3443}
+#seats{max-width:97%;justify-content:safe center}
+#seats button{flex:none;white-space:nowrap;transition:none}
+#seatChoices{min-width:0;display:flex;gap:1px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none}
+#seatChoices::-webkit-scrollbar{display:none}
+#seats #seatChoices button{flex-basis:var(--seat-cell,auto);scroll-snap-align:start}
+#seats button:focus-visible{outline-offset:-3px}
+#seats button.current:focus-visible{outline-color:#102030}
+#deckHits[inert]{visibility:hidden}
+#seats[aria-busy=true] #seatChoices button.current{
+  position:relative;overflow:hidden;background:#342c18;color:#ffe2a3;box-shadow:inset 0 0 0 1px #e8b54975
+}
+#seats[aria-busy=true] #seatChoices button.current::after{
+  content:"";position:absolute;inset:auto 0 0;height:3px;background:var(--gold)
+}
+@media(prefers-reduced-motion:no-preference){
+  #seats[aria-busy=true] #seatChoices button.current::after{width:46%;animation:seat-wait .9s ease-in-out infinite alternate}
+  @keyframes seat-wait{to{transform:translateX(117%)}}
+}
+#seats :is(#seatPrev,#seatNext){width:clamp(25px,2.4em,34px);padding-inline:0;align-self:stretch}
+#seats :is(#seatPrev,#seatNext)::before{content:"";display:inline-block;width:.58em;height:.58em;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg)}
+#seats #seatPrev::before{transform:rotate(135deg)}
+#seats :is(#seatPrev,#seatNext):disabled{opacity:.38;color:inherit;cursor:default;background:transparent}
+#seats #inspectDeck{background-color:#1d3443}
 #seats #inspectDeck.current{background-color:var(--gold);color:#102030}
+@media(pointer:coarse){
+  #seats button{min-height:31px;min-width:31px}
+}
 
 /* The same thumb controls from the flight deck to the exterior. Keep the real input nodes,
    capture and focus order. Portrait stacks the station selector above
@@ -401,8 +526,23 @@ h2{margin:0;font-size:1.55em}
 #app #touch button.held{background:#ffbe49;color:#101820;box-shadow:inset 0 2px 3px #733e2070}
 #app #touch .stick [data-code=ArrowLeft]{order:-1}
 #app #touch .stick [data-code=ArrowRight]{order:1}
-#app.touchDeck #seats{bottom:var(--pad-height);max-width:calc(100% - 8px);scroll-padding-right:4em}
-#app[data-page=flight]:not(.walking,.survey):has(#touch:not([hidden])) #source{bottom:0;top:auto;font-size:7px;padding:1px 5px}
+#app.touchDeck #seats{bottom:var(--pad-height);max-width:calc(100% - 8px)}
+/* Keep the credit and live link below the last station, including
+   focused stations where the touch pad is visible in the DOM only. */
+#app[data-page=flight]:not(.walking,.survey):has(#touch:not([hidden])) #source{
+  bottom:0;top:auto;font-size:8.5px;line-height:1.25;padding:1px 5px
+}
+@media (max-width:1380px){
+  #app[data-page=flight]:not(.walking,.survey,.touchDeck):has(#seats:not([hidden])){
+    --flight-credits:max(16px,env(safe-area-inset-bottom))
+  }
+  #app[data-page=flight]:not(.walking,.survey,.touchDeck):has(#seats:not([hidden])) #source{
+    bottom:0;top:auto;right:2px;font-size:9px;line-height:1.25;padding:1px 5px;background:#07121ee6
+  }
+  #app[data-page=flight]:not(.walking,.survey,.touchDeck) #seats:not([hidden]){
+    bottom:max(1.6%,var(--flight-credits))
+  }
+}
 #flight:has(#touch:not([hidden])) #readout{bottom:var(--pad-height)}
 @media(orientation:landscape){
   #app{
@@ -420,16 +560,59 @@ h2{margin:0;font-size:1.55em}
   }
 }
 @media(orientation:landscape) and (max-width:788px){
+  #app.touchDeck #seatChoices button{padding-inline:.36em}
   #flight:has(#touch:not([hidden])) #readout{
     justify-content:space-between;gap:6px;padding:3px 5px;min-height:var(--key-height);font-size:11px
   }
   #flight:has(#touch:not([hidden])) #readout span{display:grid;justify-items:center;line-height:1.35}
 }
 @media(orientation:landscape) and (max-width:544px){
+  /* The gap between both hand controls no longer fits the paging
+     arrows, two stations and the read-only toggle side by side. */
+  #app.touchDeck{--deck-inset:calc(var(--pad-height) + 20px)}
+  #app.touchDeck #seats{bottom:var(--pad-height);left:4px;right:4px;width:calc(100% - 8px);max-width:none}
   #flight:has(#touch:not([hidden])) #readout{
     bottom:var(--pad-height);left:0;right:0;max-width:calc(100vw - 8px);min-height:0
   }
   #flight:has(#touch:not([hidden])) #readout span{display:inline}
+}
+/* In the overhead station the switch bank occupies the top edge. Pack
+   the three toolbars along the sill. The selector pages its own labels
+   in the middle track, and short displays keep the lower switches clear. */
+@media(orientation:landscape){
+  #app[data-seat=ceiling]{
+    --rail-height:clamp(44px,calc(2.6vw + 10px),55px);
+    --rail-space:var(--flight-credits,max(24px,env(safe-area-inset-bottom)))
+  }
+  /* The last overhead controls end just above 90% of the projection.
+     Reserve only the portion of the rails that would enter this area. */
+  #app[data-page=flight][data-seat=ceiling]:not(.clean,.walking,.survey){
+    --rail-inset:max(0px,calc((var(--rail-space) + var(--rail-height) - 10dvh) / .9))
+  }
+  #app[data-seat=ceiling] #scene{height:calc(100% - var(--rail-inset,0px))}
+  #app[data-seat=ceiling] #deckHits{bottom:var(--rail-inset,0px)}
+  #app[data-seat=ceiling] #source{top:auto;bottom:0}
+  #app[data-seat=ceiling] #flight{
+    height:100%;display:grid;align-content:end;align-items:center;gap:4px;
+    grid-template:"controls seats actions" auto / max-content minmax(0,1fr) max-content;
+    padding:0 5px var(--rail-space)
+  }
+  #app[data-seat=ceiling] #flight >:is(#controls,#seats,#actions){
+    position:relative;inset:auto;transform:none;min-width:0;max-width:100%;z-index:1
+  }
+  #app[data-seat=ceiling] #controls{grid-area:controls;justify-self:start;overflow-x:auto;scrollbar-width:none}
+  #app[data-seat=ceiling] #actions{grid-area:actions}
+  #app[data-seat=ceiling] #seats{grid-area:seats;width:max-content;justify-self:center}
+}
+@media(orientation:landscape) and (max-width:1050px){
+  #app[data-seat=ceiling] :is(#controls,#actions){font-size:clamp(10px,1.4vw,11px)}
+  #app[data-seat=ceiling] :is(#controls,#actions) button{padding-inline:clamp(2px,calc(1vw - 3px),5px);min-height:31px}
+}
+@media(orientation:landscape) and (max-width:819px){
+  #app[data-seat=ceiling]{--rail-height:88px}
+  #app[data-seat=ceiling] #flight{
+    grid-template:"controls actions" auto "seats seats" auto / minmax(0,1fr) max-content
+  }
 }
 #deckHits button[data-control^="screen:"]{cursor:zoom-in}
 #deckHits button[data-control=disconnect]{cursor:pointer}
@@ -857,6 +1040,16 @@ h2{margin:0;font-size:1.55em}
 @media(orientation:landscape) and (max-width:1220px){
   #flight.guidanceRight #journeyPanel:has(#tripPilot[hidden]){left:6px;right:auto}
 }
+/* Above the compact toolbar breakpoint, the stand clock with its
+   autopilot button still needs the open side of the second row. */
+@media(min-width:961px) and (max-width:1220px){
+  #flight:has(#departurePanel:not([hidden])) #journeyPanel:has(#tripPilot:not([hidden])){
+    top:60px;left:auto;right:7px;transform:none
+  }
+  #flight.guidanceRight:has(#departurePanel:not([hidden])) #journeyPanel:has(#tripPilot:not([hidden])){
+    left:7px;right:auto
+  }
+}
 @media(min-width:916px) and (min-height:484px){
   #app :is(#landingCoach,#departurePanel){
     width:clamp(304px,24vw,460px);top:max(60px,calc(30px + 2.7em));
@@ -920,6 +1113,14 @@ h2{margin:0;font-size:1.55em}
   #app #departurePanel:has(#standControls:not([hidden])):has(#departControls:not([hidden])) #standControls{grid-column:span 2}
   #app #departurePanel:has(#standControls:not([hidden])):has(#departControls:not([hidden])) #departControls{grid-column:6/9;grid-row:2}
 }
+/* At the stand the fourth row is pushback. Keep it and all four start
+   switches in view when the battery energises the bus. The shorter limit
+   for takeoff and approach keeps the runway and display row clear. */
+@media(min-width:916px) and (min-height:484px){
+  #app #departurePanel:has(#engineControls:not([hidden])){
+    max-height:max(calc(4 * var(--flight-row) + 58px),calc(46dvh - 140px))
+  }
+}
 @media(orientation:landscape) and (max-width:915px),(orientation:landscape) and (max-height:483px){
   #flight{--assist-width:clamp(242px,43vw,296px);--assist-top:58px;--flight-row:28px}
   #app #flight :is(#landingCoach,#departurePanel){
@@ -932,6 +1133,9 @@ h2{margin:0;font-size:1.55em}
     transform:none;text-align:center;text-wrap:balance;width:max-content;
     white-space:normal;max-width:min(266px,calc(100% - var(--assist-width) - 174px))
   }
+  /* Keep short Chinese control names together in the strip between
+     the departure readout and the windshield centreline. */
+  #app #departurePanel:not([hidden])~#advice #cueLine{word-break:keep-all;overflow-wrap:anywhere}
   #app #flight.guidanceRight:has(:is(#landingCoach,#departurePanel):not([hidden])) #advice{
     left:auto;right:calc(var(--assist-width) + 11px);
     max-width:min(255px,calc(64% - var(--assist-width) - 14px))
@@ -951,6 +1155,22 @@ h2{margin:0;font-size:1.55em}
   #app #departurePanel :is(#standControls,#departControls){gap:2px}
   #app #departurePanel button{padding-inline:.08em}
   #app #tiller{min-height:18px}
+}
+/* In the two-seat cockpit the right wiper is between the centre console
+   and the right windshield post. Keep the start controls outboard of it.
+   Plate scale is limited by the smaller of width/1672 and height/940.
+   A third row leaves room for the V speeds and the full button labels. */
+@media(orientation:landscape) and (min-width:808px) and (min-height:372px){
+  #app[data-seat=wide] #flight.guidanceRight #departurePanel:has(.referenceSpeeds):has(#standControls:not([hidden])):has(#departControls:not([hidden])){
+    width:clamp(202px,max(calc(22.5vw - 4px),calc(50vw - 48dvh - 8px)),460px);
+    column-gap:2px;row-gap:2px;padding:4px 5px;
+    grid-template-columns:repeat(3,minmax(0,1fr)) repeat(5,minmax(0,1.1fr));
+    & .runwayName{grid-area:1/1/2/-1}
+    & #groundMode{grid-area:2/1/3/4}
+    & #groundData{grid-area:2/4/3/-1}
+    & #standControls{grid-area:3/1/4/4}
+    & #departControls{grid-area:3/4/4/-1}
+  }
 }
 /* In a shallow full-deck view the first display row begins just below
    the glare shield. Keep the original type and button sizes, and use
@@ -1020,9 +1240,156 @@ h2{margin:0;font-size:1.55em}
  #routeLink{font-size:12px;gap:4px;padding:.65em .86em}
  #routeLink small{display:none}
 }
-@media(max-width:640px) and (orientation:portrait){
- #routeLink{top:calc(var(--nav) + 7.5em);font-size:11.5px;display:flex;gap:.7em;align-items:center}
- #routeLink b{font-size:1em}
+/* Reserve separate hit targets for the aircraft and route, even with a
+   twelve-character custom name. Keep the selected plan beside its launchers. */
+#routeLink.selectedRoute{border-color:#9dcabd}
+.route svg,.localRunway .route i,.weather [data-sky]{display:none}
+.localRunway .route{border:0;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;margin-top:.25em;gap:.4em}
+.localRunway .route::before,.localRunway .route::after{content:"";border-top:1px solid #ccdae6ab}
+.localRunway .route svg,.weather[data-weather=day] [data-sky=day],
+.weather[data-weather=night] [data-sky=night],.weather[data-weather=sunset] [data-sky=sunset]{display:block}
+#homePaint{min-height:max(32px,2em)}
+#homePaint span:first-of-type,#planPaint{min-width:0;overflow-wrap:anywhere}
+#homePaint span:last-child{white-space:nowrap;color:#ffe0a2}
+#planPaint{text-align:right}
+#plan .flight-name{gap:.75em}
+#home .launch .outline{background:#091929b8;box-shadow:inset 0 0 0 1px #e6f3ffe0}
+#home .launch .outline:hover{background:#142b40}
+@media(max-width:1024px) and (orientation:portrait){
+  #home{
+    position:absolute;inset:var(--nav) 0 0;display:grid;
+    grid-template-columns:minmax(0,1fr) max-content;
+    grid-template-rows:auto auto auto minmax(0,1fr) auto auto;
+    column-gap:8px;padding:clamp(8px,2dvh,22px) var(--edge) max(14px,env(safe-area-inset-bottom));
+    background:linear-gradient(#081827cf,transparent 28%,transparent 50%,#081827e8 77%);
+  }
+  #home .type{display:contents}
+  #maker{grid-area:1/1;font-size:11px}
+  #home #typeName{grid-area:2/1;font-size:clamp(28px,9.4vw,49px);white-space:nowrap}
+  #home #routeLink{
+    position:static;grid-area:1/2/3/3;align-self:center;min-height:46px;
+    gap:1px;padding:.45em .7em;font-size:clamp(11px,2.94vw,13px);
+  }
+  #routeLink b{font-size:1em}
+  #home #routeLink span{letter-spacing:.02em;font-size:.92em}
+  #routeLink small{display:none}
+  #homePaint{
+    grid-area:3/1/4/-1;max-width:none;min-height:38px;margin-top:6px;padding:.4em .68em;
+    font-size:clamp(12px,3.3vw,14px);background:#162c40ed;border-radius:7px;border:1px solid var(--line);
+  }
+  #homePaint span:last-child{margin-left:auto}
+  #home .launch,#home .depart{position:static;grid-column:1/-1;width:auto}
+  #home .depart{grid-row:5}
+  #home .places{padding:clamp(7px,1.28dvh,16px) 0}
+  #home .weather{padding:.5em 0;font-size:1em}
+  #home .launch{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-row:6;align-items:stretch;gap:6px}
+  #home .launch .primary{grid-column:span 1}
+  #home .launch:has(#circuit[hidden]) .primary{grid-column:span 2}
+  #home .launch button{font-size:clamp(12px,3.2vw,15px);min-height:clamp(34px,5.5dvh,44px);padding:.42em .1em}
+  #selected{position:static;grid-column:1/-1;font-size:12px;letter-spacing:.04em;padding:.2em 0}
+  /* Fade the photograph at its own edges. Hangar snapshots keep their
+     original ratio, even after switching between portrait and landscape. */
+  #app[data-page=home] #landing{
+    --photo-width:min(122vw,96dvh);
+    background:linear-gradient(175deg,#0d2133,#243d51 45%,#081928 75%)
+  }
+  #app[data-page=home] #landing::before{
+    content:"";position:absolute;top:44%;right:0;transform:translateY(-44%);
+    width:var(--photo-width);height:min(64dvh,calc(var(--photo-width)/var(--photo-aspect)));
+    background:var(--apron) center/100% auto no-repeat;
+    mask-image:linear-gradient(transparent,#000 18%,#000 79%,transparent)
+  }
+  #app[data-page=home] #landing.customFleet{--photo-width:min(122vw,102dvh)}
+  #app[data-page=home] #landing.customFleet::before{right:50%;transform:translate(50%,-44%)}
+  /* The standard hangar camera places the wingtip at 4.3% of the
+     original frame and the nose at 81.1%. Centre this visible span. */
+  #app[data-page=home] #landing.factoryA380::before{
+    width:123vw;height:auto;aspect-ratio:var(--photo-aspect);
+    top:45%;left:-2.55vw;right:auto;transform:translateY(-45%)
+  }
+}
+/* Fit the stock photos from the outer nacelle to the right edge. The
+   two airframes face opposite directions. A 4:3 tablet needs room above
+   and below the image to keep the runway and engine faces separate. */
+@media(min-height:461px) and (orientation:landscape){
+  #app[data-page=home] #landing:is(:not(.customFleet),.factoryA380){
+    --photo-width:min(100vw,178dvh,calc((100vw - var(--edge) - 239px)/.71));
+    background:linear-gradient(174deg,#132b42,#37516b 40%,#0a1b2b 80%)
+  }
+  #app[data-page=home] #landing:is(:not(.customFleet),.factoryA380)::before{
+    content:"";position:absolute;top:50%;right:0;transform:translateY(-50%);width:var(--photo-width);
+    aspect-ratio:var(--photo-aspect);background:linear-gradient(90deg,#071422ed,#112a4099 16%,transparent 39%),var(--apron) center/100% auto no-repeat;
+    mask-image:linear-gradient(90deg,transparent,#000 15%),linear-gradient(transparent,#000 16%,#000 79%,transparent);
+    mask-composite:intersect
+  }
+}
+@media(min-height:461px) and (max-height:699px) and (orientation:landscape){
+  #home #routeLink{top:calc(var(--nav) + 9px);gap:.18em;padding:.46em .85em}
+}
+@media(min-height:461px) and (max-height:535px) and (orientation:landscape){
+  #home #routeLink small{display:none}
+}
+@media(max-height:460px) and (orientation:landscape){
+  #app[data-page=home] #landing{background:linear-gradient(#20384c,#092033)}
+  #app[data-page=home] #landing::before{
+    content:"";position:absolute;inset:0 0 0 auto;width:min(100vw,168dvh);
+    background:var(--apron) right top/100% auto no-repeat;
+    mask-image:linear-gradient(90deg,transparent,#000 26%),linear-gradient(#000 66%,transparent 94%);
+    mask-composite:intersect
+  }
+  #app[data-page=home] #landing:not(.customFleet)::before{
+    top:50%;bottom:auto;width:min(89vw,168dvh);aspect-ratio:var(--photo-aspect);
+    transform:translateY(-50%);
+    mask-image:linear-gradient(90deg,transparent,#000 26%),linear-gradient(transparent,#000 11%,#000 66%,transparent 94%)
+  }
+  #app[data-page=home] #landing.customFleet::before{
+    width:min(80vw,168dvh);height:90%;background-position:center;background-size:cover
+  }
+  #home #routeLink{
+    top:calc(var(--nav) + 4px);display:flex;align-items:center;gap:8px;
+    min-height:32px;padding:.42em .68em;font-size:11.5px;letter-spacing:0
+  }
+  #home #routeLink b{font-size:1em}
+  #home .type{top:calc(var(--nav) + 6px)}
+  .localRunway .route{margin-inline:.2em;gap:.2em}
+  #maker{display:block;font-size:10px}
+  #home #typeName{font-size:clamp(24px,8dvh,37px)}
+  #homePaint{font-size:11.5px;min-height:32px;max-width:38vw}
+  #home .depart{top:calc(var(--nav) + 53px + 9dvh);width:min(31vw,200px)}
+  #home .places{padding:4px 0}
+  #home .weather{font-size:12px;padding:.38em 0}
+  #home .launch{bottom:max(9px,env(safe-area-inset-bottom));gap:5px}
+  #home .launch button{min-height:34px;padding:.38em .15em;font-size:clamp(12px,1.5vw,14px)}
+  #home #selected{bottom:calc(100% + 5px);letter-spacing:.055em}
+  .plan-sheet .sidebar{--space:11px;gap:10px;padding-block:10px}
+  .plan-sheet .itinerary{padding:.42em 0;gap:.26em}
+  .plan-sheet #accept{margin-block:7px max(8px,env(safe-area-inset-bottom))}
+}
+/* Centre the actual A380 between the airport labels and the right edge.
+   Keep the same aspect ratio and leave the wing clear of the button rail.
+   Soft edges fall on the hangar walls and floor, not the nacelles. */
+@media(orientation:landscape){
+  #app[data-page=home] #landing.factoryA380::before{
+    --rail:calc(var(--edge) + clamp(224px,19.2vw,465px));
+    --room:178dvh;
+    --photo-width:min(var(--room),calc((100vw - var(--rail) - 30px)/.77));
+    top:50%;left:calc((100vw + var(--rail)) / 2 - var(--photo-width) * .427);right:auto;bottom:auto;
+    width:var(--photo-width);height:auto;aspect-ratio:var(--photo-aspect);transform:translateY(-50%);
+    /* The last two digits sometimes land on a lit window at eye level.
+       Shade the upper left bay while leaving the outboard engine and
+       the reflection of its nacelle in natural hangar light. */
+    background:radial-gradient(ellipse 32% 38% at 2% 26%,#081b30ed 5%,#081b30a8 36%,transparent 100%),
+      linear-gradient(90deg,#0c1e3270,transparent 20%),var(--apron) center/100% auto no-repeat;
+    mask-image:linear-gradient(90deg,transparent,#0009 6%,#000 18%,#000 86%,transparent),
+      linear-gradient(transparent,#000 17%,#000 76%,transparent)
+  }
+}
+@media(max-height:460px) and (orientation:landscape){
+  #app[data-page=home] #landing.factoryA380::before{
+    --rail:calc(var(--edge) + min(31vw,200px));
+    --room:clamp(125dvh,calc((100dvh - 182px) * 3.85),205dvh);
+    transform:translateY(-45%)
+  }
 }
 @media(max-width:960px){
  #routeHud{right:7px;top:100px;font-size:11px}
@@ -1102,7 +1469,11 @@ h2{margin:0;font-size:1.55em}
 /* Walk controls can scroll in one line or expand into thumb-sized targets. */
 #walkChoices{min-width:0;overflow-x:auto;scrollbar-width:none;overscroll-behavior:contain}
 #walkRow{display:flex;width:max-content;gap:1px}
-#walkTools #walkMore{color:var(--gold);background:#ffb6171c;min-width:56px;align-self:stretch}
+#walkTools:not(.expanded) #walkChoices{scroll-snap-type:x mandatory}
+#walkTools:not(.expanded) #walkRow button{flex:none;margin-right:var(--walk-gap,0px)}
+#walkTools:not(.expanded) #walkRow [data-start]{scroll-snap-align:start}
+#walkRow button:focus-visible{outline-offset:-2px}
+#walkTools #walkMore{flex:none;color:var(--gold);background:#ffb6171c;min-width:56px;align-self:stretch}
 #walkMore::after{content:"⌄";margin-left:.35em}
 #walkTools.expanded{z-index:5;display:block;width:min(500px,100% - 12px);max-width:none;background:#101f2f;padding:8px}
 #walkTools.expanded #walkMore{min-height:36px}

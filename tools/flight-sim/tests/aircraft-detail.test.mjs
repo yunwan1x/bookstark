@@ -5,6 +5,7 @@ import {resolve} from 'node:path'
 import {trucks,wheelRadius} from '../src/sim/runway.js'
 import {jet} from '../src/sim/aero.js'
 import {createFlight} from '../src/sim/flight.js'
+import {park,travel} from '../src/sim/wipers.js'
 
 const bundle=await build({
   stdin:{contents:`
@@ -24,8 +25,10 @@ const mats=new Proxy({},{get:(o,key)=>o[key]??=new T.MeshBasicMaterial()})
 const points=mesh=>Array.from({length:mesh.geometry.attributes.position.count},(_,i)=>
   new T.Vector3().fromBufferAttribute(mesh.geometry.attributes.position,i))
 
-test('windshield wipers follow both front panes without entering the glass',()=>{
+test('raised windshield wipers follow both front panes without entering the glass',()=>{
   const body=fuselage(new T.Group(),mats)
+  const angle=park+travel*.78
+  body.userData.wipers({system:{wiperDrive:{motors:[{angle},{angle}]}}})
   const glass=body.children.find(o=>o.material===mats.glass)
   const arms=body.getObjectByName('Exterior windshield wipers')
   const ray=new T.Raycaster(),matrix=new T.Matrix4()
@@ -42,6 +45,37 @@ test('windshield wipers follow both front panes without entering the glass',()=>
     }
   }
   assert.ok(gaps.length>40&&Math.min(...gaps)>0&&Math.max(...gaps)<.018)
+})
+
+test('wiper rubber, painted backing and pivot pins keep separate wet responses in one draw',()=>{
+  const body=fuselage(new T.Group(),mats)
+  const arms=body.getObjectByName('Exterior windshield wipers')
+  const finish=arms.geometry.getAttribute('bladeFinish')
+  assert.equal(finish.isInstancedBufferAttribute,true)
+  assert.equal(finish.normalized,true)
+  assert.equal(finish.count,arms.count)
+  assert.equal(finish.array.byteLength,96*3)
+  const totals=[0,0,0]
+  for(let i=0;i<arms.count;i++){
+    const [dry,wet,metal]=new T.Vector3().fromBufferAttribute(finish,i).toArray()
+    assert.ok(wet>.2&&wet<dry&&dry<.9)
+    totals[metal===0?0:metal<.1?1:2]++
+  }
+  assert.deepEqual(totals,[40,50,6])
+  const shader={...T.ShaderLib.standard,uniforms:{}}
+  arms.material.onBeforeCompile(shader)
+  assert.match(shader.vertexShader,/mix\(bladeFinish\.x,bladeFinish\.y,bladeFilm\)/)
+  assert.match(shader.fragmentShader,/float roughnessFactor=bladeSurface\.x;/)
+  assert.match(shader.fragmentShader,/float metalnessFactor=bladeSurface\.y;/)
+  const a=createFlight('takeoff',{wet:true})
+  const version=arms.instanceMatrix.version
+  for(const rainFilm of [0,.1,.76,1,0]){
+    a.system.instruments.rainFilm=rainFilm
+    body.userData.wipers(a)
+    assert.equal(shader.uniforms.bladeFilm.value,rainFilm)
+    assert.equal(finish.version,0)
+    assert.equal(arms.instanceMatrix.version,version)
+  }
 })
 
 function canvasStub(t){
