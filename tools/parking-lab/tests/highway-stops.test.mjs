@@ -4,8 +4,9 @@ import {driverCars} from '../src/controls/drivers.js'
 import {createHighway,trafficModel,freightSize} from '../src/scenes/highway/highway-sim.js'
 import {approach,departure,firstExit,interval} from '../src/scenes/highway/highway-junction.js'
 import {nextStop,stopNear,outerEdge,parkingPlace,spurPath,practiceStart} from '../src/scenes/highway/highway-stops.js'
+import {visits} from '../src/scenes/highway/highway-visit.js'
 import {directions} from '../src/scenes/highway/stop-ui.js'
-import {booths,channels,islands,tollEdge,tollTraffic,medianEnd} from '../src/scenes/highway/toll-layout.js'
+import {booths,channels,islands,tollEdge,tollTraffic,medianEnd,limitLine} from '../src/scenes/highway/toll-layout.js'
 import {islands as serviceIslands} from '../src/scenes/highway/service-plan.js'
 
 const run=(practice,parked=false,car=driverCars[0])=>createHighway(car,{practice,parked,interchanges:true})
@@ -42,6 +43,55 @@ test('the approach, braking bay and merge have a continuous surface clear of int
   assert.equal(kinds.size,3)
   assert.equal(booths.length,10)
   assert.deepEqual(channels,booths.slice(4,7))
+})
+
+test('未预选设施时，靠右经过预加载区不会触发进站制动，驶入后使用当站停车线',()=>{
+  const ego={l:driverCars[0].l,v:27,a:0,offset:7.4}
+  const sim={ego,mode:'assist',target:105}
+  const t=visits(sim,null,trafficModel,freightSize)
+  const dt=1/30
+  let site=nextStop(0)
+  for(const kind of ['service','emergency','toll','service']){
+    assert.equal(site.kind,kind)
+    for(const d of [-410,-320]){
+      Object.assign(ego,{s:site.s+d,offset:7.4,a:0})
+      t.step(dt);t.limit(dt)
+      assert.equal(t.inSpur,false)
+      assert.equal(t.selected,null)
+      assert.equal(ego.a,0)
+    }
+    // A single steering step can land between the old 6.97 and 7 m thresholds.
+    Object.assign(ego,{s:site.s-269,offset:6.98})
+    t.step(dt);t.limit(dt)
+    assert.equal(t.inSpur,true)
+    assert.equal(t.selected,site)
+    assert.equal(t.stop,site.toll?site.s+limitLine-ego.l/2:site.s)
+    assert.ok(Number.isFinite(ego.a)&&ego.a<0&&ego.v===27)
+    ego.s=site.s+411
+    t.step(dt)
+    assert.equal(t.stop,undefined)
+    assert.equal(t.selected,null)
+    site=nextStop(site.s+1)
+  }
+})
+
+test('错过分流口后在隔离栏主线侧交还控制，不追向车位或收费杆',()=>{
+  for(const key of ['service','emergency','etc','toll']){
+    const sim=run(key),{ego:e,stops:t}=sim
+    sim.setMode('assist')
+    e.s=t.place.s-6
+    e.yaw=e.pathYaw=sim.network.heading(e.s)
+    for(const [mode,offset] of [['assist',6.98],['auto',7.4]]){
+      e.offset=offset
+      sim.setMode(mode)
+      t.step(1/30);t.limit(1/30)
+      assert.equal(t.inSpur,false)
+      assert.equal(t.active,false)
+      assert.equal(t.selected,null)
+      assert.equal(e.a,0)
+      assert.equal(t.waiting,false)
+    }
+  }
 })
 
 test('a normal trip may request the next exit, hold the car while walking, and rejoin live traffic',()=>{

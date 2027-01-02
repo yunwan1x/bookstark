@@ -413,6 +413,32 @@ test('independent touch, cockpit and wheel holds release on cancellation or paus
   assert.equal(pad('Gas').getAttribute('aria-pressed'),'false')
 })
 
+test('高速主线右转驶入云栖，检查车位前 270 米踩油门接管时车速与画面姿态保持有效',t=>{
+  const {trip,app,state}=open(t)
+  const sim=state.highway,card=app.child.querySelector('#hwStopCard')
+  // Replay the touch timing on a slow display, including the partial frame.
+  trip.advance(0)
+  for(let i=0;i<56;i++)trip.advance(.25)
+  trip.advance(.106)
+  trip.hold('right',true,'touch:1')
+  for(let i=0;i<12;i++)trip.advance(.25)
+  trip.draw()
+  assert.equal(sim.mode,'assist')
+  assert.equal(card.querySelector('strong').textContent,'云栖服务区')
+  assert.match(card.querySelector('small').textContent,/前方检查车位\s+270 m/)
+  const station=sim.ego.s
+  trip.hold('right',false,'touch:1')
+  trip.hold('gas',true,'touch:2')
+  for(let i=0;i<6;i++){
+    trip.advance(.25);trip.draw()
+    const {x,y,z,yaw,gradeAngle,bankAngle}=state.pose
+    assert.ok([state.v,state.wheel,x,y,z,yaw,gradeAngle,bankAngle].every(Number.isFinite))
+    assert.match(app.child.querySelector('.hwActual').textContent,/^\d+ km\/h$/)
+  }
+  assert.equal(sim.mode,'manual')
+  assert.ok(sim.ego.s>station+10)
+})
+
 test('模式、工具和灯光面板互斥，Esc 先收起，手动接管同步更新模式',t=>{
   const {app,key}=open(t)
   const el=id=>app.child.querySelector('#hw'+id)

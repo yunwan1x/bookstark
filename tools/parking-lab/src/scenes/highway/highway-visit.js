@@ -1,7 +1,8 @@
 import {roadAttitude} from './highway-route.js'
 import {blend} from './highway-junction.js'
+import {railFaces} from './highway-contact.js'
 import {channels,tollTraffic,tollEdge,islands,limitLine,medianEnd} from './toll-layout.js'
-import {stopNear,parkingPlace,spurPath,divided,outerEdge,stopObstacles} from './highway-stops.js'
+import {stopNear,stopStart,stopEnd,parkingPlace,spurPath,divided,outerEdge,stopObstacles} from './highway-stops.js'
 import {serviceFleet} from './service-plan.js'
 
 const clamp=(v,l,h)=>Math.max(l,Math.min(h,v))
@@ -28,14 +29,23 @@ function blocked(e,heading,objects,site){
 }
 export function visits(sim,entry,model,truck){
   const {ego:e,network}=sim
-  let obstacles=[],goal,steer,hold=false,previous
+  let obstacles=[],steer,hold=false,previous
   const state={place:null,selected:null,ticket:false,departing:false,warning:'',
     gates:channels.map(()=>0),lane:0,atBarrier:false,paid:false,read:false,finished:false,channel:-1,
     door:0,parked:[],plaza:null,update,step,available,request,depart,pay,steerTo,limit,after,remember,rails,canWalk,
     get active(){return !!state.place&&state.place===state.selected&&!!steer},
-    get inSpur(){return !!state.place&&e.offset>6.97},
+    // The scenery loads before the turnout. Use the same physical entrance
+    // for selection, speed control and traffic, including the divider.
+    get inSpur(){
+      if(!state.place||e.offset<=6.97)return false
+      const d=state.distance
+      return d>stopStart&&d<stopEnd&&(e.offset>railFaces.shoulder||!divided(state.place,d))
+    },
     get waiting(){return hold},
-    get stop(){return goal},
+    get stop(){
+      const p=state.place
+      return p?.toll?p.s+limitLine-e.l/2:p?.s
+    },
     get distance(){return state.place?e.s-state.place.s:Infinity}}
   function reset(site){
     state.place=site
@@ -115,10 +125,10 @@ export function visits(sim,entry,model,truck){
     if(o!==e||!state.place)return
     const d=o.s-state.place.s,outer=outerEdge(state.place,d)
     if(divided(state.place,d)){
-      if(o.offset>8.9)return [9.13,outer]
-      return [-6.3,8.9]
+      if(o.offset>railFaces.shoulder)return [9.13,outer]
+      return [railFaces.median,railFaces.shoulder]
     }
-    return [-6.3,outer]
+    return [railFaces.median,outer]
   }
   function step(dt){
     const site=stopNear(e.s,410)
@@ -135,7 +145,8 @@ export function visits(sim,entry,model,truck){
     if(sim.mode!=='auto')steer=false
     // A manual driver can use the same turnout, independently of the
     // navigator. Taking the wheel never teleports the car back to a lane.
-    if(e.offset>7&&Math.abs(d)<300&&state.selected!==site){
+    const inSpur=state.inSpur
+    if(inSpur&&state.selected!==site){
       state.selected=site;state.ticket=site.toll&&e.offset>islands[5];state.lane=+state.ticket
     }
     if(site.toll&&sim.mode!=='auto'&&state.channel>=0&&Math.abs(d)<86){
@@ -143,19 +154,24 @@ export function visits(sim,entry,model,truck){
       state.ticket=state.channel>0
     }
     if(site!==state.selected)return
+    if(!inSpur&&divided(site,d)){
+      // The driver stayed on the motorway. Don't steer through the rail
+      // when handing control back to the pilot.
+      if(steer)e.signal=0
+      state.selected=null;hold=steer=false
+      return
+    }
     if(!steer&&sim.mode==='auto'&&!e.roadMotion){
       // A late but clear right-lane change can finish a little past the
       // first taper. Leave the full 90 m alignment before the -144 m wall.
       const entering=d>=-368&&d<=-244&&e.offset>3.18&&e.lane===1
-      if(entering||state.inSpur&&Math.abs(d)<305)align()
+      if(entering||inSpur)align()
       else if(d> -244&&e.offset<5.62){
         state.selected=null
         state.warning='未能安全并入入口，已继续直行'
         return
       }
     }
-    if(site.toll)goal=site.s+limitLine-e.l/2
-    else goal=site.s
     if(d>6&&(!site.toll||state.finished))state.departing=true
     // Only the through traffic may be allowed to continue under a deck.
     if(steer)e.signal=d< -105?1:d>55?-1:0
@@ -184,21 +200,23 @@ export function visits(sim,entry,model,truck){
     }
     const gate=state.gates[state.lane]
     const stop=p.toll?!state.finished&&d<1&&(state.ticket?gate<.91:gate<.91&&d> -7):!state.departing
+    // Derive the stop line from this site even on the first assisted
+    // steering step, before any automatic approach has been planned.
+    const dist=state.stop-e.s
     if(stop){
-      const dist=goal-e.s
       speed=Math.min(speed,stopSpeed(dist))
       if(p.toll&&dist<0) speed=0
     }
     if(hold&&!stop)hold=false
     // Brake onto the exact stop line. Unlike the cruising controller this
     // includes a true holding state independent of the road gradient.
-    if(stop&&(hold||e.v===0&&goal-e.s<1||goal-e.s<=.045&&e.v<.78)){
+    if(stop&&(hold||e.v===0&&dist<1||dist<=.045&&e.v<.78)){
       hold=true;e.v=0;e.a=0;e.brake=true
       return
     }
     const desired=clamp((speed-e.v)*2.8,-3.65,2.1)
     e.a+=clamp(desired-e.a,-dt*4.8,dt*3.7)
-    if(stop&&goal-e.s<10&&e.v>.2)e.a=Math.min(e.a,-.5*e.v**2/Math.max(.05,goal-e.s))
+    if(stop&&dist<10&&e.v>.2)e.a=Math.min(e.a,-.5*e.v**2/Math.max(.05,dist))
     e.a=Math.max(-e.v/dt,e.a)
     e.brake=e.a<-.3
   }

@@ -1,6 +1,6 @@
 # Parking Lab web package layout
 
-The 5.29.0 distribution separates the web application from its assets.
+The 5.29.1 distribution separates the web application from its assets.
 Building the ZIP writes local files only.
 
 ## Source and responsibility
@@ -69,7 +69,7 @@ the final ZIP:
     python3 pack-split-release.py --root .parking-preview-v3 --entry current.html \
       --inventory "$manifest" --inventory-sha "$sha" --source-root ../.. \
       --tool-json tool.json --attribution packaging/ATTRIBUTION.md \
-      --three-mit ../../static/vendor/three/0.185.1/LICENSE --out /path/to/dist/parking-lab-5.29.0.zip
+      --three-mit ../../static/vendor/three/0.185.1/LICENSE --out /path/to/dist/parking-lab-5.29.1.zip
 
 A reviewer can replay a sparse frozen candidate instead using its source-pinned
 inventory and optional read-only reuse root. In either case the package stores
